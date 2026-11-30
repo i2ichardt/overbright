@@ -3224,10 +3224,11 @@ mod tests {
         assert!(!h.writable(), "the editor holds the mod");
         assert!(matches!(w.import(&mut h, "cli", &saved).unwrap(), Imported::Sent(_)));
         drop(h);
-        let t0 = Instant::now();
-        assert!(a.tick(t0), "the step is made");
+        assert!(a.tick(Instant::now()), "the step is made");
         assert_eq!(a.state.as_ref().unwrap().session.undo_label(), Some("cli: Paint ROAD"));
-        a.tick(t0 + history::QUIET + Duration::from_secs(1));
+        // The history stamps its own last change with the real clock inside that tick, which under load can be
+        // later than any time taken before it: the quiet point is measured from after the tick.
+        a.tick(Instant::now() + history::QUIET + Duration::from_secs(1));
         let pack = dir.join(looks::PACK_DIR).join(road.pack_file());
         assert!(dir.join(looks::FILE).is_file(), "looks.toml written by the editor's save");
         assert_eq!(std::fs::read(&pack).ok(), Some(saved.png.clone()), "the texture where the game reads it");
