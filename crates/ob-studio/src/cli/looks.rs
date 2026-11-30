@@ -115,8 +115,8 @@ fn import(line: &args::Line, env: &Env, m: &Mod) -> Result<Done, Done> {
         doc["image"] = json!(looks::image_hash(&saved.png));
         return Ok(Done { code: OK, doc, text: vec![format!("Dry run, nothing written: {id} would be taken in")] });
     }
-    let mut h = open_write(m, &env.author)?;
-    let r = w.import(&mut h, &env.author, &saved).map_err(|e| fail(FAILED, e))?;
+    let mut h = open_write(m, &env.author.borrow())?;
+    let r = w.import(&mut h, &env.author.borrow(), &saved).map_err(|e| fail(FAILED, e))?;
     let words = outcome(&r, &mut doc);
     Ok(Done { code: OK, doc, text: vec![format!("{id}: {words}")] })
 }
@@ -127,14 +127,14 @@ fn watch(line: &args::Line, env: &Env, m: &Mod) -> Result<Done, Done> {
         Some(s) => return Err(fail(USAGE, format!("--seconds: {s} is not a time"))),
         None => None,
     };
-    let mut h = open_write(m, &env.author)?;
+    let mut h = open_write(m, &env.author.borrow())?;
     let mut w = Workbench::open(&m.dir, &m.edir);
     if w.files().is_empty() {
         return Err(fail(FAILED, "no work files: open a texture first (looks open)"));
     }
     let mut events = Vec::new();
     let mut text = Vec::new();
-    w.watch(&mut h, &env.author, POLL, until, &|| false, &mut |id, r| {
+    w.watch(&mut h, &env.author.borrow(), POLL, until, &|| false, &mut |id, r| {
         let mut e = json!({ "texture": id.to_string() });
         let words = match &r {
             Ok(r) => outcome(r, &mut e),

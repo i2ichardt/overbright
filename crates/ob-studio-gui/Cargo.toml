@@ -52,6 +52,8 @@ ob-testkit = { path = "../ob-testkit" }
 # The font test reads the faces' glyph tables (already in the tree through
 # the launcher's text, Apache-2.0).
 ab_glyph.workspace = true
+# The Agents page test reads the MCP server's JSON answers.
+serde_json.workspace = true
 
 [features]
 # The game library's allocator choice and developer harness, as the root

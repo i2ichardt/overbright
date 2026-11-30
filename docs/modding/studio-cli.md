@@ -84,6 +84,13 @@ and its schema export (`crates/ob-studio/schema/studio.json`) use, so `help` is 
 | `browser export` | run | Write a model as a glTF 2.0 file for an outside 3D program, as the Browser's Export glTF does (the model's name or hash after the command or `--text`; `--to` a folder, else the mod's `.editor/reference/`; never inside the game's folder). The files say `origin = "from-game-files"`, `share = "local-only"`; needs the game |
 | `browser import` | run | Bring an edited glTF back as a mod model (`--file`, optional `--model`, default the one the file says it was exported from; needs `--mod` and the game). The file's materials are mapped onto the original model's parts by name; a material that is not a part, a part with no triangles, texture coordinates or (lit models) normals missing, more than 65,535 vertices, or a file for another model is refused with the reason (exit 1). A model made from your game files is kept in the mod's `.editor/models/` and never shared; `--own` says the model is entirely your own work: it goes to `models/` (shared) without the game's pictures, and is refused while the file is still marked from the game's files or the shape is the game's unchanged. The file is read by an isolated worker process (20 s, 3 GB of memory on Linux and macOS, bounded output): a file that crashes or hangs it is refused and nothing else is touched |
 | `vcs init` | run | Make the mod's folder ready for git: a `.gitattributes` (text files with line feeds, images and sounds binary) and a `.gitignore` (`.editor/` and the Looks `work/` folder stay on this computer). Runs no `git`; lines already in either file stay, the tool's own block is added once ([Version control](#version-control)) |
+| `vcs status` | read | Where the mod's folder stands for git: whether `.gitattributes` and `.gitignore` are as `vcs init` writes them (`ready`, `needs the lines`, `missing`), and the git repository it is in, if any |
+| `agents show` | read | What agents did on the mod: the latest connection (`session`), its tool calls with their results and the history step each made, the suggestions waiting, and what the user lets agents do now (`control`) |
+| `agents stop` | run | Stop agents: every tool call of a connected agent is refused until `agents resume` |
+| `agents resume` | run | Let agents work again after `agents stop` |
+| `agents mode` | run | Limit what connected agents may do (`--mode` `read-only`, `suggest` or `write`), over what their server was started with: it can lower, never raise |
+| `suggestions accept` | run | Make an agent's suggested edit now (`--id` as `agents show` lists it, a unique start is enough), as one undo step authored by the agent; an edit the mod has moved away from is refused with the reason and stays listed |
+| `suggestions reject` | run | Turn a suggested edit down: it is not made and leaves the list |
 | `game find` | read | The game folder the tool uses and where it came from: `--game`, `NFSU2_ROOT` or the launcher's choice (exit 4 when none, or it does not exist) |
 | `checks run` | read | Run the map checks on the mod |
 | `history show` | read | The mod's kept steps, with their authors |
@@ -204,12 +211,14 @@ and `work`.
 ## MCP server
 
 `overbright-studio-cli mcp --mod DIR` serves Studio's commands as tools for an AI agent over standard input and output
-(the Model Context Protocol, JSON-RPC, one message per line). Add it to an agent's list of MCP servers as that
-command. `--list` prints the tools a setup would offer.
+(the Model Context Protocol, JSON-RPC, one message per line). Studio's Agents page ([Studio](studio.md#agents)) shows
+the exact command and the JSON an agent client's list of MCP servers takes, for the open mod and the mode you pick.
+`--list` prints the tools a setup would offer.
 
 ```
 overbright-studio-cli mcp --mod maps/docks                 # read-only
-overbright-studio-cli mcp --mod maps/docks --write         # also the editing tools
+overbright-studio-cli mcp --mod maps/docks --suggest       # edits arrive as suggestions you accept
+overbright-studio-cli mcp --mod maps/docks --write         # edits are made, each one undo step
 overbright-studio-cli mcp --mod maps/docks --write --tools race_set,history_show
 ```
 
@@ -223,15 +232,28 @@ resources: `ob://schema/commands`, `ob://schema/kinds` and `ob://schema/studio`.
 | Commands | Tool | When |
 |---|---|---|
 | `read` | yes | always |
-| `edit` | yes | only with `--write` |
-| `run` and `destructive` (exports, `pack create`, `looks watch`, `runs delete`, ...) | no | never: they write outside the mod's documents, cannot be undone or do not end |
+| `edit` | yes | with `--suggest` (kept as a suggestion) or `--write` (made) |
+| `run` and `destructive` (exports, `pack create`, `looks watch`, `runs delete`, `agents stop`, `suggestions accept`, ...) | no | never: they write outside the mod's documents, cannot be undone or are the user's to decide |
 
 A tool returns the command's own `--json` document, as text and as structured content, with `isError` set when the
-command failed. A call checked against the schema first: an unknown or badly typed argument is refused with the
-argument's name. A write tool called without `--write` is refused (`error.kind` `write_disabled`) and nothing runs.
+command failed. A call is checked against the schema first: an unknown or badly typed argument is refused with the
+argument's name. An edit tool called in a read-only server is refused (`error.kind` `write_disabled`) and nothing runs.
+
+**Modes.**
+- Read-only (no flag): only the reading tools.
+- `--suggest`: an edit is checked as a dry run and kept in the mod's `.editor/suggestions/` instead of made; the tool
+  answers with `outcome` `suggested` and the suggestion's id. You accept or reject each in the Agents page or with
+  `suggestions accept` / `suggestions reject`. Accepting runs the same call as one undo step authored by the agent;
+  an edit the mod has moved away from is refused with the reason (`failed`) and stays listed until rejected. An edit
+  the command would refuse is refused at once and not kept.
+- `--write`: an edit is made at once, one undo step.
+
+**While an agent runs.** The Agents page (or `agents stop` / `agents resume` / `agents mode`) writes a control file
+the server reads before every call: Stop refuses every call until you let agents work again, and a lower mode takes
+the edit tools away (a server never goes above the mode it was started with). The tool list follows the mode.
 
 **How to restrict it.**
-- Leave out `--write` for a read-only server. With it, `--tools a,b` offers only those tools.
+- Leave out `--suggest` and `--write` for a read-only server. With either, `--tools a,b` offers only those tools.
 - The server works on the one mod given with `--mod`; no argument changes it, and a mod inside the game's folder is
   refused at the start. The game folder is `--game`, else `NFSU2_ROOT`, else the launcher's, as for the command line.
 - An argument that names a file (`file`, `from`, `to`, `pack`) must name one inside the mod; `..` and links that leave
@@ -239,21 +261,27 @@ argument's name. A write tool called without `--write` is refused (`error.kind` 
 
 **Edits are Studio's edits.** A call runs through the same command as the shell does, so it is checked by the same
 rules, is one undo step in the mod's history (`history show`, Edit > Undo in Studio) with the author
-`overbright-studio (MCP, <the agent's program>)`, and goes through Studio's inbox when Studio has the mod open. Each
-write call that made a step also adds a line (time, agent, tool, arguments, step) to `.editor/mcp-session.jsonl`.
+`overbright-studio (MCP, <the agent's program>)`, and goes through Studio's inbox when Studio has the mod open.
 `dry_run` shows an edit's diff and changes nothing.
 
-Not here yet: edits arriving as suggestions you accept one by one, the Agents tab and the connect-an-agent flow.
+**The journal.** Every call (and each connection and each decision on a suggestion) adds a line to
+`.editor/mcp-session.jsonl`: time, agent, tool, arguments, whether it worked, its outcome and result in a line, and
+the history step it made. `agents show` and the Agents page read it; it stays on this computer like the rest of
+`.editor/`.
+
+Still to come (#82): external tools, forms, templates and check rules as data, extensions with an install
+dialog, and the per-field git merge.
 
 ## Version control
 
 A mod is a folder of text, so it can live in git. `vcs init --mod DIR` writes the `.gitattributes` and `.gitignore`
-for it; then run `git init` yourself. `map.obmap` is written in one fixed order (the same mod is the same bytes, so an
-edit changes only its own lines and `git diff` reads like `history show`), the attributes pin text files to line
-feeds on every system, and Studio's own folder (`.editor/`: the history, lock and reference exports made from the
-game's files) and the Looks `work/` folder are kept out of git. The history stays on the computer it was made on; what
-is shared is the files. Merging two branches is git's text merge for now; a per-field merge with conflict entries is
-still to come (#82).
+for it (Studio's Mod page has the same as the Version control row) and `vcs status` says whether they are in place and
+whether the folder is in a git repository; then run `git init` yourself. `map.obmap` is written in one fixed order
+(the same mod is the same bytes, so an edit changes only its own lines and `git diff` reads like `history show`), the
+attributes pin text files to line feeds on every system, and Studio's own folder (`.editor/`: the history, lock,
+agents' journal and reference exports made from the game's files) and the Looks `work/` folder are kept out of git.
+The history stays on the computer it was made on; what is shared is the files. Merging two branches is git's text
+merge; the per-field merge that turns a conflicting field into a conflict entry is still to come (#82).
 
 ## Same as the window
 

@@ -33,7 +33,7 @@ use ob_studio::create::Template;
 /// The menus, left to right (Test and Mod fold into Go and File on narrow windows).
 const MENUS: [&str; 7] = [words::FILE, words::EDIT, words::VIEW, words::GO, words::TEST, words::MOD, words::HELP];
 /// Home's "what each place does" rows, in rail order.
-pub(super) const PLACES: [Workspace; 9] = [
+pub(super) const PLACES: [Workspace; 10] = [
     Workspace::World,
     Workspace::Races,
     Workspace::Looks,
@@ -41,6 +41,7 @@ pub(super) const PLACES: [Workspace; 9] = [
     Workspace::Runs,
     Workspace::Data,
     Workspace::Changes,
+    Workspace::Agents,
     Workspace::Mod,
     Workspace::Settings,
 ];
@@ -112,6 +113,8 @@ pub struct Studio {
     pub data: data::Page,
     /// The Mod page.
     pub mod_page: mod_page::Page,
+    /// The Agents page.
+    pub agents: super::agents::Page,
     /// The Browser workspace.
     pub browser: browser::Page,
     /// The open mod's kept test target as the status bar says it (full, short), read from its view file once per
@@ -221,6 +224,7 @@ impl Studio {
             ghost: None,
             data: data::Page::default(),
             mod_page: mod_page::Page::new(maps.clone()),
+            agents: super::agents::Page::new(maps.clone()),
             browser: browser::Page::new(),
             kept_target: None,
             stack: Default::default(),
@@ -325,6 +329,9 @@ impl Studio {
                 if w == Workspace::Data && (self.open.is_none() || a.pack == STUDIO) {
                     return Err(words::t(words::DATA_SHOWS_A_MOD_OPEN_ONE).into());
                 }
+                if w == Workspace::Agents && (self.open.is_none() || a.pack == STUDIO) {
+                    return Err(words::t(words::AGENTS_SHOW_A_MOD_OPEN_ONE).into());
+                }
                 if w == Workspace::Changes {
                     if self.open.is_none() || a.pack == STUDIO {
                         return Err(words::t(words::CHANGES_SHOWS_A_MOD_OPEN_ONE).into());
@@ -371,6 +378,9 @@ impl Studio {
         if self.nav.workspace == Workspace::Data {
             self.data_reload();
         }
+        if self.nav.workspace == Workspace::Agents {
+            self.agents.load(Some(&self.mods[i].folder.clone()));
+        }
         if self.nav.workspace == Workspace::Mod {
             self.mod_page.load(Some(&self.mods[i].folder.clone()));
         } else {
@@ -392,6 +402,10 @@ impl Studio {
                     self.data_reload();
                 }
             }
+        }
+        if w == Workspace::Agents {
+            let f = self.open_mod().map(|m| m.folder.clone());
+            self.agents.load(f.as_deref());
         }
         if w == Workspace::Mod || (self.nav.workspace.kind() == Kind::Tool && w.kind() == Kind::Page) {
             let f = self.open_mod().map(|m| m.folder.clone());
@@ -521,6 +535,10 @@ impl Studio {
             if w == Workspace::Mod {
                 let f = self.open_mod().map(|m| m.folder.clone());
                 self.mod_page.load(f.as_deref());
+            }
+            if w == Workspace::Agents {
+                let f = self.open_mod().map(|m| m.folder.clone());
+                self.agents.load(f.as_deref());
             }
             self.nav.workspace = w;
             self.nav.area = Area::View;
@@ -670,6 +688,24 @@ impl Studio {
                 self.nav.level = Level::Row;
                 if let Some(a) = act {
                     self.looks_act(a);
+                }
+                return;
+            }
+        }
+        if self.on_agents_rows() {
+            let act = match b {
+                Pad::Up => Some(self.agents.step_focus(-1)).map(|_| None),
+                Pad::Down => Some(self.agents.step_focus(1)).map(|_| None),
+                Pad::Left => Some(self.agents.change(-1)),
+                Pad::Right => Some(self.agents.change(1)),
+                Pad::A => Some(self.agents.activate()),
+                _ => None,
+            };
+            if let Some(act) = act {
+                self.nav.input = kind;
+                self.nav.level = Level::Row;
+                if let Some(a) = act {
+                    self.agents_act(a);
                 }
                 return;
             }
@@ -1147,6 +1183,16 @@ impl Studio {
         match a {
             Act::Repair => self.repair_open(),
             Act::Convert => self.mod_page.convert(),
+            Act::Vcs => {
+                let dir = self.maps.join(&folder).display().to_string();
+                let (code, lines) = ob_studio::cli::run_for_window(&["vcs", "init", "--mod", &dir]);
+                self.mod_page.note = Some(if code == ob_studio::cli::OK {
+                    (ob_look::lamp::Mark::Ok, words::t(words::VERSION_CONTROL_DONE).to_string())
+                } else {
+                    (ob_look::lamp::Mark::Error, lines.first().cloned().unwrap_or_default())
+                });
+                self.mod_page.load(Some(&folder));
+            }
             Act::Report => {
                 let hosted =
                     self.editor.as_mut().filter(|h| h.app.state.as_ref().is_some_and(|s| s.session.folder == folder));
@@ -1240,6 +1286,26 @@ impl Studio {
             && !self.nav.find_open
             && !self.nav.address_text
             && self.verdict.is_none()
+    }
+
+    /// The Agents page's rows have the keys (↑ ↓ ← →, Enter / A): its view has focus and nothing else is typed.
+    fn on_agents_rows(&self) -> bool {
+        self.nav.workspace == Workspace::Agents
+            && self.nav.area == Area::View
+            && self.nav.level != Level::Menu
+            && !self.nav.find_open
+            && !self.nav.address_text
+            && self.verdict.is_none()
+    }
+
+    /// What the Agents page asked for: the clipboard is the window's, the rest is the page's.
+    pub(super) fn agents_act(&mut self, a: super::agents::Act) {
+        if let super::agents::Act::Copy(text) = a {
+            self.ctx.copy_text(text);
+            self.agents.note = Some((ob_look::lamp::Mark::Ok, words::t(words::COPIED).into()));
+        } else {
+            self.agents.act(&a);
+        }
     }
 
     /// The Data page's rows and cells have the keys (↑ ↓ ← →, Enter / A): its view has focus and nothing else is typed.
@@ -1408,10 +1474,12 @@ impl Studio {
         let inside = editing && matches!(self.nav.area, Area::View | Area::Left | Area::Bottom);
         let rows = self.on_changes_rows()
             || (self.on_mod_rows() && self.mod_page.editing.is_none())
+            || self.on_agents_rows()
             || self.on_home_rows()
             || self.on_browser_rows()
             || self.on_looks_rows();
         let data_rows = self.on_data_rows() && !self.data.typing();
+        let agents_rows = self.on_agents_rows();
         let browser_rows = self.on_browser_rows();
         let browser_chips = browser_rows && self.browser.focus < browser::FIRST_RESULT;
         let mut chip_keys = vec![];
@@ -1543,7 +1611,7 @@ impl Studio {
                     && (matches!(
                         key,
                         egui::Key::ArrowUp | egui::Key::ArrowDown | egui::Key::Enter | egui::Key::Tab
-                    ) || (data_rows && matches!(key, egui::Key::ArrowLeft | egui::Key::ArrowRight))) =>
+                    ) || ((data_rows || agents_rows) && matches!(key, egui::Key::ArrowLeft | egui::Key::ArrowRight))) =>
             {
                 row_keys.push((*key, modifiers.shift));
                 false
@@ -1725,6 +1793,25 @@ impl Studio {
                             self.looks_act(a);
                         }
                     }
+                }
+                continue;
+            }
+            if self.nav.workspace == Workspace::Agents {
+                let act = match key {
+                    egui::Key::ArrowUp => {
+                        self.agents.step_focus(-1);
+                        None
+                    }
+                    egui::Key::ArrowDown => {
+                        self.agents.step_focus(1);
+                        None
+                    }
+                    egui::Key::ArrowLeft => self.agents.change(-1),
+                    egui::Key::ArrowRight => self.agents.change(1),
+                    _ => self.agents.activate(),
+                };
+                if let Some(a) = act {
+                    self.agents_act(a);
                 }
                 continue;
             }
@@ -2385,6 +2472,17 @@ impl Studio {
                 let focused = self.nav.area == Area::View && self.nav.legend();
                 if let Some(a) = self.mod_page.draw(ui, inner, focused, self.time()) {
                     self.mod_act(a);
+                }
+            }
+            Workspace::Agents => {
+                let focused = self.nav.area == Area::View && self.nav.legend();
+                if let Some(a) = self.agents.draw(ui, inner, focused, self.time()) {
+                    self.agents_act(a);
+                }
+                if std::mem::take(&mut self.agents.changed)
+                    && let Some(f) = self.open_mod().map(|m| m.folder.clone())
+                {
+                    self.refresh_mod(&f);
                 }
             }
             w => {

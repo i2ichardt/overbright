@@ -109,7 +109,7 @@ pub struct KeyRow {
 }
 
 /// The key table: Help ▸ Controls and the legend row are made from it.
-pub const KEYS: [KeyRow; 21] = [
+pub const KEYS: [KeyRow; 22] = [
     KeyRow {
         command: Command::Select,
         keys: words::ENTER,
@@ -215,6 +215,13 @@ pub const KEYS: [KeyRow; 21] = [
         pad: None,
         word: words::DATA,
         help: words::YOUR_PROPS_AND_RACES_AS_A,
+    },
+    KeyRow {
+        command: Command::Workspace(Workspace::Agents),
+        keys: words::CTRL_J,
+        pad: None,
+        word: words::AGENTS,
+        help: words::CONNECT_AN_AGENT_SEE_WHAT,
     },
     KeyRow {
         command: Command::NewMod,
@@ -323,6 +330,7 @@ pub fn key_command(k: Key) -> Option<Command> {
         (K::N, true, false, false) => Command::NewMod,
         (K::D, true, false, false) => Command::Workspace(Workspace::Changes),
         (K::G, true, false, false) => Command::Workspace(Workspace::Data),
+        (K::J, true, false, false) => Command::Workspace(Workspace::Agents),
         (K::Y, true, false, false) => Command::Redo,
         (K::Escape, false, false, false) => Command::Back,
         (K::Enter, false, false, false) => Command::Select,

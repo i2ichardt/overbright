@@ -2215,6 +2215,7 @@ dependencies = [
  "ob-studio",
  "ob-testkit",
  "pollster 0.4.0",
+ "serde_json",
  "toml",
  "wgpu",
  "winit",

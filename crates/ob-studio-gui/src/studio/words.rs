@@ -315,6 +315,7 @@ pub const COPY_THE_FOCUSED_ITEM_S_ADDRESS: &str = "Copy the focused item's addre
 pub const CTRL_D: &str = "Ctrl+D";
 pub const WHAT_THE_OPEN_MOD_CHANGES_VALUE: &str = "What the open mod changes, value by value, and which mod wins";
 pub const CTRL_G: &str = "Ctrl+G";
+pub const CTRL_J: &str = "Ctrl+J";
 pub const YOUR_PROPS_AND_RACES_AS_A: &str = "Your props and races as a table: sort, search, edit a cell";
 pub const CTRL_N: &str = "Ctrl+N";
 pub const MAKE_A_NEW_MAP_MOD_HOME: &str = "Make a new map mod (Home: Empty map mod)";
@@ -544,6 +545,44 @@ pub const EDIT_REPORT: &str = "Edit report";
 pub const EDIT_REPORT_NOT_MADE: &str = "The edit report could not be made";
 pub const BROWSER_TAB_HINT: &str = "Press Enter to search the game's models and textures here";
 
+/// The Agents page and the Mod page's version-control row (docs/modding/studio.md, "Agents").
+pub const AGENTS: &str = "Agents";
+pub const CONNECT_AN_AGENT_SEE_WHAT: &str = "Connect an AI agent, see what it did, accept its suggestions";
+pub const AGENTS_SHOW_A_MOD_OPEN_ONE: &str = "Agents work on a mod: open one on Home";
+pub const AGENTS_MAY: &str = "Agents may";
+pub const MODE_READ_ONLY: &str = "Read only";
+pub const MODE_SUGGEST: &str = "Suggest edits";
+pub const MODE_WRITE: &str = "Edit directly";
+pub const MODE_READ_ONLY_LINE: &str = "An agent can look at the mod and change nothing.";
+pub const MODE_SUGGEST_LINE: &str = "An agent's edits wait here until you accept them, one by one.";
+pub const MODE_WRITE_LINE: &str = "An agent's edits are made at once, each one a step of the history. Undo takes them back.";
+pub const AGENT_RIGHTS_NOTE: &str = "An agent on your computer has your rights. Studio limits what its tools do in this mod, not what the agent can do another way.";
+pub const CONNECT_AN_AGENT: &str = "Connect an agent";
+pub const CONNECT_LINE: &str = "Paste this command into your agent's list of MCP servers, or the JSON under it.";
+pub const COPY_COMMAND: &str = "Copy command";
+pub const COPY_AS_JSON: &str = "Copy as JSON";
+pub const STOP_AGENTS: &str = "Stop agents";
+pub const LET_AGENTS_WORK_AGAIN: &str = "Let agents work again";
+pub const STOP_AGENTS_LINE: &str = "Every call of a connected agent is refused until you let it work again.";
+pub const AGENTS_ARE_STOPPED: &str = "Agents are stopped: every call is refused";
+pub const SUGGESTIONS: &str = "Suggestions";
+pub const NO_SUGGESTIONS_WAITING: &str = "No suggestions waiting";
+pub const ACCEPT: &str = "Accept";
+pub const REJECT: &str = "Reject";
+pub const THIS_SESSION: &str = "This session";
+pub const NO_AGENT_YET: &str = "No agent has connected to this mod yet";
+pub const SUGGESTION_ARROWS_LINE: &str = "← → choose Accept or Reject, Enter does it";
+pub const NOT_MADE: &str = "Not made";
+pub const VERSION_CONTROL: &str = "Version control";
+pub const USE_VERSION_CONTROL: &str = "Use version control";
+pub const VERSION_CONTROL_READY: &str = "Ready for git";
+pub const VERSION_CONTROL_NOT_SET: &str = "Not set up · Use version control";
+pub const VERSION_CONTROL_NEEDS: &str = "Needs its lines · Use version control";
+pub const VERSION_CONTROL_NO_REPO: &str = "Files in place · run git init in the folder";
+pub const VERSION_CONTROL_DONE: &str = "Ready for git: run git init in the mod's folder if you have not yet";
+pub const MAKING_THE_EDIT: &str = "Making the edit…";
+pub const STEP: &str = "Step";
+pub const AGENTS_ROW_VALUE: &str = "Connect an agent · what it did · suggestions";
 /// The Changes preview strip over the 3D view (docs/modding/studio.md "Changes").
 pub const PREVIEW_MOVED: &str = "Moved prop: where it stood and where it is";
 pub const PREVIEW_ADDED: &str = "Added prop: no original";
@@ -848,6 +887,7 @@ pub const ALL: &[&str] = &[
     CTRL_D,
     WHAT_THE_OPEN_MOD_CHANGES_VALUE,
     CTRL_G,
+    CTRL_J,
     YOUR_PROPS_AND_RACES_AS_A,
     CTRL_N,
     MAKE_A_NEW_MAP_MOD_HOME,
@@ -977,6 +1017,43 @@ pub const ALL: &[&str] = &[
     COLLISION_DRAWN_BY_MOD,
     COLLISION_ROAD_FLOOR,
     COLLISION_FLOOR_OFF,
+    AGENTS,
+    CONNECT_AN_AGENT_SEE_WHAT,
+    AGENTS_SHOW_A_MOD_OPEN_ONE,
+    AGENTS_MAY,
+    MODE_READ_ONLY,
+    MODE_SUGGEST,
+    MODE_WRITE,
+    MODE_READ_ONLY_LINE,
+    MODE_SUGGEST_LINE,
+    MODE_WRITE_LINE,
+    AGENT_RIGHTS_NOTE,
+    CONNECT_AN_AGENT,
+    CONNECT_LINE,
+    COPY_COMMAND,
+    COPY_AS_JSON,
+    STOP_AGENTS,
+    LET_AGENTS_WORK_AGAIN,
+    STOP_AGENTS_LINE,
+    AGENTS_ARE_STOPPED,
+    SUGGESTIONS,
+    NO_SUGGESTIONS_WAITING,
+    ACCEPT,
+    REJECT,
+    THIS_SESSION,
+    NO_AGENT_YET,
+    SUGGESTION_ARROWS_LINE,
+    NOT_MADE,
+    VERSION_CONTROL,
+    USE_VERSION_CONTROL,
+    VERSION_CONTROL_READY,
+    VERSION_CONTROL_NOT_SET,
+    VERSION_CONTROL_NEEDS,
+    VERSION_CONTROL_NO_REPO,
+    VERSION_CONTROL_DONE,
+    AGENTS_ROW_VALUE,
+    MAKING_THE_EDIT,
+    STEP,
 ];
 
 /// The characters beyond ASCII Studio's words and glyphs use (the faces must have them).

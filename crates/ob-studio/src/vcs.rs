@@ -98,3 +98,60 @@ fn put(dir: &Path, name: &str, lines: &str) -> Result<Outcome, String> {
 pub fn init(dir: &Path) -> Result<Vec<(&'static str, Outcome)>, String> {
     Ok(vec![(".gitattributes", put(dir, ".gitattributes", ATTRIBUTES)?), (".gitignore", put(dir, ".gitignore", IGNORE)?)])
 }
+
+/// How one of the two files stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FileState {
+    /// No such file.
+    Missing,
+    /// The file is there with other lines, without the tool's block (or with an out-of-date one).
+    Other,
+    /// The tool's block is in it as it should be.
+    Ready,
+}
+
+impl FileState {
+    pub fn word(self) -> &'static str {
+        match self {
+            FileState::Missing => "missing",
+            FileState::Other => "needs the lines",
+            FileState::Ready => "ready",
+        }
+    }
+}
+
+/// Where the mod stands for git, without changing anything.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Status {
+    /// `.gitattributes` and `.gitignore`.
+    pub files: Vec<(&'static str, FileState)>,
+    /// The folder that holds the `.git` the mod is in (the mod's own or one above it), when there is one.
+    pub repo: Option<std::path::PathBuf>,
+}
+
+impl Status {
+    /// Both files are as `vcs init` writes them.
+    pub fn ready(&self) -> bool {
+        self.files.iter().all(|(_, s)| *s == FileState::Ready)
+    }
+}
+
+fn state_of(dir: &Path, name: &str, lines: &str) -> FileState {
+    match std::fs::read_to_string(dir.join(name)) {
+        Err(_) => FileState::Missing,
+        Ok(t) if with_block(&t, lines) == t => FileState::Ready,
+        Ok(_) => FileState::Other,
+    }
+}
+
+/// The state of the mod folder `dir`: its two files and the git repository it is in.
+pub fn status(dir: &Path) -> Status {
+    let repo = dir.ancestors().find(|d| d.join(".git").exists()).map(Path::to_path_buf);
+    Status {
+        files: vec![
+            (".gitattributes", state_of(dir, ".gitattributes", ATTRIBUTES)),
+            (".gitignore", state_of(dir, ".gitignore", IGNORE)),
+        ],
+        repo,
+    }
+}

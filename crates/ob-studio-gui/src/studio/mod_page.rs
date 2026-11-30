@@ -42,6 +42,10 @@ pub enum Line {
     Description,
     Files,
     Clashes,
+    /// Make the folder ready for git (`vcs init`), and say where it stands.
+    Vcs,
+    /// Open the Agents page.
+    Agents,
     /// Bring in an old map mod or texture pack (`modpack convert`): where from, then the button.
     ConvertFrom,
     Convert,
@@ -51,12 +55,14 @@ pub enum Line {
     Export,
 }
 
-pub const LINES: [Line; 10] = [
+pub const LINES: [Line; 12] = [
     Line::Name,
     Line::Author,
     Line::Description,
     Line::Files,
     Line::Clashes,
+    Line::Vcs,
+    Line::Agents,
     Line::ConvertFrom,
     Line::Convert,
     Line::Report,
@@ -72,6 +78,8 @@ impl Line {
             Line::Description => words::t(words::DESCRIPTION),
             Line::Files => words::t(words::FILES),
             Line::Clashes => words::t(words::CLASHES),
+            Line::Vcs => words::t(words::VERSION_CONTROL),
+            Line::Agents => words::t(words::AGENTS),
             Line::ConvertFrom => words::t(words::CONVERT_FROM),
             Line::Convert => words::t(words::CONVERT_A_PACK),
             Line::Report => words::t(words::EDIT_REPORT),
@@ -103,6 +111,8 @@ pub struct Data {
     pub in_game: bool,
     pub files: Vec<share::File>,
     pub clashes: Vec<ClashLine>,
+    /// Where the folder stands for git (`vcs status`).
+    pub vcs: ob_studio::vcs::Status,
     pub derived: Vec<Derived>,
     pub ready: Vec<Point>,
     /// The map checks' warnings (the ready list says them in one line).
@@ -189,6 +199,7 @@ pub fn load(maps: &Path, folder: &str, game: Option<&Path>, given: Option<GivenT
         in_game: c.in_game,
         map,
         clashes,
+        vcs: ob_studio::vcs::status(&dir),
         derived,
         ready,
     })
@@ -411,6 +422,11 @@ impl Page {
             Line::Clashes => {
                 let d = self.data.as_ref()?;
                 Some(Act::Go(format!("ob://{}/@changes?mode=clashes", d.folder)))
+            }
+            Line::Vcs => Some(Act::Vcs),
+            Line::Agents => {
+                let d = self.data.as_ref()?;
+                Some(Act::Go(format!("ob://{}/@agents", d.folder)))
             }
             Line::Convert => Some(Act::Convert),
             Line::Report => {
@@ -697,6 +713,21 @@ impl Page {
             y += 26.0;
         }
 
+        // Version control and the Agents page.
+        let vc = match (d.vcs.ready(), &d.vcs.repo) {
+            (true, Some(_)) => words::t(words::VERSION_CONTROL_READY),
+            (true, None) => words::t(words::VERSION_CONTROL_NO_REPO),
+            (false, _) if d.vcs.files.iter().any(|f| f.1 != ob_studio::vcs::FileState::Missing) => words::t(words::VERSION_CONTROL_NEEDS),
+            (false, _) => words::t(words::VERSION_CONTROL_NOT_SET),
+        };
+        let vm = if d.vcs.ready() { Mark::Ok } else { Mark::Info };
+        if row(ui, &mut y, left, Some(Line::Vcs), vm, words::t(words::VERSION_CONTROL), vc, self, drawn) {
+            clicked = Some(Line::Vcs);
+        }
+        if row(ui, &mut y, left, Some(Line::Agents), Mark::Info, words::t(words::AGENTS), words::t(words::AGENTS_ROW_VALUE), self, drawn) {
+            clicked = Some(Line::Agents);
+        }
+
         // Bring in an old map mod or texture pack, and the open mod's edit report.
         let from = if self.convert_from.is_empty() { words::t(words::CONVERT_FROM_HINT).to_string() } else { self.convert_from.clone() };
         if row(ui, &mut y, left, Some(Line::ConvertFrom), Mark::Info, Line::ConvertFrom.label(), &from, self, drawn) {
@@ -822,6 +853,8 @@ impl Page {
 pub enum Act {
     /// Convert the old mod named in the Convert from row, and make the edit report.
     Convert,
+    /// Make the folder ready for git: the command line's `vcs init`.
+    Vcs,
     Report,
     /// Repair the mod's map file (as the command line's `pack repair` does).
     Repair,

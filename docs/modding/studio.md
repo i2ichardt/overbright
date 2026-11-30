@@ -9,7 +9,7 @@
 ```
 overbright-studio [--mod <name|folder>] [--maps <dir>]
 overbright-studio --shot out.png [--size WxH] [--scale F] [--mod <folder>] [--maps <dir>]
-                  [--workspace home|world|races|looks|browser|runs|mod|settings|changes|data] [--input mouse|keyboard|xbox|playstation|deck]
+                  [--workspace home|world|races|looks|browser|runs|mod|settings|changes|data|agents] [--input mouse|keyboard|xbox|playstation|deck]
                   [--focus rail|address|toolbar|left|view|right|bottom] [--drawer] [--files] [--warning]
                   [--find] [--address] [--select N] [--preview N] [--row N] [--places] [--job WORDS]
                   [--right-tab inspector|history|help|browser] [--new-mod NAME] [--tutorial N] [--race-tutorial N]
@@ -39,7 +39,7 @@ to a frame. The game folder is
 | Part | What it is |
 |---|---|
 | Menu bar | File, Edit, View, Go (every place, Changes and Data included), Test, Mod, Help; back and forward (← →); the address bar; Find; the open mod's name with its lamp. Under 1100 points wide, Test and Mod sit in Go and File. |
-| Rail | Home at the top, then the workspaces that make things (MAKE) in the order they shipped, then Mod (SHARE) and Settings at the bottom. With names and Ctrl+number at 850 or more points high, icons only below (the name shows on hover). A workspace never moves and its Ctrl+number is never given to another. Changes (Ctrl+D) and Data (Ctrl+G) are pages that open over World, not rail entries: the Go menu, Home's list of places and Find open them. |
+| Rail | Home at the top, then the workspaces that make things (MAKE) in the order they shipped, then Mod (SHARE) and Settings at the bottom. With names and Ctrl+number at 850 or more points high, icons only below (the name shows on hover). A workspace never moves and its Ctrl+number is never given to another. Changes (Ctrl+D), Data (Ctrl+G) and Agents (Ctrl+J) are pages, not rail entries (Changes and Data open over World, Agents under Mod): the Go menu, Home's list of places and Find open them. |
 | Left panel | The workspace's own (World: the Mod tree). 270 points (230 under 1400 wide), dragged between 180 and 40 % of the width; folds to a 28-point strip under 1400 wide. |
 | Right dock | Inspector, History, Help, Browser (the Mod page's dock holds the Browser only, open from 1400 wide, a drawer under that). 320 points (300 under 1400 wide), 260 to 40 %; under 1180 wide a 28-point strip that opens a 340-point drawer over the view (Esc or B closes it). |
 | Bottom dock | Problems, Log, Jobs, then the workspace's tabs. 20 % of the height (120 to 240); folded to its tab strip under 700 points high (Runs: open at any height, 36 % of it, for its graphs). It spans the view's width only. |
@@ -468,6 +468,33 @@ and Hidden are edited while World has the mod open (they need the city loaded); 
 
 **How Data's output is checked.** `studio::data_tests` draws the Props and Races tables at the six matrix sizes for the mouse, keys and pad, and each edit is checked in the mod's file and as one undo step.
 
+## Agents
+
+Ctrl+J (or `ob://<mod id>/@agents`; the Mod page's Agents row, Go ▸ Agents, Home's list of places and Find) opens
+the Agents page for the open mod. It is the window's side of the MCP server (`overbright-studio-cli mcp`,
+[Studio command-line tool](studio-cli.md#mcp-server)), which lets an AI agent work with Studio's commands.
+
+- **Agents may**: Read only (the default), Suggest edits or Edit directly. Enter or ← → changes it. It sets the
+  command shown below and, once changed, the most a connected agent may do right now: a server never goes above
+  the mode it was started with, and this row can lower it while it runs.
+- **Connect an agent**: the exact command to paste into your agent client's list of MCP servers, and **Copy
+  command** / **Copy as JSON** (the entry for a client's `mcpServers`). The page says plainly that an agent on your
+  computer has your rights: Studio limits what the agent's tools do in this mod (never outside it, never the game's
+  folder), not what the agent can do another way.
+- **Stop agents**: every call of a connected agent is refused until **Let agents work again**.
+- **Suggestions**: in Suggest edits an agent's edit is checked and kept here instead of made. Each shows what it
+  changes and has **Accept** and **Reject** (← → choose, Enter does it, or click). Accept makes the same edit as one
+  step of the history, authored by the agent (Ctrl+Z takes it back); an edit the mod has moved away from is refused
+  with the reason and stays until rejected.
+- **This session**: what the latest connected agent did: each tool call with its result and, for an edit, the
+  history step it made, and your decisions on its suggestions. The page reads the mod's `.editor/` folder every second.
+
+The command line has the same: `agents show`, `agents stop`, `agents resume`, `agents mode`, `suggestions accept`
+and `suggestions reject`.
+
+**How the Agents page's output is checked.** `studio::agents_tests` draws it at the matrix sizes for the mouse,
+keys and pad, and makes a suggestion's accept, a reject, Stop and the mode as the page does.
+
 ## The Mod page
 
 Ctrl+0 (SHARE ▸ Mod, `ob://<mod id>/@mod`) shows the open mod as you share it:
@@ -480,6 +507,11 @@ Ctrl+0 (SHARE ▸ Mod, `ob://<mod id>/@mod`) shows the open mod as you share it:
   files (`.editor/` and every other name starting with a dot) are never shared.
 - **Clashes**: the values another mod in your game gives too, each with who wins (read-only). Enter opens
   Changes on its Clashes view.
+- **Version control**: Enter (**Use version control**) writes a `.gitattributes` and a `.gitignore` into the mod's
+  folder (`vcs init`) so the mod lives in git: text files pinned to line feeds, images and sounds binary, and
+  `.editor/` and `work/` kept out. The row says where the folder stands (`vcs status`): not set up, needs its
+  lines, files in place (run `git init` in the folder), or ready for git. Studio runs no git itself.
+- **Agents**: Enter opens the Agents page.
 - **Convert from** and **Convert**: type the folder or `.zip` of an older map mod or Overbright texture pack and
   Convert makes a mod pack (`.obpk`) in the `exports` folder, as `overbright-studio-cli modpack convert` does. It
   refuses the game's own folder, as the old mod and as where the pack goes. Textures made from the original game's
@@ -550,6 +582,7 @@ letters are the tools' keys and typing here (the launcher keeps Q E, Space and R
 | – | Ctrl+L, Ctrl+Shift+C | Show the address to edit or paste; copy it |
 | – | Ctrl+D | Changes |
 | – | Ctrl+G | Data |
+| – | Ctrl+J | Agents |
 | – | Ctrl+N | New mod |
 | – (Home's card) | F1 | The tutorial's step; starts the tutorial |
 

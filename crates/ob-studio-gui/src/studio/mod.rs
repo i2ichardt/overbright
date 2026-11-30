@@ -6,6 +6,7 @@
 //! * [`focus`]: the shell's own controls as the keys and the pad reach them, inside an area.
 //! * [`inside`]: the keys and the pad inside an area, Find's entries, the places behind ←.
 //! * [`nav`]: the areas, the key table, the pad's buttons, Esc / B and the legend row's rule.
+//! * [`agents`]: the Agents page (connect an agent, what it did, its suggestions, Stop).
 //! * [`address`]: `ob://` addresses of items and screens, back and forward.
 //! * [`browser`]: the Browser workspace (the game's models and textures by name, and where each is used).
 //! * [`looks`]: the Looks workspace (the mod's painted textures, a search over the region's, before and after, and the
@@ -22,6 +23,7 @@
 //! * [`world`]: the World and Races workspaces: the map editor hosted in the window.
 
 pub mod address;
+pub mod agents;
 pub mod browser;
 pub mod changes;
 pub mod data;
@@ -48,6 +50,8 @@ pub mod world;
 
 pub use shell::Studio;
 
+#[cfg(test)]
+mod agents_tests;
 #[cfg(test)]
 mod browser_tests;
 #[cfg(test)]
