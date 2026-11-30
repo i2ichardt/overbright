@@ -571,7 +571,8 @@ ok=1
   exit, a panic line (`panicked at`, `[PANIC`) or the game's "could not
   open a window" line (it then exits with 0) is a failure, one within 10 s
   a failed start; the window comes back on the failure screen. A normal end
-  closes the launcher. Closing the window while the game runs waits for it.
+  closes the launcher (it does not come back, so nothing can start the game again; a tried pack's run is the
+  exception: the launcher returns to the Mods page). Closing the window while the game runs waits for it.
 - Logs: `logs/launcher-<UTC time>.log` (newest 5 kept; the game's
   `game-*.log` are its own): the command, and the end ("exit code 101 …
   (a failed start)"). For a plain run the game writes its own log
