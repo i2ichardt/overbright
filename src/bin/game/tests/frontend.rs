@@ -272,8 +272,15 @@ fn front_end_screens() {
     game.mode = game.icon_menu(MenuKind::CustomizeCategory);
     let custom = game.profile.as_ref().map(|p| p.car.clone());
     // Customize's Back: its car select again (0x55BE00 → 0x5377B0),
-    // whose Back is UI_Main (through the save point when changed).
+    // whose Back is UI_Main (through the save point when changed). Back
+    // plays FORWARD too (0x55E530) and leaves on its 0xE1FDE1D1.
     game.menu_key(Key::Back).unwrap();
+    assert!(
+        matches!(&game.mode, Mode::Menu(Menu::Icons(m, MenuKind::CustomizeCategory)) if m.forward.is_some_and(|f| f.1.is_none()))
+    );
+    let left = game.icon_forward_left().unwrap();
+    assert!(left > 100.0 && left <= 140.0 / 1.2 + 0.01, "{left}");
+    game.icon_forward_finish();
     assert!(matches!(&game.mode, Mode::Menu(Menu::CarLot(l)) if l.state == LotState::Customize));
     game.menu_key(Key::Back).unwrap();
     if matches!(game.mode, Mode::Menu(Menu::McMessage(..))) {

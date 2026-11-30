@@ -57,11 +57,15 @@ impl Game {
     pub(crate) fn icon_forward_finish(&mut self) {
         let Mode::Menu(Menu::Icons(m, kind)) = &mut self.mode else { return };
         let Some((_, action)) = m.forward else { return };
-        let kind = *kind;
+        let (kind, at) = (*kind, m.selected);
         if let Mode::Menu(Menu::Icons(m, _)) = &mut self.mode {
             m.forward = None;
         }
-        if let Err(e) = self.act(action, kind) {
+        let done = match action {
+            Some(action) => self.act(action, kind),
+            None => self.icons_back(kind, at),
+        };
+        if let Err(e) = done {
             log::warn!("icon menu {kind:?}: {action:?} after FORWARD: {e:#}");
         }
     }
