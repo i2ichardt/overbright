@@ -62,6 +62,8 @@
 # there is none; LINUX_STUDIO, default $CARGO_TARGET_DIR/<profile>/overbright-studio, draws the reference):
 #   s_start     `overbright-studio.exe --shot` (Home, the same maps folder, 1280x720) on Vulkan: as e_start
 # Every log is grepped for panic / validation-error lines (any one fails its step).
+# rc 137 from Wine after the program's own exit (wine_exit_note.c, "Wine's end of a finished program" below) counts
+# as the status the program exited with; the line "wine_exit_kills:" lists those runs.
 # Tolerance (pixdiff): at most $WINE_TOL_PIXELS pixels differ (default 64) and no channel by more than
 # $WINE_TOL_DIFF (default 4). Measured 2026-11-12: Wine+winevulkan on RADV gives byte-identical images
 # (0 pixels) for every default target; the margin covers the Linux gate's known 1-4 px quirk (channel diff 1).
@@ -140,7 +142,31 @@ wp() {
   [ ${#w} -ge 250 ] && w=$z
   printf '%s\n' "$w"
 }
-FAIL=() XFAIL=()
+FAIL=() XFAIL=() REAPED=()
+# Wine's end of a finished program: once a Windows program has closed its wineserver connection on its way out,
+# the server sends its Unix process SIGKILL if it is still there about 0.5 s later (server/process.c,
+# process_sigkill); on a busy machine the C library's exit handlers (the Vulkan driver's) can take that long, so a
+# program that did all its work and exited with 0 comes back as rc 137. NOTE_SO (wine_exit_note.c, built with cc
+# below; empty without cc) is preloaded into every wrun: exit() writes the status it was given to the run's
+# OUTDIR/tmp/NAME/exit-note/<pid> first. rc 137 with the program's own note counts as that status (listed at the
+# end, "wine_exit_kills:"); rc 137 without one (killed before it exited) stays 137.
+NOTE_SO=""
+# exit_note DIR EXE: the status EXE's process wrote to DIR on its way out (empty: none, or more than one).
+exit_note() {
+  local s; s=$(cat "$1"/* 2> /dev/null | awk -v e="exe=$(basename "$2")" '$2 == e && $1 ~ /^status=[0-9]+$/ { print substr($1, 8) }')
+  [ "$(printf '%s' "$s" | grep -c .)" = 1 ] && printf '%s\n' "$s"
+}
+# build_note: NOTE_SO from wine_exit_note.c (OUTDIR/wine_exit_note.so); stays empty without cc, or when OUTDIR has a
+# space or a colon (LD_PRELOAD splits on them). Says which.
+build_note() {
+  local so="$O/wine_exit_note.so"
+  case $O in *[\ :]*) say "exit notes: off (OUTDIR has a space or a colon): a Wine kill after exit stays rc 137"; return ;; esac
+  if command -v cc > /dev/null && cc -O2 -shared -fPIC -o "$so" "$HERE/wine_exit_note.c" -ldl > "$O/wine_exit_note.log" 2>&1; then
+    NOTE_SO=$so; say "exit notes: on ($so)"
+  else
+    say "exit notes: off (no cc, or it failed: $O/wine_exit_note.log): a Wine kill after exit stays rc 137"
+  fi
+}
 # wrun NAME TIMEOUT EXE ARGS…: one Wine run (log OUTDIR/NAME.log) with the variables in WENV, waited for
 # by PID; sets RC, BAD, SECS.
 WENV=()
@@ -148,10 +174,16 @@ wrun() {
   local name=$1 to=$2 exe=$3; shift 3
   mkdir -p "$TMPD/$name"
   local tw; tw=$(wp "$TMPD/$name")
+  local note="$TMPD/$name/exit-note"; rm -rf "$note"; mkdir -p "$note"
+  local pre=(OB_WINE_EXIT_NOTE="$note"); [ -n "$NOTE_SO" ] && pre+=(LD_PRELOAD="$NOTE_SO${LD_PRELOAD:+ $LD_PRELOAD}")
   local t=$(date +%s)
-  W "${WENV[@]}" NFSU2_ROOT="$ROOT_W" OB_PRIVATE="$PRIV_W" XDG_DATA_HOME="$tw" TMP="$tw" TEMP="$tw" NFSU2_HEADLESS_ONLY=1 NFSU2_SHOT_CLOCK=${SHOT_CLOCK-0} \
+  W "${WENV[@]}" "${pre[@]}" NFSU2_ROOT="$ROOT_W" OB_PRIVATE="$PRIV_W" XDG_DATA_HOME="$tw" TMP="$tw" TEMP="$tw" NFSU2_HEADLESS_ONLY=1 NFSU2_SHOT_CLOCK=${SHOT_CLOCK-0} \
     RUST_LOG="${RUST_LOG:-info},naga=warn,wgpu_hal=warn,wgpu_core=warn" timeout "$to" wine "$exe" "$@" > "$O/$name.log" 2>&1 &
   wait $!; RC=$?
+  if [ $RC = 137 ]; then
+    local st; st=$(exit_note "$note" "$exe")
+    [ -n "$st" ] && { REAPED+=("$name($st)"); RC=$st; }
+  fi
   SECS=$(( $(date +%s) - t ))
   BAD=$(ck_bad "$O/$name.log")
 }
@@ -484,6 +516,11 @@ if [ "$ENVCHECK" = 1 ]; then
 # NFSU2_HEADLESS_ONLY, as the game does, else its title-screen line). The launcher (overbright.exe) starts the
 # game beside it, whose log goes into the launcher's data folder (NFSU2_DATA_DIR, a Z: path).
 exe=$1; shift
+# Wine's SIGKILL after the program's exit (the note written, then killed), and a kill before it (no note).
+case $exe in
+  *reaped.exe) printf 'status=0 exe=reaped.exe\n' > "$OB_WINE_EXIT_NOTE/$$"; kill -9 $$ ;;
+  *killed.exe) kill -9 $$ ;;
+esac
 out=/dev/stdout
 case $exe in
   *overbright.exe) d=$(printf '%s' "${NFSU2_DATA_DIR#Z:}" | tr '\\' /); mkdir -p "$d/logs"; out="$d/logs/game-stand-in.log" ;;
@@ -508,9 +545,10 @@ EOF
   PATH="$SB:$PATH"
   # A display name no X server has: nothing (xdotool's Enter included) can reach a real one.
   DNUM=none
-  : > "$O/exe/game.exe"; : > "$O/exe/overbright.exe"
+  : > "$O/exe/game.exe"; : > "$O/exe/overbright.exe"; : > "$O/exe/reaped.exe"; : > "$O/exe/killed.exe"
   ROOT_W='Z:\game' PRIV_W='Z:\private'
   trap cleanup EXIT
+  build_note
   check_window "$O/exe/game.exe"
   check_play "$O/exe/overbright.exe"
   ( unset NFSU2_HEADLESS_ONLY; WENV=(); wrun env_headless 60 "$O/exe/game.exe" --version )
@@ -530,6 +568,18 @@ EOF
   done
   ok=ok; grep -qx 'env: NFSU2_HEADLESS_ONLY=1' "$O/env_headless.log" || ok=no
   result env_headless $ok "$(grep -m1 -o 'NFSU2_HEADLESS_ONLY=.*' "$O/env_headless.log")"
+  # rc 137 after the program's own exit (its note) is its exit status; rc 137 before it (no note) stays a failure.
+  WENV=(); wrun env_exit_reaped 60 "$O/exe/reaped.exe"; ok=ok; [ "$RC" = 0 ] || ok=no
+  result env_exit_reaped $ok "rc=$RC (killed after it exited with 0: must count as 0)"
+  WENV=(); wrun env_exit_killed 60 "$O/exe/killed.exe"; ok=ok; [ "$RC" = 137 ] || ok=no
+  result env_exit_killed $ok "rc=$RC (killed before it exited: must stay 137)"
+  # The note itself: exit() in a process with the preload writes the status it was given (when cc built it).
+  if [ -n "$NOTE_SO" ]; then
+    mkdir -p "$O/tmp/note-probe"; rm -f "$O/tmp/note-probe"/*
+    LD_PRELOAD="$NOTE_SO" OB_WINE_EXIT_NOTE="$O/tmp/note-probe" bash -c 'exit 3'
+    ok=ok; [ "$(exit_note "$O/tmp/note-probe" bash)" = 3 ] || ok=no
+    result env_exit_note $ok "exit 3 under the preload: note $(cat "$O/tmp/note-probe"/* 2> /dev/null | head -1)"
+  fi
   # Self-test of the evidence copy (selfcheck.sh): a faked failed step with a log and a work folder.
   if [ -n "${WINE_EVIDENCE_FAKE:-}" ]; then
     mkdir -p "$O/fake_step"; echo "fake log" > "$O/fake_step.log"; echo "fake screen" > "$O/fake_step/screen.txt"; : > "$O/fake_step/a.png"
@@ -603,6 +653,7 @@ DNUM=$(tr -dc '0-9' < "$O/xvfb.display")
 { [ -n "$DNUM" ] && kill -0 $XPID 2> /dev/null; } || { kill $XPID 2> /dev/null; skip "Xvfb did not start ($O/xvfb.log)"; }
 trap cleanup EXIT
 mkdir -p "$O/xdg"; chmod 700 "$O/xdg"
+build_note
 t=$(date +%s)
 W wineboot -i > "$O/wineboot.log" 2>&1 &
 wait $!; rc=$?
@@ -764,6 +815,7 @@ if command -v xdotool > /dev/null; then
 fi
 SECS=$(( $(date +%s) - T0 ))
 say "step_seconds: ${DURS[*]}"
+[ ${#REAPED[@]} = 0 ] || say "wine_exit_kills: ${REAPED[*]} (rc 137 from Wine after the program's own exit: its status counted)"
 X=""; [ ${#XFAIL[@]} -gt 0 ] && X=" xfail: ${XFAIL[*]};"
 if [ ${#FAIL[@]} = 0 ]; then say "WINE_SMOKE: PASS (${X# } $SECS s)"; exit 0; fi
 E=""; [ ${#EVID[@]} -gt 0 ] && E=" evidence: ${EVID[*]};"
