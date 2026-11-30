@@ -176,14 +176,26 @@ pub fn set_enabled(dir: &Path, folder: &str, on: bool) -> Result<()> {
     if on {
         list.push(folder.to_string());
     }
+    write_list(dir, &list)
+}
+
+fn write_list(dir: &Path, list: &[String]) -> Result<()> {
     std::fs::create_dir_all(dir)?;
     let mut text = String::from("# Map mods in use, applied in this order (one folder name a line).\n");
     for f in list {
-        text.push_str(&f);
+        text.push_str(f);
         text.push('\n');
     }
     std::fs::write(dir.join(ENABLED), text)?;
     Ok(())
+}
+
+/// The mods in use in `order` (weakest first); names that are not valid folder names are refused.
+pub fn set_order(dir: &Path, order: &[String]) -> Result<()> {
+    for f in order {
+        ensure!(valid_id(f), "`{f}` is not a map mod folder name");
+    }
+    write_list(dir, order)
 }
 
 /// The mod folders under `dir` (those with a `map.obmap`), sorted.

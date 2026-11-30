@@ -173,6 +173,8 @@ pub const ONLY_EDITED: &str = "Only edited";
 pub const RESET: &str = "Reset";
 pub const REMOVE: &str = "Remove";
 pub const SHOW_IN_CLASHES: &str = "Show in Clashes";
+pub const TAKE_THEIRS: &str = "Take theirs";
+pub const KEEP_YOURS: &str = "Keep yours";
 pub const NOTHING_OF_YOURS_LOSES_EVERY_VALUE: &str = "Nothing of yours loses: every value you give is used in your game";
 pub const NOTHING_CHANGED_YET_THE_ORIGINAL_EVERYWHERE: &str = "Nothing changed yet: the original everywhere";
 pub const NO_VALUES_DIFFER: &str = "No values differ";
@@ -542,6 +544,8 @@ pub const ALL: &[&str] = &[
     RESET,
     REMOVE,
     SHOW_IN_CLASHES,
+    TAKE_THEIRS,
+    KEEP_YOURS,
     NOTHING_OF_YOURS_LOSES_EVERY_VALUE,
     NOTHING_CHANGED_YET_THE_ORIGINAL_EVERYWHERE,
     NO_VALUES_DIFFER,

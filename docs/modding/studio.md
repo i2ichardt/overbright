@@ -167,7 +167,16 @@ A mode is only shown when it has something to show. *Reset* (in This mod and Cla
 prop's position goes back to its original place; a heading (whose original is in the game's files) or a hidden prop
 takes the edit out. For an added prop or a race the button is *Remove*. ↑ ↓ (the D-pad) move between rows; Shift+↓ or Enter (A) picks several, and Reset in the
 row's menu (Shift+F10, X) takes them back in one step. Every Reset is a step of the mod's history: Ctrl+Z takes it
-back. The selected row's details show the step that last changed it, with *Show in History*; *Show in World* and
+back.
+
+A value of yours that another enabled mod beats (it is below that mod in the load order) has two more actions, in the
+row and in the row's menu (Shift+F10, X): *Take theirs* takes this mod's edit of the whole item out, as one step of the
+mod's history, so the other mod's value is the one in the game; *Keep yours* moves this mod just above the winner in the
+load order (`enabled.txt`), so its values win; that changes the load order for every value the two share, and the note
+says so. Both are one undo step: Ctrl+Z puts the history, or the load order file, back byte for byte, Ctrl+Y does it
+again. They are offered while the mod is on; looking at the page never changes a mod.
+
+The selected row's details show the step that last changed it, with *Show in History*; *Show in World* and
 *Show in Races* go to the item's address. The rows are the asset format's layering
 answer (`ob_studio::changes`): each prop edit is a placement item, each race a race item, merged through the
 enabled mods with the pack of every field.
