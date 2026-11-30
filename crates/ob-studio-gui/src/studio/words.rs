@@ -157,6 +157,10 @@ pub const TEXTURES: &str = "Textures";
 pub const EXPORT_GLTF: &str = "Export glTF";
 pub const BRING_BACK: &str = "Bring back";
 pub const THIS_MOD: &str = "This mod";
+/// Looks: the before / after switches under the texture's picture.
+pub const SLIDER: &str = "Slider";
+pub const SIDE_BY_SIDE: &str = "Side by side";
+pub const SWAP_SIDES: &str = "Swap sides";
 pub const HISTORY_STEP: &str = "History step";
 pub const COMPARE_VERSIONS: &str = "Compare versions";
 pub const CLASHES: &str = "Clashes";
@@ -760,6 +764,9 @@ pub const ALL: &[&str] = &[
     EXPORT_GLTF,
     BRING_BACK,
     THIS_MOD,
+    SLIDER,
+    SIDE_BY_SIDE,
+    SWAP_SIDES,
     HISTORY_STEP,
     COMPARE_VERSIONS,
     CLASHES,

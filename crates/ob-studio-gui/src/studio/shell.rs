@@ -557,6 +557,16 @@ impl Studio {
         Err("not a screen".into())
     }
 
+    /// The pad's left stick, `x` in -1..1 (polled): on Looks it moves the before / after divider; elsewhere it does
+    /// nothing. True when something moved (a redraw is wanted).
+    pub fn stick(&mut self, x: f32, kind: InputKind) -> bool {
+        if !self.on_looks_rows() || !self.looks.stick(x) {
+            return false;
+        }
+        self.nav.input = kind;
+        true
+    }
+
     /// A pad button.
     pub fn pad(&mut self, b: Pad, kind: InputKind) {
         if self.new_mod.is_some() {
@@ -687,8 +697,10 @@ impl Studio {
             let handled = match b {
                 Pad::Up => Some(self.looks.step_focus(-1)).map(|_| None),
                 Pad::Down => Some(self.looks.step_focus(1)).map(|_| None),
-                Pad::Left => Some(self.looks.step_button(-1)).map(|_| None),
-                Pad::Right => Some(self.looks.step_button(1)).map(|_| None),
+                // ◀ ▶ move the before / after divider; X chooses which of the three buttons A presses.
+                Pad::Left => Some(self.looks.nudge(-looks::STEP)).map(|_| None),
+                Pad::Right => Some(self.looks.nudge(looks::STEP)).map(|_| None),
+                Pad::X => Some(self.looks.step_button(1)).map(|_| None),
                 Pad::A => Some(self.looks.activate()),
                 _ => None,
             };
@@ -1600,6 +1612,12 @@ impl Studio {
         let mut pick_cancel = false;
         let mut blank_key = false;
         let mut pick_key = false;
+        // The before / after divider's keys: arrows and Home / End (while the search field is empty; with Ctrl always,
+        // as the field keeps the plain ones for its cursor), Ctrl+R swaps the sides, Ctrl+T slider or side by side.
+        let divider_free = looks_rows && self.looks.query.is_empty();
+        let mut divider_keys: Vec<(egui::Key, bool)> = vec![];
+        let mut swap_key = false;
+        let mut layout_key = false;
         let runs_rows = self.nav.workspace == Workspace::Runs && self.runs.row_focused(&self.ctx);
         let mut runs_steps: Vec<i32> = vec![];
         let mut runs_key = None;
@@ -1668,6 +1686,27 @@ impl Studio {
                 if looks_rows && modifiers.command && !modifiers.alt && !modifiers.shift =>
             {
                 blank_key = true;
+                false
+            }
+            egui::Event::Key { key, pressed: true, modifiers, .. }
+                if looks_rows
+                    && !modifiers.alt
+                    && matches!(key, egui::Key::ArrowLeft | egui::Key::ArrowRight | egui::Key::Home | egui::Key::End)
+                    && (divider_free || modifiers.command) =>
+            {
+                divider_keys.push((*key, modifiers.shift));
+                false
+            }
+            egui::Event::Key { key: egui::Key::R, pressed: true, modifiers, .. }
+                if looks_rows && modifiers.command && !modifiers.alt && !modifiers.shift =>
+            {
+                swap_key = true;
+                false
+            }
+            egui::Event::Key { key: egui::Key::T, pressed: true, modifiers, .. }
+                if looks_rows && modifiers.command && !modifiers.alt && !modifiers.shift =>
+            {
+                layout_key = true;
                 false
             }
             egui::Event::Key { key: egui::Key::P, pressed: true, modifiers, .. }
@@ -1811,6 +1850,25 @@ impl Studio {
         if pick_cancel {
             self.nav.input = InputKind::Keyboard;
             self.command(Command::Back, None);
+        }
+        for (key, shift) in divider_keys {
+            self.nav.input = InputKind::Keyboard;
+            self.nav.level = Level::Row;
+            let step = if shift { looks::BIG_STEP } else { looks::STEP };
+            match key {
+                egui::Key::ArrowLeft => _ = self.looks.nudge(-step),
+                egui::Key::ArrowRight => _ = self.looks.nudge(step),
+                egui::Key::Home => self.looks.to_end(false),
+                _ => self.looks.to_end(true),
+            }
+        }
+        if swap_key {
+            self.nav.input = InputKind::Keyboard;
+            self.looks.swap_sides();
+        }
+        if layout_key {
+            self.nav.input = InputKind::Keyboard;
+            self.looks.toggle_layout();
         }
         if blank_key {
             self.nav.input = InputKind::Keyboard;

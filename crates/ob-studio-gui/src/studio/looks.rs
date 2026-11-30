@@ -93,6 +93,50 @@ pub struct Drawn {
     pub buttons: Vec<Rect>,
     pub strip: Option<Rect>,
     pub pictures: Vec<Rect>,
+    /// The divider view: where the divider is and what each side drew (the texture ids).
+    pub slider: Option<SliderDrawn>,
+    /// The two small switches under the picture (swap sides, slider or side by side).
+    pub switches: Vec<Rect>,
+}
+
+/// What the divider view drew.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SliderDrawn {
+    /// The picture's frame.
+    pub frame: Rect,
+    /// The divider's x on the screen.
+    pub divider_x: f32,
+    /// The texture on the left of the divider and the one on the right (None: nothing to show there).
+    pub left: Option<egui::TextureId>,
+    pub right: Option<egui::TextureId>,
+    /// The texture of the original and of the mod's version.
+    pub original: Option<egui::TextureId>,
+    pub mine: Option<egui::TextureId>,
+}
+
+/// The Ctrl+letter keys the Looks page itself takes (Ctrl+B blank, Ctrl+P pick, Ctrl+R swap sides, Ctrl+T slider or side
+/// by side; `shell.rs` reads them). None may be a shell command's key (`nav::key_command`): a test checks.
+pub const CTRL_KEYS: [egui::Key; 4] = [egui::Key::B, egui::Key::P, egui::Key::R, egui::Key::T];
+
+/// How far an arrow key or a pad press moves the divider, and Shift+arrow.
+pub const STEP: f32 = 0.05;
+pub const BIG_STEP: f32 = 0.25;
+
+/// The two halves of a picture cut at `split` (0..1): the screen rectangle and the part of the image
+/// (uv) of the left and of the right half. Both halves cut the same image rectangle, so both versions share one
+/// pixel scale and one filter. A half with no width is left out.
+pub fn halves(pic: Rect, split: f32) -> [Option<(Rect, Rect)>; 2] {
+    let s = split.clamp(0.0, 1.0);
+    let x = pic.left() + pic.width() * s;
+    let uv = |a: f32, b: f32| Rect::from_min_max(pos2(a, 0.0), pos2(b, 1.0));
+    let l = (s > 0.0).then(|| (Rect::from_min_max(pic.min, pos2(x, pic.bottom())), uv(0.0, s)));
+    let r = (s < 1.0).then(|| (Rect::from_min_max(pos2(x, pic.top()), pic.max), uv(s, 1.0)));
+    [l, r]
+}
+
+/// The divider's place for a pointer at `x` over `pic`.
+pub fn split_at(pic: Rect, x: f32) -> f32 {
+    if pic.width() <= 0.0 { 0.5 } else { ((x - pic.left()) / pic.width()).clamp(0.0, 1.0) }
 }
 
 pub struct Page {
@@ -101,6 +145,12 @@ pub struct Page {
     pub focus: usize,
     /// The button the pad's A presses.
     pub button: Button,
+    /// Where the before / after divider is across the picture (0 = left edge, 1 = right edge).
+    pub split: f32,
+    /// The mod's version on the left of the divider and the original on the right.
+    pub swapped: bool,
+    /// The two versions side by side instead of one picture with a divider.
+    pub side_by_side: bool,
     index: Option<(Signature, Index)>,
     rows: Vec<Row>,
     rows_for: Option<(Signature, String, String)>,
@@ -133,6 +183,9 @@ impl Page {
             query: String::new(),
             focus: 0,
             button: Button::Open,
+            split: 0.5,
+            swapped: false,
+            side_by_side: false,
             index: None,
             rows: vec![],
             rows_for: None,
@@ -183,6 +236,37 @@ impl Page {
         let i = Button::ALL.iter().position(|b| *b == self.button).unwrap_or(0) as i32;
         self.button = Button::ALL[(i + d).rem_euclid(Button::ALL.len() as i32) as usize];
         true
+    }
+
+    /// Move the divider by `d` of the picture's width (arrow keys, the pad, the stick); false at an end.
+    pub fn nudge(&mut self, d: f32) -> bool {
+        let to = (self.split + d).clamp(0.0, 1.0);
+        let moved = (to - self.split).abs() > f32::EPSILON;
+        self.split = to;
+        moved
+    }
+
+    /// The divider to the left end (`false`: the mod's version fills the picture) or the right end (`true`: the original does).
+    pub fn to_end(&mut self, right: bool) {
+        self.split = if right { 1.0 } else { 0.0 };
+    }
+
+    /// Put the original on the other side of the divider.
+    pub fn swap_sides(&mut self) {
+        self.swapped = !self.swapped;
+    }
+
+    /// Slider or side by side.
+    pub fn toggle_layout(&mut self) {
+        self.side_by_side = !self.side_by_side;
+    }
+
+    /// The pad's stick, `x` in -1..1: the divider follows it at a speed (a dead zone keeps a resting stick still).
+    pub fn stick(&mut self, x: f32) -> bool {
+        if x.abs() < 0.3 {
+            return false;
+        }
+        self.nudge(x * STEP * 0.6)
     }
 
     pub fn focused(&self) -> Option<&Row> {
@@ -566,9 +650,7 @@ impl Page {
             let secs = ix.texture_sections(i);
             Some((used, secs))
         });
-        // The two pictures: the game's original and the mod's, side by side.
-        let room_h = (top_of_buttons - r.top() - pad * 2.0 - 22.0).max(40.0);
-        let side = PREVIEW.min(room_h).min(((r.width() * 0.56) - pad * 2.0 - 8.0) / 2.0).max(56.0);
+        // The two pictures: the game's original and the mod's, as one picture with a divider (or side by side).
         let ctx = ui.ctx().clone();
         let mut budget = 2;
         let orig = self.original(&ctx, src, row.id.hash, TEX_PREVIEW_PX, &mut budget);
@@ -576,34 +658,80 @@ impl Page {
             Some(_) => self.mine(&ctx, src, row.id, TEX_PREVIEW_PX, &mut budget),
             None => None,
         };
-        let o_rect = Rect::from_min_size(pos2(r.left() + pad, r.top() + pad + 20.0), vec2(side, side));
-        let m_rect = Rect::from_min_size(o_rect.right_top() + vec2(8.0, 0.0), vec2(side, side));
-        clip.text(o_rect.left_top() - vec2(0.0, 4.0), Align2::LEFT_BOTTOM, words::t(words::ORIGINAL), font(LABEL, 13.0), rgb(t.dim));
-        clip.text(m_rect.left_top() - vec2(0.0, 4.0), Align2::LEFT_BOTTOM, words::t(words::THIS_MOD), font(LABEL, 13.0), rgb(t.dim));
-        frame_picture(&clip, o_rect, orig, false);
-        frame_picture(&clip, m_rect, mine, false);
-        if row.painted.is_none() {
-            clip.text(m_rect.center(), Align2::CENTER_CENTER, words::t(words::NOT_PAINTED_YET), font("body", 13.0), rgb(t.dim));
-        } else if mine.is_none() {
-            super::browser::no_picture_mark(&clip, m_rect, rgb(t.dim));
-        }
-        // The blank canvas's faint guide over the mod's picture (made from the original's pixels, only ever drawn).
-        if row.painted == Some(Origin::Blank)
-            && let Some(o) = src.world.textures.get(&row.id.hash)
-            && let Some(g) = looks::guide::outline(o.width, o.height, &o.decode_rgba())
-            && let Some(img) = thumb_image_at(o.width, o.height, &g, TEX_PREVIEW_PX)
-        {
-            let key = format!("guide:{:08x}", row.id.hash);
-            if !self.pics.contains_key(&key) {
-                let h = ctx.load_texture(format!("looks-{key}"), img, egui::TextureOptions::LINEAR);
-                self.pics.insert(key.clone(), Some(h));
+        let (aw, ah) = match src.world.textures.get(&row.id.hash) {
+            Some(t) if t.width > 0 && t.height > 0 => (t.width as f32, t.height as f32),
+            _ => (row.size.0.max(1) as f32, row.size.1.max(1) as f32),
+        };
+        let switches_h = 28.0;
+        let room_h = (top_of_buttons - r.top() - pad * 2.0 - 22.0 - switches_h).max(40.0);
+        let side_w = |n: f32| ((r.width() * 0.56) - pad * 2.0 - 8.0).max(56.0) / n;
+        let (o_rect, m_rect, pic) = if self.side_by_side {
+            let side = PREVIEW.min(room_h).min(side_w(2.0)).max(56.0);
+            let (w, h) = fit(aw, ah, side, side);
+            let o = Rect::from_min_size(pos2(r.left() + pad, r.top() + pad + 20.0), vec2(w, h));
+            let m = Rect::from_min_size(o.right_top() + vec2(8.0, 0.0), vec2(w, h));
+            (o, m, Rect::from_min_max(o.min, m.max))
+        } else {
+            let (w, h) = fit(aw, ah, (PREVIEW * 2.0).min(side_w(1.0)).max(112.0), (PREVIEW * 2.0).min(room_h).max(56.0));
+            let p = Rect::from_min_size(pos2(r.left() + pad, r.top() + pad + 20.0), vec2(w, h));
+            (p, p, p)
+        };
+        let guide = (row.painted == Some(Origin::Blank))
+            .then(|| src.world.textures.get(&row.id.hash))
+            .flatten()
+            .and_then(|o| looks::guide::outline(o.width, o.height, &o.decode_rgba()).and_then(|g| thumb_image_at(o.width, o.height, &g, TEX_PREVIEW_PX)))
+            .and_then(|img| {
+                // The blank canvas's faint guide over the mod's picture (made from the original's pixels, only ever drawn).
+                let key = format!("guide:{:08x}", row.id.hash);
+                if !self.pics.contains_key(&key) {
+                    let h = ctx.load_texture(format!("looks-{key}"), img, egui::TextureOptions::LINEAR);
+                    self.pics.insert(key.clone(), Some(h));
+                }
+                self.pics.get(&key).and_then(|h| h.as_ref().map(|h| h.id()))
+            });
+        let not_painted = |clip: &egui::Painter, half: Rect| {
+            if row.painted.is_none() {
+                clip.text(half.center(), Align2::CENTER_CENTER, words::t(words::NOT_PAINTED_YET), font("body", 13.0), rgb(t.dim));
+            } else if mine.is_none() {
+                super::browser::no_picture_mark(clip, half, rgb(t.dim));
             }
-            if let Some(Some(h)) = self.pics.get(&key) {
-                clip.image(h.id(), m_rect.shrink(1.0), Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0)), egui::Color32::WHITE);
+        };
+        if self.side_by_side {
+            clip.text(o_rect.left_top() - vec2(0.0, 4.0), Align2::LEFT_BOTTOM, words::t(words::ORIGINAL), font(LABEL, 13.0), rgb(t.dim));
+            clip.text(m_rect.left_top() - vec2(0.0, 4.0), Align2::LEFT_BOTTOM, words::t(words::THIS_MOD), font(LABEL, 13.0), rgb(t.dim));
+            frame_picture(&clip, o_rect, orig, false);
+            frame_picture(&clip, m_rect, mine, false);
+            not_painted(&clip, m_rect);
+            if let Some(g) = guide {
+                clip.image(g, m_rect.shrink(1.0), Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0)), egui::Color32::WHITE);
             }
+            drawn.pictures.push(o_rect);
+            drawn.pictures.push(m_rect);
+        } else {
+            self.slider(ui, &clip, pic, orig, mine, guide, &not_painted, drawn);
+            drawn.pictures.push(pic);
         }
-        drawn.pictures.push(o_rect);
-        drawn.pictures.push(m_rect);
+        // The two switches under the picture.
+        let mut sx = pic.left();
+        let sy = pic.bottom() + 6.0;
+        for (label, on, which) in [
+            (words::t(if self.side_by_side { words::SLIDER } else { words::SIDE_BY_SIDE }), false, 0),
+            (words::t(words::SWAP_SIDES), self.swapped, 1),
+        ] {
+            if which == 1 && self.side_by_side {
+                continue;
+            }
+            let w = clip.layout_no_wrap(label.into(), font(LABEL, 13.0), rgb(t.ink)).size().x + 20.0;
+            let br = Rect::from_min_size(pos2(sx, sy), vec2(w, 22.0));
+            if br.right() > r.right() - 4.0 {
+                break;
+            }
+            if ui.put(br, small_button(label, on)).clicked() {
+                if which == 0 { self.toggle_layout() } else { self.swap_sides() }
+            }
+            drawn.switches.push(br);
+            sx += w + 8.0;
+        }
         // The words, right of the pictures (under them when the viewer is too narrow for both).
         let tx = m_rect.right() + 16.0;
         let text_w = (r.right() - pad - tx).max(40.0);
@@ -648,6 +776,65 @@ impl Page {
         }
     }
 
+    /// One picture with a divider: the original on the left of it and the mod's version on the right (the other way
+    /// round after Swap sides). Both halves are cut from the same rectangle, so they have one pixel scale and one filter, and
+    /// both stand on the same page colour, so alpha shows the same way. The mouse drags the divider (a press anywhere on
+    /// the picture puts it there).
+    #[allow(clippy::too_many_arguments)]
+    fn slider(
+        &mut self,
+        ui: &mut egui::Ui,
+        clip: &egui::Painter,
+        pic: Rect,
+        orig: Option<egui::TextureId>,
+        mine: Option<egui::TextureId>,
+        guide: Option<egui::TextureId>,
+        empty: &dyn Fn(&egui::Painter, Rect),
+        drawn: &mut Drawn,
+    ) {
+        let t = tokens();
+        let resp = ui.interact(pic.expand(6.0), ui.id().with("looks-slider"), egui::Sense::click_and_drag());
+        if (resp.is_pointer_button_down_on() || resp.dragged())
+            && let Some(p) = ui.input(|i| i.pointer.interact_pos())
+        {
+            self.split = split_at(pic, p.x);
+        }
+        if resp.hovered() || resp.dragged() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
+        }
+        let (lt, rt) = if self.swapped { (mine, orig) } else { (orig, mine) };
+        let inner = pic.shrink(1.0);
+        clip.rect_filled(pic, 4.0, draw::page_fill());
+        let hs = halves(inner, self.split);
+        for (k, h) in hs.iter().enumerate() {
+            let Some((rect, uv)) = h else { continue };
+            let is_mine = (k == 1) != self.swapped;
+            if let Some(tex) = if k == 0 { lt } else { rt } {
+                clip.image(tex, *rect, *uv, egui::Color32::WHITE);
+            }
+            if is_mine {
+                if let Some(g) = guide {
+                    clip.image(g, *rect, *uv, egui::Color32::WHITE);
+                }
+                if mine.is_none() {
+                    empty(&clip.with_clip_rect(rect.intersect(clip.clip_rect())), *rect);
+                }
+            }
+        }
+        clip.rect_stroke(pic, 4.0, Stroke::new(1.0, rgb(t.outline)), StrokeKind::Inside);
+        // The two names over the picture's corners, then the divider with its handle.
+        let (ln, rn) = if self.swapped { (words::THIS_MOD, words::ORIGINAL) } else { (words::ORIGINAL, words::THIS_MOD) };
+        clip.text(pic.left_top() - vec2(0.0, 4.0), Align2::LEFT_BOTTOM, words::t(ln), font(LABEL, 13.0), rgb(t.dim));
+        clip.text(pic.right_top() - vec2(0.0, 4.0), Align2::RIGHT_BOTTOM, words::t(rn), font(LABEL, 13.0), rgb(t.dim));
+        let x = inner.left() + inner.width() * self.split.clamp(0.0, 1.0);
+        let lime = rgb(t.lime);
+        clip.line_segment([pos2(x, pic.top()), pos2(x, pic.bottom())], Stroke::new(2.0, lime));
+        let c = pos2(x, pic.center().y);
+        clip.circle(c, 9.0, draw::page_fill(), Stroke::new(2.0, lime));
+        clip.text(c, Align2::CENTER_CENTER, "↔", font("body", 12.0), lime);
+        drawn.slider = Some(SliderDrawn { frame: pic, divider_x: x, left: lt, right: rt, original: orig, mine });
+    }
+
     /// The watcher's words: watching, the last take-in, what went wrong, or the last thing done.
     fn strip(&mut self, ui: &mut egui::Ui, strip: Rect, drawn: &mut Drawn) {
         use ob_look::lamp::Mark;
@@ -670,4 +857,10 @@ impl Page {
         draw::lamp(&p, pos2(strip.left() + 10.0, strip.center().y), 10.0, mark, 0.0);
         clip.text(pos2(strip.left() + 26.0, strip.center().y), Align2::LEFT_CENTER, text, font("body", 13.0), rgb(t.ink));
     }
+}
+
+/// The largest (w, h) of the picture's shape (`aw` : `ah`) that fits in `bw` × `bh`.
+fn fit(aw: f32, ah: f32, bw: f32, bh: f32) -> (f32, f32) {
+    let k = (bw / aw).min(bh / ah);
+    ((aw * k).max(8.0), (ah * k).max(8.0))
 }

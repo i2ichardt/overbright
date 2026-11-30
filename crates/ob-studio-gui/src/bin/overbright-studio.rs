@@ -433,6 +433,12 @@ fn run_shot(cli: &Cli) -> Result<()> {
             s.browser.focus = ob_studio_gui::studio::browser::FIRST_RESULT + i;
         }
     } else if let Some(i) = cli.select
+        && s.nav.workspace == Workspace::Looks
+    {
+        // Frames so the rows are made, then the focused texture.
+        shot::frames(&mut s, size, scale, 2);
+        s.looks.focus = i.min(s.looks.lines().saturating_sub(1));
+    } else if let Some(i) = cli.select
         && s.nav.workspace == Workspace::Changes
     {
         s.changes.focus = i.min(s.changes.lines().len().saturating_sub(1));
@@ -487,6 +493,8 @@ struct Runner {
     pads: Option<gilrs::Gilrs>,
     repaint_at: Option<Instant>,
     error: Option<anyhow::Error>,
+    /// The left stick's x and the pad that moved it (polled while held: Looks' divider follows it).
+    stick: Option<(f32, InputKind)>,
 }
 
 /// A pad button as Studio's role (the same places on every pad).
@@ -596,6 +604,10 @@ impl Runner {
         let Some(g) = self.pads.as_mut() else { return false };
         let mut any = false;
         while let Some(ev) = g.next_event() {
+            if let gilrs::EventType::AxisChanged(gilrs::Axis::LeftStickX, v, _) = ev.event {
+                let kind = pad_kind(g.gamepad(ev.id).name());
+                self.stick = (v.abs() >= 0.3).then_some((v, kind));
+            }
             if let gilrs::EventType::ButtonPressed(b, _) = ev.event
                 && let Some(p) = pad_button(b)
             {
@@ -603,6 +615,9 @@ impl Runner {
                 self.studio.pad(p, kind);
                 any = true;
             }
+        }
+        if let Some((x, kind)) = self.stick {
+            any |= self.studio.stick(x, kind);
         }
         any
     }
@@ -686,7 +701,7 @@ fn window(cli: Cli) -> Result<()> {
     let el = EventLoop::new()?;
     let studio = new_studio(&cli)?;
     let pads = gilrs::Gilrs::new().ok();
-    let mut r = Runner { studio, win: None, pads, repaint_at: None, error: None };
+    let mut r = Runner { studio, win: None, pads, repaint_at: None, error: None, stick: None };
     el.run_app(&mut r)?;
     match r.error {
         Some(e) => Err(e),
