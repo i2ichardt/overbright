@@ -11,6 +11,7 @@ mod testkit {
     ob_testkit::bind!();
 }
 
+pub mod exopts;
 pub mod extras;
 pub mod pad {
     pub mod extras;

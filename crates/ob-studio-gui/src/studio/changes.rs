@@ -999,6 +999,40 @@ impl Page {
         self.write_cells(session, folder, kind, |s| ob_studio::data::edit_cells(s, folder, kind, edits, label))
     }
 
+    /// Record cells of `kind` written as one step of the mod's history (the overlay file `records/<kind>.toml`), all
+    /// or none: in the history the editor session writes through when it has the mod, else in the mod's own.
+    #[allow(clippy::too_many_arguments)]
+    pub fn edit_records(
+        &mut self,
+        session: Option<&mut MapSession>,
+        folder: &str,
+        kind: &str,
+        originals: &[Vec<u8>],
+        edits: &[ob_studio::data::CellEdit],
+        label: &str,
+    ) -> std::result::Result<String, String> {
+        let apply = |h: &mut History| -> std::result::Result<String, String> {
+            let file_name = ob_studio::records::file_of(kind);
+            let mine = ob_studio::records::read(kind, h.doc(file_name).unwrap_or_default())?;
+            let file = ob_studio::records::plan(&mine, originals, edits)
+                .map_err(|r| ob_studio::data::refusals_sentence(&r))?;
+            let docs = BTreeMap::from([(file_name.to_string(), Some(ob_studio::records::write(&file)))]);
+            match h.transact(history::STUDIO, label, None, &docs, None) {
+                Ok(Outcome::Made(_) | Outcome::Unchanged) => {}
+                Ok(Outcome::Refused(why)) => return Err(why),
+                Ok(o) => return Err(format!("{o:?}")),
+                Err(e) => return Err(e.to_string()),
+            }
+            h.save().map_err(|e| e.to_string())?;
+            Ok(label.to_string())
+        };
+        if let Some(h) = writer(session, folder).and_then(|s| s.history.as_mut()) {
+            return apply(h);
+        }
+        let mut h = open_write(&self.maps, folder).map_err(|e| format!("{e:#}"))?;
+        apply(&mut h)
+    }
+
     /// `f` run in the session that writes the mod, or (races only) in the mod's history.
     fn write_cells(
         &mut self,

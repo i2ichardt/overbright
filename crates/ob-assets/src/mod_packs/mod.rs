@@ -216,8 +216,10 @@ pub fn mount(taken: &[String]) -> Mounted {
     );
     let extra = tried();
     if extra.is_none() && !mods_dir().join(modpack::ORDER_FILE).is_file() {
-        // Nothing is on: what an earlier mount left in force (packs, folders, HUD layout) is not any more.
+        // Nothing is on: what an earlier mount left in force (packs, folders, HUD layout, engine tables) is not any
+        // more (the engine tables' mount is a no-op unless an earlier one installed other tables).
         crate::hud_layout::mount(&[]);
+        crate::engine_tables::mount(&[]);
         ROOTS.write().unwrap_or_else(|e| e.into_inner()).clear();
         ACTIVE.write().unwrap_or_else(|e| e.into_inner()).clear();
         return Mounted::default();
@@ -254,6 +256,7 @@ pub fn mount(taken: &[String]) -> Mounted {
         }
     }
     crate::hud_layout::mount(&roots);
+    crate::engine_tables::mount(&roots);
     *ROOTS.write().unwrap_or_else(|e| e.into_inner()) = roots;
     *ACTIVE.write().unwrap_or_else(|e| e.into_inner()) = out.packs.clone();
     out

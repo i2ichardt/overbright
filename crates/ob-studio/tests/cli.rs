@@ -76,6 +76,7 @@ fn env() -> Env {
         game_source: "NFSU2_ROOT",
         world: Box::new(|_, _| Ok(World::default())),
         media: Box::new(|_| Box::new(GivenMedia::default())),
+        records: Box::new(|_, _| Ok(Vec::new())),
         assets: Box::new(|_| {
             Box::new(GivenAssets {
                 tracks: vec![TrackInfo { number: 4001, name: "Docks".into(), modes: vec!["Circuit".into(), "Sprint".into()], area: "City Core".into() }],
@@ -1393,6 +1394,46 @@ fn a_mesh_and_the_area_around_a_point_come_from_the_regions_models() {
     assert_eq!(run(&["browser", "area", "--at", "0,0,0", "--radius", "9000", "--mod", "<mod>"], &dir, &e).0, cli::FAILED);
     assert_eq!(run(&["browser", "area", "--at", "0,0,0", "--to", "game/area"], &dir, &e).0, cli::FAILED);
     assert_eq!(run(&["browser", "area", "--mod", "<mod>"], &dir, &e).0, cli::USAGE);
+}
+
+/// Two car records, as the game's file stores them (a name and a mass; the rest zero).
+fn car_env() -> Env {
+    use ob_asset_format::records as rec;
+    let car = |name: &str, mass: f64| {
+        let mut r = vec![0u8; rec::CAR_SIZE];
+        r[..name.len()].copy_from_slice(name.as_bytes());
+        rec::write(rec::field(rec::CAR, "mass").unwrap(), &mut r, mass);
+        r
+    };
+    let records = vec![car("ALPHA", 1.25), car("BRAVO", 1.5)];
+    Env { records: Box::new(move |_, kind| Ok(if kind == rec::CAR { records.clone() } else { Vec::new() })), ..env() }
+}
+
+#[test]
+fn the_car_records_are_data_rows_whose_edits_are_overlay_steps() {
+    let (s, dir) = fixture("cli-cars", false);
+    let e = car_env();
+    let set = |f: &'static str, v: &'static str| ["data", "set", "--mod", "<mod>", "--kind", "car", "--row", "car:ALPHA", "--field", f, "--value", v];
+    let cases: &[(&str, &[&str], i32)] = &[
+        ("data-show-car", &["data", "show", "--mod", "<mod>", "--kind", "car", "--columns", "mass,suv,rim.size"], cli::OK),
+        ("data-set-car-dry-run", &[&set("mass", "1.4")[..], &["--dry-run"]].concat(), cli::OK),
+        ("data-set-car", &set("mass", "1.4"), cli::OK),
+        ("data-set-car-unchanged", &set("mass", "1.4"), cli::OK),
+        ("data-set-car-out-of-range", &set("brake.balance", "1.5"), cli::FAILED),
+        ("data-set-car-bad-column", &set("colour", "1"), cli::USAGE),
+        ("data-show-car-after", &["data", "show", "--mod", "<mod>", "--kind", "car", "--columns", "mass", "--filter", "mass=1.4"], cli::OK),
+    ];
+    for (case, words, code) in cases {
+        assert_eq!(golden(case, words, &s, &dir, &e), *code, "{case}");
+    }
+    let file = std::fs::read_to_string(dir.join("records/car.toml")).unwrap();
+    assert!(file.contains("record = \"ALPHA\"") && file.contains("value = 1.4") && file.contains("guard = 1.25"), "{file}");
+    // One history step; the game's records are untouched by the mod folder.
+    let (_, out, _) = run(&["history", "show", "--mod", "<mod>", "--json"], &dir, &e);
+    assert!(out.contains("ALPHA mass 1.4"), "{out}");
+    // Without a game folder the car kind says so.
+    let (code, _, _) = run(&["data", "show", "--mod", "<mod>", "--kind", "car", "--json"], &dir, &no_game());
+    assert_eq!(code, cli::NO_GAME);
 }
 
 #[test]

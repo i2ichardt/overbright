@@ -258,6 +258,57 @@ fn drawn_at_the_review_sizes_inside_the_page() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The game's own records (Cars, Parts, Preset cars), drawn at the review sizes from records made in the test: the
+/// tabs fit beside the title and the wide tables scroll inside the page.
+#[test]
+fn the_record_kinds_draw_at_the_review_sizes() {
+    use ob_asset_format::records as rec;
+    let dir = maps("draw-records");
+    let records = |kind: &str| -> Vec<Vec<u8>> {
+        (0..3)
+            .map(|i| {
+                let mut r = vec![0u8; rec::record_size(kind)];
+                let name = format!("REC{i}");
+                match kind {
+                    rec::PART => r[0] = i as u8,
+                    rec::PRESET => r[0x28..0x28 + name.len()].copy_from_slice(name.as_bytes()),
+                    _ => r[..name.len()].copy_from_slice(name.as_bytes()),
+                }
+                r
+            })
+            .collect()
+    };
+    for kind in ob_studio::records::KINDS {
+        let originals = records(kind);
+        let rows = ob_studio::records::rows(&originals, &rec::File::new(kind), &rec::Stack::new());
+        assert_eq!(rows.len(), 3, "{kind}");
+        let drawn = matrix::page(
+            &format!("data {kind}"),
+            2,
+            |_, _| {
+                let mut s = Studio::new(dir.clone(), Some("harbour-edits"));
+                s.go(&Address::parse("ob://harbour-edits/@data").unwrap()).unwrap();
+                s.data.set_kind(kind, &rows);
+                s.data.row = Some(1);
+                s
+            },
+            |s, l, size, input| {
+                let last = &s.data.last;
+                let mut p = matrix::inside_view(l, &last.rows);
+                if last.rows.is_empty() || last.header.is_none() {
+                    p.push(format!("{}: no rows or header drawn", size.label()));
+                }
+                if last.focus.is_some() != (input != InputKind::Mouse) {
+                    p.push("the focus ring does not follow the input".into());
+                }
+                p
+            },
+        );
+        assert!(drawn >= 12, "{kind}: {drawn}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 fn races_open(name: &str) -> (PathBuf, Studio) {
     let dir = maps(name);
     let mut s = open(&dir, (1280, 800));

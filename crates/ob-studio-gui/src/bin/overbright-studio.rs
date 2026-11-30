@@ -9,7 +9,7 @@
 //!                   [--workspace home|world|races|looks|browser|runs|hud|mod|settings|changes|data|agents] [--input mouse|keyboard|xbox|playstation|deck]
 //!                   [--focus rail|address|toolbar|left|view|right|bottom] [--drawer] [--files] [--warning] [--find] [--address]
 //!                   [--run NAME] [--compare NAME] [--car ID] [--at SECONDS]
-//!                   [--select N] [--preview N] [--collision off|invisible|all] [--search WORDS] [--kind models|textures|sounds|strings] [--row N] [--places] [--job WORDS] [--right-tab inspector|history|help|browser] [--editor-tab telemetry|performance] [--shading game|textured|unlit|vertex|wire] [--popout runs|log|browser|view] [--new-mod NAME]
+//!                   [--select N] [--preview N] [--collision off|invisible|all] [--search WORDS] [--kind models|textures|sounds|strings (Browser) | placement|race|car|part|preset (Data)] [--row N] [--places] [--job WORDS] [--right-tab inspector|history|help|browser] [--editor-tab telemetry|performance] [--shading game|textured|unlit|vertex|wire] [--popout runs|log|browser|view] [--new-mod NAME]
 //!                                   the whole window drawn off-screen into a PNG (no window)
 //! ```
 //! A `--shot` prints one line "studio layout: fits …" or "studio layout: clipped: …" (the clip and overlap check).
@@ -298,6 +298,8 @@ fn run_shot(cli: &Cli) -> Result<()> {
             let folder = s.open_mod().map(|m| m.folder.clone());
             s.changes.ensure(folder.as_deref());
             s.data_enter();
+            // `--kind placement|race|car|part|preset`: the Data page's tab.
+            s.data.kind_pick = cli.kind.as_deref().and_then(|k| ob_studio::data::all_kinds().into_iter().find(|x| *x == k));
         }
         if w == Workspace::Agents {
             let folder = s.open_mod().map(|m| m.folder.clone());

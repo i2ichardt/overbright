@@ -1,0 +1,31 @@
+{
+  "command": "data.set",
+  "diff": {
+    "items": [
+      {
+        "after": [
+          1.399999976158142,
+          1.25
+        ],
+        "change": "added",
+        "item": "car:ALPHA@mass"
+      }
+    ],
+    "lines": [
+      "+schema = \"ob.record-overlay/1.0\"",
+      "+kind = \"car\"",
+      "+",
+      "+[[set]]",
+      "+record = \"ALPHA\"",
+      "+field = \"mass\"",
+      "+value = 1.4",
+      "+guard = 1.25"
+    ]
+  },
+  "exit": 0,
+  "format": 1,
+  "label": "ALPHA mass 1.4",
+  "ok": true,
+  "outcome": "dry_run",
+  "warnings": []
+}

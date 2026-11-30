@@ -24,6 +24,16 @@ use crate::session::MapSession;
 /// The kinds the grid shows (the Changes view's kinds that Studio can edit).
 pub const KINDS: [&str; 2] = [PLACEMENT, RACE];
 
+/// The kinds of the game's own records the grid also shows ([`crate::records`]): their rows are not a mod's map
+/// items but the game's records with the mod's overlay on top. The window's tabs list [`KINDS`]; the command line
+/// takes both.
+pub const RECORD_KINDS: [&str; 3] = crate::records::KINDS;
+
+/// Every kind the command line's `data` commands take.
+pub fn all_kinds() -> Vec<&'static str> {
+    KINDS.iter().chain(RECORD_KINDS.iter()).copied().collect()
+}
+
 /// A column's type: how its cells read, sort and are typed.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Ty {
@@ -38,6 +48,11 @@ pub enum Ty {
     Vec3,
     /// An angle in degrees.
     Degrees,
+    /// A number of a record field: it shows with the shortest digits of its 32-bit value, inside `min` to `max`.
+    Float {
+        min: f64,
+        max: f64,
+    },
     /// A list shown by its length (never edited here).
     Count(&'static str),
 }
@@ -85,6 +100,22 @@ fn mode_ty() -> ob_asset_format::fields::Ty {
 
 /// The columns of `kind`, their labels from the kind's schema; empty for a kind the grid does not show.
 pub fn columns(kind: &str) -> Vec<Column> {
+    if crate::records::kind(kind).is_some() {
+        return ob_asset_format::records::catalog(kind)
+            .iter()
+            .map(|f| {
+                let (min, max) = f.range();
+                let ty = if f.ty.is_bool() {
+                    Ty::Bool
+                } else if f.ty.is_float() {
+                    Ty::Float { min, max }
+                } else {
+                    Ty::Int { min: min as i64, max: max as i64 }
+                };
+                Column { field: f.key.as_str(), schema: f.key.as_str(), label: f.label.as_str(), ty, editable: true }
+            })
+            .collect();
+    }
     let specs: Vec<Spec> = match kind {
         PLACEMENT => PLACEMENT_COLUMNS.to_vec(),
         RACE => race_columns().to_vec(),
@@ -113,6 +144,7 @@ fn num(x: f64) -> String {
 pub fn text_of(ty: Ty, v: &toml::Value) -> String {
     use toml::Value as V;
     match (ty, v) {
+        (Ty::Float { .. }, V::Float(f)) => ob_asset_format::float::write_f32(*f as f32),
         (Ty::Bool, V::Boolean(b)) => (if *b { "yes" } else { "no" }).into(),
         (Ty::Count(w), V::Array(a)) => format!("{} {w}{}", a.len(), if a.len() == 1 { "" } else { "s" }),
         (_, V::Float(f)) => num(*f),
@@ -197,7 +229,7 @@ pub struct Grid {
 impl Grid {
     /// The grid of `kind` over Changes rows (rows of other kinds are left out). None: a kind the grid does not show.
     pub fn from_rows(kind: &str, rows: &[Row]) -> Option<Grid> {
-        let kind: &'static str = *KINDS.iter().find(|k| **k == kind)?;
+        let kind: &'static str = *KINDS.iter().chain(RECORD_KINDS.iter()).find(|k| **k == kind)?;
         let mut g = Grid {
             kind,
             columns: columns(kind),
@@ -266,6 +298,18 @@ impl Grid {
             Some((c, false)) if c == col => None,
             _ => Some((col, true)),
         };
+        self.refresh();
+    }
+
+    /// Keep only these columns (by field or label, any case), in this order; the sort and the filters are dropped.
+    pub fn keep_columns(&mut self, words: &[&str]) {
+        let old = std::mem::take(&mut self.columns);
+        self.columns = words
+            .iter()
+            .filter_map(|w| old.iter().find(|c| c.field.eq_ignore_ascii_case(w) || c.label.eq_ignore_ascii_case(w)).copied())
+            .collect();
+        self.sort = None;
+        self.filters.clear();
         self.refresh();
     }
 

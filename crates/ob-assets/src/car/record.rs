@@ -104,6 +104,49 @@ pub fn parse_camera_views(r: &[u8]) -> Vec<CameraView> {
         .collect()
 }
 
+/// The mod packs' record overlays of `kind` (`records/<kind>.toml`, docs/modding/asset-format/records.md), read
+/// again whenever the mounted packs change. With no pack mounted it is empty and every record is the original's.
+fn overlay_stack(kind: &str) -> std::sync::Arc<ob_asset_format::records::Stack> {
+    use std::sync::{Arc, Mutex};
+    type Cache = Vec<(String, Vec<(String, std::path::PathBuf)>, Arc<ob_asset_format::records::Stack>)>;
+    static CACHE: Mutex<Cache> = Mutex::new(Vec::new());
+    let roots = crate::mod_packs::roots();
+    let mut c = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((_, _, s)) = c.iter().find(|(k, r, _)| k == kind && *r == roots) {
+        return s.clone();
+    }
+    let (stack, refused) = ob_asset_format::records::Stack::load(kind, &roots);
+    for r in refused {
+        log::warn!("record overlay left out: {r}");
+    }
+    let stack = Arc::new(stack);
+    c.retain(|(k, _, _)| k != kind);
+    c.push((kind.to_string(), roots, stack.clone()));
+    stack
+}
+
+/// Applies the packs' overlays of `kind` to one record as the game reads it (before upgrades or tuning). An entry
+/// left out is logged. No overlay: the bytes stay as they are.
+pub fn apply_overlays_of(kind: &str, record: &mut [u8]) {
+    let stack = overlay_stack(kind);
+    if stack.is_empty() {
+        return;
+    }
+    for s in stack.apply(kind, record) {
+        log::warn!("record overlay: {}: {}", s.pack, s.refusal);
+    }
+}
+
+/// Applies the packs' overlays to one car type record as the game reads it from GLOBALB (before upgrades or tuning).
+pub fn apply_overlays(record: &mut [u8]) {
+    apply_overlays_of(ob_asset_format::records::CAR, record);
+}
+
+/// Whether any mounted pack has an overlay of `kind` (the readers copy a record only then).
+pub fn has_overlays(kind: &str) -> bool {
+    !overlay_stack(kind).is_empty()
+}
+
 /// Parse every car type in GLOBALB, as the physics sees them with no
 /// performance parts fitted (the setup 0x5AC500 still runs: the turbo
 /// curve joins the torque and the inertia follows the mass).
@@ -115,6 +158,7 @@ pub fn parse_car_types(globalb: &[u8]) -> Result<Vec<CarType>> {
         .enumerate()
         .map(|(i, r)| {
             let mut r = r.to_vec();
+            apply_overlays(&mut r);
             crate::performance::upgrade(&mut r, &[], &|_| false);
             car_type(&r, i)
         })
@@ -124,6 +168,16 @@ pub fn parse_car_types(globalb: &[u8]) -> Result<Vec<CarType>> {
 /// The car-type records as stored (0x890 bytes, no upgrades), with their
 /// names: the shops upgrade copies of them to rate the car.
 pub fn car_type_records(globalb: &[u8]) -> Result<Vec<(String, Vec<u8>)>> {
+    let mut v = car_type_records_original(globalb)?;
+    for (_, r) in &mut v {
+        apply_overlays(r);
+    }
+    Ok(v)
+}
+
+/// The car-type records exactly as the game's file stores them, no mod's overlay applied (what Studio compares a
+/// mod's values with).
+pub fn car_type_records_original(globalb: &[u8]) -> Result<Vec<(String, Vec<u8>)>> {
     let chunk = bundle::chunks(globalb, 0).find(|c| c.id == CAR_TYPES).context("no car type table")?;
     Ok(chunk.payload().chunks_exact(CAR_TYPE_SIZE).map(|r| (read_cstr(r, 0, 0x20), r.to_vec())).collect())
 }
@@ -144,6 +198,7 @@ pub fn parse_car_type_upgraded(
         .find(|(_, r)| read_cstr(r, 0, 0x20) == name)
         .with_context(|| format!("no car type {name}"))?;
     let mut r = r.to_vec();
+    apply_overlays(&mut r);
     crate::performance::upgrade(&mut r, packages, fitted);
     let mut c = car_type(&r, index);
     // The race tunes blend by the upgrade state (0x5A7540).
@@ -172,11 +227,13 @@ pub fn parse_car_type_tuned(
         .enumerate()
         .find(|(_, r)| read_cstr(r, 0, 0x20) == name)
         .with_context(|| format!("no car type {name}"))?;
-    let mut r = stock.to_vec();
+    let mut stock = stock.to_vec();
+    apply_overlays(&mut stock);
+    let mut r = stock.clone();
     crate::performance::upgrade(&mut r, packages, fitted);
     let tuned = tune.map(|(_, settings)| settings.0);
     if let Some((table, settings)) = tune {
-        crate::tuning::apply(&mut r, stock, table, fitted, settings);
+        crate::tuning::apply(&mut r, &stock, table, fitted, settings);
     }
     // Check aid (not native): NFSU2_DUMP_TUNED_RECORDS=DIR writes the
     // physics record as built (parts and tuning applied), for the tuning
@@ -213,6 +270,7 @@ pub fn tuned_record(
         .find(|r| read_cstr(r, 0, 0x20) == name)
         .with_context(|| format!("no car type {name}"))?;
     let mut r = stock.to_vec();
+    apply_overlays(&mut r);
     crate::performance::upgrade(&mut r, packages, fitted);
     Ok(r)
 }
@@ -324,13 +382,21 @@ pub fn parse_presets(globalb: &[u8]) -> Vec<Preset> {
         .find(|c| c.id == 0x30220)
         .map(|c| {
             // The records start at the chunk's body, unaligned.
+            let over = has_overlays(ob_asset_format::records::PRESET);
             c.body
                 .chunks_exact(0x338)
+                .map(|r| {
+                    let mut r = r.to_vec();
+                    if over {
+                        apply_overlays_of(ob_asset_format::records::PRESET, &mut r);
+                    }
+                    r
+                })
                 .map(|r| Preset {
-                    name: read_cstr(r, 0x28, 0x20),
-                    car: read_cstr(r, 0x08, 0x20),
-                    perf_level: read_u32(r, 0x48) as i32,
-                    parts: (0..0xAA).map(|i| read_u32(r, 0x4C + i * 4)).collect(),
+                    name: read_cstr(&r, 0x28, 0x20),
+                    car: read_cstr(&r, 0x08, 0x20),
+                    perf_level: read_u32(&r, 0x48) as i32,
+                    parts: (0..0xAA).map(|i| read_u32(&r, 0x4C + i * 4)).collect(),
                     perf_parts: r[0x2F4..0x2F4 + 0x44].to_vec(),
                 })
                 .collect()
@@ -341,6 +407,17 @@ pub fn parse_presets(globalb: &[u8]) -> Vec<Preset> {
 #[cfg(test)]
 mod tests {
     use super::parse_car_types;
+
+    /// With no pack mounted a record comes back byte for byte.
+    #[test]
+    fn no_pack_no_change() {
+        let _l = crate::mod_packs::test_lock();
+        let mut r: Vec<u8> = (0..super::CAR_TYPE_SIZE).map(|i| (i * 13 % 256) as u8).collect();
+        let before = r.clone();
+        super::apply_overlays(&mut r);
+        assert_eq!(r, before);
+    }
+
     use ob_formats::formats::parts::{Part, PartDb, SLOT_TYPES};
 
     /// The indexed searches return what a scan of every part does, for

@@ -124,6 +124,13 @@ rules! {
     Conv14 "CONV.14" "conventions.md" r#"A required extension this reader does not know."#;
     Conv15 "CONV.15" "conventions.md" r#"A new name whose hash collides with another name of the same kind in the stack."#;
     Conv16 "CONV.16" "conventions.md" r#"An `[ext.X]` table not declared in `extensions_used`, or an always-required `OB_` extension declared only as used."#;
+    Rec1 "REC.1" "records.md" r#"An overlay file whose `kind` differs from its file name, or names a kind that has no records."#;
+    Rec2 "REC.2" "records.md" r#"A `field` the record kind does not have."#;
+    Rec3 "REC.3" "records.md" r#"A value of the wrong type, not finite, not whole where the field is a whole number, or outside the range the record's layout allows."#;
+    Rec4 "REC.4" "records.md" r#"Two entries of one file name the same record and field."#;
+    Rec5 "REC.5" "records.md" r#"A `guard` unlike the value in this install's record: the entry is left out, the rest of the file applies (warning)."#;
+    Rec6 "REC.6" "records.md" r#"A `record` this install does not have: the entry is left out (warning)."#;
+    Rec7 "REC.7" "records.md" r#"An overlay file over 1 MiB."#;
     Tbl1 "TBL.1" "engine-tables.md" r#"Unknown table name, or `table` unlike the file name."#;
     Tbl2 "TBL.2" "engine-tables.md" r#"The table is not overridable: its class (`fixed`, `formula`, `decoder`, `derived`) is named."#;
     Tbl3 "TBL.3" "engine-tables.md" r#"Shape mismatch: a path that does not exist, an array of the wrong length, a value of the wrong type, an unknown struct field."#;

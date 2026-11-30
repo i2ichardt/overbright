@@ -101,6 +101,7 @@ texture_mods ob-assets
 tpf_import ob-assets
 texwizard_import ob-assets
 hud_layout ob-assets
+engine_tables ob-assets
 hud_mod ob-assets
 words_table ob-assets
 upscale ob-assets
@@ -145,6 +146,7 @@ difficulty ob-sim
 dyno ob-sim
 latency ob-sim
 extras ob-settings
+exopts ob-settings
 replay_cams ob-sim
 racer_reset ob-sim
 interpolate ob-sim

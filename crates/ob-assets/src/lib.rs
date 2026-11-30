@@ -67,6 +67,7 @@ pub mod texture_mods;
 pub mod tpf_import;
 pub mod texwizard_import;
 pub mod hud_mod;
+pub mod engine_tables;
 pub mod hud_layout;
 pub mod words_table;
 pub mod upscale;

@@ -2382,6 +2382,9 @@ fn build_mods(b: &mut Builder, m: &Model) {
             Ctrl::button("pack_browse", "HUD folder…"),
         ],
     );
+    if mods.exopts.is_some() {
+        b.buttons(Align::Left, vec![Ctrl::Button { id: "exopts", text: "Bring over Extra Options settings".into(), primary: false, enabled: !busy }]);
+    }
     b.buttons(Align::Left, vec![Ctrl::Button { id: "apply", text: "Apply, don't play".into(), primary: false, enabled: !busy }]);
     if let Some(t) = &mods.busy {
         b.gap(6.0);
@@ -3418,8 +3421,47 @@ impl<'e> App<'e> {
         m.own = self.env.own_packs();
         m.maps = self.env.maps();
         m.packs = self.env.packs();
+        m.exopts = self.model.root.as_deref().and_then(ob_settings::exopts::find);
         self.check_conflict();
         self.look_at_studio();
+    }
+
+    /// Brings the settings of NFSU2 Extra Options over (`ob_settings::exopts`): those with a counterpart change the
+    /// launcher's own settings and are kept; every setting gets a result line saying what became of it.
+    pub fn import_exopts(&mut self) {
+        let Some(path) = self.model.mods.exopts.clone() else { return };
+        let text = match std::fs::read(&path) {
+            Ok(b) => String::from_utf8_lossy(&b).into_owned(),
+            Err(e) => {
+                self.model.mods.results = vec![(Mark::Error, format!("{}: not read: {e}", ob_settings::exopts::FILE))];
+                return;
+            }
+        };
+        let plan = ob_settings::exopts::plan(&text);
+        for c in ob_settings::exopts::changes(&plan) {
+            match c {
+                ob_settings::exopts::Change::Fullscreen(f) => self.model.choices.fullscreen = f,
+                ob_settings::exopts::Change::SkipMovies(s) => self.model.choices.skip_movies = s,
+            }
+        }
+        let n = ob_settings::exopts::changes(&plan).len();
+        let kept = n == 0 || self.save_choices();
+        let mut lines = vec![if !kept {
+            (Mark::Error, "Extra Options settings: not kept (see the message below)".to_string())
+        } else if n == 0 {
+            (Mark::Info, format!("Extra Options settings: {} read, none changes Overbright's settings", plan.len()))
+        } else {
+            (Mark::Ok, format!("Extra Options settings: {n} brought over, {} read", plan.len()))
+        }];
+        for (s, o) in &plan {
+            let mark = match o {
+                ob_settings::exopts::Outcome::Set(_) => Mark::Ok,
+                ob_settings::exopts::Outcome::Unknown => Mark::Warn,
+                _ => Mark::Info,
+            };
+            lines.push((mark, ob_settings::exopts::line(s, o)));
+        }
+        self.model.mods.results = lines;
     }
 
     /// Reads what is seen of Studio again (its locks on the map mods, the
@@ -3818,6 +3860,7 @@ impl<'e> App<'e> {
                 }
             }
             (Screen::Mods, Event::Activate("pack_import")) => self.browse(BrowseFor::MapMod, None),
+            (Screen::Mods, Event::Activate("exopts")) => self.import_exopts(),
             (Screen::Mods, Event::Activate("map_export_pack")) => {
                 self.model.mods.export_pack = true;
                 let start = super::dirs::home();

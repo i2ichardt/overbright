@@ -1340,7 +1340,7 @@
       "flags": [
         {
           "flag": "--kind",
-          "label": "The kind: placement or race",
+          "label": "The kind: placement, race or car (the game's car records)",
           "needed": true,
           "type": "text"
         },
@@ -1353,6 +1353,12 @@
         {
           "flag": "--filter",
           "label": "Keep rows whose column has the text: `column=text`",
+          "needed": false,
+          "type": "text"
+        },
+        {
+          "flag": "--columns",
+          "label": "Show only these columns, comma separated (a car has over 150)",
           "needed": false,
           "type": "text"
         },
@@ -1378,7 +1384,7 @@
       "flags": [
         {
           "flag": "--kind",
-          "label": "The kind: placement or race",
+          "label": "The kind: placement, race or car (the game's car records)",
           "needed": true,
           "type": "text"
         },
@@ -1402,7 +1408,7 @@
         }
       ],
       "kind": "edit",
-      "summary": "Write one cell of the Data grid as one undo step (the cell as the grid takes it typed)",
+      "summary": "Write one cell of the Data grid as one undo step (the cell as the grid takes it typed); a car value goes into the mod's record overlay, checked against the field's range",
       "words": "data set"
     },
     {
@@ -1410,7 +1416,7 @@
       "flags": [
         {
           "flag": "--kind",
-          "label": "The kind: placement or race",
+          "label": "The kind: placement, race or car (the game's car records)",
           "needed": true,
           "type": "text"
         },
@@ -1429,6 +1435,12 @@
         {
           "flag": "--filter",
           "label": "Keep rows whose column has the text: `column=text`",
+          "needed": false,
+          "type": "text"
+        },
+        {
+          "flag": "--columns",
+          "label": "Show only these columns, comma separated (a car has over 150)",
           "needed": false,
           "type": "text"
         },
@@ -1454,7 +1466,7 @@
       "flags": [
         {
           "flag": "--kind",
-          "label": "The kind: placement or race",
+          "label": "The kind: placement, race or car (the game's car records)",
           "needed": true,
           "type": "text"
         },

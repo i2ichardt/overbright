@@ -29,6 +29,7 @@ fn env() -> Env {
         assets: Box::new(|_| Box::new(GivenAssets::default())),
         poll: Duration::from_millis(5),
         author: std::cell::RefCell::new(cli::AUTHOR.to_string()),
+        records: Box::new(|_, _| Ok(Vec::new())),
     }
 }
 

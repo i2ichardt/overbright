@@ -326,6 +326,8 @@ pub const RETURN_TO_ORIGINAL: &str = "Return to original";
 pub const PICK_SEVERAL_ROWS_SHIFT_OR_A: &str = "Pick several rows (Shift+↓, or A on each with the pad) to reset them in one step.";
 pub const RACES: &str = "Races";
 pub const PROPS: &str = "Props";
+pub const CARS: &str = "Cars";
+pub const PRESET_CARS: &str = "Preset cars";
 pub const DATA: &str = "Data";
 pub const SEARCH: &str = "Search";
 pub const NO_MOD_OPEN_OPEN_ONE_ON_3: &str = "No mod open: open one on Home to see its data";
@@ -1058,6 +1060,8 @@ pub const ALL: &[&str] = &[
     PICK_SEVERAL_ROWS_SHIFT_OR_A,
     RACES,
     PROPS,
+    CARS,
+    PRESET_CARS,
     DATA,
     SEARCH,
     NO_MOD_OPEN_OPEN_ONE_ON_3,

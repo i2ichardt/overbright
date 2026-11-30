@@ -3877,3 +3877,34 @@ fn every_dev_row_has_its_help() {
         }
     }
 }
+
+/// Mods › Bring over Extra Options settings: shown when the game folder has the add-on's settings file; its
+/// settings with a counterpart change the launcher's settings, and every setting gets a line saying what became
+/// of it.
+#[test]
+fn extra_options_settings_come_over() {
+    let fonts = Fonts::new();
+    let env = FakeEnv;
+    let mut a = app(&env, &fonts, Screen::Mods, 1280, 720, 1.0);
+    assert!(a.model.mods.exopts.is_none(), "no file: no button");
+    let s = ob_testkit::Scratch::new("launcher-exopts");
+    std::fs::create_dir_all(s.path().join("scripts")).unwrap();
+    std::fs::write(
+        s.path().join("scripts").join(ob_settings::exopts::FILE),
+        "[Gameplay]\nStartingCash = 5000 // money\n[Misc]\nWindowedMode = 1\nSkipMovies = 1\n",
+    )
+    .unwrap();
+    a.model.root = Some(s.path().to_path_buf());
+    a.model.choices.fullscreen = true;
+    a.refresh_mods();
+    assert!(a.model.mods.exopts.is_some());
+    a.rebuild(&fonts);
+    assert!(a.ui.widgets.iter().any(|w| w.id == Some("exopts")), "the button is on the page");
+    a.st.focus = Some("exopts");
+    key(&mut a, &fonts, Key::Enter);
+    assert!(!a.model.choices.fullscreen && a.model.choices.skip_movies);
+    let r = &a.model.mods.results;
+    assert_eq!(r[0], (Mark::Ok, "Extra Options settings: 2 brought over, 3 read".to_string()));
+    assert!(r.iter().any(|(m, l)| *m == Mark::Info && l.starts_with("Gameplay / StartingCash = 5000: not brought over")), "{r:?}");
+    assert_eq!(r.len(), 4);
+}

@@ -2,10 +2,12 @@
 # file	count	reason
 crates/ob-asset-format/src/bundle.rs	2	the import and the base set itself (the game folder is the import's source)
 crates/ob-asset-format/src/docs.rs	2	the import and the base set itself (the game folder is the import's source)
+crates/ob-asset-format/src/engine_tables.rs	2	the player's packs, mods and importers (user-chosen paths)
 crates/ob-asset-format/src/import.rs	10	the import and the base set itself (the game folder is the import's source)
 crates/ob-asset-format/src/modpack.rs	5	the player's packs, mods and importers (user-chosen paths)
 crates/ob-asset-format/src/modpack/items.rs	3	the player's packs, mods and importers (user-chosen paths)
 crates/ob-asset-format/src/mount.rs	6	the import and the base set itself (the game folder is the import's source)
+crates/ob-asset-format/src/records.rs	1	the player's packs, mods and importers (user-chosen paths)
 crates/ob-core/src/cache/bytes.rs	2	the layer's own folder side or its stamp/cache files
 crates/ob-core/src/cache/file.rs	2	the asset cache, shader cache and cache verification (own data)
 crates/ob-core/src/cache/keys.rs	1	the layer's own folder side or its stamp/cache files (the cache key of a folder file)
@@ -46,6 +48,7 @@ crates/ob-launcher/src/launcher/saves/jobs.rs	1	the program's own data: settings
 crates/ob-launcher/src/launcher/saves/mod.rs	4	the program's own data: settings, saves, logs, launcher state, the player's folders
 crates/ob-launcher/src/launcher/saves/sources.rs	1	the program's own data: settings, saves, logs, launcher state, the player's folders
 crates/ob-launcher/src/launcher/saves/summary.rs	4	the program's own data: settings, saves, logs, launcher state, the player's folders
+crates/ob-launcher/src/launcher/screens.rs	1	the player's packs, mods and importers (user-chosen paths): another add-on's settings file in the game folder, read only
 crates/ob-launcher/src/launcher/start_log.rs	2	the program's own data: settings, saves, logs, launcher state, the player's folders
 crates/ob-launcher/src/launcher/transfer.rs	8	the program's own data: settings, saves, logs, launcher state, the player's folders
 crates/ob-launcher/src/launcher/trial.rs	1	the program's own data: settings, saves, logs, launcher state, the player's folders

@@ -898,6 +898,11 @@ Under them **Mounted now** says what is on in the order the game takes it (`scre
 Use mods is off or nothing is added), then the side note. Add a mod…, Import a pack or map mod…, Add HUD mod… and
 Choose HUD folder… are under the list. The two-pack collision message of the texture packs stays under the list.
 
+**Extra Options settings.** When the game folder holds the settings file of NFSU2 Extra Options
+(`scripts/NFSU2ExtraOptionsSettings.ini` or the game folder's own), **Bring over Extra Options settings** is under
+the list (`Mods::exopts`, found again with the lists): it changes the display mode and Skip Intro Movies where the
+file asks for them, keeps them, and shows one result line per setting (docs/playing/extra-options.md).
+
 The order is changed in the list too: a mod pack row is dragged to another place (a press on it moves the row
 after 6 units of travel, a lime line shows where it lands, a click without travel still switches it), or moved
 one place with Alt+Up / Alt+Down (`Key::MoveUp` / `MoveDown`) or the pad's left / right triggers; both send

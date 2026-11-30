@@ -21,6 +21,7 @@ pub mod hud;
 pub mod merge;
 pub mod placement_checks;
 pub mod player;
+pub mod records;
 pub mod registry;
 pub mod runs;
 pub mod session;
@@ -30,6 +31,8 @@ pub mod vcs;
 pub mod world_checks;
 pub mod writer_bugs;
 
-/// The documents of a mod's history: the map (`map.obmap`), the texture list (`looks.toml`, [`looks`]) and the HUD
-/// layout (`frontend/ui/hud-layout.toml`, [`hud`]).
-pub const MOD_DOCS: &[&str] = &[ob_map::tools::map::store::FILE, looks::FILE, hud::FILE];
+/// The documents of a mod's history: the map (`map.obmap`), the texture list (`looks.toml`, [`looks`]), the HUD
+/// layout (`frontend/ui/hud-layout.toml`, [`hud`]) and the record overlays of the cars, the performance packages and
+/// the preset rides (`records/car.toml`, `part.toml`, `preset.toml`, [`records`]).
+pub const MOD_DOCS: &[&str] =
+    &[ob_map::tools::map::store::FILE, looks::FILE, hud::FILE, records::FILES[0], records::FILES[1], records::FILES[2]];

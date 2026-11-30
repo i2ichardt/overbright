@@ -21,6 +21,10 @@ pub fn items(doc: &str, text: &str) -> Option<Vec<(String, String)>> {
         // One item per texture.
         return crate::looks::Looks::parse(text).ok().map(|l| l.items());
     }
+    if let Some(kind) = crate::records::kind_of_file(doc) {
+        // One item per record and field.
+        return crate::records::items(kind, text);
+    }
     if doc != store::FILE {
         return Some(vec![(WHOLE.into(), text.into())]);
     }
@@ -53,6 +57,9 @@ pub fn check(doc: &str, text: &str) -> Result<(), String> {
     if doc == crate::looks::FILE {
         return crate::looks::Looks::parse(text).map(|_| ()).map_err(|e| e.to_string());
     }
+    if let Some(kind) = crate::records::kind_of_file(doc) {
+        return crate::records::check(kind, text);
+    }
     if doc == store::FILE {
         return MapMod::parse(text).map(|_| ()).map_err(|e| e.to_string());
     }
@@ -77,6 +84,9 @@ fn prop_key(p: &PropEdit) -> String {
 pub fn join(doc: &str, items: &[(String, String)]) -> Option<String> {
     if doc == crate::looks::FILE {
         return crate::looks::Looks::join(items).map(|l| l.write());
+    }
+    if let Some(kind) = crate::records::kind_of_file(doc) {
+        return crate::records::join(kind, items);
     }
     if doc != store::FILE || items.iter().any(|(k, _)| k == WHOLE) {
         return match items {

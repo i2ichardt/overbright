@@ -4,18 +4,47 @@
 
 use serde_json::{Value, json};
 
-use super::{Done, FAILED, Mod, OK, USAGE, args, fail, open_read};
+use super::{AUTHOR, Done, Env, FAILED, Mod, NO_GAME, OK, USAGE, args, diff, fail, open_read};
+use crate::history::{History, Outcome, disk};
+use std::sync::Arc;
 use crate::changes::From;
-use crate::data::{self, Column, Grid, KINDS};
+use crate::data::{self, Column, Grid, KINDS, RECORD_KINDS};
+use crate::records;
+use ob_asset_format::records as rec;
 
-pub(super) fn run(name: &str, line: &args::Line, m: &Mod) -> Done {
+pub(super) fn run(name: &str, line: &args::Line, env: &Env, m: &Mod) -> Done {
     match open_read(m) {
-        Ok((_, map)) => match name {
-            "data.kinds" => kinds(&map, &m.folder),
-            _ => show(line, &map, &m.folder),
+        Ok((h, map)) => match name {
+            "data.kinds" => kinds(line, env, &h, &map, &m.folder),
+            _ => show(line, env, &h, &map, &m.folder),
         },
         Err(d) => d,
     }
+}
+
+/// The `--game` folder or the one the program knows.
+fn game(line: &args::Line, env: &Env) -> Option<std::path::PathBuf> {
+    line.flag("game").filter(|g| !g.is_empty()).map(std::path::PathBuf::from).or_else(|| env.game.clone())
+}
+
+/// The mod's overlay of the `kind` records and the game's original records.
+fn record_inputs(line: &args::Line, env: &Env, h: &History, kind: &str) -> Result<(rec::File, Vec<Vec<u8>>), Done> {
+    let root = game(line, env).ok_or_else(|| {
+        fail(NO_GAME, "the game folder is not known: give --game <folder>, set NFSU2_ROOT, or choose it once in the launcher")
+    })?;
+    let originals =
+        (env.records)(&root, kind).map_err(|e| fail(NO_GAME, format!("the game's {kind} records do not load: {e}")))?;
+    let file = records::file_of(kind);
+    let mine =
+        records::read(kind, h.doc(file).unwrap_or_default()).map_err(|e| fail(FAILED, format!("{file} does not read: {e}")))?;
+    Ok((mine, originals))
+}
+
+fn record_grid(line: &args::Line, env: &Env, h: &History, kind: &str) -> Result<Grid, Done> {
+    let (mine, originals) = record_inputs(line, env, h, kind)?;
+    let rows = records::rows(&originals, &mine, &rec::Stack::new());
+    let kind = records::kind(kind).unwrap_or(records::CAR);
+    Grid::from_rows(kind, &rows).ok_or_else(|| fail(FAILED, format!("no {kind} rows")))
 }
 
 fn from_word(f: &From) -> String {
@@ -34,6 +63,7 @@ fn ty_word(c: &Column) -> &'static str {
         data::Ty::Enum(_) => "enum",
         data::Ty::Vec3 => "vec3",
         data::Ty::Degrees => "degrees",
+        data::Ty::Float { .. } => "float",
         data::Ty::Count(_) => "count",
     }
 }
@@ -42,11 +72,15 @@ fn column_json(c: &Column) -> Value {
     json!({ "field": c.field, "label": c.label, "type": ty_word(c), "editable": c.editable })
 }
 
-fn kinds(map: &ob_map::tools::map::format::MapMod, pack: &str) -> Done {
-    let list: Vec<Value> = KINDS
+fn kinds(line: &args::Line, env: &Env, h: &History, map: &ob_map::tools::map::format::MapMod, pack: &str) -> Done {
+    let list: Vec<Value> = data::all_kinds()
         .iter()
         .map(|k| {
-            let rows = Grid::build(map, pack, k).map_or(0, |g| g.counts().0);
+            let rows = if RECORD_KINDS.contains(k) {
+                record_grid(line, env, h, k).map_or(0, |g| g.counts().0)
+            } else {
+                Grid::build(map, pack, k).map_or(0, |g| g.counts().0)
+            };
             json!({ "kind": k, "rows": rows, "columns": data::columns(k).iter().map(column_json).collect::<Vec<_>>() })
         })
         .collect();
@@ -61,18 +95,37 @@ fn kinds(map: &ob_map::tools::map::format::MapMod, pack: &str) -> Done {
 }
 
 /// The grid `--kind` names, narrowed by `--search`, `--filter` and `--sort` (what `data show` and `data export` use).
-fn view(line: &args::Line, map: &ob_map::tools::map::format::MapMod, pack: &str) -> Result<Grid, Done> {
+fn view(
+    line: &args::Line,
+    env: &Env,
+    h: &History,
+    map: &ob_map::tools::map::format::MapMod,
+    pack: &str,
+) -> Result<Grid, Done> {
     let text = |k: &str| line.args.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
     let kind = text("kind");
-    let Some(mut g) = Grid::build(map, pack, &kind) else {
-        let mut m = format!("--kind: no kind `{kind}`: use {}", KINDS.join(" or "));
-        if let Some(n) = crate::browse::did_you_mean(&kind, KINDS.iter().copied()) {
+    let built = if RECORD_KINDS.contains(&kind.as_str()) { Some(record_grid(line, env, h, &kind)?) } else { Grid::build(map, pack, &kind) };
+    let Some(mut g) = built else {
+        let mut m = format!("--kind: no kind `{kind}`: use {}", data::all_kinds().join(" or "));
+        if let Some(n) = crate::browse::did_you_mean(&kind, data::all_kinds()) {
             m.push_str(&format!(". Did you mean `{n}`?"));
         }
         let mut d = fail(USAGE, m);
         d.doc["error"]["reason"] = json!("bad_kind");
         return Err(d);
     };
+    let columns = text("columns");
+    if !columns.is_empty() {
+        let words: Vec<&str> = columns.split(',').map(str::trim).filter(|w| !w.is_empty()).collect();
+        let known = |w: &str| g.columns.iter().any(|c| c.field.eq_ignore_ascii_case(w) || c.label.eq_ignore_ascii_case(w));
+        if let Some(w) = words.iter().find(|w| !known(w)) {
+            let names: Vec<&str> = g.columns.iter().map(|c| c.field).collect();
+            let mut d = fail(USAGE, format!("--columns: no column `{w}`: use {}", names.join(", ")));
+            d.doc["error"]["reason"] = json!("bad_column");
+            return Err(d);
+        }
+        g.keep_columns(&words);
+    }
     let column = |word: &str| {
         g.columns.iter().position(|c| c.field.eq_ignore_ascii_case(word) || c.label.eq_ignore_ascii_case(word))
     };
@@ -116,8 +169,8 @@ fn view(line: &args::Line, map: &ob_map::tools::map::format::MapMod, pack: &str)
     Ok(g)
 }
 
-fn show(line: &args::Line, map: &ob_map::tools::map::format::MapMod, pack: &str) -> Done {
-    let g = match view(line, map, pack) {
+fn show(line: &args::Line, env: &Env, h: &History, map: &ob_map::tools::map::format::MapMod, pack: &str) -> Done {
+    let g = match view(line, env, h, map, pack) {
         Ok(g) => g,
         Err(d) => return d,
     };
@@ -179,14 +232,14 @@ pub(super) fn request(
 
 /// `data export`: the table as `data show` narrows it, written as a CSV file to `--to` (never into the game's folder).
 pub(super) fn export(line: &args::Line, env: &super::Env, m: &Mod) -> Done {
-    let (_, map) = match open_read(m) {
+    let (h, map) = match open_read(m) {
         Ok(x) => x,
         Err(d) => return d,
     };
     let Some(to) = line.args.get("to").and_then(Value::as_str).filter(|t| !t.is_empty()) else {
         return fail(USAGE, "--to is needed: the CSV file to write");
     };
-    let g = match view(line, &map, &m.folder) {
+    let g = match view(line, env, &h, &map, &m.folder) {
         Ok(g) => g,
         Err(d) => return d,
     };
@@ -223,4 +276,100 @@ fn import_request(line: &args::Line, map: &ob_map::tools::map::format::MapMod, p
     let ops = data::plan(map, pack, g.kind, &edits).map_err(|r| bad(data::refusals_sentence(&r)))?;
     let label = format!("Import {} cells", edits.len());
     serde_json::to_value(&ob_map::tools::map::ops::Op::Group { label, ops }).map_err(|e| fail(FAILED, e.to_string()))
+}
+
+/// Whether `data set` / `data import` name a record kind (their edits go to the mod's overlay file).
+pub(super) fn is_record_edit(line: &args::Line) -> bool {
+    line.args.get("kind").and_then(Value::as_str).is_some_and(|k| RECORD_KINDS.contains(&k))
+}
+
+/// `data set` / `data import` on a record kind: the cells go into the mod's overlay file (`records/<kind>.toml`) as one
+/// step of the mod's history, every cell checked against its field's range (all or none).
+pub(super) fn edit_records(line: &args::Line, env: &Env, m: &Mod) -> Done {
+    match try_edit_records(line, env, m) {
+        Ok(d) | Err(d) => d,
+    }
+}
+
+fn try_edit_records(line: &args::Line, env: &Env, m: &Mod) -> Result<Done, Done> {
+    let t = |k: &str| line.args.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
+    let bad = |e: String| {
+        let mut d = fail(FAILED, e.clone());
+        d.doc["error"]["reason"] = json!("bad_value");
+        d.doc["error"]["detail"] = json!(e);
+        d
+    };
+    let dry = line.switch("dry-run");
+    let mut h = if dry {
+        History::open_read(&m.dir, &m.edir, crate::MOD_DOCS, Arc::new(disk::Real))
+    } else {
+        History::open(&m.dir, &m.edir, crate::MOD_DOCS, AUTHOR, Arc::new(disk::Real))
+    }
+    .map_err(|e| fail(FAILED, format!("{}: {e}", m.dir.display())))?;
+    let kind = records::kind(&t("kind")).unwrap_or(records::CAR);
+    let file_name = records::file_of(kind);
+    let (mine, originals) = record_inputs(line, env, &h, kind)?;
+    let rows = records::rows(&originals, &mine, &rec::Stack::new());
+    let g = Grid::from_rows(kind, &rows).ok_or_else(|| fail(FAILED, format!("no {kind} rows")))?;
+    let edits = if line.command.is_some_and(|c| c.name == "data.import") {
+        let text = data::read_file(std::path::Path::new(&t("from"))).map_err(|e| fail(FAILED, e))?;
+        g.import(&text).map_err(|r| bad(data::refusals_sentence(&r)))?
+    } else {
+        let col = g.columns.iter().find(|c| c.field == t("field")).ok_or_else(|| {
+            let mut d = fail(USAGE, format!("--field: no column `{}` (see `data show --kind {kind}`)", t("field")));
+            d.doc["error"]["reason"] = json!("bad_column");
+            d
+        })?;
+        vec![data::CellEdit { key: t("row"), field: col.field, text: t("value") }]
+    };
+    let file = records::plan(&mine, &originals, &edits).map_err(|r| bad(data::refusals_sentence(&r)))?;
+    let label = if line.command.is_some_and(|c| c.name == "data.import") {
+        format!("Import {} cells", edits.len())
+    } else {
+        records::label(kind, &edits)
+    };
+    let before = h.doc(file_name).unwrap_or_default().to_string();
+    let after = records::write(&file);
+    let warnings = rec::warnings(&file, &originals);
+    let mut doc = json!({ "label": label, "warnings": warnings });
+    if after == before {
+        doc["outcome"] = json!("unchanged");
+        return Ok(Done { code: OK, doc, text: vec![format!("Nothing to change: {label}")] });
+    }
+    let items = diff::items(file_name, &before, &after);
+    let lines = diff::lines(&before, &after, 2);
+    doc["diff"] = json!({ "items": items, "lines": lines });
+    let mut text: Vec<String> = items
+        .iter()
+        .map(|i| format!("  {} {}", i["change"].as_str().unwrap_or(""), i["item"].as_str().unwrap_or("")))
+        .collect();
+    text.extend(warnings.iter().map(|w| format!("  warning: {w}")));
+    if dry {
+        doc["outcome"] = json!("dry_run");
+        text.insert(0, format!("Dry run, nothing written. {label} would change {} item(s):", items.len()));
+        return Ok(Done { code: OK, doc, text });
+    }
+    if !h.writable() {
+        let holder = match h.read_only_by() {
+            Some(Some(o)) => format!("{} (process {})", o.program, o.pid),
+            _ => "another program".to_string(),
+        };
+        let mut d = fail(super::BUSY, format!("{holder} has the mod open; nothing was changed"));
+        d.doc["held_by"] = json!(holder);
+        return Err(d);
+    }
+    let docs = std::collections::BTreeMap::from([(file_name.to_string(), Some(after))]);
+    let seq = match h.transact(AUTHOR, &label, None, &docs, None) {
+        Ok(Outcome::Made(seq)) => seq,
+        Ok(Outcome::Unchanged) => h.seq(),
+        Ok(Outcome::Refused(why)) => return Err(fail(FAILED, format!("refused: {why}"))),
+        Ok(o) => return Err(fail(FAILED, format!("not made: {o:?}"))),
+        Err(e) => return Err(fail(FAILED, e.to_string())),
+    };
+    h.save().map_err(|e| fail(FAILED, format!("not saved: {e}")))?;
+    doc["outcome"] = json!("made");
+    doc["via"] = json!("file");
+    doc["step"] = json!(seq);
+    text.insert(0, format!("Made step {seq}: {label}"));
+    Ok(Done { code: OK, doc, text })
 }
