@@ -9,7 +9,7 @@ use ob_studio::looks::window::Opener;
 use ob_studio::looks::{Domain, Entry, Looks, Origin, TextureId};
 
 use super::Studio;
-use super::looks::{Act, Button, Page, Source};
+use super::looks::{self, Act, Button, Page, Source, halves, split_at};
 use super::shot::{frames, raw_input};
 use super::workspace::Workspace;
 use ob_assets::world::World;
@@ -180,6 +180,8 @@ fn it_draws_inside_its_slab_at_each_size() {
         let mut p = Page::new();
         p.query = "tex".into();
         p.opener = Box::new(Rec::default());
+        p.side_by_side = drawn % 2 == 0;
+        p.swapped = drawn % 3 == 0;
         let inner = egui::Rect::from_min_size(egui::pos2(20.0, 20.0), egui::vec2(lw - 100.0, lh - 150.0));
         let keys = input != ob_look::legends::InputKind::Mouse;
         for _ in 0..3 {
@@ -200,6 +202,20 @@ fn it_draws_inside_its_slab_at_each_size() {
             bad.push("no rows, no viewer or not three buttons".into());
         }
         let v = dr.viewer.unwrap_or(egui::Rect::NOTHING);
+        for r in &dr.switches {
+            if !v.expand(1.0).contains_rect(*r) {
+                bad.push(format!("a switch {r:?} leaves the viewer"));
+            }
+        }
+        match (&dr.slider, p.side_by_side) {
+            (Some(sl), false) => {
+                if !sl.frame.contains(egui::pos2(sl.divider_x, sl.frame.center().y)) {
+                    bad.push("the divider is off the picture".into());
+                }
+            }
+            (None, true) => {}
+            _ => bad.push("the layout does not match the choice".into()),
+        }
         if dr.rows.iter().any(|r| r.intersects(v)) {
             bad.push("a row overlaps the viewer".into());
         }
@@ -264,4 +280,276 @@ fn a_click_on_a_surface_names_its_texture() {
     // Beside the triangle, or hidden by the view: nothing.
     assert!(crate::editor::viewport::pick_texture(&w, glam::Vec3::new(-20.0, 30.0, 8.0), -glam::Vec3::Z, &|_| false).is_none());
     assert!(crate::editor::viewport::pick_texture(&w, glam::Vec3::new(20.0, -10.0, 8.0), -glam::Vec3::Z, &|_| true).is_none());
+}
+
+/// A region with a 4x4 flat texture, a non-square 8x2 one with a mip chain, and the mod's pictures for both.
+fn slider_world() -> World {
+    let mut w = region();
+    let mut data = vec![200u8; 8 * 2 * 4];
+    data.extend(vec![50u8; (4 + 2 + 1) * 4]); // the mips: 4x1, 2x1, 1x1
+    let mut t = w.textures[&10].clone();
+    t.hash = 20;
+    t.name = "WIDE".into();
+    t.width = 8;
+    t.height = 2;
+    t.mip_count = 4;
+    t.data = data.into();
+    w.textures.insert(20, t);
+    w
+}
+
+fn paint_png(e: &Path, image: &str, w: u32, h: u32, rgba: [u8; 4]) {
+    let png = ob_studio::looks::encode_png(w, h, &rgba.repeat((w * h) as usize)).unwrap();
+    let p = ob_studio::looks::work::store_path(e, image);
+    std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+    std::fs::write(p, png).unwrap();
+}
+
+fn looks_of(hash: u32, w: u32, h: u32) -> String {
+    let mut l = Looks::default();
+    l.entries.insert(id(hash), Entry { id: id(hash), name: "T".into(), origin: Origin::Game, image: "feedfacefeedface".into(), width: w, height: h });
+    l.write()
+}
+
+/// Draw the page `n` times at `size`, with the pointer events on the first of them; the last output, and every
+/// texture upload seen on the way (id -> first pixel).
+fn run(p: &mut Page, w: &World, d: &Path, e: &Path, text: &str, size: (f32, f32), events: Vec<egui::Event>) -> (egui::FullOutput, std::collections::HashMap<egui::TextureId, [u8; 4]>) {
+    let ctx = egui::Context::default();
+    crate::editor::theme::apply(&ctx);
+    let inner = egui::Rect::from_min_size(egui::pos2(20.0, 20.0), egui::vec2(size.0 - 100.0, size.1 - 150.0));
+    let mut seen = std::collections::HashMap::new();
+    let mut last = egui::FullOutput::default();
+    for i in 0..4 {
+        let mut raw = raw_input((size.0 as u32, size.1 as u32), 1.0, i, vec![]);
+        if i == 2 {
+            raw.events = events.clone();
+        }
+        last = ctx.run_ui(raw, |ui| {
+            p.draw(ui, inner, true, false, Some(src(w, d, e, Some(text))));
+        });
+        for (tid, deltas) in &last.textures_delta.set {
+            for delta in deltas {
+                if let egui::ImageData::Color(img) = &delta.image {
+                    seen.insert(*tid, img.pixels[0].to_array());
+                }
+            }
+        }
+    }
+    (last, seen)
+}
+
+#[test]
+fn the_divider_moves_by_keys_pad_and_stick_and_stays_inside() {
+    let mut p = Page::new();
+    assert_eq!(p.split, 0.5);
+    assert!(p.nudge(looks::STEP));
+    assert!((p.split - 0.55).abs() < 1e-6);
+    assert!(p.nudge(-looks::BIG_STEP));
+    assert!((p.split - 0.30).abs() < 1e-6);
+    p.to_end(true);
+    assert_eq!(p.split, 1.0);
+    assert!(!p.nudge(looks::STEP), "at the end it does not move");
+    p.to_end(false);
+    assert_eq!(p.split, 0.0);
+    assert!(!p.nudge(-looks::STEP));
+    // The stick: a resting stick (drift) does nothing, a pushed one moves the divider its way.
+    assert!(!p.stick(0.2));
+    assert!(p.stick(1.0) && p.split > 0.0);
+    let before = p.split;
+    assert!(p.stick(-1.0) && p.split < before);
+    p.swap_sides();
+    assert!(p.swapped);
+    p.toggle_layout();
+    assert!(p.side_by_side);
+}
+
+#[test]
+fn the_shell_sends_keys_and_pad_to_the_divider() {
+    let d = dir("shellkeys");
+    let mut s = Studio::new(d.parent().unwrap().to_path_buf(), Some("m"));
+    frames(&mut s, (1280, 800), 1.0, 1);
+    s.nav.workspace = Workspace::Looks;
+    frames(&mut s, (1280, 800), 1.0, 2);
+    let key = |k: egui::Key, ctrl: bool, shift: bool| egui::Event::Key {
+        key: k,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers { ctrl, command: ctrl, shift, ..Default::default() },
+    };
+    let press = |s: &mut Studio, e: egui::Event| {
+        s.frame(raw_input((1280, 800), 1.0, 0, vec![e]));
+    };
+    press(&mut s, key(egui::Key::ArrowRight, false, false));
+    assert!((s.looks.split - 0.55).abs() < 1e-6, "{}", s.looks.split);
+    press(&mut s, key(egui::Key::ArrowLeft, false, true));
+    assert!((s.looks.split - 0.30).abs() < 1e-6, "{}", s.looks.split);
+    press(&mut s, key(egui::Key::End, false, false));
+    assert_eq!(s.looks.split, 1.0);
+    press(&mut s, key(egui::Key::Home, false, false));
+    assert_eq!(s.looks.split, 0.0);
+    press(&mut s, key(egui::Key::R, true, false));
+    assert!(s.looks.swapped);
+    press(&mut s, key(egui::Key::T, true, false));
+    assert!(s.looks.side_by_side);
+    // With words in the search field the plain arrows are the field's; Ctrl+arrow still moves the divider.
+    s.looks.query = "road".into();
+    s.looks.split = 0.5;
+    press(&mut s, key(egui::Key::ArrowRight, false, false));
+    assert_eq!(s.looks.split, 0.5);
+    press(&mut s, key(egui::Key::ArrowRight, true, false));
+    assert!((s.looks.split - 0.55).abs() < 1e-6, "{}", s.looks.split);
+    // The pad: the D-pad moves it, X chooses the button, the stick follows.
+    let k = ob_look::legends::InputKind::Xbox;
+    s.looks.query.clear();
+    s.looks.split = 0.5;
+    s.pad(super::nav::Pad::Right, k);
+    assert!((s.looks.split - 0.55).abs() < 1e-6);
+    s.pad(super::nav::Pad::Left, k);
+    s.pad(super::nav::Pad::Left, k);
+    assert!((s.looks.split - 0.45).abs() < 1e-6);
+    s.pad(super::nav::Pad::X, k);
+    assert_eq!(s.looks.button, Button::Blank);
+    assert!(s.stick(1.0, k) && s.looks.split > 0.45);
+    let _ = std::fs::remove_dir_all(d.parent().unwrap());
+}
+
+#[test]
+fn the_mouse_drags_the_divider_and_a_press_puts_it_there() {
+    let w = slider_world();
+    let d = dir("mouse");
+    let e = d.join(".editor");
+    paint_png(&e, "feedfacefeedface", 4, 4, [255, 0, 0, 255]);
+    let text = looks_of(10, 4, 4);
+    let mut p = Page::new();
+    let (out, _) = run(&mut p, &w, &d, &e, &text, (1280.0, 800.0), vec![]);
+    let _ = out;
+    let fr = p.last.slider.as_ref().expect("the divider view").frame;
+    assert_eq!(p.split, 0.5);
+    // A press a quarter in, then the drag to three quarters.
+    let at = |f: f32| egui::pos2(fr.left() + fr.width() * f, fr.center().y);
+    let down = |pos| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: true, modifiers: Default::default() };
+    let ctx = egui::Context::default();
+    crate::editor::theme::apply(&ctx);
+    let inner = egui::Rect::from_min_size(egui::pos2(20.0, 20.0), egui::vec2(1180.0, 650.0));
+    let mut frame = |i: usize, events: Vec<egui::Event>, p: &mut Page| {
+        let mut raw = raw_input((1280, 800), 1.0, i, vec![]);
+        raw.events = events;
+        ctx.run_ui(raw, |ui| {
+            p.draw(ui, inner, true, false, Some(src(&w, &d, &e, Some(&text))));
+        });
+    };
+    for i in 0..3 {
+        frame(i, vec![], &mut p);
+    }
+    frame(3, vec![egui::Event::PointerMoved(at(0.25)), down(at(0.25))], &mut p);
+    frame(4, vec![], &mut p);
+    assert!((p.split - 0.25).abs() < 0.02, "a press puts the divider there: {}", p.split);
+    frame(5, vec![egui::Event::PointerMoved(at(0.75))], &mut p);
+    frame(6, vec![], &mut p);
+    assert!((p.split - 0.75).abs() < 0.02, "a drag moves it: {}", p.split);
+    frame(7, vec![egui::Event::PointerButton { pos: at(0.75), button: egui::PointerButton::Primary, pressed: false, modifiers: Default::default() }, egui::Event::PointerMoved(at(0.1))], &mut p);
+    frame(8, vec![], &mut p);
+    assert!((p.split - 0.75).abs() < 0.02, "after the release it stays: {}", p.split);
+    // The pure maps.
+    assert_eq!(split_at(fr, fr.left() - 50.0), 0.0);
+    assert_eq!(split_at(fr, fr.right() + 50.0), 1.0);
+    let _ = std::fs::remove_dir_all(d.parent().unwrap());
+}
+
+#[test]
+fn each_half_shows_its_own_image_cut_from_the_same_rectangle() {
+    let pic = egui::Rect::from_min_max(egui::pos2(10.0, 20.0), egui::pos2(110.0, 70.0));
+    let [l, r] = halves(pic, 0.3);
+    let (lr, luv) = l.unwrap();
+    let (rr, ruv) = r.unwrap();
+    assert_eq!((lr.left(), lr.right(), rr.left(), rr.right()), (10.0, 40.0, 40.0, 110.0));
+    assert_eq!((luv.left(), luv.right(), ruv.left(), ruv.right()), (0.0, 0.3, 0.3, 1.0));
+    assert!(lr.top() == rr.top() && lr.bottom() == rr.bottom() && luv.top() == ruv.top() && luv.bottom() == ruv.bottom());
+    // Pixel scale: screen width per image width is the same on both sides.
+    assert!(((lr.width() / luv.width()) - (rr.width() / ruv.width())).abs() < 1e-3);
+    assert!(halves(pic, 0.0)[0].is_none() && halves(pic, 0.0)[1].is_some());
+    assert!(halves(pic, 1.0)[1].is_none() && halves(pic, 1.0)[0].is_some());
+
+    // On the screen: the original's texture on the left of the divider, the mod's on the right, and their pixels.
+    let w = slider_world();
+    let d = dir("halves");
+    let e = d.join(".editor");
+    paint_png(&e, "feedfacefeedface", 4, 4, [255, 0, 0, 255]);
+    let text = looks_of(10, 4, 4);
+    for swapped in [false, true] {
+        let mut p = Page::new();
+        p.split = 0.3;
+        p.swapped = swapped;
+        let (out, seen) = run(&mut p, &w, &d, &e, &text, (1280.0, 800.0), vec![]);
+        let sl = p.last.slider.clone().unwrap();
+        let (o, m) = (sl.original.unwrap(), sl.mine.unwrap());
+        assert_ne!(o, m);
+        assert_eq!(seen[&o], [157, 157, 157, 200], "the original's pixels are the game's (premultiplied, as for every picture)");
+        assert_eq!(seen[&m], [255, 0, 0, 255], "the mod's pixels are the mod's picture");
+        assert_eq!(sl.left, Some(if swapped { m } else { o }));
+        assert_eq!(sl.right, Some(if swapped { o } else { m }));
+        // The drawn meshes: each texture only on its side of the divider, cut at the same place of the image.
+        let mut on_left = vec![];
+        let mut on_right = vec![];
+        for cs in &out.shapes {
+            if let egui::epaint::Shape::Mesh(mesh) = &cs.shape
+                && (mesh.texture_id == o || mesh.texture_id == m)
+            {
+                let (x0, x1) = mesh.vertices.iter().fold((f32::MAX, f32::MIN), |a, v| (a.0.min(v.pos.x), a.1.max(v.pos.x)));
+                let (u0, u1) = mesh.vertices.iter().fold((f32::MAX, f32::MIN), |a, v| (a.0.min(v.uv.x), a.1.max(v.uv.x)));
+                if x1 <= sl.divider_x + 0.01 {
+                    on_left.push((mesh.texture_id, u0, u1));
+                } else if x0 >= sl.divider_x - 0.01 {
+                    on_right.push((mesh.texture_id, u0, u1));
+                }
+            }
+        }
+        let (lt, rt) = if swapped { (m, o) } else { (o, m) };
+        assert!(on_left.iter().any(|&(t, a, b)| t == lt && a == 0.0 && (b - 0.3).abs() < 1e-3), "{on_left:?}");
+        assert!(on_right.iter().any(|&(t, a, b)| t == rt && (a - 0.3).abs() < 1e-3 && b == 1.0), "{on_right:?}");
+        assert!(on_left.iter().all(|&(t, ..)| t == lt) && on_right.iter().all(|&(t, ..)| t == rt));
+    }
+    let _ = std::fs::remove_dir_all(d.parent().unwrap());
+}
+
+#[test]
+fn non_square_and_mip_levelled_textures_keep_their_shape_in_the_slider() {
+    let w = slider_world();
+    let d = dir("shape");
+    let e = d.join(".editor");
+    paint_png(&e, "feedfacefeedface", 8, 2, [0, 255, 0, 255]);
+    let text = looks_of(20, 8, 2);
+    for size in [(960.0, 600.0), (1920.0, 1080.0), (3840.0, 2160.0)] {
+        let mut p = Page::new();
+        let (_, seen) = run(&mut p, &w, &d, &e, &text, size, vec![]);
+        let sl = p.last.slider.clone().unwrap_or_else(|| panic!("no slider at {size:?}: {:?} rows {}", p.last, p.rows().len()));
+        let ratio = sl.frame.width() / sl.frame.height();
+        assert!((ratio - 4.0).abs() < 0.2, "8x2 keeps its shape at {size:?}: {ratio}");
+        assert_eq!(seen[&sl.original.unwrap()], [157, 157, 157, 200], "the top mip level, not a lower one");
+        assert_eq!(seen[&sl.mine.unwrap()], [0, 255, 0, 255]);
+    }
+    // A mod picture of another size fills the original's frame (one scale for both halves).
+    paint_png(&e, "feedfacefeedface", 4, 4, [0, 0, 255, 255]);
+    let mut p = Page::new();
+    run(&mut p, &w, &d, &e, &text, (1280.0, 800.0), vec![]);
+    let sl = p.last.slider.clone().unwrap();
+    assert!((sl.frame.width() / sl.frame.height() - 4.0).abs() < 0.2);
+    let _ = std::fs::remove_dir_all(d.parent().unwrap());
+}
+
+#[test]
+fn no_two_shortcuts_meet_in_looks() {
+    use super::nav::{Key, KEYS, key_command};
+    // The page's own Ctrl keys differ from each other and are no shell command's key.
+    let own = looks::CTRL_KEYS;
+    for (i, k) in own.iter().enumerate() {
+        assert!(!own[i + 1..].contains(k), "{k:?} twice in Looks");
+        let c = key_command(Key { key: *k, ctrl: true, shift: false, alt: false });
+        assert!(c.is_none(), "Ctrl+{k:?} is the shell's {c:?}");
+    }
+    // The shell's own key table has each key text once (the table Help lists).
+    for (i, r) in KEYS.iter().enumerate() {
+        assert!(!KEYS[i + 1..].iter().any(|o| o.keys == r.keys), "{} is on two commands", r.keys);
+    }
 }

@@ -246,9 +246,16 @@ thumbnail, where its pixels came from (*Derived* for the game's own, *Your own* 
 models use it. Type words of a name or a hash and the region's textures follow under them: the Browser's search, so
 the same words give the same answer, with where each is used (its materials, models and sections) in the viewer.
 
-The viewer shows the texture **before and after**: the game's original and the mod's picture side by side (the mod's
-side says *Not painted yet* until a save is taken in, and a texture painted from blank shows the original's layout as
-a faint guide that is never saved). Three buttons, each also a key:
+The viewer shows the texture **before and after** as one picture with a divider: the game's original on the left of
+it, the mod's version on the right (the mod's side says *Not painted yet* until a save is taken in, and a texture
+painted from blank shows the original's layout as a faint guide that is never saved). Both halves are cut from the
+same picture, so they have one pixel scale and one filter, and a mod picture of another size is stretched to the
+original's shape. Drag the divider with the mouse (a press anywhere on the picture puts it there), or move it with
+← → (one step is a twentieth of the picture, Shift a quarter), Home and End (all of the mod / all of the original), and
+◀ ▶ or the left stick on the pad. The arrows and Home / End belong to the search field while it has words in it; with
+Ctrl they always move the divider. Ctrl+R (or *Swap sides* under the picture) puts the mod on the left and the original
+on the right; Ctrl+T (or *Side by side* / *Slider*) shows the two versions beside each other instead. Three buttons,
+each also a key:
 
 - **Open in paint program** (Enter, A): writes the work file, `work/looks/world/<NAME>.png` in the mod's folder (the
   command line's `looks open`; a work file that exists is kept), opens it with the system's default image program
@@ -262,10 +269,12 @@ a faint guide that is never saved). Three buttons, each also a key:
 
 A texture made from the game's pixels says so in its row and viewer: *Made from the original game's pixels*, and the
 Mod page warns before such a mod is exported. Looks never writes into the game's folder; the work files stay in the
-mod's `work/looks` and are never shared. On the pad ◀ ▶ choose the button A presses; ↑ ↓ and Tab move over the rows.
+mod's `work/looks` and are never shared. On the pad ◀ ▶ (or the left stick) move the divider and X chooses the button A presses; ↑ ↓ and Tab move over the rows.
 `looks open`, `looks watch`, `looks import`, `looks list` and `looks find` do the same from the command line.
 
-**How Looks is checked.** `studio::looks_tests` draws the page at the six matrix sizes for the mouse, keys and pad,
+**How Looks is checked.** `studio::looks_tests` draws the page at the six matrix sizes for the mouse, keys and pad (in
+both layouts), checks the divider by mouse, keys, pad and stick, that each half's pixels come from the right picture
+(also for a non-square, mip-levelled texture),
 opens a texture with a stand-in program (a real one is never started), and `looks::tests` takes a save in through the
 window's watcher.
 

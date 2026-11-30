@@ -60,7 +60,9 @@ never hosts or shares mods.
 The Looks workspace does what the commands do, with the same code: **Open in paint program** is `looks open` followed
 by the system's default image program and `looks watch` (each save is one step; the window says Watching, the last
 save taken in and any error), **Repaint from blank** is `looks open --blank`, and the search is `looks find`. The
-program is the system's (`xdg-open`, `open`, `start`); Studio never starts one by itself, only on that button.
+program is the system's (`xdg-open`, `open`, `start`); Studio never starts one by itself, only on that button. The viewer
+shows the original and your picture as one picture with a divider you drag (or move with the arrow keys, Home / End
+or the pad); [Studio](studio.md#looks) lists the keys.
 
 ## Live in the test game
 
