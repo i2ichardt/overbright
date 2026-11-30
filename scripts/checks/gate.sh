@@ -82,20 +82,21 @@ if [ -d "$B" ]; then rsync -a "${EXC[@]}" "$B/" "$G/src-a/" || { echo "gate: cop
 else git archive "$B" | tar -x -C "$G/src-a" || { echo "gate: BASE $B is neither a directory nor a commit"; exit 2; }; fi
 rsync -a "${EXC[@]}" ./ "$G/src-b/" || { echo "gate: copying this tree failed"; exit 2; }
 PW="$G/perf-work"
-# The base binary is the same for every unit gated against one base: with GATE_BASE_CACHE=<dir> (machine-local, e.g. in
-# scripts/local.env) it is built once per base source tree and build script, then reused.
-BKEY=""
-if [ -n "${GATE_BASE_CACHE:-}" ]; then
-  BKEY=$( { (cd "$G/src-a" && find src crates build_support examples build.rs Cargo.toml Cargo.lock rustfmt.toml -type f 2>/dev/null | LC_ALL=C sort | xargs -r md5sum); md5sum < scripts/perf/perf.sh; md5sum < scripts/lib/common.sh; rustc -V; } | md5sum | cut -d' ' -f1)
-fi
-if [ -n "$BKEY" ] && [ -x "$GATE_BASE_CACHE/$BKEY/game" ] && [ -x "$GATE_BASE_CACHE/$BKEY/pixdiff" ]; then
-  cp "$GATE_BASE_CACHE/$BKEY/game" "$GATE_BASE_CACHE/$BKEY/pixdiff" "$G/a/" && echo "gate: base binary from the cache ($BKEY)" | tee "$G/build-a.log"
+# The base binaries (game, pixdiff) are the same for every unit gated against one base commit: with GATE_BASE_CACHE=<dir>
+# (machine-local, scripts/local.env) they are built once per key (base_cache.sh: the commit's tree, perf.sh's build
+# step, toolchain, build environment) and reused, every sha256 checked; a base folder always builds.
+BUILD_A=(env PERF_WORK="$PW" bash -c 'scripts/perf/perf.sh build "$1" "$2" > "$3" 2>&1' _ "$G/src-a" "$G/a/game" "$G/build-a.log")
+BT0=$(date +%s)
+if [ -n "${GATE_BASE_CACHE:-}" ] && git rev-parse --verify -q "$B^{commit}" > /dev/null; then
+  BKEY=$(cd "$G/src-a" && "$HERE/base_cache.sh" key "$REPO" "$B" "$REPO/scripts/perf/perf.sh") || { echo "gate: base cache key failed"; exit 2; }
+  (cd "$G/src-a" && "$HERE/base_cache.sh" inputs "$REPO" "$B" "$REPO/scripts/perf/perf.sh") > "$G/base-key.txt"
+  BC=$("$HERE/base_cache.sh" get "$GATE_BASE_CACHE" "$BKEY" "$G/a" game pixdiff -- "${BUILD_A[@]}" 2> "$G/base-cache.log") \
+    || { echo "gate: base build failed (see $G/build-a.log, $G/base-cache.log)"; exit 1; }
+  case $BC in hit\ *) echo "base build from the cache: $BC" > "$G/build-a.log" ;; esac
+  echo "gate: base build: cache ${BC%% *} ${BC#* } ($(( $(date +%s) - BT0 )) s)"
 else
-  PERF_WORK=$PW scripts/perf/perf.sh build "$G/src-a" "$G/a/game" > "$G/build-a.log" 2>&1 || { echo "gate: base build failed (see $G/build-a.log)"; exit 1; }
-  if [ -n "$BKEY" ]; then
-    mkdir -p "$GATE_BASE_CACHE/$BKEY.tmp$$" && cp "$G/a/game" "$G/a/pixdiff" "$GATE_BASE_CACHE/$BKEY.tmp$$/" \
-      && { mv -T "$GATE_BASE_CACHE/$BKEY.tmp$$" "$GATE_BASE_CACHE/$BKEY" 2>/dev/null || rm -rf "$GATE_BASE_CACHE/$BKEY.tmp$$"; }
-  fi
+  "${BUILD_A[@]}" || { echo "gate: base build failed (see $G/build-a.log)"; exit 1; }
+  echo "gate: base build: miss, no cache ($([ -n "${GATE_BASE_CACHE:-}" ] && echo "base is a folder" || echo "GATE_BASE_CACHE unset"); $(( $(date +%s) - BT0 )) s)"
 fi
 PERF_WORK=$PW scripts/perf/perf.sh build "$G/src-b" "$G/b/game" > "$G/build-b.log" 2>&1 || { echo "gate: new build failed (see $G/build-b.log)"; exit 1; }
 md5sum "$G/a/game" "$G/b/game" | tee "$G/md5.txt"

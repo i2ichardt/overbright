@@ -146,6 +146,54 @@ expect fail parity-sim-flow-fails parity parity-sim-flow-fails "" "rc:firstrace"
 expect fail parity-flow-panic parity parity-flow-panic "" "panic:playthrough"
 expect fail parity-unknown-gate parity parity-unknown-gate "" "" GATES=imagez
 
+# ---- base_cache.sh: the gate's base-binary cache (a fake build; docs/developing/checks.md "Base binary cache") ------
+# bc_build DEST: the stand-in for perf.sh build: counts its runs, writes game and pixdiff.
+bc_build() { echo run >> "$O/bc-builds"; sleep "${BC_SLEEP:-0}"; mkdir -p "$1"; echo "game $BC_V" > "$1/game"; echo pix > "$1/pixdiff"; }
+export -f bc_build
+bc_get() { O=$O BC_V=${BC_V:-1} "$HERE/base_cache.sh" get "$O/bc-cache" "$1" "$2" game pixdiff -- bash -c 'bc_build "$1"' _ "$2"; }
+BCK=$(printf 'k%.0s' 1 | sha256sum | cut -c1-64)
+base_cache_cases() {
+  rm -rf "$O/bc-cache" "$O/bc-builds" "$O"/bc-d*
+  local r
+  r=$(bc_get "$BCK" "$O/bc-d1") && [[ $r == "miss $BCK" ]] || { echo "first: $r"; return 1; }
+  r=$(bc_get "$BCK" "$O/bc-d2") && [[ $r == "hit $BCK" ]] || { echo "second: $r"; return 1; }
+  [ "$(cat "$O/bc-d2/game")" = "game 1" ] && [ "$(wc -l < "$O/bc-builds")" = 1 ] || { echo "the hit built or gave other bytes"; return 1; }
+  [ ! -w "$O/bc-cache/$BCK/game" ] || { echo "the entry is writable"; return 1; }
+  # A corrupt entry (a changed byte) is rebuilt, never used.
+  chmod u+w "$O/bc-cache/$BCK/game"; echo "game X" > "$O/bc-cache/$BCK/game"
+  r=$(bc_get "$BCK" "$O/bc-d3") && [[ $r == "miss $BCK (bad entry: sha256 mismatch"* ]] || { echo "corrupt: $r"; return 1; }
+  [ "$(cat "$O/bc-d3/game")" = "game 1" ] && [ "$(wc -l < "$O/bc-builds")" = 2 ] || { echo "the corrupt entry was used"; return 1; }
+  # A missing file and a missing manifest: rebuilt too.
+  chmod u+w "$O/bc-cache/$BCK"; rm -f "$O/bc-cache/$BCK/pixdiff"
+  r=$(bc_get "$BCK" "$O/bc-d4") && [[ $r == "miss $BCK (bad entry: pixdiff missing)" ]] || { echo "missing file: $r"; return 1; }
+  chmod u+w "$O/bc-cache/$BCK"; rm -f "$O/bc-cache/$BCK/MANIFEST"
+  r=$(bc_get "$BCK" "$O/bc-d5") && [[ $r == "miss $BCK (bad entry: no MANIFEST)" ]] || { echo "no manifest: $r"; return 1; }
+  r=$(bc_get "$BCK" "$O/bc-d6") && [[ $r == "hit $BCK" ]] || { echo "after the rebuild: $r"; return 1; }
+  # A failed build stores nothing and fails.
+  local K2; K2=$(echo k2 | sha256sum | cut -c1-64)
+  O=$O "$HERE/base_cache.sh" get "$O/bc-cache" "$K2" "$O/bc-d7" game pixdiff -- false && { echo "a failed build passed"; return 1; }
+  [ ! -e "$O/bc-cache/$K2" ] || { echo "a failed build was stored"; return 1; }
+  # Two gates missing one key at once: one builds, the other waits and hits.
+  local K3; K3=$(echo k3 | sha256sum | cut -c1-64); : > "$O/bc-builds"
+  BC_SLEEP=2 bc_get "$K3" "$O/bc-d8" > "$O/bc-r8" & local p=$!
+  sleep 0.5; BC_SLEEP=2 bc_get "$K3" "$O/bc-d9" > "$O/bc-r9"; wait $p
+  [ "$(wc -l < "$O/bc-builds")" = 1 ] && [ "$(cat "$O/bc-r8" "$O/bc-r9" | sort | cut -d' ' -f1 | tr '\n' ' ')" = "hit miss " ] && grep -q "^hit $K3 (waited [0-9]* s for another gate's build of it)$" "$O/bc-r9" \
+    || { echo "concurrent: $(cat "$O/bc-r8" "$O/bc-r9" | tr '\n' ' ') builds $(wc -l < "$O/bc-builds")"; return 1; }
+  # Bounded: with GATE_BASE_CACHE_KEEP=2 only the two newest entries stay.
+  local i
+  for i in 1 2 3; do GATE_BASE_CACHE_KEEP=2 bc_get "$(echo p$i | sha256sum | cut -c1-64)" "$O/bc-p$i" > /dev/null || return 1; sleep 1.1; done
+  [ "$(find "$O/bc-cache" -mindepth 1 -maxdepth 1 -regextype egrep -regex '.*/[0-9a-f]{64}' | wc -l)" = 2 ] \
+    && [ -d "$O/bc-cache/$(echo p3 | sha256sum | cut -c1-64)" ] || { echo "not bounded: $(ls "$O/bc-cache")"; return 1; }
+  # The key: a commit has one (stable); a folder or unknown name has none.
+  local k1 k2; k1=$("$HERE/base_cache.sh" key "$REPO" HEAD "$REPO/scripts/perf/perf.sh") && k2=$("$HERE/base_cache.sh" key "$REPO" HEAD "$REPO/scripts/perf/perf.sh") \
+    && [[ $k1 =~ ^[0-9a-f]{64}$ ]] && [ "$k1" = "$k2" ] || { echo "key unstable: $k1 $k2"; return 1; }
+  k2=$(RUSTFLAGS="-C target-cpu=native" "$HERE/base_cache.sh" key "$REPO" HEAD "$REPO/scripts/perf/perf.sh") && [ "$k1" != "$k2" ] || { echo "RUSTFLAGS not in the key"; return 1; }
+  k2=$(CARGO_BUILD_JOBS=3 "$HERE/base_cache.sh" key "$REPO" HEAD "$REPO/scripts/perf/perf.sh") && [ "$k1" = "$k2" ] || { echo "the job count changed the key"; return 1; }
+  "$HERE/base_cache.sh" key "$REPO" "$O/no-such-folder" "$REPO/scripts/perf/perf.sh" 2> /dev/null && { echo "a folder got a key"; return 1; }
+  return 0
+}
+expect pass base-cache-hit-miss-corrupt-lock-bound base_cache_cases
+
 # ---- rate gate -----------------------------------------------------------------
 rate() { local c=$1; shift; stub "$O/$c/b" "$@"; RATE_FLOWS="firstrace racing" RATE_SECS=1 RATE_SELFTEST=20 "$PERF" rate "$O/$c/out" "$O/$c/b/game"; }
 # rate_rc CASE WANT FAULT…: perf.sh rate's exit status must be WANT (0 identical, 1 hard, 3 report-only differences).
