@@ -33,6 +33,7 @@ If the launcher says Studio's program is not beside it, unpack the whole downloa
   the race tools. It is the same editor `overbright-editor` opens.
 - **Changes** (Ctrl+D): every value your mod changes, beside the original, and which mod wins where two give the
   same value, textures you painted included. *Reset* gives a value back.
+- **Looks** (Ctrl+6): paint the game's textures in your own program: open one, and each save is one step of the history; see it before and after, or pick it by clicking it in World.
 - **Browser** (Ctrl+4): search the game's models, textures, sounds and strings, see where each is used, look at a
   model's picture and mesh, play a sound, and export a model, a sound or an area for an outside program. Studio
   never writes into the game's folder.

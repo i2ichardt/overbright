@@ -401,6 +401,70 @@ pub const EXPORT_WAV: &str = "Export WAV";
 pub const NOT_DECODABLE: &str = "Not decodable: only the banks' own codec plays";
 pub const LANGUAGE_FILES_NEED_GAME: &str = "The language files are read when the game folder is set";
 pub const GAME_FOLDER_NOT_SET: &str = "The game folder is not set: the launcher's setup has it";
+pub const LOOKS: &str = "Looks";
+pub const PAINT_THE_GAME_S_TEXTURES_IN_YOUR: &str = "Paint the game's textures in your own program, before and after";
+pub const OPEN_IN_PAINT_PROGRAM: &str = "Open in paint program";
+pub const REPAINT_FROM_BLANK: &str = "Repaint from blank";
+pub const PICK_IN_THE_3D_VIEW: &str = "Pick in the 3D view";
+pub const SEARCH_TEXTURES_BY_NAME_OR_HASH: &str = "Search the region's textures by name or hash";
+pub const NO_MOD_OPEN_OPEN_ONE_FOR_LOOKS: &str = "No mod open: open one on Home to paint the textures of its region";
+pub const NOTHING_PAINTED_YET: &str = "This mod paints no texture yet: search for one above and open it in your paint program";
+pub const NO_TEXTURE_MATCHES: &str = "No texture matches";
+pub const DERIVED: &str = "Derived";
+pub const YOUR_OWN: &str = "Your own";
+pub const CHOOSE_A_TEXTURE_TO_SEE_IT: &str = "Choose a texture to see it before and after";
+pub const NOT_PAINTED_YET: &str = "Not painted yet";
+pub const NOT_IN_THIS_REGION: &str = "The region you edit does not use it";
+pub const MADE_FROM_THE_GAME_S_PIXELS: &str = "Made from the original game's pixels: Studio warns before you share this mod";
+pub const YOUR_OWN_PIXELS: &str = "Your own pixels: nothing from the original game";
+pub const NOT_WATCHING: &str = "Not watching: open a texture again to watch its saves";
+pub const OPEN_A_TEXTURE_TO_WATCH: &str = "Open a texture in your paint program: each save becomes one step of the history";
+pub const ONLY_WORLD_TEXTURES: &str = "Only the region's world textures can be painted here";
+pub const CLICK_A_SURFACE_TO_OPEN_ITS_TEXTURE: &str = "Click a surface in the 3D view to open its texture in Looks · Esc cancels";
+pub const NO_SURFACE_UNDER_THAT_CLICK: &str = "No surface under that click: nothing was picked";
+pub const PICK_CANCELLED: &str = "Pick cancelled";
+
+/// Looks: the title line, "3 painted · 412 textures in L4RA".
+pub fn looks_sub(painted: usize, textures: usize, region: &str) -> String {
+    format!("{painted} painted · {textures} textures in {region}")
+}
+/// Looks: how many models draw a texture.
+pub fn models(n: usize) -> String {
+    match n {
+        0 => "unused".to_string(),
+        1 => "1 model".to_string(),
+        n => format!("{n} models"),
+    }
+}
+/// Looks: a texture's kind line.
+pub fn texture_line(w: u32, h: u32, id: &str) -> String {
+    format!("Texture · {w}×{h} · {id}")
+}
+/// Looks: the sections a texture is seen in.
+pub fn seen_in(sections: Vec<String>, n: usize) -> String {
+    const SHOWN: usize = 6;
+    let v: Vec<String> = sections.into_iter().take(SHOWN).collect();
+    if n > SHOWN { format!("Seen in sections: {} … (+{})", v.join(", "), n - SHOWN) } else { format!("Seen in sections: {}", v.join(", ")) }
+}
+/// Looks: where the work file is.
+pub fn work_file_line(rel: &str) -> String {
+    format!("Work file: {rel}")
+}
+/// Looks: what opening a texture did.
+pub fn opened_line(name: &str, path: &str) -> String {
+    format!("Opened {name} in your paint program ({path}): each save is one step of the history")
+}
+/// Looks: the watcher runs; the last take-in when there is one.
+pub fn watching_line(last: Option<&str>) -> String {
+    match last {
+        Some(l) => format!("Watching · last save taken in: {l}"),
+        None => "Watching · waiting for the first save".to_string(),
+    }
+}
+/// Looks: what went wrong with a save.
+pub fn watch_error(e: &str) -> String {
+    format!("Not taken in: {e}")
+}
 
 pub const SOUND: &str = "Sound";
 /// View menu: marks the road nearest the selection (else the camera) and goes to it.
@@ -779,6 +843,28 @@ pub const ALL: &[&str] = &[
     NOT_DECODABLE,
     LANGUAGE_FILES_NEED_GAME,
     GAME_FOLDER_NOT_SET,
+    LOOKS,
+    PAINT_THE_GAME_S_TEXTURES_IN_YOUR,
+    OPEN_IN_PAINT_PROGRAM,
+    REPAINT_FROM_BLANK,
+    PICK_IN_THE_3D_VIEW,
+    SEARCH_TEXTURES_BY_NAME_OR_HASH,
+    NO_MOD_OPEN_OPEN_ONE_FOR_LOOKS,
+    NOTHING_PAINTED_YET,
+    NO_TEXTURE_MATCHES,
+    DERIVED,
+    YOUR_OWN,
+    CHOOSE_A_TEXTURE_TO_SEE_IT,
+    NOT_PAINTED_YET,
+    NOT_IN_THIS_REGION,
+    MADE_FROM_THE_GAME_S_PIXELS,
+    YOUR_OWN_PIXELS,
+    NOT_WATCHING,
+    OPEN_A_TEXTURE_TO_WATCH,
+    ONLY_WORLD_TEXTURES,
+    CLICK_A_SURFACE_TO_OPEN_ITS_TEXTURE,
+    NO_SURFACE_UNDER_THAT_CLICK,
+    PICK_CANCELLED,
     SHOW_NEAREST_ROAD,
     COLLISION_SURFACE,
     COLLISION_BARRIER_GROUP,

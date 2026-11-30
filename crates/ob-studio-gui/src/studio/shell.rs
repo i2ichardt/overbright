@@ -20,6 +20,7 @@ use super::focus::{self, Spot, Spots};
 use super::guide::{self, Guide};
 use super::home::{self, ModSummary, Saved};
 use super::inside::{FindItem, PLACES_SHOWN};
+use super::looks;
 use super::layout::{self, Dock, Layout, Memory, Want};
 use super::memory::Memories;
 use super::mod_page::{self, Act};
@@ -32,7 +33,8 @@ use ob_studio::create::Template;
 /// The menus, left to right (Test and Mod fold into Go and File on narrow windows).
 const MENUS: [&str; 7] = [words::FILE, words::EDIT, words::VIEW, words::GO, words::TEST, words::MOD, words::HELP];
 /// Home's "what each place does" rows, in rail order.
-const PLACES: [Workspace; 4] = [Workspace::World, Workspace::Races, Workspace::Changes, Workspace::Mod];
+const PLACES: [Workspace; 5] =
+    [Workspace::World, Workspace::Races, Workspace::Looks, Workspace::Changes, Workspace::Mod];
 /// The height of Home's "N more…" row under the mod rows.
 pub const MORE_H: f32 = 34.0;
 
@@ -103,6 +105,8 @@ pub struct Studio {
     pub mod_page: mod_page::Page,
     /// The Browser workspace.
     pub browser: browser::Page,
+    /// The Looks workspace.
+    pub looks: looks::Page,
     /// The game folder the Browser's sounds and language files are read from, looked up on first use.
     game: Option<Option<std::path::PathBuf>>,
     /// The sound output of the Browser's Play button: opened by the first click, never before.
@@ -186,6 +190,7 @@ impl Studio {
             data: data::Page::default(),
             mod_page: mod_page::Page::new(maps.clone()),
             browser: browser::Page::new(),
+            looks: looks::Page::new(),
             game: None,
             player: None,
             runs: Default::default(),
@@ -254,6 +259,11 @@ impl Studio {
         }
         if self.nav.workspace == Workspace::Browser
             && let Some(n) = self.browser.crumb()
+        {
+            v.push(n);
+        }
+        if self.nav.workspace == Workspace::Looks
+            && let Some(n) = self.looks.crumb()
         {
             v.push(n);
         }
@@ -394,6 +404,13 @@ impl Studio {
             Command::EditAddress => self.address_edit = self.address().to_string(),
             Command::Back if self.verdict.is_some() => {
                 self.verdict = None;
+                return;
+            }
+            Command::Back if self.pick_armed() => {
+                if let Some(s) = self.editor.as_mut().and_then(|h| h.app.state.as_mut()) {
+                    s.pick_texture.armed = false;
+                    s.status = words::PICK_CANCELLED.into();
+                }
                 return;
             }
             Command::CopyAddress => self.ctx.copy_text(self.address().to_string()),
@@ -582,6 +599,24 @@ impl Studio {
                 self.nav.level = Level::Row;
                 if let Some(a) = act {
                     self.browser_act(a);
+                }
+                return;
+            }
+        }
+        if self.on_looks_rows() {
+            let handled = match b {
+                Pad::Up => Some(self.looks.step_focus(-1)).map(|_| None),
+                Pad::Down => Some(self.looks.step_focus(1)).map(|_| None),
+                Pad::Left => Some(self.looks.step_button(-1)).map(|_| None),
+                Pad::Right => Some(self.looks.step_button(1)).map(|_| None),
+                Pad::A => Some(self.looks.activate()),
+                _ => None,
+            };
+            if let Some(act) = handled {
+                self.nav.input = kind;
+                self.nav.level = Level::Row;
+                if let Some(a) = act {
+                    self.looks_act(a);
                 }
                 return;
             }
@@ -793,6 +828,71 @@ impl Studio {
             && self.new_mod.is_none()
     }
 
+    /// The Looks rows have the keys (↑ ↓, Enter / A), the search field the typed letters.
+    pub(super) fn on_looks_rows(&self) -> bool {
+        self.nav.workspace == Workspace::Looks
+            && self.nav.area == Area::View
+            && self.nav.level != Level::Menu
+            && !self.nav.find_open
+            && !self.nav.address_text
+            && self.verdict.is_none()
+            && self.new_mod.is_none()
+    }
+
+    /// Do what the Looks page asks: open a texture in the paint program (and watch it), or wait in World for a
+    /// click on a surface.
+    pub(super) fn looks_act(&mut self, a: looks::Act) {
+        match a {
+            looks::Act::Pick => {
+                let Some(s) = self.editor.as_mut().and_then(|h| h.app.state.as_mut()) else {
+                    self.verdict = Some(words::NO_MOD_OPEN_OPEN_ONE_FOR_LOOKS.into());
+                    return;
+                };
+                s.pick_texture.armed = true;
+                s.pick_texture.picked = None;
+                s.status = words::CLICK_A_SURFACE_TO_OPEN_ITS_TEXTURE.into();
+                self.workspace(Workspace::World);
+            }
+            looks::Act::Open { id, blank } => {
+                let Studio { editor, looks, .. } = self;
+                let Some(s) = editor.as_ref().and_then(|h| h.app.state.as_ref()) else { return };
+                let dir = s.maps.join(&s.session.folder);
+                let edir = s.session.history.as_ref().map(|h| h.editor_dir().to_path_buf()).unwrap_or_else(|| dir.join(".editor"));
+                let text = s.session.history.as_ref().and_then(|h| h.doc(ob_studio::looks::FILE)).map(str::to_string);
+                let src = looks::Source {
+                    region: &s.session.region,
+                    world: &s.session.world,
+                    mod_props: s.session.map.props.len(),
+                    dir: &dir,
+                    edir: &edir,
+                    looks_text: text.as_deref(),
+                };
+                if let Err(e) = looks.open(&src, id, blank) {
+                    self.verdict = Some(e);
+                }
+            }
+        }
+    }
+
+    /// Is the 3D view waiting for a click that picks a texture?
+    pub fn pick_armed(&self) -> bool {
+        self.editor.as_ref().and_then(|h| h.app.state.as_ref()).is_some_and(|s| s.pick_texture.armed)
+    }
+
+    /// After a frame: a click the viewport answered with a surface's texture opens it in Looks.
+    pub(super) fn take_pick(&mut self) {
+        let Some(s) = self.editor.as_mut().and_then(|h| h.app.state.as_mut()) else { return };
+        let Some(picked) = s.pick_texture.picked.take() else { return };
+        match picked {
+            Some(p) => {
+                s.status = p.name.clone();
+                self.looks.select(p.hash);
+                self.workspace(Workspace::Looks);
+            }
+            None => self.verdict = Some(words::NO_SURFACE_UNDER_THAT_CLICK.into()),
+        }
+    }
+
     /// Take a Browser result to where it is worked on: a model to World, a texture to Looks (Changes).
     pub(super) fn browser_act(&mut self, a: browser::Act) {
         match a {
@@ -952,19 +1052,13 @@ impl Studio {
                     }
                 });
             }
-            browser::Act::OpenTexture { hash, name } => {
-                let id = ob_studio::looks::TextureId::new(ob_studio::looks::Domain::World, hash).to_string();
-                let Some(folder) = self.open_mod().map(|m| m.folder.clone()) else { return };
-                self.changes.ensure(Some(&folder));
-                let painted = self.changes.data().is_some_and(|d| d.textures.contains_key(&id));
-                if painted {
-                    let a = Address::item(&folder, ob_studio::changes::looks::TEXTURE, &[&id]);
-                    self.verdict = self.go(&a).err();
-                } else {
-                    self.verdict = Some(format!(
-                        "{name} is not changed by this mod yet. Start it with: looks open --texture {id}"
-                    ));
+            browser::Act::OpenTexture { hash, name: _ } => {
+                // Looks: the texture is the focused row, with Open in paint program there (painted or not yet).
+                if self.open_mod().is_none() {
+                    return;
                 }
+                self.looks.select(hash);
+                self.workspace(Workspace::Looks);
             }
         }
     }
@@ -1217,7 +1311,8 @@ impl Studio {
         let rows = self.on_changes_rows()
             || (self.on_mod_rows() && self.mod_page.editing.is_none())
             || self.on_home_rows()
-            || self.on_browser_rows();
+            || self.on_browser_rows()
+            || self.on_looks_rows();
         let data_rows = self.on_data_rows() && !self.data.typing();
         let browser_rows = self.on_browser_rows();
         let browser_chips = browser_rows && self.browser.focus < browser::FIRST_RESULT;
@@ -1225,6 +1320,11 @@ impl Studio {
         let mut export_key = false;
         let mut area_key = false;
         let mut import_key = false;
+        let looks_rows = self.on_looks_rows();
+        let pick_armed = self.pick_armed();
+        let mut pick_cancel = false;
+        let mut blank_key = false;
+        let mut pick_key = false;
         let runs_rows = self.nav.workspace == Workspace::Runs && self.runs.row_focused(&self.ctx);
         let mut runs_steps: Vec<i32> = vec![];
         let mut runs_key = None;
@@ -1284,6 +1384,22 @@ impl Studio {
                 } else {
                     true
                 }
+            }
+            egui::Event::Key { key: egui::Key::Escape, pressed: true, .. } if pick_armed => {
+                pick_cancel = true;
+                false
+            }
+            egui::Event::Key { key: egui::Key::B, pressed: true, modifiers, .. }
+                if looks_rows && modifiers.command && !modifiers.alt && !modifiers.shift =>
+            {
+                blank_key = true;
+                false
+            }
+            egui::Event::Key { key: egui::Key::P, pressed: true, modifiers, .. }
+                if looks_rows && modifiers.command && !modifiers.alt && !modifiers.shift =>
+            {
+                pick_key = true;
+                false
             }
             egui::Event::Key { key: egui::Key::E, pressed: true, modifiers, .. }
                 if browser_rows && modifiers.command && !modifiers.alt && !modifiers.shift =>
@@ -1417,6 +1533,22 @@ impl Studio {
             self.nav.input = InputKind::Keyboard;
             self.browser_act(browser::Act::ExportArea);
         }
+        if pick_cancel {
+            self.nav.input = InputKind::Keyboard;
+            self.command(Command::Back, None);
+        }
+        if blank_key {
+            self.nav.input = InputKind::Keyboard;
+            if let Some(a) = self.looks.blank_act() {
+                self.looks_act(a);
+            }
+        }
+        if pick_key {
+            self.nav.input = InputKind::Keyboard;
+            if let Some(a) = self.looks.pick_act() {
+                self.looks_act(a);
+            }
+        }
         if import_key {
             self.nav.input = InputKind::Keyboard;
             match self.browser.import_act() {
@@ -1477,6 +1609,22 @@ impl Studio {
                     _ => {
                         if let Some(a) = self.browser.activate() {
                             self.browser_act(a);
+                        }
+                    }
+                }
+                continue;
+            }
+            if self.nav.workspace == Workspace::Looks {
+                match key {
+                    egui::Key::ArrowUp => {
+                        self.looks.step_focus(-1);
+                    }
+                    egui::Key::ArrowDown => {
+                        self.looks.step_focus(1);
+                    }
+                    _ => {
+                        if let Some(a) = self.looks.activate() {
+                            self.looks_act(a);
                         }
                     }
                 }
@@ -1572,6 +1720,7 @@ impl Studio {
         self.spots.begin();
         let mut full = ctx.run_ui(raw, |ui| self.ui(ui));
         self.spots.end();
+        self.take_pick();
         self.textures.0.append(std::mem::take(&mut full.textures_delta));
         full
     }
@@ -2100,6 +2249,36 @@ impl Studio {
                 };
                 if let Some(a) = a {
                     self.browser_act(a);
+                }
+            }
+            Workspace::Looks => {
+                let inner = slab.shrink2(vec2(20.0, 14.0));
+                let focused = self.nav.area == Area::View && self.nav.legend();
+                let typing = self.on_looks_rows();
+                let has_mod_open = self.open_mod().is_some();
+                let a = {
+                    let Studio { editor, looks, .. } = self;
+                    match editor.as_ref().and_then(|h| h.app.state.as_ref()) {
+                        Some(s) if has_mod_open => {
+                            let dir = s.maps.join(&s.session.folder);
+                            let edir = s.session.history.as_ref().map(|h| h.editor_dir().to_path_buf());
+                            let text = s.session.history.as_ref().and_then(|h| h.doc(ob_studio::looks::FILE)).map(str::to_string);
+                            let edir = edir.unwrap_or_else(|| dir.join(".editor"));
+                            let src = looks::Source {
+                                region: &s.session.region,
+                                world: &s.session.world,
+                                mod_props: s.session.map.props.len(),
+                                dir: &dir,
+                                edir: &edir,
+                                looks_text: text.as_deref(),
+                            };
+                            looks.draw(ui, inner, focused, typing, Some(src))
+                        }
+                        _ => looks.draw(ui, inner, focused, typing, None),
+                    }
+                };
+                if let Some(a) = a {
+                    self.looks_act(a);
                 }
             }
             Workspace::Mod => {

@@ -307,6 +307,12 @@ pub fn rail_icon(p: &Painter, w: Workspace, c: Pos2, col: Color32) {
                 s,
             ));
         }
+        Workspace::Looks => {
+            // A picture with a brush stroke across it.
+            p.rect_stroke(egui::Rect::from_center_size(c, vec2(18.0, 18.0)), 2.0, s, egui::StrokeKind::Inside);
+            p.line_segment([c + vec2(-5.0, 5.0), c + vec2(5.0, -5.0)], s);
+            p.line_segment([c + vec2(-5.0, 5.0), c + vec2(-6.0, 7.0)], s);
+        }
         Workspace::Browser => {
             // A magnifier.
             p.circle_stroke(c + vec2(-2.0, -2.0), 6.0, s);

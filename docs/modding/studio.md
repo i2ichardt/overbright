@@ -1,7 +1,7 @@
 # Overbright Studio
 
 > **Preview.** Studio's window, `overbright-studio`, is the shell the map editor and the later workspaces move
-> into. This version has the shell, Home, the map editor as the World and Races workspaces, the Browser, Runs, the
+> into. This version has the shell, Home, the map editor as the World and Races workspaces, the Looks and Browser workspaces, Runs, the
 > Changes and Data pages and the Mod page.
 > `overbright-editor` ([Map editor](map-editor.md)) still opens the same editor in a window of its own. For starting
 > Studio and what this preview leaves out, see [Getting started with Studio](studio-start.md).
@@ -9,7 +9,7 @@
 ```
 overbright-studio [--mod <name|folder>] [--maps <dir>]
 overbright-studio --shot out.png [--size WxH] [--scale F] [--mod <folder>] [--maps <dir>]
-                  [--workspace home|world|races|browser|runs|mod|settings|changes|data] [--input mouse|keyboard|xbox|playstation|deck]
+                  [--workspace home|world|races|looks|browser|runs|mod|settings|changes|data] [--input mouse|keyboard|xbox|playstation|deck]
                   [--focus rail|address|toolbar|left|view|right|bottom] [--drawer] [--files] [--warning]
                   [--find] [--address] [--select N] [--row N] [--places] [--job WORDS]
                   [--right-tab inspector|history|help] [--new-mod NAME] [--tutorial N] [--race-tutorial N]
@@ -189,6 +189,37 @@ mod's texture list, so the game draws its own again (one step; Ctrl+Z brings the
 follow). *Show in History* opens the step that last painted it. `ob://<mod id>/texture/world:0x1A2B3C4D` opens
 Changes on that texture's row. A history step or a version compare lists the textures it painted.
 
+## Looks
+
+Ctrl+6 (MAKE ▸ Looks, `ob://<mod id>/@looks`) is where the textures of the game are painted in your own paint
+program ([Studio Looks](studio-looks.md)). The list shows the textures the open mod paints first, each with its
+thumbnail, where its pixels came from (*Derived* for the game's own, *Your own* for a blank canvas) and how many
+models use it. Type words of a name or a hash and the region's textures follow under them: the Browser's search, so
+the same words give the same answer, with where each is used (its materials, models and sections) in the viewer.
+
+The viewer shows the texture **before and after**: the game's original and the mod's picture side by side (the mod's
+side says *Not painted yet* until a save is taken in, and a texture painted from blank shows the original's layout as
+a faint guide that is never saved). Three buttons, each also a key:
+
+- **Open in paint program** (Enter, A): writes the work file, `work/looks/world/<NAME>.png` in the mod's folder (the
+  command line's `looks open`; a work file that exists is kept), opens it with the system's default image program
+  (`xdg-open`, `open` or `start`) and watches the work files as `looks watch` does: each save, once it has stopped
+  changing and reads as a PNG, is one step of the mod's history, "Paint <NAME>", which Ctrl+Z takes back. The strip
+  under the page says **Watching**, the last save taken in, and what went wrong with a save that was not.
+- **Repaint from blank** (Ctrl+B): the same from an empty canvas of the texture's size; refused over a work file that
+  holds your paint, as on the command line.
+- **Pick in the 3D view** (Ctrl+P): goes to World; the next click on a surface there opens that surface's texture in
+  Looks (the click selects nothing; Esc cancels). A click on nothing says so.
+
+A texture made from the game's pixels says so in its row and viewer: *Made from the original game's pixels*, and the
+Mod page warns before such a mod is exported. Looks never writes into the game's folder; the work files stay in the
+mod's `work/looks` and are never shared. On the pad ◀ ▶ choose the button A presses; ↑ ↓ and Tab move over the rows.
+`looks open`, `looks watch`, `looks import`, `looks list` and `looks find` do the same from the command line.
+
+**How Looks is checked.** `studio::looks_tests` draws the page at the six matrix sizes for the mouse, keys and pad,
+opens a texture with a stand-in program (a real one is never started), and `looks::tests` takes a save in through the
+window's watcher.
+
 ## Browser
 
 Ctrl+4 (MAKE ▸ Browser, `ob://<mod id>/@browser`) searches the game's assets of the region the open mod is edited
@@ -206,7 +237,7 @@ Looks reads them.
 
 Browser only reads. Enter (A) or the button takes a result to where it is worked on: a model to World, selecting
 its first placement (and choosing it in the prop browser, so Ctrl+D places another; a model with no placement says
-so); a texture to its row in Looks on Changes when the mod paints it, else the `looks open` command that starts it.
+so); a texture to Looks, with its row focused (the Open in Looks button).
 Export glTF (Ctrl+E, X on the pad) writes the model as a glTF 2.0 file for an outside 3D program (Blender, any glTF
 viewer): `<name>.gltf`, `<name>.bin` and its textures as PNG, in the mod's `.editor/reference/` folder, which the
 mod's shared copy leaves out. It is a read-only reference: the pictures and shapes are your own game files, so the
