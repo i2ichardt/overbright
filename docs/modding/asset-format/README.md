@@ -57,6 +57,7 @@ Kinds (one page per family; each follows conventions §12):
 | [audio.md](audio.md) | sound banks, engine sounds, streams, speech, music, mix maps, effects |
 | [movies.md](movies.md) | full-motion video |
 | [engine-tables.md](engine-tables.md) | the engine's built-in tables and their overrides |
+| [records.md](records.md) | record overlays: single fields of the game's own records changed by a pack |
 | [runs.md](runs.md) | run files: simulations, recordings and replays |
 
 Schemas: [`schemas/`](schemas/) (JSON Schema 2020-12; shared definitions in `schemas/common.schema.json`).

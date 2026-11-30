@@ -147,6 +147,9 @@ pub struct Studio {
     pub hud: hud::Page,
     /// The game folder the Browser's sounds and language files are read from, looked up on first use.
     pub(super) game: Option<Option<std::path::PathBuf>>,
+    /// The game's records of each record kind (the Data page's Cars, Parts and Preset cars), read once per game
+    /// folder.
+    record_originals: Vec<(std::path::PathBuf, &'static str, std::sync::Arc<Vec<Vec<u8>>>)>,
     /// The sound output of the Browser's Play button: opened by the first click, never before.
     pub(super) player: Option<ob_studio::player::Player>,
     /// The Runs workspace's list.
@@ -248,6 +251,7 @@ impl Studio {
             looks: looks::Page::new(),
             hud: hud::Page::new(),
             game: None,
+            record_originals: Vec::new(),
             player: None,
             runs: Default::default(),
             new_mod: None,
@@ -1503,14 +1507,62 @@ impl Studio {
 
     /// The Changes page's rows, as the Data page's table has them.
     pub fn data_reload(&mut self) {
-        let rows = self.changes.data().map(|d| d.rows.clone()).unwrap_or_default();
+        let rows = self.data_rows(self.data.kind);
         self.data.index = self.changes.data().map(|d| d.index.clone()).unwrap_or_default();
         self.data.load(&rows);
+    }
+
+    /// The rows of `kind` for the Data page: the Changes page's, or for a kind of the game's own records the
+    /// originals with this mod's overlay (`records/<kind>.toml`) on them.
+    fn data_rows(&mut self, kind: &str) -> Vec<ob_studio::changes::Row> {
+        let Some(kind) = ob_studio::records::kind(kind) else {
+            return self.changes.data().map(|d| d.rows.clone()).unwrap_or_default();
+        };
+        let (Some(folder), Some(originals)) = (self.open_mod().map(|m| m.folder.clone()), self.records_of(kind)) else {
+            return Vec::new();
+        };
+        let path = self.maps.join(&folder).join(ob_studio::records::file_of(kind));
+        let text = std::fs::read_to_string(path).unwrap_or_default();
+        ob_studio::records::rows_from_text(kind, &originals, &text)
+    }
+
+    /// The game's records of `kind` as its files store them (read once per game folder).
+    fn records_of(&mut self, kind: &'static str) -> Option<std::sync::Arc<Vec<Vec<u8>>>> {
+        let root = self.game.get_or_insert_with(ob_assets::qol::setup::game_root).clone()?;
+        if let Some((_, _, v)) = self.record_originals.iter().find(|(r, k, _)| *r == root && *k == kind) {
+            return Some(v.clone());
+        }
+        let v = std::sync::Arc::new(ob_studio::records::originals(&root, kind).ok()?);
+        self.record_originals.retain(|(_, k, _)| *k != kind);
+        self.record_originals.push((root, kind, v.clone()));
+        Some(v)
+    }
+
+    /// Record cells written in the mod's history as one undo step.
+    fn data_records(&mut self, kind: &'static str, edits: &[ob_studio::data::CellEdit], label: &str, refused: &str) {
+        let Some(folder) = self.open_mod().map(|m| m.folder.clone()) else { return };
+        let Some(originals) = self.records_of(kind) else {
+            self.data.note = Some(format!("{refused}: {}", words::t(words::GAME_FOLDER_NOT_SET)));
+            return;
+        };
+        let session = self.editor.as_mut().and_then(|h| h.app.state.as_mut()).map(|s| &mut s.session);
+        let done = self.changes.edit_records(session, &folder, kind, &originals, edits, label);
+        self.data.note = Some(match done {
+            Ok(l) => format!("{l} · {}", words::t(words::TAKES_IT_BACK)),
+            Err(e) => format!("{refused}: {e}"),
+        });
+        self.changes.load(&folder);
+        self.data_reload();
     }
 
     /// Write `text` in a cell of the Data page as one undo step: in the editor session that writes the mod when
     /// World or Races has it open, else (races only; props need World's loaded city) in the mod's history.
     pub fn data_edit(&mut self, kind: &'static str, key: &str, field: &'static str, text: &str) {
+        if let Some(kind) = ob_studio::records::kind(kind) {
+            let edits = [ob_studio::data::CellEdit { key: key.to_string(), field, text: text.to_string() }];
+            let label = ob_studio::records::label(kind, &edits);
+            return self.data_records(kind, &edits, &label, words::t(words::NOT_CHANGED));
+        }
         let Some(folder) = self.open_mod().map(|m| m.folder.clone()) else { return };
         let session = self.editor.as_mut().and_then(|h| h.app.state.as_mut()).map(|s| &mut s.session);
         let done = self.changes.edit_cell(session, &folder, kind, key, field, text);
@@ -1543,6 +1595,9 @@ impl Studio {
 
     /// Several cells of the Data page as one undo step (a fill, a paste, an import).
     fn data_cells(&mut self, kind: &'static str, edits: &[ob_studio::data::CellEdit], label: &str, refused: &str) {
+        if let Some(kind) = ob_studio::records::kind(kind) {
+            return self.data_records(kind, edits, label, refused);
+        }
         let Some(folder) = self.open_mod().map(|m| m.folder.clone()) else { return };
         let session = self.editor.as_mut().and_then(|h| h.app.state.as_mut()).map(|s| &mut s.session);
         let done = self.changes.edit_cells(session, &folder, kind, edits, label);
@@ -2685,7 +2740,7 @@ impl Studio {
                 let focused = self.nav.area == Area::View && self.nav.legend();
                 let (ask, _) = self.data.draw(ui, inner, focused);
                 if let Some(k) = self.data.kind_pick.take() {
-                    let rows = self.changes.data().map(|d| d.rows.clone()).unwrap_or_default();
+                    let rows = self.data_rows(k);
                     self.data.set_kind(k, &rows);
                 }
                 self.data_ask(ask);

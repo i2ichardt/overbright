@@ -77,8 +77,8 @@ and its schema export (`crates/ob-studio/schema/studio.json`) use, so `help` is 
 | `runs race` | edit | Make a race from a run's driven line (`--run`; optional `--id` default `from-<run>`, `--name`, `--track` when the run is not of a race, `--kind`, `--every <m>`): the start, checkpoints at the base track's road junctions the line passes (every `--every` metres instead; every 200 m when the game's road is not found) and the finish, in the run's direction, as one history step (docs/modding/asset-format/runs.md, 3.7) |
 | `runs rename` | run | Rename a run (`--run`, `--to`); never over another run |
 | `runs delete` | run | Delete a run file (`--run`); there is no dry run and no undo |
-| `data kinds` | read | The kinds the Data grid shows (placement, race) with their columns and row counts |
-| `data show` | read | One kind's table as the Data grid shows it (`--kind`; optional `--search` words, `--filter column=text`, `--sort column`, `--desc`), each value with where it comes from (original, yours, another mod) |
+| `data kinds` | read | The kinds the Data grid shows (placement, race, and the game's own records: car, part, preset) with their columns and row counts |
+| `data show` | read | One kind's table as the Data grid shows it (`--kind`; optional `--columns a,b` to show only those columns, `--search` words, `--filter column=text`, `--sort column`, `--desc`), each value with where it comes from (original, yours, another mod) |
 | `data set` | edit | Write one cell as the grid does (`--kind`, `--row` the row's key as `data show` gives it, `--field` the column, `--value` as typed into the cell): one undo step, with a request, a diff and `--dry-run` like any edit |
 | `data export` | run | Write one kind's table as a CSV file to `--to` (never inside the game's folder), as `data show` narrows it (`--kind`; optional `--search`, `--filter`, `--sort`, `--desc`): a `row` column with each row's key, then the columns by their field names |
 | `data import` | edit | Bring a CSV file (`--from`, as `data export` writes it; a column by its field or label) back as cell edits for `--kind`: only the cells that differ, each checked like `data set`, all as one undo step with a request, a diff and `--dry-run` like any edit; one refused cell (or an unknown row or column) refuses the whole file |
@@ -197,6 +197,10 @@ the same words give the same answer. On a near miss (`--filter barier`, `looks f
 row another mod owns, is refused by `data set` with `error.reason` `bad_value` and the grid's words in `error.detail`.
 `data export` gives `kind`, `file`, `total` and `count`; `data import` refuses with the same `bad_value` and, in `error.detail`,
 the first refused cells ("Laps of row docks:sprint: 99 is out of range (1 to 20)"). A file that changes nothing is `unchanged`.
+
+**Car records.** `--kind car` (needs the game folder: `--game` or `NFSU2_ROOT`) is one row per car type (`car:350Z`) and one column per field of the car record (over 150: mass, tyres, suspension, gearbox, engine curves, brakes, nitrous; `--columns` narrows them). The mod's values are an overlay file in its folder, `records/car.toml` ([format](asset-format/records.md)); `data set` and `data import` write it as one step of the mod's history, with `--dry-run`, and refuse a value outside the field's range (`error.reason` `bad_value`, the range in `error.detail`). A value the original's own cars do not span is accepted and listed in the result's `warnings`. The edit needs the mod not to be open in another program (exit 7, `busy`). With no overlay the game reads its records unchanged.
+
+**Part and preset records.** `--kind part` is one row per performance package (`part:engine-2`: its parts' prices and gains) and `--kind preset` one row per preset ride (`preset:DDAY_PLAYER_CAR`: its performance level, the part in each slot, the performance part flags); they work as `--kind car` does, with their own files `records/part.toml` and `records/preset.toml`.
 
 `browser search` gives `region`, `text`, `count`, `found` (`models` and `textures` the words find at their widest) and `hits`
 (a model's `name`, `hash`, `placed`, `shown`, `sections`, `triangles`, `textures`, `used`; a texture's `name`, `texture`

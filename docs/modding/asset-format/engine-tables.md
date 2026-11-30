@@ -1,6 +1,7 @@
 # Asset format: engine tables (the built-in tables and their overrides)
 
-Status: **draft 1 — design, not implemented yet.** Part of the [Overbright asset format](README.md); rules from [conventions.md](conventions.md),
+Status: **implemented for the number tables** (§3.3: the steering, lateral, race tune, 0-60/0-100, surface,
+shake, drift, AI and collision curves; `crates/ob-asset-format/src/engine_tables.rs`). Part of the [Overbright asset format](README.md); rules from [conventions.md](conventions.md),
 [layout.md](layout.md) and [layering.md](layering.md) apply and are not repeated.
 
 Rule prefix: `TBL`.
@@ -109,6 +110,10 @@ value = [2.5, 1.5, 0.75]
 Writers SHOULD use `merge` with only the changed entries and their guards (Studio does); `replace` is for a table
 an author rewrites entirely.
 
+In this version `at` holds positions only (the number tables are arrays of numbers, one or two dimensions), and
+`value` / `guard` are a number at a full path or the nested array below a shorter one. `made_for` is read and not
+checked: the guards decide.
+
 ### 3.2 Shapes: from the Rust types
 
 A table's TOML shape is derived from its Rust type in `Tables`; the schema of a table is its type, so it cannot
@@ -135,9 +140,15 @@ every such relation with the shapes.
 
 ### 3.3 The tables and their classes
 
-Generated from the code (§9); this draft shows the current 65. **Class**: `tunable` may be overridden; `fixed`
-is refused in 1.0 (`TBL.2`) and may open in a minor version; `formula`, `decoder` and `derived` are never
-overridable.
+**What a file may name today:** the number tables of `ob_formats::exe_tables::NUMBER_TABLES`:
+`steer_response`, `steer_response_drift`, `steer_response_wheel`, `lateral`, `drift_tune`, `street_x_tune`,
+`drag_tune`, `zero_60_factor`, `zero_100_factor`, `surface_weight`, `shake`, `drift_level_speed`,
+`drift_level_points` (i32), `ai_lock`, `ai_table_rate_speed` and `collision_levels`, all f32 unless noted. Every
+other table of the holder is refused by name (`TBL.2`), whatever its class below; the classes are the plan for
+which tables may open and how.
+
+The current 65 tables. **Class**: `tunable` may be overridden; `fixed` is refused (`TBL.2`); `formula`, `decoder`
+and `derived` are never overridable.
 
 | Table | Rust type | Class | Read by |
 |---|---|---|---|
@@ -216,7 +227,8 @@ the stronger wins and the launcher, Studio and `pack clashes` show both values p
 A pack overriding a value that a community base set already overrides is not a clash (base set versus pack,
 [layering.md](layering.md) §4).
 
-**Where.** `tables/` in a mod pack or in a community base set ([layout.md](layout.md) §2). An imported base set has
+**Where.** `tables/` in a mod pack (read by the game at each mount, `ob_assets::engine_tables::mount`). A community
+base set's `tables/` is not read in this version. The design for base sets: ([layout.md](layout.md) §2). An imported base set has
 no `tables/` folder (`TBL.7`): the importer never writes one, because the tables belong to the program, not to the
 game files. A community base set's overrides follow every rule of this page (classes, guards, shapes) and apply at
 the bottom of the stack, before any mod pack; with "Use mods" off they still apply, as part of the base set.
@@ -253,8 +265,16 @@ None. Override files are small and parsed at start (well under 1 ms for typical 
 canonical list of `(table, path, value bits)` after merging, empty for an imported base set alone) is part of the
 identity that saves, replays and the simulation gates record.
 
-**The hook.** Today `tables()` builds the holder on first use behind a `LazyLock`
-(crates/ob-formats/src/exe_tables/mod.rs:70–76). With overrides:
+**The hook as built.** `exe_tables::builtin()` builds the built-in holder once; `tables()` returns the set the
+mounted packs made, or the built-in one when none did (an atomic pointer read: null means built-in). At each mount
+(`ob_assets::mod_packs::mount`) `ob_assets::engine_tables::mount` reads the packs' files, applies them to a fresh
+`Tables::builtin()` and installs the result with `exe_tables::install`; a mount with the same files keeps the set in
+use, and a mount with none puts the built-in tables back. A set once installed is never freed (a reader may still
+hold one of its tables). With no mod pack, nothing is installed and every table read is the built-in one, so the
+simulation is the original's bit for bit. `TBL.6` is not raised by this hook: tables change only at a mount, which
+happens before a world or race loads.
+
+The first design, kept for reference (install once before first use):
 
 ```rust
 // crates/ob-formats/src/exe_tables/mod.rs (sketch)

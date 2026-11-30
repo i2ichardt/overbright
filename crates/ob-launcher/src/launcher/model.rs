@@ -641,6 +641,9 @@ pub struct Mods {
     /// What the running import does now.
     pub busy: Option<String>,
     pub results: Vec<(Mark, String)>,
+    /// The settings file of NFSU2 Extra Options in the game folder, when there is one
+    /// (`ob_settings::exopts`): the page offers to bring its settings over.
+    pub exopts: Option<PathBuf>,
     /// The package id a Remove waits to be confirmed for.
     pub confirm: Option<String>,
     /// The HUD mod's downloads found so far (`hud_mod`: its HUD part

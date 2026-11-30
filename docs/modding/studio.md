@@ -527,6 +527,8 @@ each cell carries the same mark (ring: the original game's, lime dot: yours, pin
 value of yours shows "was" and the original beside it. A mod's value is an overlay on the original's: the table
 holds only what the mod gives.
 
+**Cars.** The game's car records are a third kind (**Cars**, the kind `car`): a row per car type, a column per field of its record. A value you change is saved in the mod's own `records/car.toml` ([asset-format/records.md](asset-format/records.md)); the game applies it over the record when it loads, packs in their load order, and a field you do not change keeps the original's bytes. A value outside what the record's layout allows is refused with the range; a value beyond what any original car has is accepted with a note. Two more kinds of the game's own records work the same way: **Parts** (the kind `part`: the performance packages the shops sell, a row per package such as `engine-2`, its parts' prices and gains; `records/part.toml`) and **Preset cars** (the kind `preset`: the named cars races and the front end start from, their performance level and the part in each slot; `records/preset.toml`). The tabs read the game folder Studio knows; with none set, an edit says so. The command line has the same (`data show --kind car|part|preset`, [studio-cli.md](studio-cli.md)).
+
 - **Sort.** Click a header, or ↑ to the header, ← → to a column and Enter (A): up, then down, then off.
 - **Search** narrows the rows to those with the words in any cell.
 - **Edit.** ↑ ↓ ← → (the D-pad) move between cells. Enter (A) edits a cell, Enter keeps it, Esc (B) leaves it. A

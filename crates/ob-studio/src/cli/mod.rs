@@ -95,6 +95,9 @@ pub struct Env {
     pub world: Box<dyn Fn(&Path, &str) -> Result<World, String>>,
     /// The game's sound banks and language files the Browser's viewers read, from the game folder.
     pub media: Box<dyn Fn(&Path) -> Box<dyn crate::browser::media::Media>>,
+    /// The game's records of a kind (`car`, `part`, `preset`) as its files store them (no mod's overlay), from the
+    /// game folder.
+    pub records: Box<dyn Fn(&Path, &str) -> Result<Vec<Vec<u8>>, String>>,
     /// The game data the checks read, from the game folder.
     pub assets: Box<dyn Fn(&Path) -> Box<dyn MapAssets>>,
     /// How often an answer from the inbox is looked for.
@@ -116,6 +119,7 @@ impl Env {
             },
             world: Box::new(|root, region| World::load(root, region).map_err(|e| format!("{e:#}"))),
             media: Box::new(|root| Box::new(crate::browser::media::GameMedia::new(root))),
+            records: Box::new(|root, kind| crate::records::originals(root, kind)),
             assets: Box::new(|root| Box::new(GameAssets::new(root.to_path_buf()))),
             poll: Duration::from_millis(50),
             author: std::cell::RefCell::new(AUTHOR.to_string()),
@@ -224,7 +228,8 @@ fn dispatch(line: &args::Line, env: &Env) -> Done {
         "runs.list" | "runs.show" | "runs.findings" | "runs.telemetry" | "runs.ai" | "runs.perf" | "runs.profile" | "runs.compare" | "runs.check" | "runs.rename" | "runs.delete"
         | "runs.note" => with_mod(line, |m| runs::run(cmd.name, line, m)),
         "runs.replay" => with_mod(line, |m| runs::replay_check(line, env, m)),
-        "data.kinds" | "data.show" => with_mod(line, |m| data::run(cmd.name, line, m)),
+        "data.kinds" | "data.show" => with_mod(line, |m| data::run(cmd.name, line, env, m)),
+        "data.set" | "data.import" if data::is_record_edit(line) => with_mod(line, |m| data::edit_records(line, env, m)),
         "data.export" => with_mod(line, |m| data::export(line, env, m)),
         "collision.show" => collision::show(line, env),
         "browser.search" | "browser.used" | "browser.export" | "browser.sounds" | "browser.strings" | "browser.wav"

@@ -32,6 +32,7 @@
 
 pub mod bundle;
 pub mod digest;
+pub mod engine_tables;
 pub mod docs;
 pub mod fields;
 pub mod float;
@@ -44,6 +45,7 @@ pub mod modpack;
 pub mod mount;
 pub mod names;
 pub mod order;
+pub mod records;
 mod refusal;
 pub mod rules;
 pub mod text;

@@ -2346,7 +2346,7 @@
           "type": "text",
           "required": "yes",
           "merge": false,
-          "label": "The kind: placement or race"
+          "label": "The kind: placement, race or car (the game's car records)"
         },
         {
           "key": "search",
@@ -2361,6 +2361,13 @@
           "required": "no",
           "merge": false,
           "label": "Keep rows whose column has the text: `column=text`"
+        },
+        {
+          "key": "columns",
+          "type": "text",
+          "required": "no",
+          "merge": false,
+          "label": "Show only these columns, comma separated (a car has over 150)"
         },
         {
           "key": "sort",
@@ -2381,14 +2388,14 @@
     {
       "name": "data.set",
       "kind": "edit",
-      "summary": "Write one cell of the Data grid as one undo step (the cell as the grid takes it typed)",
+      "summary": "Write one cell of the Data grid as one undo step (the cell as the grid takes it typed); a car value goes into the mod's record overlay, checked against the field's range",
       "args": [
         {
           "key": "kind",
           "type": "text",
           "required": "yes",
           "merge": false,
-          "label": "The kind: placement or race"
+          "label": "The kind: placement, race or car (the game's car records)"
         },
         {
           "key": "row",
@@ -2423,7 +2430,7 @@
           "type": "text",
           "required": "yes",
           "merge": false,
-          "label": "The kind: placement or race"
+          "label": "The kind: placement, race or car (the game's car records)"
         },
         {
           "key": "to",
@@ -2445,6 +2452,13 @@
           "required": "no",
           "merge": false,
           "label": "Keep rows whose column has the text: `column=text`"
+        },
+        {
+          "key": "columns",
+          "type": "text",
+          "required": "no",
+          "merge": false,
+          "label": "Show only these columns, comma separated (a car has over 150)"
         },
         {
           "key": "sort",
@@ -2472,7 +2486,7 @@
           "type": "text",
           "required": "yes",
           "merge": false,
-          "label": "The kind: placement or race"
+          "label": "The kind: placement, race or car (the game's car records)"
         },
         {
           "key": "from",

@@ -1,0 +1,111 @@
+# Asset format: record overlays (single fields of the game's own records)
+
+Status: **implemented** for the car type records, the performance packages and the preset rides
+(`crates/ob-asset-format/src/records.rs`). Part of the
+[Overbright asset format](README.md); rules from [conventions.md](conventions.md) and [layering.md](layering.md)
+apply and are not repeated.
+
+Rule prefix: `REC`.
+
+## 1. Scope
+
+A mod pack changes **single fields** of records the game reads without carrying the record. Three kinds:
+
+| Kind | Records | Name of a record | Read where the game reads them |
+|---|---|---|---|
+| `car` | the 0x890-byte car type record of each car type (GLOBALB chunk 0x34600): body, wheels, tyres, suspension, gearbox, engine curves, aero, brakes, nitrous, class ([cars.md](cars.md) §3). It holds the car's handling: there is no separate handling record | the car type's name (`350Z`) | `ob_assets::car::parse_car_types`, `car_type_records`, `parse_car_type_upgraded`, `parse_car_type_tuned`, `tuned_record` |
+| `part` | the 30 performance packages of 0x17C bytes (career chunk 0x34A15, docs/formats/cars-1.md "Performance upgrades"): up to four parts each, with price and four gains | `<category>-<level>` (`engine-2`; categories `weight transmission nitrous engine turbo suspension brakes ecu tires aero` by number 0–9) | `ob_assets::performance::parse` |
+| `preset` | the preset rides of 0x338 bytes (GLOBALB chunk 0x30220): named cars with their parts, the cars the front end and races start from | the ride's name at +0x28 (`DDAY_PLAYER_CAR`) | `ob_assets::car::parse_presets` | The overlay names the record, the field and the new value; the
+game applies the overlays of the packs that are on, after it reads a record and before it uses it, in load order.
+
+With no overlay, nothing is touched: the record's bytes, the simulation and the frame rate are the original's.
+
+Not on this page: whole-record replacement and added car types ([cars.md](cars.md)), the engine's built-in tables
+([engine-tables.md](engine-tables.md)).
+
+## 2. Files and keys
+
+```text
+<mod pack>/
+  records/
+    car.toml            ob.record-overlay    the file is named after the kind
+    part.toml
+    preset.toml
+```
+
+| Item | Key | Notes |
+|---|---|---|
+| a record | `<kind>:<NAME>` | the record's name (`car:350Z`, `part:engine-2`, `preset:DDAY_PLAYER_CAR`) |
+| one field | `<kind>:<NAME>@<field>` | `car:350Z@tyre.front.grip` |
+
+## 3. Source form
+
+### 3.1 `records/<kind>.toml` (`ob.record-overlay/1.0`)
+
+| Field | Type | Req. | Meaning |
+|---|---|---|---|
+| `schema` | string | yes | `ob.record-overlay/1.0` |
+| `kind` | string | yes | `car`, `part` or `preset`; MUST equal the file name without `.toml` (`REC.1`) |
+| `set` | array of tables | no | the entries, in file order |
+| `set[].record` | string | yes | the record's name |
+| `set[].field` | string | yes | a field of the kind (§3.2) |
+| `set[].value` | float, integer or boolean | yes | the new value, in the field's own type and unit |
+| `set[].guard` | as `value` | no | the original's value the author changed; Studio always writes it |
+
+Two entries MUST NOT name the same record and field (`REC.4`). A file is at most 1 MiB. Floats are written with
+the shortest digits that read back the same 32-bit value ([conventions.md](conventions.md) §3.4).
+
+### 3.2 The fields of `car`
+
+The catalog is `records::catalog("car")`: the key, the place in the record, the type (`f32`, `u8`, `i8`, `u32`,
+`i32`, flag), the unit and the range. Groups: `body` (mass, size, inertia, centre of mass), `wheels` (position,
+radius, width, outer face per wheel `fl fr rr rl`; rim sizes), `tyres` (`tyre.front|rear.*`), `suspension`
+(`suspension.front|rear.*`), `gearbox` (final drives, torque split, gears, `gearbox.ratio.reverse|neutral|1..6`),
+`engine` (rpm, inertia, the torque, turbo and braking curve points), `aero`, `driving` (steering, brakes, drift
+grip, yaw limits, top speed), `nitrous`, `class` (fixed class, traffic caps, SUV, composited skin), `hud`.
+
+Ranges: every float is finite; a whole-number field takes whole numbers within its type; and the range the layout
+allows: `gearbox.gears` 0 to 6 (the ratios fit before the engine block at +0x300), `gearbox.rear_split` and
+`brake.balance` 0 to 1 (the formulas that read them). Beyond that Studio compares a value with the span the
+original's own records have and warns about a value outside it (going beyond the game's own limits is a separate
+opt-in).
+
+### 3.3 The fields of `part` and `preset`
+
+`part`: `part.<k>.price` (u32, the shop's price) and `part.<k>.gain.<g>` (f32, −1 for none) for each part entry
+`k` = 0–3 of the package (+0x0C + k × 0x5C, price +0x08, gains +0x30). A package with fewer parts keeps the
+unused entries; the game reads only the first `count` (+0x08), which an overlay does not change.
+
+`preset`: `perf_level` (i32, −1 to 3, +0x48: the performance level fitted, −1 for the per-part flags),
+`slot.<n>` (u32, +0x4C + n × 4: the part hash per slot 0–169, 0 none, 1 the stock part) and `perf.<id>` (i8,
++0x2F4 + id: the performance part flags 0–67, −1 unset).
+
+## 4. Applying
+
+Packs are applied weakest first, so the pack the player ranks first has the last word ([layering.md](layering.md)
+§2); a field no pack names keeps the original's exact bytes. An entry whose `guard` differs from this install's
+value (`REC.5`) or whose record does not exist (`REC.6`) is left out with a log line; the rest of the file applies.
+A file that is refused (`REC.1`–`REC.4`, `REC.7`, `CONV.*`) is left out whole, with its reason.
+
+The engine's built-in tables have their own files (`tables/`, [engine-tables.md](engine-tables.md)).
+
+## 5. In Studio and on the command line
+
+Studio's Data page shows each kind as a tab (Cars, Parts, Preset cars): one row per record, one column per field,
+the original's value, yours and another mod's; an edit, a fill, a paste or a CSV import is one undo step of the
+mod's history, written to `records/<kind>.toml` with the original's value as the guard. The command line does the
+same with `data show|set|import --kind car|part|preset` ([studio-cli.md](../studio-cli.md)).
+
+## 6. Errors
+
+<!-- generated:rules -->
+| Rule | Text |
+|---|---|
+| REC.1 | An overlay file whose `kind` differs from its file name, or names a kind that has no records. |
+| REC.2 | A `field` the record kind does not have. |
+| REC.3 | A value of the wrong type, not finite, not whole where the field is a whole number, or outside the range the record's layout allows. |
+| REC.4 | Two entries of one file name the same record and field. |
+| REC.5 | A `guard` unlike the value in this install's record: the entry is left out, the rest of the file applies (warning). |
+| REC.6 | A `record` this install does not have: the entry is left out (warning). |
+| REC.7 | An overlay file over 1 MiB. |
+<!-- /generated -->

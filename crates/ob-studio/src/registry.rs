@@ -709,9 +709,10 @@ pub const COMMANDS: &[Command] = &[
         kind: CommandKind::Read,
         summary: "One kind's table as the Data grid shows it, with where each value comes from",
         args: &[
-            f("kind", TEXT, Req::Yes, "The kind: placement or race"),
+            f("kind", TEXT, Req::Yes, "The kind: placement, race or car (the game's car records)"),
             f("search", TEXT, Req::No, "Keep rows where any cell has all these words"),
             f("filter", TEXT, Req::No, "Keep rows whose column has the text: `column=text`"),
+            f("columns", TEXT, Req::No, "Show only these columns, comma separated (a car has over 150)"),
             f("sort", TEXT, Req::No, "Sort by this column (smallest first)"),
             f("desc", Ty::Bool, Req::No, "Largest first"),
         ],
@@ -719,9 +720,9 @@ pub const COMMANDS: &[Command] = &[
     Command {
         name: "data.set",
         kind: CommandKind::Edit,
-        summary: "Write one cell of the Data grid as one undo step (the cell as the grid takes it typed)",
+        summary: "Write one cell of the Data grid as one undo step (the cell as the grid takes it typed); a car value goes into the mod's record overlay, checked against the field's range",
         args: &[
-            f("kind", TEXT, Req::Yes, "The kind: placement or race"),
+            f("kind", TEXT, Req::Yes, "The kind: placement, race or car (the game's car records)"),
             f("row", TEXT, Req::Yes, "The row's key, as `data show` gives it"),
             f("field", TEXT, Req::Yes, "The column's field"),
             f("value", TEXT, Req::Yes, "The value, as typed into the cell"),
@@ -732,10 +733,11 @@ pub const COMMANDS: &[Command] = &[
         kind: CommandKind::Run,
         summary: "Write one kind's table as a CSV file, as `data show` narrows it: a `row` column with each row's key, then the columns by field",
         args: &[
-            f("kind", TEXT, Req::Yes, "The kind: placement or race"),
+            f("kind", TEXT, Req::Yes, "The kind: placement, race or car (the game's car records)"),
             f("to", TEXT, Req::Yes, "The CSV file to write (never inside the game's folder)"),
             f("search", TEXT, Req::No, "Keep rows where any cell has all these words"),
             f("filter", TEXT, Req::No, "Keep rows whose column has the text: `column=text`"),
+            f("columns", TEXT, Req::No, "Show only these columns, comma separated (a car has over 150)"),
             f("sort", TEXT, Req::No, "Sort by this column (smallest first)"),
             f("desc", Ty::Bool, Req::No, "Largest first"),
         ],
@@ -745,7 +747,7 @@ pub const COMMANDS: &[Command] = &[
         kind: CommandKind::Edit,
         summary: "Bring a CSV file (as `data export` writes it) back as cell edits, each checked like `data set`, as one undo step; refuses the whole file when a cell is refused",
         args: &[
-            f("kind", TEXT, Req::Yes, "The kind: placement or race"),
+            f("kind", TEXT, Req::Yes, "The kind: placement, race or car (the game's car records)"),
             f("from", TEXT, Req::Yes, "The CSV file to read"),
         ],
     },

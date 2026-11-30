@@ -731,3 +731,33 @@ fn take_theirs_and_keep_yours_are_byte_exact_undo_steps() {
     // Only a losing value offers them; nothing was written by looking.
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_car_edit_is_one_history_step_that_undo_takes_back() {
+    let dir = maps("car-edit");
+    let mut s = Studio::new(dir.clone(), Some("harbour-edits"));
+    s.go(&Address::parse("ob://harbour-edits/@changes").unwrap()).unwrap();
+    let p = &mut s.changes;
+    let record = |mass: f64| {
+        use ob_asset_format::records as rec;
+        let mut r = vec![0u8; rec::CAR_SIZE];
+        r[..5].copy_from_slice(b"ALPHA");
+        rec::write(rec::field(rec::CAR, "mass").unwrap(), &mut r, mass);
+        r
+    };
+    let originals = vec![record(1.25)];
+    let file = dir.join("harbour-edits").join(ob_studio::records::file_of(ob_studio::records::CAR));
+    let edit = |text: &str| ob_studio::data::CellEdit { key: "car:ALPHA".into(), field: "mass", text: text.into() };
+    let label = p.edit_records(None, "harbour-edits", ob_studio::records::CAR, &originals, &[edit("1.4")], "ALPHA mass 1.4").unwrap();
+    assert_eq!(label, "ALPHA mass 1.4");
+    let text = std::fs::read_to_string(&file).unwrap();
+    assert!(text.contains("value = 1.4") && text.contains("guard = 1.25"), "{text}");
+    // A value the record's layout refuses leaves the file as it was.
+    let bad = ob_studio::data::CellEdit { key: "car:ALPHA".into(), field: "brake.balance", text: "1.5".into() };
+    assert!(p.edit_records(None, "harbour-edits", ob_studio::records::CAR, &originals, &[bad], "x").unwrap_err().contains("outside"));
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), text);
+    p.load("harbour-edits");
+    p.undo(false);
+    assert!(std::fs::read_to_string(&file).unwrap_or_default().is_empty(), "undo takes the overlay back");
+    let _ = std::fs::remove_dir_all(&dir);
+}

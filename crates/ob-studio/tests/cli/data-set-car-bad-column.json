@@ -1,0 +1,11 @@
+{
+  "command": "data.set",
+  "error": {
+    "kind": "usage",
+    "message": "--field: no column `colour` (see `data show --kind car`)",
+    "reason": "bad_column"
+  },
+  "exit": 2,
+  "format": 1,
+  "ok": false
+}

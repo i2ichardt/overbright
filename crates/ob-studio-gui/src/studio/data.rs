@@ -8,7 +8,7 @@
 use egui::{Align2, Rect, Stroke, StrokeKind, pos2, vec2};
 use ob_studio::changes::map::PLACEMENT;
 use ob_studio::changes::{From, Row};
-use ob_studio::data::{CellEdit, Grid, KINDS, Span, refusals_sentence};
+use ob_studio::data::{CellEdit, Grid, KINDS, Span, all_kinds, refusals_sentence};
 
 use crate::editor::theme::{self, LABEL, SEMI, TITLE, font, rgb, tokens};
 
@@ -22,7 +22,17 @@ const SHOW_W: f32 = 112.0;
 
 /// The kind's name on its tab.
 pub fn kind_name(kind: &str) -> &'static str {
-    if kind == PLACEMENT { words::t(words::PROPS) } else { words::t(words::RACES) }
+    if kind == PLACEMENT {
+        words::t(words::PROPS)
+    } else if kind == ob_studio::records::CAR {
+        words::t(words::CARS)
+    } else if kind == ob_studio::records::PART {
+        words::t(words::LABEL_PARTS)
+    } else if kind == ob_studio::records::PRESET {
+        words::t(words::PRESET_CARS)
+    } else {
+        words::t(words::RACES)
+    }
 }
 
 /// What the page asks the shell to do.
@@ -333,7 +343,7 @@ impl Page {
         let tw = tg.size().x;
         p.galley(pos2(inner.left(), y0 + 14.0 - tg.size().y / 2.0), tg, rgb(t.lime));
         let mut x = inner.left() + tw + 18.0;
-        for k in KINDS {
+        for k in all_kinds() {
             let label = kind_name(k);
             let g = p.layout_no_wrap(label.into(), draw::label_font(16.0), rgb(t.ink));
             let r = Rect::from_min_size(pos2(x, y0), vec2(g.size().x + 20.0, 28.0));
