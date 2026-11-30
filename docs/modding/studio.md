@@ -276,10 +276,19 @@ leaves room for.
   test that is already open stays as it is; close its window first. A command line has no game window, so there
   is no `runs` command for it (`game … --record <file>` is the game's own flag, docs/modding/asset-format/runs.md).
 
+- Race against it. The button under the row (G; X's menu on the pad) starts the game on the run's own race (a
+  free-roam run from the spot Drive here takes) with the run as a ghost: its player's car, see-through, where it was
+  at each tick of the race clock, at any display rate. The ghost has no contact with any car and changes nothing in
+  the race: the race's state hash is the same with it and without it. A run that is not complete (a file cut off, a
+  tick or a channel missing) or of a race the mod does not have is refused here with every reason, as `runs check`
+  gives them. A test that is already open stays as it is; close its window first. On the command line
+  `runs check` says whether a run is complete and can be raced against; the game's own flag is
+  `game … --ghost <file>` (docs/modding/map-editor.md).
+
 Runs only reads the files (and keeps, renames or deletes them). Telemetry to a port and a race from a driven line
 are not in it yet.
 
-**How Runs' output is checked.** `studio::runs_tests` draws the page at the six matrix sizes for the mouse, keys and pad, opens and compares runs in the editor's playback, checks the telemetry against the run file and keeps the list honest after a rename or delete; a run recorded in the game is the same with recording on or off (the frame-rate and parity checks).
+**How Runs' output is checked.** `studio::runs_tests` draws the page at the six matrix sizes for the mouse, keys and pad, opens and compares runs in the editor's playback, checks that a run that is cut off is refused as a ghost and a complete one starts the game with it, checks the telemetry against the run file and keeps the list honest after a rename or delete; a run recorded in the game is the same with recording on or off (the frame-rate and parity checks).
 
 ## The game link
 

@@ -137,7 +137,38 @@ when Studio's link starts the run over. The header's `seed=` is the game's own b
 does not depend on (the player's inputs decide it). Studio's Drive to record starts this and keeps the file as a run
 (docs/modding/studio.md, "Runs").
 
-### 3.4 Example
+### 3.4 A complete run
+
+A run is read whole by a ghost, by `runs check` and by anything that replays it, so a file that stopped early or
+lost a line is refused with its reasons in words, not played half-way (`ob_map::tools::map::sim::complete`,
+`check_complete`). A run is complete when it has:
+
+- its header (`OBSIM`, a version this reader knows, a `schema=` of `ob.run/1.x`) and no second one;
+- every line readable, and no record after `END`;
+- its `END` line (a run still being written, or one whose game stopped, has none) that does not say `error`;
+- at least one tick, the player's car (0) in it, and the ticks one after the other (a missing tick is named);
+- for each car in a tick its `C` name line and its `L` look line before its first tick, and a pose of finite
+  numbers with a unit rotation;
+- every channel the file says it has: the state hash at the header's `hash=` interval (60 when absent; every tick
+  when 1) and after the last tick, when it carries hashes at all (`ob.run/1.1` must); the drive fields in every car
+  of every tick or in none.
+
+The refusal names each reason (up to eight), with the line when it concerns one. `studio runs check` (studio-cli.md)
+gives the same answer for a run of a mod and says what channels it has.
+
+### 3.5 Ghosts
+
+A ghost (`game … --ghost <file>`, docs/modding/map-editor.md) is a complete run's player car drawn in a test race.
+It follows the race clock: at each 60 Hz update the ghost is at the recorded tick whose time is that clock (the
+frames before the clock was set back when the grid loaded are left out); in free roam it is the update count. A
+ghost is not shown before its run began or after its last tick. A frame between two updates blends the two poses
+by the frame's share, so the ghost is at the same place at 30, 60, 120 and 200 frames a second. It reads the run
+and writes nothing into the game's: no contact, no effect on a rival or the traffic, no change of the state hash. It
+is refused when the run is not complete, when its header's race is not the test's race, or when its track is not
+the test's track. It is drawn by the car renderer with the screen-door share the traffic's fade uses, at 45 %
+(`enh::ghost::SHARE`). The ghost's car is built from the run's `L` look (model, parts, camber).
+
+### 3.6 Example
 
 [`examples/runs/race.obrun`](examples/runs/race.obrun): a two-car race's first two ticks;
 [`examples/runs/drive.obrun`](examples/runs/drive.obrun): a recorded drive's first ticks with the drive channels
@@ -179,6 +210,12 @@ the fields it knows (a car's too), an event word it does not know and an unknown
 minor version adds records, trailing fields and event words; a change in what a known field means is a new major.
 
 ## 10. Open points
+
+- A cross-rate replay check (the run replayed at 30, 60, 120 and 200 frames a second from its own inputs, with the
+  hashes compared) is not made: a recording carries the pedals and the steering as the car took them, not yet a
+  way to put them back. A ghost needs a complete run (3.4), not a replayed one.
+- A ghost is the player's car (0); another car of the run cannot be chosen yet, and a ghost is not drawn in the
+  game's still pictures.
 
 - The spinners' own turn is not in a run yet.
 - A recording does not carry the player's raw device (the key or the wheel): the pedals and steering are as the car

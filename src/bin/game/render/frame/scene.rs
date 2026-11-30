@@ -731,8 +731,12 @@ impl WorldScene<'_, '_> {
                         opts,
                     );
                 });
+                // The ghost of a test run (`--ghost`), after the race's cars.
+                let env = render.world.as_ref().map(|w| w.environment());
+                let ghost_on = super::ghost::queue(&c.game, &mut render.ghost, gpu, format, batch, &cam, aspect, &lights, settings, env, opts);
                 // The queued cars in one pass, in the order queued above.
-                let cars = car_pass_set(&render.cars, render.cars.get(&d.car_id), &c.game);
+                let mut cars = car_pass_set(&render.cars, render.cars.get(&d.car_id), &c.game);
+                cars.extend(render.ghost.as_ref().filter(|_| ghost_on));
                 batch.upload(gpu, belt.as_mut(), encoder);
                 let mut pass = nfsu2::render::car::begin_pass(encoder, color, depth);
                 for cr in &cars {

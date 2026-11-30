@@ -17,6 +17,7 @@ pub(super) fn run(name: &str, line: &args::Line, m: &Mod) -> Done {
         "runs.show" => with_run(line, &dir, "run", |n, rec| show(n, rec)),
         "runs.telemetry" => with_run(line, &dir, "run", |n, rec| telemetry(line, m, n, rec)),
         "runs.compare" => compare(line, &dir),
+        "runs.check" => check(line, &dir),
         "runs.rename" => rename(line, &dir),
         _ => delete(line, &dir),
     }
@@ -229,6 +230,58 @@ fn compare(line: &args::Line, dir: &std::path::Path) -> Done {
         "hash_tick": p.hash_tick, "time": p.time, "apart": p.apart,
     });
     Done { code: OK, text, doc }
+}
+
+/// `runs check`: the run read whole ([`ob_map::tools::map::sim::complete`]) and whether it fits as a ghost.
+fn check(line: &args::Line, dir: &std::path::Path) -> Done {
+    use ob_map::tools::map::sim::ghost::GhostRun;
+    let name = arg(line, "run");
+    if let Err(e) = library::check_name(name) {
+        return fail(USAGE, format!("--run: {e}"));
+    }
+    let Ok(text) = std::fs::read_to_string(library::path(dir, name)) else {
+        let mut d = fail(FAILED, format!("no run called {name} (see `runs list`)"));
+        d.doc["error"]["reason"] = json!("no_run");
+        return d;
+    };
+    let info = match ob_map::tools::map::sim::complete::check_complete(&text) {
+        Ok(i) => i,
+        Err(r) => {
+            let mut d = fail(FAILED, format!("{name} is not complete: {r}"));
+            d.text.extend(r.0.iter().map(|w| format!("  {w}")));
+            d.doc["error"]["reason"] = json!("incomplete");
+            d.doc["error"]["refusals"] = json!(r.0);
+            return d;
+        }
+    };
+    let race = match line.args.get("race").and_then(Value::as_str) {
+        None => (!info.header.race.is_empty()).then(|| info.header.race.clone()),
+        Some("-") => None,
+        Some(r) => Some(r.to_string()),
+    };
+    let ghost = GhostRun::read(&text).and_then(|g| g.fits(race.as_deref(), None).map(|_| g));
+    let channels = [("drive", info.drive), ("hash every tick", info.hash_every_tick)];
+    let have: Vec<&str> = channels.iter().filter(|c| c.1).map(|c| c.0).collect();
+    let mut out = vec![format!(
+        "{name}: complete, {} ticks ({} to {}), {} cars, channels: {}, ended {}",
+        info.frames,
+        info.first_tick,
+        info.last_tick,
+        info.cars.len(),
+        if have.is_empty() { "poses only".to_string() } else { have.join(", ") },
+        info.end
+    )];
+    out.push(match &ghost {
+        Ok(g) => format!("  ghost: ready ({})", g.name),
+        Err(e) => format!("  ghost: not for this race: {e}"),
+    });
+    let doc = json!({
+        "run": name, "complete": true, "frames": info.frames, "first_tick": info.first_tick, "last_tick": info.last_tick,
+        "cars": info.cars, "drive": info.drive, "hash_every_tick": info.hash_every_tick, "end": info.end,
+        "schema": info.header.schema,
+        "ghost": { "ready": ghost.is_ok(), "reason": ghost.as_ref().err() },
+    });
+    Done { code: OK, text: out, doc }
 }
 
 fn rename(line: &args::Line, dir: &std::path::Path) -> Done {

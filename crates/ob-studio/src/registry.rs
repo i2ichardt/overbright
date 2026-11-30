@@ -525,6 +525,12 @@ pub const COMMANDS: &[Command] = &[
         args: &[RUN_NAME, f("with", TEXT, Req::Yes, "The run to compare it with"), f("car", U32, Req::No, "Car number (default 0)")],
     },
     Command {
+        name: "runs.check",
+        kind: CommandKind::Read,
+        summary: "Whether a run file is complete (header, end, every tick, every channel it says it has) and can be raced against as a ghost in a race of the mod, with every reason when it is not",
+        args: &[RUN_NAME, f("race", TEXT, Req::No, "The race of the test (default: the run's own; `-` for free roam)")],
+    },
+    Command {
         name: "runs.rename",
         kind: CommandKind::Run,
         summary: "Rename a run (never over another run)",

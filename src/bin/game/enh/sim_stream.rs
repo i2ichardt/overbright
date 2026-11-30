@@ -871,6 +871,85 @@ mod tests {
         }
     }
 
+    /// The window run of `seconds` at `fps` frames a second with the hash of every tick written, with the ghost of
+    /// `ghost` (a run file's text) or without: the written frames and hashes, the player's car at the end (exact
+    /// bits), and, after each frame, where the ghost was: (its tick, its position, the race clock).
+    fn raced(fps: f32, seconds: f32, ghost: Option<&str>) -> (Vec<String>, [u32; 6], Vec<(u64, Vec3, f32)>) {
+        sprint_mod_with(&Game::new().unwrap(), "rec-run", Vec::new(), Vec::new());
+        let mut game = Game::new().unwrap();
+        game.profile = None;
+        let c = Channels { drive: true, hash: true };
+        let t = crate::shell::cli::MapTest { folder: "rec-run".into(), race: Some("short".into()), channels: c, ..Default::default() };
+        game.rng = nfsu2::opponents::GameRng::boot(5);
+        game.boot_draws();
+        game.start_map_test(&t).unwrap();
+        let path = std::env::temp_dir().join(format!("ob-ghost-{}-{fps}-{}.obrun", std::process::id(), ghost.is_some()));
+        game.start_recording(&t, &path, 5).unwrap();
+        if let Some(text) = ghost {
+            let track = game.sim.map_race.as_ref().map(|m| m.track);
+            game.ghost = Some(crate::enh::ghost::GhostCar::from_text(&game.game_data.root, text, Some("short"), track).unwrap());
+        }
+        let mut seen = Vec::new();
+        for _ in 0..(seconds * fps) as usize {
+            game.advance(1.0 / fps).unwrap();
+            if let (Some(g), Mode::Race(r)) = (game.ghost.as_ref(), &game.mode)
+                && let (Some(tick), Some(p)) = (g.ghost.tick(), g.ghost.pose())
+            {
+                seen.push((tick, p.position, r.timing.clock));
+            }
+        }
+        game.end_recording("quit");
+        let st = &game.sim.drive.as_ref().expect("the player's car").state;
+        let bits = [st.position.x, st.position.y, st.position.z, st.velocity.x, st.velocity.y, st.velocity.z].map(f32::to_bits);
+        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        let _ = std::fs::remove_file(&path);
+        let frames = text.lines().filter(|l| l.starts_with("F ") || l.starts_with("H ")).map(String::from).collect();
+        (frames, bits, seen)
+    }
+
+    /// A ghost of a recorded run: at every frame of every rate it is at the recorded tick of the race clock and at
+    /// the recorded place; and the race with it has every frame and every state hash of the race without it.
+    #[test]
+    #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
+    fn a_ghost_follows_its_run_at_any_rate_and_leaves_the_race_alone() {
+        let text = simulate_channels(7, 30.0, Channels { drive: true, hash: true });
+        let run = nfsu2::tools::map::sim::ghost::GhostRun::read(&text).unwrap();
+        let (plain, plain_bits, none) = raced(60.0, 14.0, None);
+        assert!(none.is_empty(), "no ghost unless asked");
+        for fps in [30.0, 60.0, 120.0, 200.0] {
+            let (frames, bits, seen) = raced(fps, 14.0, Some(&text));
+            assert!(seen.len() > 100 && seen.iter().any(|s| s.2 > 1.0), "{fps} fps: the ghost was shown on {} frames, into the race", seen.len());
+            for (tick, at, clock) in &seen {
+                let p = run.poses.iter().find(|p| p.tick == *tick).expect("a recorded tick");
+                assert_eq!(*at, p.car.position, "{fps} fps: the ghost at tick {tick} is where the run was");
+                // The clock moves once per scene frame (two ticks apart) before the green; in the race it moves each tick.
+                let slack = if *clock < 0.0 { 2.5 / 60.0 } else { 1.0 / 120.0 };
+                assert!((p.time - clock).abs() <= slack, "{fps} fps: tick {tick} ({}) is the race clock {clock}", p.time);
+            }
+            if fps == 60.0 {
+                assert_eq!(bits, plain_bits, "the player's car is the same with the ghost");
+                assert!(frames == plain, "every frame and hash of the race is the same with the ghost");
+            } else {
+                let n = frames.len().min(plain.len());
+                assert!(n > 300 && frames[..n] == plain[..n], "{fps} fps: the race is the same with the ghost");
+            }
+        }
+    }
+
+    /// `--ghost` refuses a run that is not complete or not of this race, in words.
+    #[test]
+    #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
+    fn a_ghost_is_refused_for_an_incomplete_or_foreign_run() {
+        let text = simulate_channels(7, 5.0, Channels { drive: true, hash: true });
+        let root = nfsu2::game_root();
+        let cut: String = text.lines().filter(|l| !l.starts_with("END")).map(|l| format!("{l}\n")).collect();
+        let e = crate::enh::ghost::GhostCar::from_text(&root, &cut, Some("short"), None).err().unwrap().to_string();
+        assert!(e.contains("no end line"), "{e}");
+        let e = crate::enh::ghost::GhostCar::from_text(&root, &text, Some("other"), None).err().unwrap().to_string();
+        assert!(e.contains("race short") && e.contains("race other"), "{e}");
+        assert!(crate::enh::ghost::GhostCar::from_text(&root, &text, Some("short"), None).is_ok());
+    }
+
     #[test]
     #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
     fn a_simulated_race_streams_every_car_and_repeats_for_its_seed() {

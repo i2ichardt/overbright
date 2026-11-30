@@ -1,6 +1,7 @@
 use crate::*;
 
 pub(crate) mod cars;
+pub(crate) mod ghost;
 mod scene;
 mod view;
 pub(crate) use cars::*;
@@ -532,6 +533,7 @@ impl FrameDraw<'_, '_, '_, '_> {
                     encounters: self.v.encounters,
                     shop_scene: self.v.shop_scene,
                     scene_crowd: self.v.scene_crowd,
+                    ghost: self.v.ghost,
                     settings: &self.v.settings,
                 },
                 encoder,

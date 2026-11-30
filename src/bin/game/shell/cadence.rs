@@ -76,6 +76,7 @@ impl Game {
         drop(span);
         self.pacing.last_update_dt = dt;
         self.record_tick(dt);
+        self.ghost_tick();
         self.smooth_slow_update(before);
         Ok(())
     }

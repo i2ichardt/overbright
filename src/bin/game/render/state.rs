@@ -72,6 +72,8 @@ pub(crate) struct RenderState {
     /// `Drive.car_renderer`), the rivals', traffic's, encounter racers' and
     /// the shop scene's companion's (were their `renderer` fields).
     pub(crate) cars: Keyed<CarRenderer>,
+    /// The ghost's car renderer (`enh::ghost`; built on its first frame).
+    pub(crate) ghost: Option<CarRenderer>,
     /// The race start scene's characters' renderer (was
     /// `SceneCrowd.renderer`), by the crowd's id.
     pub(crate) crowds: Keyed<nfsu2::render::characters::CharacterRenderer>,

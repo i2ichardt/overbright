@@ -21,6 +21,7 @@ pub(crate) struct FrameView<'a> {
     pub(crate) encounters: Option<&'a Encounters>,
     pub(crate) shop_scene: Option<&'a ShopRun>,
     pub(crate) scene_crowd: Option<&'a SceneCrowd>,
+    pub(crate) ghost: Option<&'a crate::enh::ghost::GhostCar>,
     /// The HUD asked for the rear-view mirror this frame.
     pub(crate) rear_view_on: bool,
     pub(crate) photo: Option<&'a photo::Photo>,
@@ -86,6 +87,7 @@ impl Game {
             encounters: self.sim.encounters.as_ref(),
             shop_scene: self.scenes.shop.as_ref(),
             scene_crowd: self.scenes.crowd.as_ref(),
+            ghost: self.ghost.as_ref(),
             rear_view_on: self.hud_state.rear_view_on,
             photo: self.photo.as_ref(),
             poses,

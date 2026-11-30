@@ -177,6 +177,9 @@ pub(crate) fn run(command: &Command, args: &[String]) -> Result<()> {
         if let Some(path) = &t.record {
             game.start_recording(t, path, boot_seed)?;
         }
+        if let Some(path) = &t.ghost {
+            game.start_ghost(t, path)?;
+        }
     } else if !matches!(command, Command::Window { no_boot: true }) {
         // The boot screens first (0x4D9580), unless asked to skip them.
         let _t = nfsu2::prof::span("start: boot screen");
@@ -260,13 +263,16 @@ pub(crate) struct MapTest {
     pub(crate) mem_cap: Option<u64>,
     /// `--record <file>`: the window run writes its run file there as it is driven (`enh::sim_stream`).
     pub(crate) record: Option<std::path::PathBuf>,
+    /// `--ghost <file>`: a recorded run shown as a see-through car in the window run (`enh::ghost`); off unless asked.
+    pub(crate) ghost: Option<std::path::PathBuf>,
     /// `--run-channels drive,hash`: the run file's opt-in channels (a simulation's or a recording's).
     pub(crate) channels: crate::enh::sim_stream::Channels,
 }
 
 /// The test-run flags; each takes one value.
-pub(crate) const MAP_FLAGS: [&str; 15] = [
+pub(crate) const MAP_FLAGS: [&str; 16] = [
     "--record",
+    "--ghost",
     "--run-channels",
     "--map-mod",
     "--map-file",
@@ -419,6 +425,13 @@ impl MapTest {
                         }
                         t.record = Some(v.into());
                     }
+                    "--ghost" => {
+                        twice(t.ghost.is_some())?;
+                        if v.is_empty() {
+                            return Err("--ghost needs a run file".into());
+                        }
+                        t.ghost = Some(v.into());
+                    }
                     "--run-channels" => {
                         twice(channels.is_some())?;
                         channels = Some(crate::enh::sim_stream::Channels::parse(&v)?);
@@ -450,7 +463,7 @@ impl MapTest {
             }
             (None, None) => {
                 return Err(
-                    "--map-race, --map-at, --map-result, --simulate, --looks-live and --studio-link need --map-mod <folder> or \
+                    "--map-race, --map-at, --map-result, --ghost, --simulate, --looks-live and --studio-link need --map-mod <folder> or \
                      --map-file <path>"
                         .into(),
                 );
@@ -469,6 +482,9 @@ impl MapTest {
         }
         if t.record.is_some() && mode.is_some() {
             return Err("--record is for the window's run; a simulation writes its file with --stream".into());
+        }
+        if t.ghost.is_some() && mode.is_some() {
+            return Err("--ghost is for the window's run; a simulation has no ghost".into());
         }
         t.channels = channels.unwrap_or_default();
         match mode {

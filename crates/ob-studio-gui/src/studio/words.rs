@@ -313,7 +313,10 @@ pub const MOVE_AND_LOOK_IN_THE_3D: &str = "Move and look in the 3D view while it
 pub const THAT_RUN_IS_THE_ONE_SHOWN: &str = "That run is the one shown: pick another to compare it with";
 pub const DRIVE_TO_RECORD: &str = "Drive to record";
 pub const START_THE_GAME_ON_THE_CHOSEN: &str = "Start the game on the chosen race (or from the camera's spot), drive it yourself, and keep the drive here as a run";
-pub const ENTER_OPEN_IT_C_COMPARE_WITH: &str = "Enter: open it · C: compare with the run shown · F2: rename · Delete: delete";
+pub const ENTER_OPEN_IT_C_COMPARE_WITH: &str = "Enter: open it · C: compare with the run shown · G: race against it · F2: rename · Delete: delete";
+pub const RACE_AGAINST_IT: &str = "Race against it";
+pub const START_A_TEST_RACE_WITH_THIS_RUN: &str = "Start a test race in the game with this run as a see-through car (G)";
+pub const CANNOT_RACE_AGAINST: &str = "Cannot race against";
 pub const RENAME: &str = "Rename";
 pub const CANCEL: &str = "Cancel";
 /// The Validation tab while the placement and collision checks run, and after one was cancelled.
@@ -695,6 +698,9 @@ pub const ALL: &[&str] = &[
     DRIVE_TO_RECORD,
     START_THE_GAME_ON_THE_CHOSEN,
     ENTER_OPEN_IT_C_COMPARE_WITH,
+    RACE_AGAINST_IT,
+    START_A_TEST_RACE_WITH_THIS_RUN,
+    CANNOT_RACE_AGAINST,
     RENAME,
     CANCEL,
     CHECKING_PLACEMENT,

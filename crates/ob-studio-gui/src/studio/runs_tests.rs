@@ -220,6 +220,47 @@ fn the_keyboard_opens_compares_renames_and_deletes() {
     assert!(!library::path(&dir(&s), "other").exists(), "{:?}", s.runs.note);
 }
 
+/// Race against it: a run with its looks is asked for (its file and its race); one without them is refused in
+/// words and the game is not asked; a run of a race the mod has not is asked for all the same (the test panel
+/// says it).
+#[test]
+fn race_against_a_run_asks_for_a_complete_one_only() {
+    use crate::editor::testplay::{GhostAsk, take_ghost};
+    let sc = Scratch::new("runs-ghost");
+    let mut s = studio(&sc);
+    enter(&mut s);
+    let (d, ctx) = (dir(&s), s.ctx.clone());
+    s.runs.race(&d, &ctx, "seed1");
+    let note = s.runs.note.clone().unwrap_or_default();
+    assert!(note.starts_with("Cannot race against seed1") && note.contains("has no look"), "{note}");
+    assert_eq!(take_ghost(&ctx), None, "the game is not asked");
+    use crate::editor::sim::format::{CarInfo, CarKind, CarLook, CarSample, Frame, Header, Line};
+    let car = |x: f32| CarSample {
+        id: 0,
+        kind: CarKind::Player,
+        position: glam::Vec3::new(x, 0.0, 0.0),
+        rotation: glam::Quat::IDENTITY,
+        speed: 10.0,
+        lap: 0,
+        checkpoint: 0,
+        place: 1,
+        wheels: None,
+        drive: None,
+    };
+    let mut lines = vec![
+        Line::Header(Header { version: 1, race: "r".into(), ..Default::default() }),
+        Line::Car(CarInfo { id: 0, kind: CarKind::Player, name: "Me".into() }),
+        Line::Look(CarLook { id: 0, model: "RX8".into(), camber_bits: 0, parts: Vec::new() }),
+    ];
+    lines.extend((0..5u64).map(|t| Line::Frame(Frame { tick: t, time: t as f32 / 60.0, cars: vec![car(t as f32)] })));
+    lines.push(Line::End("quit".into()));
+    let whole: String = lines.iter().map(|l| l.write() + "\n").collect();
+    std::fs::write(library::path(&d, "whole"), whole).unwrap();
+    s.runs.race(&d, &ctx, "whole");
+    assert_eq!(s.runs.note, None, "{:?}", s.runs.note);
+    assert_eq!(take_ghost(&ctx), Some(GhostAsk { path: library::path(&d, "whole"), race: Some("r".into()) }));
+}
+
 /// The pad: LT / RT to the list, the D-pad over the runs, A opens, X's menu compares.
 #[test]
 fn the_pad_moves_over_the_list_and_opens() {

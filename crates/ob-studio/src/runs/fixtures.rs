@@ -2,7 +2,7 @@
 
 use glam::{Quat, Vec3};
 
-use super::format::{CarInfo, CarKind, CarSample, Drive, Event, EventKind, Frame, Header, Line, ResultRow, StateHash};
+use super::format::{CarInfo, CarKind, CarLook, CarSample, Drive, Event, EventKind, Frame, Header, Line, ResultRow, StateHash};
 use super::record::Recording;
 
 /// A recorded sprint along y = 0 (x = 20 m/s × t): racer 1 stops at
@@ -87,6 +87,7 @@ pub fn race(seed: u64, prop_crash: bool, start_crash: bool) -> Recording {
 pub fn driven(seed: u64, parts_at: u64) -> Vec<Line> {
     let mut r = vec![Line::Header(Header { version: 1, seed, hash_every: 1, race: "r".into(), ..Default::default() })];
     r.push(Line::Car(CarInfo { id: 0, kind: CarKind::Player, name: "Peugeot 206".into() }));
+    r.push(Line::Look(CarLook { id: 0, model: "PEUGOT206".into(), camber_bits: 0, parts: Vec::new() }));
     for tick in 0..120u64 {
         let t = tick as f32 / 60.0;
         let car = CarSample {

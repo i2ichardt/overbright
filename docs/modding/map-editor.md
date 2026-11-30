@@ -452,6 +452,14 @@ test window write the same run file as you drive it, one frame per update at any
 the window closes or the run is started over by the link; `--run-channels` applies to it too. Studio's **Drive to
 record** starts the game this way (docs/modding/studio.md, "Runs"). Without the flag nothing is written.
 
+`--ghost <file>` (with `--map-file` or `--map-mod` and `--map-race` or `--map-at`, not with `--simulate`) shows the
+player's car of a recorded run as a see-through car in the test window, where it was at each tick of the race clock
+(of the update count in free roam), at any frame rate. The ghost only reads the file: it has no contact with any car
+or the traffic, and the run's own state hash is the same with it and without it. The file must be complete and of
+the same race (docs/modding/asset-format/runs.md, 3.5); a run that is not is refused at start with every reason,
+and the game does not open. Without the flag there is no ghost. Studio's **Race against it** in Runs starts the
+game this way.
+
 The editor reads the stream while it arrives and never waits for the game. A run shown has a **timeline** under
 the 3D view or the top view (it reads only the recorded run, so it serves a saved one too): a track over everything recorded
 so far that a click or drag moves along (always to a recorded frame), **<** / **>** a recorded frame back / on
