@@ -174,6 +174,7 @@ mod tests {
                     countdown: false,
                     since_green: 0.0,
                     clock: 0.0,
+                    tick: 4000,
                 };
                 d.update(&car, &h, false, &input, 1.0 / 60.0);
                 (d.target, com)
@@ -218,6 +219,7 @@ mod tests {
                 countdown: false,
                 since_green: 0.0,
                 clock: 0.0,
+                tick: 4000,
             };
             d.update(&state, h, false, &input, 1.0 / 60.0);
             let far = d.target.distance(com.truncate());
@@ -270,6 +272,31 @@ mod tests {
         assert!((t.integral() - (1.0 * 2.0 / (1.0 * 30.0))).abs() < 1e-6);
         t.reset(4.0);
         assert_eq!((t.cur, t.prev, t.areas.count, t.areas.sum), (0.0, 4.0, 0, 20.0));
+    }
+
+    /// The adaptive PID's round robin and window time come from the sim
+    /// tick 0x865188 (0x4182C0), so they keep their phase to the world
+    /// load, not to the green: at 4000 ticks a second and 0.2 s periods
+    /// the gain in turn moves on every 800 ticks.
+    #[test]
+    fn adaptive_pid_reads_the_sim_tick() {
+        assert_eq!(pid::pid_clock(4000, 0.2), (2, 1.0));
+        assert_eq!(pid::pid_clock(4799, 0.2).0, 2);
+        assert_eq!(pid::pid_clock(4800, 0.2).0, 0);
+        assert_eq!(pid::pid_clock(5600, 0.2).0, 1);
+        assert_eq!(pid::pid_clock(44_000, 0.2).0, 1);
+        // The gain stepped is the tick's, whatever the race clock says.
+        let step = |tick| {
+            let mut p = AdaptivePid::new(0.2);
+            p.terms = [1.0; 3];
+            p.gains = [0.5; 3];
+            p.adapt(1.0, 1.0 / 60.0, tick);
+            p.adapt(2.0, 1.0 / 60.0, tick + 67);
+            p.gains
+        };
+        let (a, b) = (step(4000), step(4800));
+        assert!(a[2] != 0.5 && a[0] == 0.5 && a[1] == 0.5, "{a:?}");
+        assert!(b[0] != 0.5 && b[1] == 0.5 && b[2] == 0.5, "{b:?}");
     }
 
     #[test]

@@ -56,7 +56,7 @@ pub(crate) fn step_explore_traced(
             d.human_road.node,
             false,
             None,
-            dt,
+            (d.world_clock.tick, dt),
         )
     });
     let placed: Vec<usize> =

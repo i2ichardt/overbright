@@ -36,7 +36,7 @@ pub(crate) fn traffic_think(
     node: Option<(usize, usize)>,
     wrong_way: bool,
     coords: Option<&RaceCoords>,
-    dt: f32,
+    (tick, dt): (u32, f32),
 ) -> TrafficFrame {
     use ob_sim::ai::traffic::think_slot;
     t.clock += dt;
@@ -67,7 +67,7 @@ pub(crate) fn traffic_think(
     let mut samples = vec![None; t.cars.len()];
     for (i, (c, before)) in t.cars.iter_mut().zip(&mut before).enumerate() {
         let lanes =
-            TrafficLanes { routes: &t.routes, crossings: &mut t.crossings, clock: t.clock, rng: &mut t.field.rng };
+            TrafficLanes { routes: &t.routes, crossings: &mut t.crossings, clock: t.clock, tick, rng: &mut t.field.rng };
         traffic_car_frame(world, i, c, before, &mut samples[i], &think, &others, lanes, dt);
     }
     TrafficFrame { poses: before, samples }
@@ -411,11 +411,13 @@ pub(crate) fn placed_active(held: bool, active: bool, old_loaded: bool, new_load
 }
 
 /// What a traffic car's frame shares with the others besides the cars:
-/// the AI routes, the intersections and the traffic's clock.
+/// the AI routes, the intersections, the traffic's clock and the sim tick
+/// 0x865188 (the drivers' adaptive PIDs).
 struct TrafficLanes<'a> {
     routes: &'a ob_formats::formats::ai_routes::RouteFile,
     crossings: &'a mut ob_sim::ai::traffic::Crossings,
     clock: f32,
+    tick: u32,
     /// The world generator (the traffic's field's), for 0x40D5C0's draws.
     rng: &'a mut ob_core::game_rng::GameRng,
 }
@@ -436,7 +438,7 @@ fn traffic_car_frame(
     dt: f32,
 ) {
     use ob_sim::ai::traffic::{STALL_SPEED, STALL_TARGET, STUCK_IMPULSE};
-    let TrafficLanes { routes, crossings, clock, rng } = lanes;
+    let TrafficLanes { routes, crossings, clock, tick, rng } = lanes;
     // The contacts the coming collision step resolves (`traffic_settle`).
     c.state.resolved = 0;
     if c.lane.is_none() {
@@ -444,7 +446,7 @@ fn traffic_car_frame(
         // (0x429D90 returns on +0x77D), its driver on the last path and
         // its mover, with no collision (0x593990 refuses its pairs).
         if c.coast.is_some() {
-            traffic_drive(world, c, before, sample, clock, dt);
+            traffic_drive(world, c, before, sample, (clock, tick), dt);
             if let Some(s) = sample.take() {
                 c.state.finish_world_update(s);
             }
@@ -490,7 +492,7 @@ fn traffic_car_frame(
     if stop || (c.stopped && think[i]) {
         traffic_stop(c, i, stop, why, speed, others, crossings, clock);
     }
-    traffic_drive(world, c, before, sample, clock, dt);
+    traffic_drive(world, c, before, sample, (clock, tick), dt);
 }
 
 /// A traffic car's think on its turn (`TrafficLane::think`): its plan,
@@ -624,7 +626,7 @@ fn traffic_drive(
     c: &mut TrafficCar,
     before: &mut (Vec3, f32),
     sample: &mut Option<ob_sim::drive::WorldVelocitySample>,
-    clock: f32,
+    (clock, tick): (f32, u32),
     dt: f32,
 ) {
     use ob_sim::ai::driver::DriverInputs;
@@ -642,6 +644,7 @@ fn traffic_drive(
         countdown: false,
         since_green: clock,
         clock: f64::from(clock),
+        tick,
     };
     // The driver reads the car's mover (+0x28: 2 the TrafficMover, 3
     // the MeloMvr after a hit) and kind (+0x24 = 4, traffic), which pick

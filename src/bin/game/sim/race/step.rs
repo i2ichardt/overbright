@@ -301,7 +301,7 @@ fn autopilot_think(
         &mut ai_state,
         &mut a.rng,
         &accel,
-        ThinkCtx { ai, routes, field_rng, clock, dt },
+        ThinkCtx { ai, routes, field_rng, clock, tick: d.world_clock.tick, dt },
         RacerThinkIn {
             race_type,
             scene_camera: false,
@@ -476,7 +476,7 @@ fn rival_think(
         &mut ai_state,
         &mut r.rng,
         &*r.accel,
-        ThinkCtx { ai, routes, field_rng: &mut cars.rng, clock, dt },
+        ThinkCtx { ai, routes, field_rng: &mut cars.rng, clock, tick: d.world_clock.tick, dt },
         RacerThinkIn {
             race_type,
             scene_camera: f.scene_camera,
@@ -636,7 +636,7 @@ fn race_player_input(d: &Drive, race: &mut Race, player: Controls, tick: RaceTic
         if let Some(route) = steer.route.as_mut() {
             route.race_coord = Some(race.racers.me.along);
         }
-        if let Some(angle) = steer.steer(&d.car, &d.state, routes, player, clock, dt) {
+        if let Some(angle) = steer.steer(&d.car, &d.state, routes, player, (clock, d.world_clock.tick), dt) {
             me = Input::Drag(player, angle);
         }
     }
@@ -692,7 +692,7 @@ fn race_world_step(
             // The human's wrong-way byte (+0x248) for 0x42E9F0.
             race.wrong_way,
             Some(&coords),
-            dt,
+            (d.world_clock.tick, dt),
         );
         std::mem::swap(&mut t.field.rng, &mut race.racers.cars.rng);
         before

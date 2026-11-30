@@ -165,6 +165,7 @@ fn a_path_planned_afresh_posts_driver_event_4() {
         countdown: false,
         since_green: 10.0,
         clock: 10.0,
+        tick: d.world_clock.tick,
     };
     driver.update(&d.state, &d.car.car_type.handling, false, &input, 1.0 / 60.0);
     assert_eq!(driver.event, 0, "event 4 is read and cleared by the next update");

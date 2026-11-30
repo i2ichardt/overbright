@@ -41,7 +41,7 @@ impl DragSteer {
         state: &CarState,
         routes: &ob_sim::ai::route::AiRoutes,
         player: Controls,
-        clock: f32,
+        (clock, tick): (f32, u32),
         dt: f32,
     ) -> Option<f32> {
         use ob_sim::ai::driver::DriverInputs;
@@ -89,6 +89,7 @@ impl DragSteer {
             countdown: clock < 0.0,
             since_green: clock,
             clock: f64::from(clock),
+            tick,
         };
         Some(self.driver.update(state, h, car.car_type.suv, &input, dt).steer_degrees)
     }

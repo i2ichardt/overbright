@@ -27,7 +27,7 @@ fn steers_toward_a_point_on_the_left() {
     let mut driver = AiDriver::new(h, false, 1.0);
     let mut out = Default::default();
     for f in 0..30 {
-        let input = DriverInputs { path: &path, target_speed: 15.0, enabled: true, green: true, countdown: false, since_green: 10.0, clock: 10.0 + f as f64 / 60.0 };
+        let input = DriverInputs { path: &path, target_speed: 15.0, enabled: true, green: true, countdown: false, since_green: 10.0, clock: 10.0 + f as f64 / 60.0, tick: 44_000 + (f as u32 * 200 + 1) / 3 };
         out = driver.update(&state, h, false, &input, 1.0 / 60.0);
     }
     let out: ob_sim::drive::AiControls = out;
@@ -56,7 +56,7 @@ fn drives_a_straight_path_at_the_target_speed() {
         let along = (state.position - start).dot(dir).max(0.0);
         let path: Vec<Vec3> = (1..=20).map(|i| start + dir * (along + i as f32 * 8.0)).collect();
         let since = f as f32 * dt;
-        let input = DriverInputs { path: &path, target_speed: 12.0, enabled: true, green: true, countdown: false, since_green: since, clock };
+        let input = DriverInputs { path: &path, target_speed: 12.0, enabled: true, green: true, countdown: false, since_green: since, clock, tick: (clock * 4000.0).round() as u32 };
         let c = driver.update(&state, h, false, &input, dt);
         state.step_ai(&car, &world, c, dt);
         clock += dt as f64;
@@ -95,7 +95,7 @@ fn traffic_car_follows_its_lane() {
     let mut worst: f32 = 0.0;
     for f in 0..(10.0 / dt) as u32 {
         let Some((path, target)) = lane.update(&routes, state.position, state.velocity.length()) else { break };
-        let input = DriverInputs { path: &path, target_speed: target, enabled: true, green: true, countdown: false, since_green: f as f32 * dt, clock: f as f64 * dt as f64 };
+        let input = DriverInputs { path: &path, target_speed: target, enabled: true, green: true, countdown: false, since_green: f as f32 * dt, clock: f as f64 * dt as f64, tick: 4000 + (f as f64 * dt as f64 * 4000.0).round() as u32 };
         let c = driver.update(&state, h, car.car_type.suv, &input, dt);
         state.step_ai(&car, &world, c, dt);
         // The car's offset off its lane's centre (at its control point).
@@ -120,7 +120,7 @@ fn traffic_car_follows_its_lane() {
     let mut worst: f32 = 0.0;
     for f in 0..(10.0 / dt) as u32 {
         let Some((path, target)) = lane.update(&routes, state.position, mover.speed) else { break };
-        let input = DriverInputs { path: &path, target_speed: target, enabled: true, green: true, countdown: false, since_green: f as f32 * dt, clock: f as f64 * dt as f64 };
+        let input = DriverInputs { path: &path, target_speed: target, enabled: true, green: true, countdown: false, since_green: f as f32 * dt, clock: f as f64 * dt as f64, tick: 4000 + (f as f64 * dt as f64 * 4000.0).round() as u32 };
         let c = driver.update(&state, h, car.car_type.suv, &input, dt);
         let old = mover.heading;
         mover.step(w[3].position.x, w[0].position.x - w[3].position.x, c.steer_degrees.to_radians(), c.gas, c.brake, dt);

@@ -16,6 +16,9 @@ pub struct DriverInputs<'a> {
     pub since_green: f32,
     /// The game clock, s.
     pub clock: f64,
+    /// The sim tick 0x865188 (4000 Hz, 4000 at a world load) the adaptive
+    /// PIDs' round robin and windows read (0x4182C0).
+    pub tick: u32,
 }
 
 /// One AI racer's driver (the 0x460-byte object 0x425AB0 builds).
@@ -241,7 +244,7 @@ impl AiDriver {
                 pid.rates = rates;
                 pid.bounds = bounds;
                 let x = r.to_degrees() - pairs(&SHRINK_RATE, p.abs().to_degrees());
-                pid.adapt(x, dt, now);
+                pid.adapt(x, dt, input.tick);
                 if forward < 10.0 {
                     pid.gains = [
                         table(&SEED_KP, 0.0, 160.0, speed_abs),
@@ -656,7 +659,7 @@ impl AiDriver {
                 let tr = &mut self.speed_pid_tracker;
                 tr.update(v - t, dt, jump, false);
                 pid.terms = [tr.cur, tr.integral(), tr.rate()];
-                pid.adapt(tr.rate() - c, dt, input.clock);
+                pid.adapt(tr.rate() - c, dt, input.tick);
                 if v < 10.0 {
                     pid.gains = [-1.0, 0.0, 0.0];
                 }
@@ -806,7 +809,7 @@ mod native_tests {
     }
 
     fn input(path: &[Vec3], target: f32) -> DriverInputs<'_> {
-        DriverInputs { path, target_speed: target, enabled: true, green: true, countdown: false, since_green: 10.0, clock: 10.0 }
+        DriverInputs { path, target_speed: target, enabled: true, green: true, countdown: false, since_green: 10.0, clock: 10.0, tick: 44000 }
     }
 
     /// The car's 16-bit heading on full physics (+0x40C, written by the
