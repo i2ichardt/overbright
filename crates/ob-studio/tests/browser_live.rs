@@ -3,8 +3,13 @@
 
 use std::path::Path;
 
-use nfsu2::studio_api::world::World;
+use ob_assets::world::World;
 use ob_studio::browser::{Hit, Index, Kind, Model, Query};
+
+// The kit's hooks name the library's paths; here they are the lower crates' (`ob_testkit::bind!`).
+extern crate self as nfsu2;
+use ob_core::{fingerprint, game_fs, platform};
+use ob_formats::formats;
 
 mod testkit {
     #![allow(dead_code)]
@@ -84,7 +89,7 @@ fn the_real_games_sounds_and_strings_list_and_decode() {
 #[test]
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn the_real_regions_tracks_say_their_modes_and_area() {
-    use nfsu2::studio_api::map::assets::{GameAssets, MapAssets};
+    use ob_menus::tools::map::assets::{GameAssets, MapAssets};
     let root = testkit::game_root();
     let tracks = GameAssets::new(root.into()).tracks("L4RA");
     assert!(tracks.len() > 30);

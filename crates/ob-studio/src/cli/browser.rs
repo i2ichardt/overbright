@@ -419,7 +419,7 @@ fn mesh(line: &args::Line, env: &Env) -> Done {
     }
 }
 
-fn world(line: &args::Line, env: &Env) -> Result<(String, nfsu2::studio_api::world::World), Done> {
+fn world(line: &args::Line, env: &Env) -> Result<(String, ob_assets::world::World), Done> {
     let root = game_root(line, env)?;
     let region = line.flag("region").unwrap_or(REGION).to_string();
     let world = (env.world)(&root, &region).map_err(|e| fail(NO_GAME, format!("the game's world does not load: {e}")))?;

@@ -35,3 +35,5 @@ mod testkit {
 
 pub mod frontend;
 pub mod overlay;
+// What the map editor and Studio read of the career data (`tools::map::assets`; the library re-exports it at its old path).
+pub mod tools;

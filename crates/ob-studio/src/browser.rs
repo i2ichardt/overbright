@@ -13,7 +13,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use nfsu2::studio_api::world::{HIDDEN_FLAG, Placement, World};
+use ob_assets::world::{HIDDEN_FLAG, Placement, World};
 use ob_formats::formats::solid::Solid;
 use ob_formats::formats::texture::Texture;
 

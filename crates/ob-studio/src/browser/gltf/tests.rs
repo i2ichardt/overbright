@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use ob_formats::formats::solid::{Material, Solid, Vertex};
 use ob_formats::formats::texture::{Blend, PixelFormat, Scroll, Texture};
 
-use nfsu2::studio_api::world::{HIDDEN_FLAG, Placement};
+use ob_assets::world::{HIDDEN_FLAG, Placement};
 
 use super::*;
 

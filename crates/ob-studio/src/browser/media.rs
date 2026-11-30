@@ -14,7 +14,8 @@
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 
-use nfsu2::studio_api::media::{Bank, Strings};
+use ob_audio::audio::banks::abk::Bank;
+use ob_menus::frontend::strings::Strings;
 use ob_formats::formats::hash::bin_hash;
 
 /// One sound of a bank.
@@ -243,7 +244,7 @@ impl GameMedia {
     fn with_bank<R>(&self, file: &str, f: impl FnOnce(&Bank) -> R) -> Option<R> {
         let mut last = self.last.borrow_mut();
         if last.as_ref().is_none_or(|l| l.0 != file) {
-            let bank = nfsu2::studio_api::media::read(&self.root, file).ok().and_then(Bank::parse);
+            let bank = ob_core::game_fs::read(&self.root, file).ok().and_then(Bank::parse);
             *last = Some((file.to_string(), bank));
         }
         last.as_ref().and_then(|l| l.1.as_ref()).map(f)
@@ -308,7 +309,7 @@ impl Media for GameMedia {
         let file = self.files("LANGUAGES", ".bin").into_iter().find(|f| {
             f.rsplit('/').next().is_some_and(|n| n.eq_ignore_ascii_case(&format!("{language}.bin")))
         })?;
-        let table = Strings::parse(&nfsu2::studio_api::media::read(&self.root, &file).ok()?).ok()?;
+        let table = Strings::parse(&ob_core::game_fs::read(&self.root, &file).ok()?).ok()?;
         let mut lines: Vec<Line> = table.map.into_iter().map(|(hash, text)| Line { hash, text }).collect();
         lines.sort_by_key(|l| l.hash);
         Some(lines)

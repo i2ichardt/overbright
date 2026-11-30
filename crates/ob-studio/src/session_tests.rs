@@ -4,7 +4,7 @@
 use glam::{Mat3, Vec2, Vec3};
 
 use super::*;
-use nfsu2::studio_api::world::Placement;
+use ob_assets::world::Placement;
 use ob_map::tools::map::format::{PropRef, RaceKind};
 use ob_map::tools::map::ops::{Change, CollisionKey};
 

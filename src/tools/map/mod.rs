@@ -3,6 +3,6 @@
 
 pub use ob_assets::tools::map::*;
 
-pub mod assets;
+pub use ob_menus::tools::map::assets;
 #[cfg(test)]
 mod tests;

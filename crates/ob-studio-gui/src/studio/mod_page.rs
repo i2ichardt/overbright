@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use nfsu2::studio_api::map::assets::MapAssets;
+use ob_menus::tools::map::assets::MapAssets;
 
 use anyhow::{Context as _, Result, bail};
 use egui::{Align2, Rect, Stroke, StrokeKind, UiBuilder, pos2, vec2};
@@ -96,7 +96,7 @@ fn read_map(maps: &Path, folder: &str) -> Result<MapMod> {
 }
 
 /// The race tracks the map checks read in place of the game's (tests).
-pub type GivenTracks = fn() -> Box<dyn nfsu2::studio_api::map::assets::MapAssets>;
+pub type GivenTracks = fn() -> Box<dyn ob_menus::tools::map::assets::MapAssets>;
 
 /// The map checks of `map` with the game's race tracks in `game` (None: they could not run).
 fn run_checks(
@@ -105,7 +105,7 @@ fn run_checks(
     game: Option<&Path>,
     given: Option<GivenTracks>,
 ) -> Option<Vec<ob_studio::validate::Check>> {
-    use nfsu2::studio_api::map::assets::GameAssets;
+    use ob_menus::tools::map::assets::GameAssets;
     if map.races.is_empty() {
         return Some(vec![]);
     }
@@ -269,7 +269,7 @@ impl Page {
             return;
         };
         if self.game.is_none() {
-            self.game = Some(nfsu2::studio_api::qol::setup::game_root());
+            self.game = Some(ob_assets::qol::setup::game_root());
         }
         let game = self.game.clone().flatten();
         let other = self.data.as_ref().is_none_or(|d| d.folder != folder);

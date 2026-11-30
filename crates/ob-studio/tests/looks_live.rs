@@ -17,7 +17,7 @@ use ob_formats::formats::texture::{Blend, PixelFormat, Scroll, Texture};
 use ob_studio::history::{History, disk};
 use ob_studio::looks::work::{Imported, Workbench};
 use ob_studio::looks::{self, Domain, Looks, Original, TextureId, Textures};
-use ob_studio::studio_api::looks as live;
+use ob_render::render::pack_reload as live;
 
 const CHILD: &str = "OB_LOOKS_LIVE_CHILD";
 const HASH: u32 = 0x5EED_0001;

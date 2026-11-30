@@ -3,12 +3,17 @@
 //! Bayview; and the time one drag step takes (an ignored bench).
 
 use glam::{Mat3, Mat4, Vec3};
-use nfsu2::studio_api::smackable;
-use nfsu2::studio_api::world::{HIDDEN_FLAG, Placement, World, parts_of};
+use ob_sim::smackable;
+use ob_assets::world::{HIDDEN_FLAG, Placement, World, parts_of};
 use ob_formats::formats::solid::Solid;
 use ob_map::tools::map::format::{MapMod, PropEdit};
 use ob_map::tools::map::ops::{Op, PropKey};
 use ob_studio::session::MapSession;
+
+// The kit's hooks name the library's paths; here they are the lower crates' (`ob_testkit::bind!`).
+extern crate self as nfsu2;
+use ob_core::{fingerprint, game_fs, platform};
+use ob_formats::formats;
 
 mod testkit {
     #![allow(dead_code)]

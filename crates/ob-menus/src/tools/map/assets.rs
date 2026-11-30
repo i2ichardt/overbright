@@ -172,7 +172,7 @@ impl MapAssets for GameAssets {
 
     fn road_net(&self, track: u16) -> Option<RoadNet> {
         let t = self.track(track)?;
-        super::race::road_net(&self.root, t).map_err(|e| log::warn!("map editor: {e:#}")).ok()
+        ob_map::tools::map::race::road_net(&self.root, t).map_err(|e| log::warn!("map editor: {e:#}")).ok()
     }
 
     fn free_roam_lines(&self, region: &str) -> Vec<Vec<glam::Vec3>> {

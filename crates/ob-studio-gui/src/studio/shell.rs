@@ -106,7 +106,7 @@ pub struct Studio {
     /// The game folder the Browser's sounds and language files are read from, looked up on first use.
     game: Option<Option<std::path::PathBuf>>,
     /// The sound output of the Browser's Play button: opened by the first click, never before.
-    pub(super) player: Option<nfsu2::studio_api::media::Player>,
+    pub(super) player: Option<ob_studio::player::Player>,
     /// The Runs workspace's list.
     pub runs: super::runs::Page,
     /// The New mod dialog, while it is open.
@@ -826,7 +826,7 @@ impl Studio {
             browser::Act::ExportModel { solid, name } => {
                 let Some(folder) = self.open_mod().map(|m| m.folder.clone()) else { return };
                 let Some(st) = self.editor.as_ref().and_then(|h| h.app.state.as_ref()) else { return };
-                let game = nfsu2::studio_api::qol::setup::game_root();
+                let game = ob_assets::qol::setup::game_root();
                 let dir = ob_studio::browser::gltf::reference_dir(std::path::Path::new(&folder));
                 self.verdict = Some(match st.session.world.solids.get(solid) {
                     None => format!("{name} is not in the loaded region"),
@@ -858,7 +858,7 @@ impl Studio {
                     None => Some(format!("{name} cannot be decoded: only the banks' own codec plays")),
                     Some(pcm) => self
                         .player
-                        .get_or_insert_with(nfsu2::studio_api::media::Player::new)
+                        .get_or_insert_with(ob_studio::player::Player::new)
                         .play(pcm.rate, pcm.samples)
                         .err(),
                 };
@@ -890,7 +890,7 @@ impl Studio {
             browser::Act::ExportArea => {
                 let Some(folder) = self.open_mod().map(|m| m.folder.clone()) else { return };
                 let Some(st) = self.editor.as_ref().and_then(|h| h.app.state.as_ref()) else { return };
-                let game = nfsu2::studio_api::qol::setup::game_root();
+                let game = ob_assets::qol::setup::game_root();
                 let dir = ob_studio::browser::gltf::reference_dir(std::path::Path::new(&folder));
                 let w = &st.session.world;
                 let radius = ob_studio::browser::gltf::AREA_RADIUS;
@@ -2076,7 +2076,7 @@ impl Studio {
                     && self.new_mod.is_none();
                 let has_mod = self.open_mod().is_some();
                 let a = {
-                    let game = self.game.get_or_insert_with(nfsu2::studio_api::qol::setup::game_root).clone();
+                    let game = self.game.get_or_insert_with(ob_assets::qol::setup::game_root).clone();
                     let Studio { editor, browser, .. } = self;
                     match editor.as_ref().and_then(|h| h.app.state.as_ref().map(|s| (h, s))) {
                         Some((h, s)) if has_mod => {

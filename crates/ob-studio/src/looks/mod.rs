@@ -249,7 +249,7 @@ pub trait Textures {
 }
 
 /// A region's world (as Studio loads it): its world textures.
-impl Textures for crate::studio_api::world::World {
+impl Textures for ob_assets::world::World {
     fn original(&self, id: TextureId) -> Option<Original> {
         if id.domain != Domain::World {
             return None;

@@ -816,7 +816,7 @@ picture. scripts/checks/editor_shots.sh runs it at every size of the resolution 
   `crates/ob-studio/src/runs/record.rs` keeps the looks by time and blends each car between the two
   updates around the time shown (`Recording::cars_at`), and `editor/sim/cars.rs` builds each look once with the
   game's car loader (on up to four threads; a shot waits for them), gives each car its own car renderer and
-  draws them right after the world, through `nfsu2::studio_api::{car, render::car}`.
+  draws them right after the world, through `ob_assets::car` and `ob_render::render::car`.
 - `src/tools/map/` (the game library): the game data the editor reads (`assets.rs`: `MapAssets`, the race tracks
   and their road networks), and the edits on a loaded world (`edit.rs`). `tools::map::set_only` makes one mod the only one
   for a run: `Only::Folder` (`--map-mod`) or `Only::File` (`--map-file`). `sim/` holds the stream format and the

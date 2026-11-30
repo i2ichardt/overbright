@@ -35,7 +35,8 @@ input ob-core
 race_mode ob-core
 log_file ob-core
 platform ob-core
-platform::icon nfsu2
+platform::icon ob-render
+platform::icon::tests nfsu2
 prof ob-core
 region ob-core
 
@@ -62,9 +63,8 @@ render_tests nfsu2
 # moves into its crate: the crate's own tests stay in the crate, these join the library's tests.
 game_assets::tests nfsu2
 tools::map::tests nfsu2
-# The map editor's adapter over the career data (menus layer): the editor itself is an asset module, this file stays
-# with the library.
-tools::map::assets nfsu2
+# The map editor's adapter over the career data (menus layer): the editor itself is an asset module.
+tools::map::assets ob-menus
 world::prop_collision::tests nfsu2
 pad::extras ob-settings
 world ob-assets
@@ -101,6 +101,7 @@ hud_mod ob-assets
 upscale ob-assets
 upscale_pack ob-assets
 obpack ob-assets
+launcher::studio_seen ob-assets
 tools::map ob-assets
 render::enh::assets::car_model ob-assets
 render::enh::assets::neon_quality ob-assets
@@ -208,12 +209,13 @@ forbid ob-render cpal egui
 forbid ob-menus egui
 forbid ob-look wgpu winit cpal egui
 forbid nfsu2 egui
-forbid ob-studio egui
+forbid ob-studio egui nfsu2
+forbid ob-studio-gui nfsu2
 
 # wasm PACKAGE…: packages that must build for the web (`cargo check --target wasm32-unknown-unknown`; skipped,
 # with a line, where that target is not installed).
 wasm ob-core ob-formats ob-asset-format ob-map ob-look
 
-# studio DIR…: Studio's crates. They name the game library only as `nfsu2::studio_api::…` (src/studio_api.rs, its
-# one interface for Studio), never a deeper `nfsu2::` path; the interface re-exports no library module by glob.
+# studio DIR…: Studio's crates. They never name or depend on the game library `nfsu2` (they read the game through
+# the lower crates); the `forbid` lines also keep it out of their normal and build trees.
 studio crates/ob-studio crates/ob-studio-gui

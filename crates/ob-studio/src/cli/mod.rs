@@ -37,8 +37,8 @@ use crate::history::{self, History, Outcome, disk, inbox};
 use crate::registry::{self, Command, CommandKind};
 use crate::session::{Level, MapSession};
 use crate::validate;
-use nfsu2::studio_api::map::assets::{GameAssets, MapAssets};
-use nfsu2::studio_api::world::World;
+use ob_menus::tools::map::assets::{GameAssets, MapAssets};
+use ob_assets::world::World;
 use ob_map::tools::map::format::MapMod;
 use ob_map::tools::map::ops::{Op, RacePart};
 use ob_map::tools::map::store;
@@ -102,7 +102,7 @@ impl Env {
     /// The game as the player set it up.
     pub fn system() -> Env {
         Env {
-            game: nfsu2::studio_api::qol::setup::game_root(),
+            game: ob_assets::qol::setup::game_root(),
             game_source: if std::env::var_os("NFSU2_ROOT").is_some_and(|v| !v.is_empty()) {
                 "NFSU2_ROOT"
             } else {
@@ -399,8 +399,8 @@ fn try_edit(line: &args::Line, cmd: &Command, env: &Env, m: &Mod) -> Result<Done
         (Op::Place { key, position, rotation }, Some(h)) if cmd.name == "props.move" => {
             let rotation = session
                 .placement_of(&key)
-                .and_then(|i| nfsu2::studio_api::map::edit::placement_parts(&session.world, i))
-                .map_or(rotation, |(_, r)| nfsu2::studio_api::map::edit::with_heading(r, h as f32));
+                .and_then(|i| ob_assets::tools::map::edit::placement_parts(&session.world, i))
+                .map_or(rotation, |(_, r)| ob_assets::tools::map::edit::with_heading(r, h as f32));
             Op::Place { key, position, rotation }
         }
         (op, _) => op,
@@ -664,7 +664,7 @@ fn convert_pack(line: &args::Line) -> Done {
 
 /// `modpack report`: the edit report of a pack (a file, a folder, or an installed id), as text.
 fn report_pack(line: &args::Line) -> Done {
-    use nfsu2::studio_api::mod_packs as mp;
+    use ob_assets::mod_packs as mp;
     let which = line.args.get("pack").and_then(Value::as_str).unwrap_or_default();
     let base = mp::base_in_use();
     let path = Path::new(which);

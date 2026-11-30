@@ -4,7 +4,7 @@
 use std::path::Path;
 
 use anyhow::Result;
-use nfsu2::studio_api::render::Gpu;
+use ob_render::render::Gpu;
 
 use super::Studio;
 use super::layout::Layout;

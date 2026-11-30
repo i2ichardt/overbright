@@ -20,10 +20,12 @@ use std::sync::mpsc;
 use glam::{Mat4, Vec3};
 
 use super::format::{CarLook, CarSample, LIGHT_BRAKE, LIGHT_HEAD, Wheels};
-use crate::render::car::{CarLighting, CarRenderer};
+use crate::render::car::CarRenderer;
+use crate::render::car::lighting::{CameraAxes, CarLighting};
 use crate::render::{Gpu, HeadlightPool, RenderOptions};
-use nfsu2::studio_api::car::{Car, WheelPose};
-use nfsu2::studio_api::glow::{self, Quad};
+use ob_assets::car::{Car, WheelPose};
+use ob_assets::glow;
+use ob_assets::particles::Quad;
 
 /// Cars built at once on their own threads.
 const LOADING_AT_ONCE: usize = 4;
@@ -239,7 +241,7 @@ impl CarDraw {
     /// pass's call for a car at full presence), the brake lights as the
     /// stream has them (a stream without lights: headlights only).
     pub fn flares(&self, cars: &[ReplayCar], camera: &crate::draw::camera::Camera, aspect: f32) -> Vec<Quad> {
-        let axes = crate::render::car::CameraAxes::look(camera.forward(), camera.up);
+        let axes = CameraAxes::look(camera.forward(), camera.up);
         let view = glow::View {
             eye: camera.position,
             right: axes.right,

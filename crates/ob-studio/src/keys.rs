@@ -10,7 +10,7 @@ use glam::Vec3;
 use ob_asset_format::names::is_pack_id;
 use ob_asset_format::{Refusal, Rule};
 
-use crate::studio_api::world::World;
+use ob_assets::world::World;
 
 /// How far a guard's position may lie from the base set's placement, in metres.
 pub const GUARD_TOLERANCE_M: f32 = 0.05;
