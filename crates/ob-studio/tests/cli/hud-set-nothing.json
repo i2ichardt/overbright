@@ -1,0 +1,10 @@
+{
+  "command": "hud.set",
+  "error": {
+    "kind": "usage",
+    "message": "nothing to change: give --dx, --dy, --scale, --hidden, --anchor or --reset"
+  },
+  "exit": 2,
+  "format": 1,
+  "ok": false
+}

@@ -9,7 +9,7 @@
 ```
 overbright-studio [--mod <name|folder>] [--maps <dir>]
 overbright-studio --shot out.png [--size WxH] [--scale F] [--mod <folder>] [--maps <dir>]
-                  [--workspace home|world|races|looks|browser|runs|mod|settings|changes|data|agents] [--input mouse|keyboard|xbox|playstation|deck]
+                  [--workspace home|world|races|looks|browser|runs|hud|mod|settings|changes|data|agents] [--input mouse|keyboard|xbox|playstation|deck]
                   [--focus rail|address|toolbar|left|view|right|bottom] [--drawer] [--files] [--warning]
                   [--find] [--address] [--select N] [--preview N] [--row N] [--places] [--job WORDS]
                   [--right-tab inspector|history|help|browser] [--new-mod NAME] [--tutorial N] [--race-tutorial N]
@@ -231,6 +231,12 @@ paint with yours under it as not used; the texture is then on Clashes too. *Rese
 mod's texture list, so the game draws its own again (one step; Ctrl+Z brings the paint back, and the pack files
 follow). *Show in History* opens the step that last painted it. `ob://<mod id>/texture/world:0x1A2B3C4D` opens
 Changes on that texture's row. A history step or a version compare lists the textures it painted.
+
+## HUD
+
+Ctrl+7 (MAKE ▸ HUD, `ob://<mod id>/@hud`) draws the in-game HUD of a race mode on screens of every common shape with
+the open mod's HUD layout applied, and edits it: moving, resizing, hiding and anchoring each top-level element, every
+change one step of the mod's history ([Studio HUD](studio-hud.md)).
 
 ## Looks
 

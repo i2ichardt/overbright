@@ -727,6 +727,76 @@
       "words": "hud export"
     },
     {
+      "command": "hud.show",
+      "flags": [],
+      "kind": "read",
+      "summary": "The mod's HUD layout: each object it moves, resizes, hides or anchors",
+      "words": "hud show"
+    },
+    {
+      "command": "hud.start",
+      "flags": [],
+      "kind": "edit",
+      "summary": "Start the mod's HUD layout from the native HUD (every object, nothing changed), as one undo step",
+      "words": "hud start"
+    },
+    {
+      "command": "hud.set",
+      "flags": [
+        {
+          "flag": "--package",
+          "label": "The HUD package (HUD_SingleRace, HUD_Drag, HUD_Drift, HUD_Short_Track)",
+          "needed": true,
+          "type": "text"
+        },
+        {
+          "flag": "--object",
+          "label": "The object's id, 0x1234ABCD",
+          "needed": true,
+          "type": "text"
+        },
+        {
+          "flag": "--dx",
+          "label": "Canvas pixels to the right (640 x 480 canvas)",
+          "needed": false,
+          "type": "f32"
+        },
+        {
+          "flag": "--dy",
+          "label": "Canvas pixels down",
+          "needed": false,
+          "type": "f32"
+        },
+        {
+          "flag": "--scale",
+          "label": "Size factor, 0.05 to 20",
+          "needed": false,
+          "type": "f32"
+        },
+        {
+          "flag": "--hidden",
+          "label": "Leave the object out (--hidden=false shows it again)",
+          "needed": false,
+          "type": "bool"
+        },
+        {
+          "flag": "--anchor",
+          "label": "left, right, top, bottom, centre or a pair such as top-left; none: the native rule",
+          "needed": false,
+          "type": "text"
+        },
+        {
+          "flag": "--reset",
+          "label": "Take the object's entry out: native values again",
+          "needed": false,
+          "type": "bool"
+        }
+      ],
+      "kind": "edit",
+      "summary": "Change one HUD object's offset, size, visibility or anchor in the mod's layout (as one undo step)",
+      "words": "hud set"
+    },
+    {
       "command": "pack.repair",
       "flags": [],
       "kind": "edit",

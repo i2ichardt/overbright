@@ -17,6 +17,7 @@ pub mod history;
 pub mod keys;
 pub mod looks;
 pub mod mcp;
+pub mod hud;
 pub mod merge;
 pub mod placement_checks;
 pub mod player;
@@ -29,5 +30,6 @@ pub mod vcs;
 pub mod world_checks;
 pub mod writer_bugs;
 
-/// The documents of a mod's history: the map (`map.obmap`) and the texture list (`looks.toml`, [`looks`]).
-pub const MOD_DOCS: &[&str] = &[ob_map::tools::map::store::FILE, looks::FILE];
+/// The documents of a mod's history: the map (`map.obmap`), the texture list (`looks.toml`, [`looks`]) and the HUD
+/// layout (`frontend/ui/hud-layout.toml`, [`hud`]).
+pub const MOD_DOCS: &[&str] = &[ob_map::tools::map::store::FILE, looks::FILE, hud::FILE];

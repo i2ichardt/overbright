@@ -31,6 +31,12 @@ The file has every object of the four HUD packages with values that change nothi
 kind, picture, place and size, and whether it is top-level). Keep the objects you change and delete the rest; the file
 as written draws the original HUD exactly.
 
+## In Studio
+
+Studio's HUD view (Ctrl+7, [Studio HUD](studio-hud.md)) draws the HUD of each race mode on screens of every shape and
+edits a mod's layout: offsets, sizes, visibility and anchors, each change one step of the mod's history, in the file
+`frontend/ui/hud-layout.toml` of the mod's folder. A mod exported as a mod pack carries the file.
+
 ## Anchors on wide screens
 
 On a screen wider than 4:3 the original's HUD is drawn in its 640 × 480 canvas and Overbright moves each top-level

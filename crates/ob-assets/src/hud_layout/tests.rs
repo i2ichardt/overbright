@@ -127,3 +127,15 @@ fn the_native_template_reads_back_as_no_change() {
     assert_eq!(p.len(), 3);
     assert!(p.values().all(Adjust::is_identity));
 }
+
+#[test]
+fn a_written_layout_reads_back_the_same() {
+    let (l, _) = ok("schema = \"ob.hud-layout/1.0\"\n[object.\"P/0x1\"]\ndx = 12\ndy = -8.5\nscale = 1.25\nhidden = true\nanchor = \"bottom-right\"\n[object.\"P/0x2\"]\n[object.\"Q/0xAB\"]\nanchor = \"centre\"\n");
+    let text = l.write();
+    let (back, bad) = ok(&text);
+    assert!(bad.is_empty(), "{bad:?}\n{text}");
+    assert_eq!(back, l, "{text}");
+    for a in ANCHORS {
+        assert_eq!(parse_anchor(anchor_word(a)), Ok(a));
+    }
+}

@@ -346,6 +346,7 @@ pub fn key_command(k: Key) -> Option<Command> {
                 K::Num4 => "4",
                 K::Num5 => "5",
                 K::Num6 => "6",
+                K::Num7 => "7",
                 K::Comma => ",",
                 _ => return None,
             };
@@ -620,6 +621,7 @@ mod tests {
         assert_eq!(k(egui::Key::Num0, true), Some(Command::Workspace(Workspace::Mod)));
         assert_eq!(k(egui::Key::Num5, true), Some(Command::Workspace(Workspace::Runs)));
         assert_eq!(k(egui::Key::Num6, true), Some(Command::Workspace(Workspace::Looks)));
+        assert_eq!(k(egui::Key::Num7, true), Some(Command::Workspace(Workspace::Hud)));
         assert_eq!(k(egui::Key::Num9, true), None, "no workspace there yet");
         // Letters are the tools' keys and typing: Studio takes none without Ctrl.
         assert_eq!(k(egui::Key::Q, false), None);

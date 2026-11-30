@@ -1,0 +1,8 @@
+{
+  "changed": true,
+  "command": "hud.set",
+  "exit": 0,
+  "format": 1,
+  "key": "HUD_Drag/0x00000002",
+  "ok": true
+}

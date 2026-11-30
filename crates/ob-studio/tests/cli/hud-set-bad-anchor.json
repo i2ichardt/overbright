@@ -1,0 +1,10 @@
+{
+  "command": "hud.set",
+  "error": {
+    "kind": "usage",
+    "message": "anchor \"upper\" is not left, right, top, bottom, centre or a pair such as top-left"
+  },
+  "exit": 2,
+  "format": 1,
+  "ok": false
+}

@@ -173,6 +173,9 @@ impl Studio {
             Workspace::Looks if a == Area::View => {
                 self.looks.focus = if end { self.looks.lines().saturating_sub(1) } else { 0 }
             }
+            Workspace::Hud if a == Area::View => {
+                self.hud.focus = if end { self.hud.lines().saturating_sub(1) } else { 0 }
+            }
             Workspace::Browser if a == Area::View => {
                 self.browser.focus = if end { self.browser.lines().saturating_sub(1) } else { 0 }
             }
@@ -207,6 +210,7 @@ impl Studio {
             Workspace::Browser => self.browser.step_focus(d),
             _ if self.in_browser_dock() => self.browser.step_focus(d),
             Workspace::Looks => self.looks.step_focus(d),
+            Workspace::Hud => self.hud.step_focus(d),
             Workspace::Changes => {
                 let before = self.changes.focus;
                 self.changes.step_focus(d, false);

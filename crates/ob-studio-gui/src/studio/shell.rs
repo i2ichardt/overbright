@@ -20,6 +20,7 @@ use super::focus::{self, Spot, Spots};
 use super::guide::{self, Guide};
 use super::home::{self, ModSummary, Saved};
 use super::inside::{FindItem, PLACES_SHOWN};
+use super::hud;
 use super::looks;
 use super::layout::{self, Dock, Layout, Memory, Want};
 use super::memory::Memories;
@@ -33,12 +34,13 @@ use ob_studio::create::Template;
 /// The menus, left to right (Test and Mod fold into Go and File on narrow windows).
 const MENUS: [&str; 7] = [words::FILE, words::EDIT, words::VIEW, words::GO, words::TEST, words::MOD, words::HELP];
 /// Home's "what each place does" rows, in rail order.
-pub(super) const PLACES: [Workspace; 10] = [
+pub(super) const PLACES: [Workspace; 11] = [
     Workspace::World,
     Workspace::Races,
     Workspace::Looks,
     Workspace::Browser,
     Workspace::Runs,
+    Workspace::Hud,
     Workspace::Data,
     Workspace::Changes,
     Workspace::Agents,
@@ -133,8 +135,9 @@ pub struct Studio {
     pub(super) ghost: Option<(Option<(String, String)>, u64, Option<std::sync::Arc<super::preview::Preview>>)>,
     /// The Looks workspace.
     pub looks: looks::Page,
+    pub hud: hud::Page,
     /// The game folder the Browser's sounds and language files are read from, looked up on first use.
-    game: Option<Option<std::path::PathBuf>>,
+    pub(super) game: Option<Option<std::path::PathBuf>>,
     /// The sound output of the Browser's Play button: opened by the first click, never before.
     pub(super) player: Option<ob_studio::player::Player>,
     /// The Runs workspace's list.
@@ -230,6 +233,7 @@ impl Studio {
             stack: Default::default(),
             stack_from: None,
             looks: looks::Page::new(),
+            hud: hud::Page::new(),
             game: None,
             player: None,
             runs: Default::default(),
@@ -305,6 +309,11 @@ impl Studio {
         }
         if self.nav.workspace == Workspace::Looks
             && let Some(n) = self.looks.crumb()
+        {
+            v.push(n);
+        }
+        if self.nav.workspace == Workspace::Hud
+            && let Some(n) = self.hud.crumb()
         {
             v.push(n);
         }
@@ -692,6 +701,25 @@ impl Studio {
                 return;
             }
         }
+        if self.on_hud_rows() {
+            let act = match b {
+                Pad::Up => Some(self.hud.step_focus(-1)).map(|_| None),
+                Pad::Down => Some(self.hud.step_focus(1)).map(|_| None),
+                Pad::Left => Some(self.hud.change(-1, false)),
+                Pad::Right => Some(self.hud.change(1, false)),
+                Pad::A => Some(self.hud.activate()),
+                Pad::B if self.hud.back() => Some(None),
+                _ => None,
+            };
+            if let Some(act) = act {
+                self.nav.input = kind;
+                self.nav.level = Level::Row;
+                if let Some(a) = act {
+                    self.hud_act(a);
+                }
+                return;
+            }
+        }
         if self.on_agents_rows() {
             let act = match b {
                 Pad::Up => Some(self.agents.step_focus(-1)).map(|_| None),
@@ -945,6 +973,85 @@ impl Studio {
 
     /// Do what the Looks page asks: open a texture in the paint program (and watch it), or wait in World for a
     /// click on a surface.
+    /// The HUD rows have the keys (↑ ↓ ← →, Enter / A, Esc / B).
+    pub(super) fn on_hud_rows(&self) -> bool {
+        self.nav.workspace == Workspace::Hud
+            && self.nav.area == Area::View
+            && self.nav.level != Level::Menu
+            && !self.nav.find_open
+            && !self.nav.address_text
+            && self.verdict.is_none()
+            && self.new_mod.is_none()
+    }
+
+    /// The mod's HUD layout file as its history holds it now (the editor's, when it has the mod open).
+    fn hud_text(&self) -> Option<String> {
+        let folder = self.open_mod()?.folder.clone();
+        let hosted = self
+            .editor
+            .as_ref()
+            .and_then(|h| h.app.state.as_ref())
+            .filter(|s| s.session.folder == folder)
+            .and_then(|s| s.session.history.as_ref());
+        match hosted {
+            Some(h) => h.doc(ob_studio::hud::FILE).map(str::to_string),
+            None => std::fs::read_to_string(self.maps.join(&folder).join(ob_studio::hud::FILE)).ok(),
+        }
+    }
+
+    /// An edit of the HUD layout, or its start from the native layout: one step of the mod's history.
+    pub(super) fn hud_act(&mut self, a: hud::Act) {
+        let Some(folder) = self.open_mod().map(|m| m.folder.clone()) else { return };
+        let mut layout = ob_studio::hud::read(self.hud_text().as_deref()).unwrap_or_default();
+        let (label, result) = match &a {
+            hud::Act::Edit { package, guid, edit } => {
+                let changed = ob_studio::hud::apply(&mut layout, package, *guid, *edit);
+                (edit.label(), changed.then(|| layout.write()))
+            }
+            hud::Act::Start => (
+                words::t(words::HUD_STEP_START).to_string(),
+                match self.hud.native_text() {
+                    Some(t) if self.hud_text().is_none() => Some(t),
+                    _ => None,
+                },
+            ),
+        };
+        let Some(text) = result else { return };
+        let text = if matches!(a, hud::Act::Edit { .. }) && layout.is_empty() { None } else { Some(text) };
+        let docs = std::collections::BTreeMap::from([(ob_studio::hud::FILE.to_string(), text)]);
+        let hosted = self.editor.as_mut().and_then(|h| h.app.state.as_mut()).filter(|s| s.session.folder == folder);
+        let r: anyhow::Result<()> = match hosted {
+            Some(st) => (|| {
+                let h = st.session.history.as_mut().ok_or_else(|| anyhow::anyhow!("the mod's history is not open"))?;
+                h.commit(ob_studio::history::STUDIO, &label, docs)?;
+                h.save()?;
+                st.session.sync();
+                Ok(())
+            })(),
+            None => (|| {
+                let dir = self.maps.join(&folder);
+                let mut h = ob_studio::history::History::open(
+                    &dir,
+                    &ob_map::tools::map::store::editor_dir(&self.maps, &folder),
+                    ob_studio::MOD_DOCS,
+                    ob_studio::history::STUDIO,
+                    std::sync::Arc::new(ob_studio::history::disk::Real),
+                )?;
+                if let Some(owner) = h.read_only_by() {
+                    let who = owner.map_or("another program".to_string(), |o| o.program.clone());
+                    anyhow::bail!("{who} has this mod open; changes wait until it closes the mod");
+                }
+                h.commit(ob_studio::history::STUDIO, &label, docs)?;
+                h.save()?;
+                Ok(())
+            })(),
+        };
+        self.hud.note = r.err().map(|e| format!("Not changed: {e:#}"));
+        if let Some(n) = &self.hud.note {
+            self.verdict = Some(n.clone());
+        }
+    }
+
     pub(super) fn looks_act(&mut self, a: looks::Act) {
         match a {
             looks::Act::Pick => {
@@ -1477,10 +1584,12 @@ impl Studio {
             || self.on_agents_rows()
             || self.on_home_rows()
             || self.on_browser_rows()
-            || self.on_looks_rows();
+            || self.on_looks_rows()
+            || self.on_hud_rows();
         let data_rows = self.on_data_rows() && !self.data.typing();
         let agents_rows = self.on_agents_rows();
         let browser_rows = self.on_browser_rows();
+        let hud_rows = self.on_hud_rows();
         let browser_chips = browser_rows && self.browser.focus < browser::FIRST_RESULT;
         let mut chip_keys = vec![];
         let mut export_key = false;
@@ -1611,7 +1720,7 @@ impl Studio {
                     && (matches!(
                         key,
                         egui::Key::ArrowUp | egui::Key::ArrowDown | egui::Key::Enter | egui::Key::Tab
-                    ) || ((data_rows || agents_rows) && matches!(key, egui::Key::ArrowLeft | egui::Key::ArrowRight))) =>
+                    ) || ((data_rows || hud_rows || agents_rows) && matches!(key, egui::Key::ArrowLeft | egui::Key::ArrowRight))) =>
             {
                 row_keys.push((*key, modifiers.shift));
                 false
@@ -1780,6 +1889,25 @@ impl Studio {
                 }
                 continue;
             }
+            if self.nav.workspace == Workspace::Hud {
+                let act = match key {
+                    egui::Key::ArrowUp => {
+                        self.hud.step_focus(-1);
+                        None
+                    }
+                    egui::Key::ArrowDown => {
+                        self.hud.step_focus(1);
+                        None
+                    }
+                    egui::Key::ArrowLeft => self.hud.change(-1, shift),
+                    egui::Key::ArrowRight => self.hud.change(1, shift),
+                    _ => self.hud.activate(),
+                };
+                if let Some(a) = act {
+                    self.hud_act(a);
+                }
+                continue;
+            }
             if self.nav.workspace == Workspace::Looks {
                 match key {
                     egui::Key::ArrowUp => {
@@ -1834,6 +1962,9 @@ impl Studio {
             }
         }
         for c in cmds {
+            if self.nav.workspace == Workspace::Hud && c == Command::Back && self.on_hud_rows() && self.hud.back() {
+                continue;
+            }
             if self.nav.workspace == Workspace::Data {
                 if c == Command::Select && self.data.editing.is_some() {
                     self.data_activate();
@@ -2438,6 +2569,16 @@ impl Studio {
                 let focused = self.nav.area == Area::View && self.nav.legend();
                 self.browser_draw(ui, inner, focused, false);
             }
+            Workspace::Hud => {
+                let inner = slab.shrink2(vec2(20.0, 14.0));
+                let focused = self.nav.area == Area::View && self.nav.legend();
+                let text = self.hud_text();
+                let game = self.game.get_or_insert_with(ob_assets::qol::setup::game_root).clone();
+                let src = self.open_mod().is_some().then(|| hud::Source { game: game.as_deref(), text: text.as_deref() });
+                if let Some(a) = self.hud.draw(ui, inner, focused, src) {
+                    self.hud_act(a);
+                }
+            }
             Workspace::Looks => {
                 let inner = slab.shrink2(vec2(20.0, 14.0));
                 let focused = self.nav.area == Area::View && self.nav.legend();
@@ -2703,7 +2844,7 @@ impl Studio {
         y += 24.0;
         let mut places = 0;
         let tall = y + 22.0 + 46.0 * PLACES.len() as f32 <= inner.bottom();
-        let step = if tall { 46.0 } else { 28.0 };
+        let step = if tall { 46.0 } else { 26.0 };
         if y + 22.0 + step <= inner.bottom() {
             p.text(pos2(left.left(), y), Align2::LEFT_TOP, words::t(words::PLACES), font("body", 12.0), rgb(t.dim));
             y += 22.0;
