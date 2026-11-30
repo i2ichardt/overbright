@@ -454,6 +454,8 @@ pub enum Dialog {
     /// Export this map mod into that folder although this many of its
     /// textures are made from the original game's pixels?
     MapExportDerived(String, PathBuf, usize),
+    /// Check for new versions when Overbright starts? (Asked once; nothing is sent before the answer.)
+    UpdateCheck,
 }
 
 /// Everything the screens show.
@@ -476,6 +478,8 @@ pub struct Model {
     pub set_aside: Option<Paused>,
     /// The launcher's own preferences.
     pub prefs: Prefs,
+    /// The update check's state ([`super::update_check`]).
+    pub update: super::update_check::UpdateModel,
     /// The game folder was found on this computer at this start (not kept
     /// from before): the main screen says where.
     pub just_found: bool,
@@ -891,11 +895,13 @@ pub struct Prefs {
     pub reduced_motion: bool,
     /// Launcher sounds (off by default).
     pub sounds: bool,
+    /// Check for new versions at start (`update_check`): None until the player was asked, which sends nothing.
+    pub updates: Option<bool>,
 }
 
 impl Default for Prefs {
     fn default() -> Prefs {
-        Prefs { text: 100, reduced_motion: false, sounds: false }
+        Prefs { text: 100, reduced_motion: false, sounds: false, updates: None }
     }
 }
 
@@ -904,8 +910,12 @@ impl Prefs {
     pub const TEXT_SIZES: [u16; 3] = [100, 125, 150];
 
     pub fn text(&self) -> String {
+        let updates = match self.updates {
+            Some(on) => format!("updates {}\n", if on { "on" } else { "off" }),
+            None => String::new(),
+        };
         format!(
-            "# The launcher's own preferences.\ntext_size {}\nmotion {}\nsounds {}\n",
+            "# The launcher's own preferences.\ntext_size {}\nmotion {}\nsounds {}\n{updates}",
             self.text,
             if self.reduced_motion { "reduced" } else { "full" },
             if self.sounds { "on" } else { "off" }
@@ -921,6 +931,7 @@ impl Prefs {
                 }
                 Some(("motion", v)) => p.reduced_motion = v.trim() == "reduced",
                 Some(("sounds", v)) => p.sounds = v.trim() == "on",
+                Some(("updates", v)) => p.updates = Some(v.trim() == "on"),
                 _ => {}
             }
         }
@@ -1331,6 +1342,26 @@ pub trait Env {
     }
     /// Opens a folder in the system's file manager.
     fn open_folder(&self, dir: &Path) -> Result<(), String>;
+    /// The network for the update check and download (None: no update feature, as in the renders).
+    fn update_http(&self) -> Option<std::sync::Arc<dyn super::update_check::Http>> {
+        None
+    }
+    /// How this program was installed (a package manager's installs are never replaced).
+    fn install_kind(&self) -> super::update_check::InstallKind {
+        super::update_check::InstallKind::Packaged
+    }
+    /// The program's own folder (what an update sits beside).
+    fn install_dir(&self) -> Option<PathBuf> {
+        None
+    }
+    /// Opens a web page in the system's browser.
+    fn open_url(&self, _url: &str) -> Result<(), String> {
+        Err("no browser here".into())
+    }
+    /// Starts another Overbright launcher (a staged update, the old version) and lets this one end.
+    fn start_program(&self, _exe: &Path) -> Result<(), String> {
+        Err("not here".into())
+    }
     /// The original game's save folder, where the system has a known one.
     fn original_saves(&self) -> Option<PathBuf>;
     /// Where Overbright keeps its files now.
@@ -2075,6 +2106,7 @@ impl Env for RealEnv {
             start_unfinished: false,
             set_aside: None,
             prefs: self.prefs(),
+            update: super::update_check::UpdateModel { rollback: super::update_check::pending_rollback(), ..Default::default() },
             just_found: false,
             support_busy: false,
             locations: self.locations(),
@@ -2219,6 +2251,26 @@ impl Env for RealEnv {
 
     fn open_folder(&self, dir: &Path) -> Result<(), String> {
         super::run::open_folder(dir)
+    }
+
+    fn update_http(&self) -> Option<std::sync::Arc<dyn super::update_check::Http>> {
+        Some(std::sync::Arc::new(super::update_check::UreqHttp))
+    }
+
+    fn install_kind(&self) -> super::update_check::InstallKind {
+        std::env::current_exe().map_or(super::update_check::InstallKind::Packaged, |e| super::update_check::install_kind(&e))
+    }
+
+    fn install_dir(&self) -> Option<PathBuf> {
+        std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf))
+    }
+
+    fn open_url(&self, url: &str) -> Result<(), String> {
+        super::run::open_url(url)
+    }
+
+    fn start_program(&self, exe: &Path) -> Result<(), String> {
+        super::run::start_detached(exe)
     }
 
     fn folders(&self) -> Folders {
@@ -2772,7 +2824,32 @@ pub fn fake_assets(root: &Path, missing: &[&str]) -> crate::game_assets::Report 
     Report { edition, items }
 }
 
+thread_local! {
+    /// The fake update network, install kind and program folder (None: no update feature, the renders' default), and
+    /// the pages "opened". One per thread: each test sets its own.
+    static FAKE_UPDATE: std::cell::RefCell<(Option<std::sync::Arc<dyn super::update_check::Http>>, super::update_check::InstallKind, Option<PathBuf>)> =
+        const { std::cell::RefCell::new((None, super::update_check::InstallKind::Portable, None)) };
+    static FAKE_OPENED: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+    static FAKE_STARTED: std::cell::RefCell<Vec<PathBuf>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
 impl FakeEnv {
+    /// Gives this thread's fake the update feature: the network, the install kind and the program folder.
+    pub fn set_update(
+        http: Option<std::sync::Arc<dyn super::update_check::Http>>,
+        kind: super::update_check::InstallKind,
+        dir: Option<PathBuf>,
+    ) {
+        FAKE_UPDATE.with(|u| *u.borrow_mut() = (http, kind, dir));
+    }
+    /// The pages `open_url` was asked for on this thread.
+    pub fn opened() -> Vec<String> {
+        FAKE_OPENED.with(|o| o.borrow().clone())
+    }
+    /// The programs `start_program` was asked for on this thread.
+    pub fn started() -> Vec<PathBuf> {
+        FAKE_STARTED.with(|o| o.borrow().clone())
+    }
     pub fn root() -> PathBuf {
         PathBuf::from("/data/player/Games/Need for Speed Underground 2")
     }
@@ -2803,6 +2880,7 @@ impl Env for FakeEnv {
             start_unfinished: false,
             set_aside: None,
             prefs: self.prefs(),
+            update: Default::default(),
             just_found: false,
             support_busy: false,
             locations: self.locations(),
@@ -2942,6 +3020,28 @@ impl Env for FakeEnv {
     }
 
     fn reveal(&self, _path: &Path) {}
+
+    fn update_http(&self) -> Option<std::sync::Arc<dyn super::update_check::Http>> {
+        FAKE_UPDATE.with(|u| u.borrow().0.clone())
+    }
+
+    fn install_kind(&self) -> super::update_check::InstallKind {
+        FAKE_UPDATE.with(|u| u.borrow().1)
+    }
+
+    fn install_dir(&self) -> Option<PathBuf> {
+        FAKE_UPDATE.with(|u| u.borrow().2.clone())
+    }
+
+    fn open_url(&self, url: &str) -> Result<(), String> {
+        FAKE_OPENED.with(|o| o.borrow_mut().push(url.into()));
+        Ok(())
+    }
+
+    fn start_program(&self, exe: &Path) -> Result<(), String> {
+        FAKE_STARTED.with(|o| o.borrow_mut().push(exe.into()));
+        Ok(())
+    }
 
     fn save(&self, _c: &Choices, _first: Option<&FirstRun>) -> Result<(), String> {
         Ok(())

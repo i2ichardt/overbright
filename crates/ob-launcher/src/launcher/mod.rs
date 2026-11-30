@@ -16,7 +16,7 @@
 //!   Shift check; [`saves`] / [`saves_page`]: the Saves page (profiles,
 //!   backups, importing the original's saves, export);
 //!   [`start_log`]: the launcher's own log (`launcher.log`) and panic hook;
-//!   [`update_check`]: the seam for "check releases" (empty).
+//!   [`update_check`] / [`update_swap`]: the opt-in check for a newer release, and installing it beside this one.
 
 pub mod anim;
 pub mod backdrop;
@@ -46,11 +46,14 @@ pub mod transfer;
 pub mod trial;
 pub mod ui;
 pub mod update_check;
+pub mod update_swap;
 #[cfg(windows)]
 mod win_dialog;
 pub mod window;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod update_tests;
 #[cfg(test)]
 mod texture_mod_tests;

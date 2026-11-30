@@ -1382,6 +1382,7 @@ pub fn run_with_root(env: &dyn Env, start: Start) -> Result<Outcome, String> {
         app.ask_system_errors(pid, &exe);
     }
     app.apply_prefs();
+    app.start_background();
     app.st.input = deck::default_input();
     let el = EventLoop::new().map_err(|e| format!("no display for the launcher window: {e}"))?;
     let pad = if std::env::var_os("NFSU2_NO_PADS").is_none() {

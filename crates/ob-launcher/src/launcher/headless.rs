@@ -51,7 +51,14 @@ pub fn named_app<'e>(env: &'e FakeEnv, fonts: &Fonts, name: &str, w: u32, h: u32
 
 /// The named states: (name, the screen it is shown on). The fake data of
 /// each comes from [`state_model`].
-pub const STATES: [(&str, Screen); 96] = [
+pub const STATES: [(&str, Screen); 103] = [
+    ("update-no-roots", Screen::Main),
+    ("update-rollback", Screen::Recover),
+    ("update-ask", Screen::Main),
+    ("update-available", Screen::Main),
+    ("update-packaged", Screen::Main),
+    ("update-installed", Screen::Main),
+    ("update-failed", Screen::Main),
     ("no-game", Screen::FirstRun),
     ("check-ok", Screen::Check),
     ("check-movies", Screen::Check),
@@ -327,6 +334,28 @@ pub fn state_model(name: &str) -> Option<(Screen, Model)> {
         "unofficial" => m.source = None,
         // A portable install: the header says so, the folder is beside
         // the programs.
+        "update-rollback" => m.update.rollback = Some((PathBuf::from("/data/player/Games/overbright-0.6.2-linux-x86_64"), "0.6.2".into())),
+        "update-no-roots" => {
+            m.prefs.updates = Some(true);
+            m.update.state = crate::launcher::update_check::UpdateState::NoRoots;
+        }
+        "update-ask" => m.ask = Some(crate::launcher::model::Dialog::UpdateCheck),
+        "update-available" | "update-packaged" | "update-installed" | "update-failed" => {
+            use crate::launcher::update_check::{InstallKind, UpdateState, fake_release};
+            m.prefs.updates = Some(true);
+            m.update.kind = Some(if name == "update-packaged" { InstallKind::Packaged } else { InstallKind::Portable });
+            m.update.state = match name {
+                "update-installed" => UpdateState::Installed(crate::launcher::update_swap::Staged {
+                    dir: PathBuf::from("/data/player/Games/overbright-0.7.0-linux-x86_64"),
+                    version: "0.7.0".into(),
+                }),
+                "update-failed" => UpdateState::Failed(
+                    fake_release("0.7.0"),
+                    "The download does not match the release's checksum (overbright-0.7.0-linux-x86_64.tar.gz). Nothing was installed.".into(),
+                ),
+                _ => UpdateState::Available(fake_release("0.7.0")),
+            };
+        }
         "portable" => {
             m.folders.portable = true;
             m.folders.data = PathBuf::from("/media/player/SSD/Overbright/data");

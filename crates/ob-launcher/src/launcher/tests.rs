@@ -99,7 +99,7 @@ fn every_screen_fits_every_size() {
         for (w, h) in SIZES {
             let a = app(&env, &fonts, s, w, h, 1.0);
             let mut ui = a.ui.clone();
-            if matches!(s, Screen::Mods | Screen::Storage | Screen::Dev) {
+            if matches!(s, Screen::Mods | Screen::Storage | Screen::Dev | Screen::Advanced) {
                 // A long list of mods scrolls (the Dev page's tools too, on
                 // the smallest windows).
                 ui.view.h = ui.content_h.max(ui.view.h);
@@ -124,7 +124,10 @@ fn unsupported_languages_line_fits_every_size() {
         let a = super::headless::state_app(&env, &fonts, "language-unsupported", w, h, 1.0).unwrap();
         let t = all_text(&a);
         assert!(t.contains("Not supported yet") && t.contains("Korean") && t.contains("Thailand"), "{w}x{h}: {t}");
-        check_layout(&a.ui, &fonts, &format!("language-unsupported {w}x{h}"));
+        // The Advanced page scrolls when it is taller than the window.
+        let mut ui = a.ui.clone();
+        ui.view.h = ui.content_h.max(ui.view.h);
+        check_layout(&ui, &fonts, &format!("language-unsupported {w}x{h}"));
     }
 }
 
@@ -1012,7 +1015,7 @@ fn every_state_fits_every_size_and_scale() {
                 let mut ui = a.ui.clone();
                 // The main screen with the shaders' block may scroll (Play stays in view).
                 let shaders = a.screen == Screen::Main && super::screens::shaders(&a.model) != super::screens::Shaders::Quiet;
-                let may_scroll = a.screen.document() || matches!(a.screen, Screen::Mods | Screen::Storage | Screen::Dev) || shaders || (h as f32 / dpi) < 480.0;
+                let may_scroll = a.screen.document() || matches!(a.screen, Screen::Mods | Screen::Storage | Screen::Dev | Screen::Advanced) || shaders || (h as f32 / dpi) < 480.0;
                 if may_scroll {
                     ui.view.h = ui.content_h.max(ui.view.h);
                 }
@@ -1056,7 +1059,7 @@ fn every_screen_fits_the_standard_matrix() {
         let mut view = a.ui.view;
         let shaders = a.screen == Screen::Main && super::screens::shaders(&a.model) != super::screens::Shaders::Quiet;
         let may_scroll = a.screen.document()
-            || matches!(a.screen, Screen::Mods | Screen::Storage | Screen::Dev)
+            || matches!(a.screen, Screen::Mods | Screen::Storage | Screen::Dev | Screen::Advanced)
             || shaders
             || size.logical().1 < 480.0;
         if may_scroll {
@@ -1322,8 +1325,11 @@ fn mods_order_only_on_a_collision() {
 #[test]
 fn launcher_prefs_and_paused_round_trip() {
     use super::model::{Paused, Prefs};
-    let p = Prefs { text: 150, reduced_motion: true, sounds: true };
+    let p = Prefs { text: 150, reduced_motion: true, sounds: true, updates: Some(true) };
     assert_eq!(Prefs::parse(&p.text()), p);
+    assert_eq!(Prefs::parse(&Prefs { updates: Some(false), ..p }.text()).updates, Some(false));
+    assert_eq!(Prefs::default().updates, None, "unanswered: no check");
+    assert!(!Prefs::default().text().contains("updates"), "unanswered stays unwritten");
     assert_eq!(Prefs::parse("text_size 999\n"), Prefs::default(), "an unknown size: 100 %");
     assert!(!Prefs::default().sounds, "sounds are off by default");
     let q = Paused {

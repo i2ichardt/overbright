@@ -1085,6 +1085,51 @@ programs keep settings, saves, caches, logs, crash reports, screenshots and mods
 - State `portable` (`--render portable`): the About page of a portable install. Tests
   `about_shows_and_turns_on_portable_mode`, `start_log::tests::the_log_follows_a_moved_folder`.
 
+## Updates
+
+The launcher can tell you that a newer Overbright exists and, for a portable install, install it.
+
+**Off until you allow it.** The first time the main page opens after this feature arrived, the launcher asks "Check for new
+versions when Overbright starts?" (Yes or No; the keyboard and the pad work as in every question). Until it is answered,
+and when the answer is No, the launcher makes no network request at all. The answer is the row **New versions** in
+Settings > Advanced (`updates on|off` in `launcher.txt`); change it any time. Escape closes the question without an answer;
+it comes back at the next start. `OVERBRIGHT_NO_UPDATE_CHECK=1` turns the feature off for one run (no question, no request;
+the scripted window tests set it).
+
+**What is sent.** With the check on, once per start, in the background (the window never waits for it): one HTTPS GET of the
+public list of releases of `j0braun/overbright` on GitHub, `https://api.github.com/repos/j0braun/overbright/releases`, with
+the User-Agent `overbright-launcher/<version>` and the Accept header GitHub asks for. No cookies, no account, no identifier,
+no body; the timeout is 10 seconds; a failed check is only written to the launcher log. GitHub sees the address the request
+comes from, as for any web request. The newest release that is not a draft or a pre-release and has a newer version than the
+running one is shown on the main page: "Overbright X.Y.Z is available", with **Release notes** (opens the release page in the
+browser).
+
+**Package-manager installs** (the program is under `/usr/` or `/opt/` on Linux, or a file named `packaged` lies beside the
+program) are only told: the launcher says that the package manager updates Overbright and never replaces a file. For
+packagers: ship an empty `packaged` file in the program's folder when the program lives anywhere else.
+
+**Download and install** (portable installs only; a button next to the notice). It downloads the release's archive for this
+system and its `SHA256SUMS` (two more GETs of the release's own files), checks the archive against the published checksum
+(a mismatch stops with "The download does not match the release's checksum... Nothing was installed.") and unpacks it into a
+new folder beside the current one (never into it; nothing outside that folder is written, links in the archive are refused).
+A portable install's `portable.txt` and `data` folder are copied into the new folder. Then **Start the new version** starts it
+and closes this launcher.
+
+**The old version stays until the new one has run.** The two folders are tied by `update-pending.txt` (new folder) and
+`update-replaced-by.txt` (old folder), which hold a token and each other's name. When the new version has started the game
+and that start is past (the start marker is gone while the game still runs), its note says `started`; at the next start of the
+new launcher the old folder is removed, by the launcher's own code, which removes only a sibling folder whose note carries the
+same token, never a link, never a folder that holds the settings, saves, logs or game folder. A portable `data` folder in the
+old folder is left where it is. On Windows a folder whose program still runs cannot be removed; the notes stay and the next
+start tries again.
+
+**If the new version does not start**, its first start leaves the start marker behind and the recovery page offers **Go back to
+Overbright X.Y.Z**: it starts the old version, which then removes the new folder. Settings, saves, mods, the asset cache and
+the player's folders are never touched by any of this.
+
+Build facts: the network is ureq with rustls and the operating system's own trusted certificates (no bundled list of authorities); when the system has none to trust the main page says "Couldn't check for new versions: no trusted certificates on this system", the Linux archive is a gzip'd
+tar. Tests use a counting fake of the network (`launcher/update_tests.rs`), never the network.
+
 ## Open (next units)
 - Copy log (clipboard), a GPU class for the presets from the probe.
 - The game's exit code when its window cannot open (0 today).
