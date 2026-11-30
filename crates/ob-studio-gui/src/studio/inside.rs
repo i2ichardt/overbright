@@ -37,6 +37,7 @@ pub fn runs_from_find(c: Command) -> bool {
             | Command::NewMod
             | Command::Workspace(Workspace::Changes)
             | Command::Workspace(Workspace::Data)
+            | Command::Workspace(Workspace::Agents)
             | Command::Tutorial
             | Command::Undo
             | Command::Redo
@@ -168,6 +169,7 @@ impl Studio {
                 self.home_focus = if end { self.home_targets().len().saturating_sub(1) } else { 0 }
             }
             Workspace::Mod if a == Area::View => self.mod_page.step_focus(if end { 1000 } else { -1000 }),
+            Workspace::Agents if a == Area::View => _ = self.agents.step_focus(if end { 1000 } else { -1000 }),
             Workspace::Looks if a == Area::View => {
                 self.looks.focus = if end { self.looks.lines().saturating_sub(1) } else { 0 }
             }
@@ -211,6 +213,7 @@ impl Studio {
                 self.changes.focus != before
             }
             Workspace::Data => self.data.step_row(d, false),
+            Workspace::Agents => self.agents.step_focus(d),
             _ => false,
         }
     }

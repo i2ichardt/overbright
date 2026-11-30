@@ -519,6 +519,48 @@ pub const COMMANDS: &[Command] = &[
         args: &[],
     },
     Command {
+        name: "vcs.status",
+        kind: CommandKind::Read,
+        summary: "Where the mod's folder stands for git: whether .gitattributes and .gitignore are as `vcs init` writes them, and the git repository it is in, if any",
+        args: &[],
+    },
+    Command {
+        name: "agents.show",
+        kind: CommandKind::Read,
+        summary: "What agents did on the mod: the latest connection with each tool call, its result and the history step it made, the suggestions waiting, and what the user lets agents do now",
+        args: &[],
+    },
+    Command {
+        name: "agents.stop",
+        kind: CommandKind::Run,
+        summary: "Stop agents: every tool call of a connected agent is refused until `agents resume`",
+        args: &[],
+    },
+    Command {
+        name: "agents.resume",
+        kind: CommandKind::Run,
+        summary: "Let agents work again after `agents stop`",
+        args: &[],
+    },
+    Command {
+        name: "agents.mode",
+        kind: CommandKind::Run,
+        summary: "Limit what connected agents may do, over what their server was started with: read-only, suggest or write (it can lower, never raise)",
+        args: &[f("mode", TEXT, Req::Yes, "read-only, suggest or write")],
+    },
+    Command {
+        name: "suggestions.accept",
+        kind: CommandKind::Run,
+        summary: "Make an agent's suggested edit now, as one undo step authored by the agent (`--id` as `agents show` lists it; a unique start is enough); an edit the mod has moved away from is refused with the reason",
+        args: &[f("id", TEXT, Req::Yes, "The suggestion")],
+    },
+    Command {
+        name: "suggestions.reject",
+        kind: CommandKind::Run,
+        summary: "Turn an agent's suggested edit down: it is not made and leaves the list",
+        args: &[f("id", TEXT, Req::Yes, "The suggestion")],
+    },
+    Command {
         name: "game.find",
         kind: CommandKind::Read,
         summary: "Show which game folder the tool uses and why (--game, NFSU2_ROOT or the launcher)",

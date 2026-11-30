@@ -24,6 +24,8 @@ pub enum Workspace {
     Changes,
     /// The Data page (Ctrl+G): not on the rail either; it opens over World and goes back to where it was opened.
     Data,
+    /// The Agents page (Ctrl+J): connect an agent, what it did, its suggestions; not on the rail either.
+    Agents,
 }
 
 /// Where a workspace sits on the rail.
@@ -74,6 +76,7 @@ impl Workspace {
             Workspace::Settings => words::t(words::SETTINGS),
             Workspace::Changes => words::t(words::CHANGES),
             Workspace::Data => words::t(words::DATA),
+            Workspace::Agents => words::t(words::AGENTS),
         }
     }
 
@@ -90,6 +93,7 @@ impl Workspace {
             Workspace::Settings => ",",
             Workspace::Changes => "D",
             Workspace::Data => "G",
+            Workspace::Agents => "J",
         }
     }
 
@@ -104,6 +108,7 @@ impl Workspace {
             Workspace::Runs => words::t(words::PLAY_A_RECORDED_RUN_BACK_READ),
             Workspace::Changes => words::t(words::EVERYTHING_YOUR_MOD_CHANGES_AND_WHICH),
             Workspace::Data => words::t(words::YOUR_PROPS_AND_RACES_AS_A),
+            Workspace::Agents => words::t(words::CONNECT_AN_AGENT_SEE_WHAT),
             Workspace::Mod => words::t(words::ITS_DETAILS_WHETHER_IT_IS_READY),
             Workspace::Settings => words::t(words::STUDIO_S_OWN_SETTINGS),
         }
@@ -119,7 +124,7 @@ impl Workspace {
             | Workspace::Runs
             | Workspace::Changes
             | Workspace::Data => Section::Make,
-            Workspace::Mod => Section::Share,
+            Workspace::Mod | Workspace::Agents => Section::Share,
             Workspace::Settings => Section::Bottom,
         }
     }
@@ -144,6 +149,7 @@ impl Workspace {
             Workspace::Settings => "@settings",
             Workspace::Changes => "@changes",
             Workspace::Data => "@data",
+            Workspace::Agents => "@agents",
         }
     }
 
@@ -152,12 +158,13 @@ impl Workspace {
     }
 
     /// The pages that are not on the rail (opened by key, address or a button).
-    pub const PAGES: [Workspace; 2] = [Workspace::Changes, Workspace::Data];
+    pub const PAGES: [Workspace; 3] = [Workspace::Changes, Workspace::Data, Workspace::Agents];
 
     /// The rail's entry that shows as current while this is open (Changes: World).
     pub fn on_rail(self) -> Workspace {
         match self {
             Workspace::Changes | Workspace::Data => Workspace::World,
+            Workspace::Agents => Workspace::Mod,
             w => w,
         }
     }

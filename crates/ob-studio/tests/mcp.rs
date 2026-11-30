@@ -1,5 +1,5 @@
 //! The MCP server's tests (src/mcp, docs/modding/studio-cli.md "MCP server"): the handshake and the tool lists
-//! against kept fixtures (`tests/mcp/*.json`; `OB_STUDIO_BLESS=1` rewrites them), a read tool giving the command's
+//! against the registry (the tools a server offers are computed from it; only the handshake is a kept fixture, `tests/mcp/handshake.json`, `OB_STUDIO_BLESS=1` rewrites it), a read tool giving the command's
 //! own JSON, a write tool refused without the flag and making exactly one undo step with it, the schemas checking
 //! arguments, and the paths that no tool may leave the mod by.
 
@@ -16,7 +16,7 @@ use ob_menus::tools::map::assets::GivenAssets;
 use ob_studio::browser::media::GivenMedia;
 use ob_studio::cli::{self, Env};
 use ob_studio::history::{History, disk};
-use ob_studio::mcp::{self, Options, Server, schema, tools};
+use ob_studio::mcp::{self, Mode, Options, Server, schema, session, suggest, tools};
 use ob_studio::registry::{self, CommandKind};
 use ob_testkit::Scratch;
 
@@ -28,7 +28,7 @@ fn env() -> Env {
         media: Box::new(|_| Box::new(GivenMedia::default())),
         assets: Box::new(|_| Box::new(GivenAssets::default())),
         poll: Duration::from_millis(5),
-        author: cli::AUTHOR.to_string(),
+        author: std::cell::RefCell::new(cli::AUTHOR.to_string()),
     }
 }
 
@@ -46,7 +46,11 @@ fn fixture(tag: &str) -> (Scratch, PathBuf) {
 }
 
 fn server(dir: &Path, write: bool) -> Server {
-    Server::new(env(), Options { mod_dir: dir.to_path_buf(), write, only: vec![] }).unwrap()
+    with_mode(dir, if write { Mode::Write } else { Mode::ReadOnly })
+}
+
+fn with_mode(dir: &Path, mode: Mode) -> Server {
+    Server::new(env(), Options { mod_dir: dir.to_path_buf(), mode, only: vec![] }).unwrap()
 }
 
 fn rpc(server: &mut Server, id: u64, method: &str, params: Value) -> Value {
@@ -71,7 +75,7 @@ fn call(server: &mut Server, tool: &str, args: Value) -> Value {
     rpc(server, 7, "tools/call", json!({ "name": tool, "arguments": args }))["result"].clone()
 }
 
-/// The names of the listed tools with their read-only hint, as the kept fixture lists them.
+/// The names of the listed tools with their read-only hint.
 fn listing(server: &mut Server) -> Value {
     let a = rpc(server, 2, "tools/list", json!({}));
     let list: Vec<Value> = a["result"]["tools"]
@@ -87,10 +91,27 @@ fn kept(case: &str, now: &Value) {
     let path = format!("{}/tests/mcp/{case}.json", env!("CARGO_MANIFEST_DIR"));
     let text = serde_json::to_string_pretty(now).unwrap() + "\n";
     if std::env::var_os("OB_STUDIO_BLESS").is_some() {
+        std::fs::create_dir_all(std::path::Path::new(&path).parent().unwrap()).unwrap();
         std::fs::write(&path, &text).unwrap();
     }
     let kept = std::fs::read_to_string(&path).unwrap_or_default();
     assert!(kept == text, "tests/mcp/{case}.json differs; run with OB_STUDIO_BLESS=1 and review the diff");
+}
+
+/// The tools a server offers, computed from the registry by the policy the docs state: every `read` command is
+/// a tool, every `edit` command is one when the agent may edit, and a `run` or `destructive` command never is. A
+/// new command is checked against this, not against a kept list.
+fn expected_tools(may_edit: bool) -> Value {
+    let list: Vec<Value> = registry::COMMANDS
+        .iter()
+        .filter(|c| match c.kind {
+            CommandKind::Read => true,
+            CommandKind::Edit => may_edit,
+            CommandKind::Run | CommandKind::Destructive => false,
+        })
+        .map(|c| json!({ "name": c.name.replace('.', "_"), "readOnly": c.kind == CommandKind::Read }))
+        .collect();
+    Value::Array(list)
 }
 
 fn steps(dir: &Path) -> Vec<(String, String)> {
@@ -99,21 +120,26 @@ fn steps(dir: &Path) -> Vec<(String, String)> {
 }
 
 #[test]
-fn the_handshake_and_the_tool_lists_match_the_fixtures() {
+fn the_handshake_matches_its_fixture_and_the_tool_lists_follow_the_registry() {
     let (_s, dir) = fixture("mcp-list");
     let mut ro = server(&dir, false);
     let init = handshake(&mut ro);
-    assert_eq!(init["result"]["protocolVersion"], "2025-06-18");
-    assert_eq!(init["result"]["serverInfo"]["name"], "overbright-studio");
-    assert!(init["result"]["capabilities"]["tools"].is_object());
-    assert!(init["result"]["instructions"].as_str().unwrap().contains("Read-only"));
+    // The handshake is kept whole, but for the build line in the server's version.
+    let mut result = init["result"].clone();
+    result["serverInfo"].as_object_mut().unwrap().remove("version");
+    assert!(init["result"]["serverInfo"]["version"].is_string());
+    kept("handshake", &result);
     assert!(ro.author().contains("test-agent"));
-    kept("tools-read-only", &listing(&mut ro));
+    assert_eq!(listing(&mut ro), expected_tools(false));
 
     let mut rw = server(&dir, true);
     handshake(&mut rw);
     assert!(rw.handle(&json!({ "jsonrpc": "2.0", "id": 3, "method": "ping" })).unwrap()["result"].is_object());
-    kept("tools-write", &listing(&mut rw));
+    assert_eq!(listing(&mut rw), expected_tools(true));
+    // A suggesting agent has the same tools as a writing one.
+    let mut sg = with_mode(&dir, Mode::Suggest);
+    handshake(&mut sg);
+    assert_eq!(listing(&mut sg), expected_tools(true));
 
     // An older client gets its own version back; an unknown one the newest.
     let old = rpc(&mut ro, 4, "initialize", json!({ "protocolVersion": "2024-11-05" }));
@@ -172,8 +198,9 @@ fn a_read_tool_returns_the_command_lines_json() {
     let r = call(&mut srv, "runs_show", json!({ "run": "nothing" }));
     assert_eq!(r["isError"], true);
     assert_eq!(r["structuredContent"]["ok"], false);
-    // Reading changes nothing.
-    assert!(!dir.join(store::EDITOR_DIR).exists());
+    // Reading changes nothing of the mod: only the journal of the calls is written, in the editor folder.
+    let names: Vec<_> = std::fs::read_dir(dir.join(store::EDITOR_DIR)).unwrap().flatten().map(|e| e.file_name()).collect();
+    assert_eq!(names, [std::ffi::OsString::from(session::JOURNAL)]);
 }
 
 #[test]
@@ -186,7 +213,11 @@ fn a_write_tool_is_refused_without_the_flag() {
     assert_eq!(r["isError"], true);
     assert_eq!(r["structuredContent"]["error"]["kind"], "write_disabled");
     assert_eq!(std::fs::read_to_string(dir.join(store::FILE)).unwrap(), before);
-    assert!(!dir.join(store::EDITOR_DIR).exists(), "a refused call opens no history");
+    assert!(steps(&dir).is_empty(), "a refused call opens no history step");
+    // A reading tool that would write its answer to a file is refused while the server only reads.
+    let r = call(&mut srv, "hud_export", json!({ "to": "hud.toml" }));
+    assert_eq!(r["structuredContent"]["error"]["kind"], "write_disabled");
+    assert!(!dir.join("hud.toml").exists());
     // The tools that cannot be undone are never tools, with or without the flag.
     for flag in [false, true] {
         let mut s = server(&dir, flag);
@@ -204,7 +235,7 @@ fn a_write_with_the_flag_is_one_undo_step() {
     handshake(&mut srv);
     let dry = call(&mut srv, "race_set", json!({ "race": "sprint", "laps": 1, "name": "Agent run", "dry_run": true }));
     assert_eq!(dry["structuredContent"]["outcome"], "dry_run", "{dry}");
-    assert!(!dir.join(store::EDITOR_DIR).exists(), "a dry run writes nothing");
+    assert!(steps(&dir).is_empty(), "a dry run makes no step");
 
     let r = call(&mut srv, "race_set", json!({ "race": "sprint", "laps": 1, "name": "Agent run" }));
     assert_eq!(r["isError"], false, "{r}");
@@ -221,12 +252,15 @@ fn a_write_with_the_flag_is_one_undo_step() {
     assert_eq!(bad["isError"], true);
     assert_eq!(steps(&dir).len(), 1);
 
-    // The journal has one line for the one step.
-    let journal = std::fs::read_to_string(dir.join(store::EDITOR_DIR).join(mcp::JOURNAL)).unwrap();
-    let lines: Vec<Value> = journal.lines().map(|l| serde_json::from_str(l).unwrap()).collect();
-    assert_eq!(lines.len(), 1);
-    assert_eq!((lines[0]["tool"].as_str(), lines[0]["agent"].as_str()), (Some("race_set"), Some("test-agent")));
-    assert_eq!(lines[0]["step"], r["structuredContent"]["step"]);
+    // The journal has a line for the connection and one for each call, and the one step is named in its call.
+    let all = session::read(&dir.join(store::EDITOR_DIR));
+    let kinds: Vec<&str> = all.iter().map(|e| e.kind.as_str()).collect();
+    assert_eq!(kinds, ["session", "call", "call", "call", "call"]);
+    assert_eq!((all[0].agent.as_str(), all[0].mode.as_str()), ("test-agent", "write"));
+    let outcomes: Vec<&str> = all[1..].iter().map(|e| e.outcome.as_str()).collect();
+    assert_eq!(outcomes, ["dry_run", "made", "unchanged", "refused"]);
+    assert_eq!(all[2].step, r["structuredContent"]["step"].as_u64());
+    assert!(all[4].result.contains("no_race") || !all[4].ok, "{:?}", all[4]);
 }
 
 #[test]
@@ -304,13 +338,13 @@ fn no_tool_reaches_outside_the_open_mod() {
 #[test]
 fn the_tools_flag_narrows_the_list_and_the_resources_serve_the_schema() {
     let (_s, dir) = fixture("mcp-only");
-    let opts = Options { mod_dir: dir.clone(), write: true, only: vec!["history_show".into(), "race_set".into()] };
+    let opts = Options { mod_dir: dir.clone(), mode: Mode::Write, only: vec!["history_show".into(), "race_set".into()] };
     let mut srv = Server::new(env(), opts).unwrap();
     handshake(&mut srv);
     let names: Vec<String> = listing(&mut srv).as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap().into()).collect();
     assert_eq!(names, ["race_set", "history_show"], "the registry's order");
     assert_eq!(call(&mut srv, "race_delete", json!({ "race": "sprint" }))["structuredContent"]["error"]["kind"], "not_available");
-    assert!(Server::new(env(), Options { mod_dir: dir, write: false, only: vec!["pack_create".into()] }).is_err());
+    assert!(Server::new(env(), Options { mod_dir: dir, mode: Mode::ReadOnly, only: vec!["pack_create".into()] }).is_err());
 
     let (_s2, dir2) = fixture("mcp-res");
     let mut srv = server(&dir2, false);
@@ -355,4 +389,156 @@ fn vcs_init_makes_the_folder_git_friendly_and_is_stable() {
     let after = std::fs::read_to_string(dir.join(store::FILE)).unwrap();
     let changed = text.lines().zip(after.lines()).filter(|(a, b)| a != b).count();
     assert_eq!((changed, text.lines().count()), (1, after.lines().count()));
+}
+
+fn cli_doc(dir: &Path, words: &[&str]) -> (i32, Value) {
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let mut argv: Vec<String> = words.iter().map(|w| w.to_string()).collect();
+    argv.extend(["--mod".into(), dir.to_string_lossy().into_owned(), "--json".into()]);
+    let code = cli::run(&argv, &env(), &mut out, &mut err);
+    (code, serde_json::from_slice(&out).unwrap_or(Value::Null))
+}
+
+fn edir(dir: &Path) -> PathBuf {
+    dir.join(store::EDITOR_DIR)
+}
+
+#[test]
+fn a_suggesting_agent_keeps_edits_for_the_user_to_accept() {
+    let (_s, dir) = fixture("mcp-suggest");
+    let before = std::fs::read_to_string(dir.join(store::FILE)).unwrap();
+    let mut srv = with_mode(&dir, Mode::Suggest);
+    let init = handshake(&mut srv);
+    assert!(init["result"]["instructions"].as_str().unwrap().contains("suggestions"));
+    assert!(listing(&mut srv).as_array().unwrap().iter().any(|t| t["name"] == "race_set"), "edit tools are listed");
+
+    let r = call(&mut srv, "race_set", json!({ "race": "sprint", "laps": 1, "name": "Night run" }));
+    assert_eq!(r["isError"], false, "{r}");
+    assert_eq!(r["structuredContent"]["outcome"], "suggested");
+    let id = r["structuredContent"]["suggestion"].as_str().unwrap().to_string();
+    assert_eq!(std::fs::read_to_string(dir.join(store::FILE)).unwrap(), before, "nothing is made");
+    assert!(steps(&dir).is_empty());
+    // An edit the command would refuse is refused at once, not kept.
+    let bad = call(&mut srv, "race_set", json!({ "race": "no-such-race", "laps": 2 }));
+    assert_eq!(bad["isError"], true);
+    assert_eq!(suggest::list(&edir(&dir)).len(), 1);
+    // A dry run is a dry run, not a suggestion.
+    let dry = call(&mut srv, "race_set", json!({ "race": "sprint", "name": "Other", "dry_run": true }));
+    assert_eq!(dry["structuredContent"]["outcome"], "dry_run");
+    assert_eq!(suggest::list(&edir(&dir)).len(), 1);
+
+    let (code, doc) = cli_doc(&dir, &["agents", "show"]);
+    assert_eq!(code, cli::OK);
+    assert_eq!(doc["suggestions"][0]["status"], "pending");
+    assert_eq!(doc["suggestions"][0]["label"], doc["suggestions"][0]["label"]);
+    assert_eq!(doc["calls"].as_array().unwrap().iter().filter(|c| c["kind"] == "call").count(), 3);
+
+    // Accepting makes the same call as one undo step authored by the agent.
+    let (code, doc) = cli_doc(&dir, &["suggestions", "accept", "--id", &id[..13]]);
+    assert_eq!(code, cli::OK, "{doc}");
+    assert_eq!(doc["status"], "accepted");
+    let made = steps(&dir);
+    assert_eq!(made.len(), 1);
+    assert_eq!(made[0].0, "overbright-studio (MCP, test-agent)");
+    assert!(std::fs::read_to_string(dir.join(store::FILE)).unwrap().contains("name = Night run"));
+    let all = session::read(&edir(&dir));
+    let decision = all.iter().find(|e| e.kind == "decision").unwrap();
+    assert_eq!((decision.outcome.as_str(), decision.step), ("accepted", Some(1)));
+    // Not twice.
+    assert_eq!(cli_doc(&dir, &["suggestions", "accept", "--id", &id]).0, cli::FAILED);
+    assert_eq!(steps(&dir).len(), 1);
+}
+
+#[test]
+fn a_suggestion_the_mod_has_moved_away_from_is_refused_and_can_be_rejected() {
+    let (_s, dir) = fixture("mcp-stale");
+    let mut srv = with_mode(&dir, Mode::Suggest);
+    handshake(&mut srv);
+    let a = call(&mut srv, "race_delete", json!({ "race": "sprint" }))["structuredContent"]["suggestion"].as_str().unwrap().to_string();
+    let b = call(&mut srv, "race_set", json!({ "race": "sprint", "name": "Late" }))["structuredContent"]["suggestion"].as_str().unwrap().to_string();
+    assert_eq!(cli_doc(&dir, &["suggestions", "accept", "--id", &a]).0, cli::OK);
+    // The race is gone: the second edit is refused with the reason and stays listed as failed.
+    let (code, doc) = cli_doc(&dir, &["suggestions", "accept", "--id", &b]);
+    assert_eq!(code, cli::FAILED, "{doc}");
+    assert_eq!(doc["status"], "failed");
+    assert!(doc["error"]["message"].as_str().unwrap().contains("refused"), "{doc}");
+    assert_eq!(steps(&dir).len(), 1);
+    let listed = suggest::list(&edir(&dir));
+    assert_eq!(listed.iter().filter(|s| s.pending()).count(), 1);
+    // Turning it down takes it off the list; an unknown or already decided one is an error.
+    let (code, doc) = cli_doc(&dir, &["suggestions", "reject", "--id", &b]);
+    assert_eq!((code, doc["status"].as_str()), (cli::OK, Some("rejected")));
+    assert_eq!(suggest::list(&edir(&dir)).iter().filter(|s| s.pending()).count(), 0);
+    assert_eq!(cli_doc(&dir, &["suggestions", "reject", "--id", &b]).0, cli::FAILED);
+    assert_eq!(cli_doc(&dir, &["suggestions", "reject", "--id", "nothing"]).0, cli::FAILED);
+}
+
+#[test]
+fn the_user_can_stop_an_agent_or_lower_what_it_may_do_but_never_raise_it() {
+    let (_s, dir) = fixture("mcp-control");
+    let mut srv = with_mode(&dir, Mode::Write);
+    handshake(&mut srv);
+    assert_eq!(call(&mut srv, "race_set", json!({ "race": "sprint", "name": "One" }))["isError"], false);
+    assert_eq!(cli_doc(&dir, &["agents", "stop"]).0, cli::OK);
+    for tool in ["race_set", "history_show"] {
+        let r = call(&mut srv, tool, json!({ "race": "sprint", "name": "Two" }));
+        assert_eq!(r["structuredContent"]["error"]["kind"], "stopped", "{tool}");
+    }
+    assert_eq!(steps(&dir).len(), 1, "a stopped agent makes nothing");
+    assert_eq!(cli_doc(&dir, &["agents", "show"]).1["control"]["stopped"], true);
+    assert_eq!(cli_doc(&dir, &["agents", "resume"]).0, cli::OK);
+    assert_eq!(call(&mut srv, "race_set", json!({ "race": "sprint", "name": "Three" }))["isError"], false);
+
+    // Lowered to read-only: the edit tools vanish and are refused with the reason.
+    assert_eq!(cli_doc(&dir, &["agents", "mode", "--mode", "read-only"]).0, cli::OK);
+    assert_eq!(srv.mode_now(), Mode::ReadOnly);
+    assert!(!listing(&mut srv).as_array().unwrap().iter().any(|t| t["name"] == "race_set"));
+    let r = call(&mut srv, "race_set", json!({ "race": "sprint", "name": "Four" }));
+    assert!(r["structuredContent"]["error"]["message"].as_str().unwrap().contains("limited agents to reading"));
+    assert_eq!(cli_doc(&dir, &["agents", "mode", "--mode", "loud"]).0, cli::USAGE);
+    // Suggest in between; and a read-only server is not raised by a control file that says write.
+    cli_doc(&dir, &["agents", "mode", "--mode", "suggest"]);
+    assert_eq!(srv.mode_now(), Mode::Suggest);
+    let ro = server(&dir, false);
+    cli_doc(&dir, &["agents", "mode", "--mode", "write"]);
+    assert_eq!((srv.mode_now(), ro.mode_now()), (Mode::Write, Mode::ReadOnly));
+}
+
+#[test]
+fn the_connect_words_are_what_the_server_takes() {
+    let c = mcp::connect::Connection { program: PathBuf::from("/opt/ob/overbright-studio-cli"), mod_dir: PathBuf::from("/mods/my docks"), mode: Mode::ReadOnly };
+    assert_eq!(c.args(), ["mcp", "--mod", "/mods/my docks"]);
+    if cfg!(unix) {
+        assert_eq!(c.command(), "/opt/ob/overbright-studio-cli mcp --mod '/mods/my docks'");
+    }
+    let suggest = mcp::connect::Connection { mode: Mode::Suggest, ..c.clone() };
+    let write = mcp::connect::Connection { mode: Mode::Write, ..c.clone() };
+    assert_eq!(suggest.args().last().unwrap(), "--suggest");
+    assert_eq!(write.args().last().unwrap(), "--write");
+    let cfg: Value = serde_json::from_str(&write.config()).unwrap();
+    assert_eq!(cfg["mcpServers"]["overbright-studio"]["command"], "/opt/ob/overbright-studio-cli");
+    assert_eq!(cfg["mcpServers"]["overbright-studio"]["args"][3], "--write");
+    // The words it gives start a server that lists its tools.
+    let (_s, dir) = fixture("mcp-connect");
+    let real = mcp::connect::Connection { program: PathBuf::new(), mod_dir: dir.clone(), mode: Mode::Suggest };
+    let argv: Vec<String> = real.args()[1..].to_vec();
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    assert_eq!(mcp::main(&[argv.clone(), vec!["--list".into()]].concat(), env(), &mut (&b""[..]), &mut out, &mut err), cli::OK);
+    assert!(String::from_utf8(out).unwrap().contains("race_set"));
+}
+
+#[test]
+fn vcs_status_says_where_the_folder_stands() {
+    let (_s, dir) = fixture("mcp-vcs-status");
+    let (code, doc) = cli_doc(&dir, &["vcs", "status"]);
+    assert_eq!(code, cli::OK);
+    assert_eq!((doc["ready"].clone(), doc["files"][0]["state"].clone()), (json!(false), json!("missing")));
+    assert_eq!(cli_doc(&dir, &["vcs", "init"]).0, cli::OK);
+    let (_, doc) = cli_doc(&dir, &["vcs", "status"]);
+    assert_eq!(doc["ready"], true);
+    // Lines of the user's own without the block: it needs the lines; a .git above is found.
+    std::fs::write(dir.join(".gitignore"), "mine\n").unwrap();
+    assert_eq!(cli_doc(&dir, &["vcs", "status"]).1["files"][1]["state"], "needs the lines");
+    std::fs::create_dir_all(dir.join(".git")).unwrap();
+    assert_eq!(cli_doc(&dir, &["vcs", "status"]).1["repo"], dir.to_string_lossy().as_ref());
 }

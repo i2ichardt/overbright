@@ -877,6 +877,76 @@
       "words": "vcs init"
     },
     {
+      "command": "vcs.status",
+      "flags": [],
+      "kind": "read",
+      "summary": "Where the mod's folder stands for git: whether .gitattributes and .gitignore are as `vcs init` writes them, and the git repository it is in, if any",
+      "words": "vcs status"
+    },
+    {
+      "command": "agents.show",
+      "flags": [],
+      "kind": "read",
+      "summary": "What agents did on the mod: the latest connection with each tool call, its result and the history step it made, the suggestions waiting, and what the user lets agents do now",
+      "words": "agents show"
+    },
+    {
+      "command": "agents.stop",
+      "flags": [],
+      "kind": "run",
+      "summary": "Stop agents: every tool call of a connected agent is refused until `agents resume`",
+      "words": "agents stop"
+    },
+    {
+      "command": "agents.resume",
+      "flags": [],
+      "kind": "run",
+      "summary": "Let agents work again after `agents stop`",
+      "words": "agents resume"
+    },
+    {
+      "command": "agents.mode",
+      "flags": [
+        {
+          "flag": "--mode",
+          "label": "read-only, suggest or write",
+          "needed": true,
+          "type": "text"
+        }
+      ],
+      "kind": "run",
+      "summary": "Limit what connected agents may do, over what their server was started with: read-only, suggest or write (it can lower, never raise)",
+      "words": "agents mode"
+    },
+    {
+      "command": "suggestions.accept",
+      "flags": [
+        {
+          "flag": "--id",
+          "label": "The suggestion",
+          "needed": true,
+          "type": "text"
+        }
+      ],
+      "kind": "run",
+      "summary": "Make an agent's suggested edit now, as one undo step authored by the agent (`--id` as `agents show` lists it; a unique start is enough); an edit the mod has moved away from is refused with the reason",
+      "words": "suggestions accept"
+    },
+    {
+      "command": "suggestions.reject",
+      "flags": [
+        {
+          "flag": "--id",
+          "label": "The suggestion",
+          "needed": true,
+          "type": "text"
+        }
+      ],
+      "kind": "run",
+      "summary": "Turn an agent's suggested edit down: it is not made and leaves the list",
+      "words": "suggestions reject"
+    },
+    {
       "command": "game.find",
       "flags": [],
       "kind": "read",

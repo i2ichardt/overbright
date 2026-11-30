@@ -7,16 +7,22 @@
 //! session as the window's and the command line's, and it is one step of the mod's undo history, named after the
 //! agent's program ([`Server::author`]). Around that call the adapter keeps three rules:
 //!
-//! - **Read-only unless started with `--write`**: without it only the read tools are listed, and a call of a
-//!   write tool is refused (`error.kind` `write_disabled`) before anything runs. `--tools` narrows the list
-//!   further.
+//! - **Read-only unless started otherwise**: without a flag only the read tools are listed, and a call of an
+//!   edit tool is refused (`error.kind` `write_disabled`) before anything runs. With `--suggest` an edit is
+//!   checked and kept as a suggestion the user accepts in Studio ([`suggest`]); with `--write` it is made at once.
+//!   The user can lower the mode, or stop every call, while the agent runs ([`session::Control`]). `--tools`
+//!   narrows the list further.
 //! - **Only the open mod**: the server is started on one mod (`--mod`), which no argument can change; an argument
 //!   that names a file must name one inside it (after links are resolved); a mod inside the game's folder is
 //!   refused at the start. The tools that write elsewhere or cannot be undone are not tools ([`tools::exposure`]).
-//! - **A journal**: each write call that made a step adds one line to the mod's `.editor/mcp-session.jsonl`
-//!   (time, the agent's program, tool, arguments, the step), beside the step's own author in the history.
+//! - **A journal**: each call adds one line to the mod's `.editor/mcp-session.jsonl` (time, the agent's program,
+//!   tool, arguments, what came of it, the step), beside the step's own author in the history; Studio's Agents
+//!   page shows it ([`session`]).
 
+pub mod connect;
 pub mod schema;
+pub mod session;
+pub mod suggest;
 pub mod tools;
 
 use std::io::{BufRead, Write};
@@ -32,8 +38,37 @@ use tools::Exposure;
 pub const SERVER_NAME: &str = "overbright-studio";
 /// The protocol versions the server speaks, newest first.
 pub const PROTOCOLS: &[&str] = &["2025-06-18", "2025-03-26", "2024-11-05"];
-/// The journal of an agent's write calls, in the mod's editor folder.
-pub const JOURNAL: &str = "mcp-session.jsonl";
+/// The journal of an agent's calls, in the mod's editor folder.
+pub const JOURNAL: &str = session::JOURNAL;
+
+/// What an agent may do, least first.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Mode {
+    /// Only the tools that read.
+    #[default]
+    ReadOnly,
+    /// Edits are checked and kept as suggestions the user accepts.
+    Suggest,
+    /// Edits are made, each one undo step.
+    Write,
+}
+
+impl Mode {
+    pub const ALL: [Mode; 3] = [Mode::ReadOnly, Mode::Suggest, Mode::Write];
+
+    /// Its word in the control file and the flags' help.
+    pub fn word(self) -> &'static str {
+        match self {
+            Mode::ReadOnly => "read-only",
+            Mode::Suggest => "suggest",
+            Mode::Write => "write",
+        }
+    }
+
+    pub fn from_word(w: &str) -> Option<Mode> {
+        Mode::ALL.into_iter().find(|m| m.word() == w)
+    }
+}
 
 /// Why a server cannot start.
 pub type StartError = String;
@@ -43,8 +78,8 @@ pub type StartError = String;
 pub struct Options {
     /// The open mod's folder (the one holding `map.obmap`).
     pub mod_dir: PathBuf,
-    /// Write tools are available.
-    pub write: bool,
+    /// What the agent may do.
+    pub mode: Mode,
     /// When not empty, only these tools (by name) are available.
     pub only: Vec<String>,
 }
@@ -57,6 +92,10 @@ pub struct Server {
     root: PathBuf,
     /// The agent's program as it named itself in `initialize`.
     client: String,
+    /// This connection's id in the journal.
+    session: String,
+    /// The mod's editor folder: the journal, the control file and the suggestions.
+    edir: PathBuf,
 }
 
 fn rpc_error(id: &Value, code: i64, message: impl Into<String>) -> Value {
@@ -116,7 +155,9 @@ impl Server {
                 return Err(format!("--tools: `{t}` is not a tool (see `{} mcp --list`)", cli::PROGRAM));
             }
         }
-        Ok(Server { env, opts, root, client: "an agent".into() })
+        let session = format!("{:x}-{}", session::now_ms(), std::process::id());
+        let edir = root.join(ob_map::tools::map::store::EDITOR_DIR);
+        Ok(Server { env, opts, root, client: "an agent".into(), session, edir })
     }
 
     /// The author of the steps an agent's edits make in the history.
@@ -126,15 +167,21 @@ impl Server {
 
     /// The commands that are tools in this server, in the registry's order.
     pub fn available(&self) -> Vec<&'static Command> {
+        let mode = self.mode_now();
         registry::COMMANDS
             .iter()
             .filter(|c| match tools::exposure(c) {
                 Exposure::Read => true,
-                Exposure::Write => self.opts.write,
+                Exposure::Write => mode >= Mode::Suggest,
                 Exposure::Never => false,
             })
             .filter(|c| self.opts.only.is_empty() || self.opts.only.contains(&tools::tool_name(c)))
             .collect()
+    }
+
+    /// What the agent may do now: what the server was started with, lowered by the user's control file.
+    pub fn mode_now(&self) -> Mode {
+        session::read_control(&self.edir).mode().map_or(self.opts.mode, |m| m.min(self.opts.mode))
     }
 
     /// Run the protocol over `input` until it ends, one message per line, the answers to `output`.
@@ -206,14 +253,25 @@ impl Server {
             // and short.
             self.client = n.chars().filter(|c| !c.is_control() && *c != '"').take(40).collect();
         }
-        self.env.author = self.author();
+        *self.env.author.borrow_mut() = self.author();
+        let mut start = session::Entry::new("session", &self.session, &self.client);
+        start.mode = self.opts.mode.word().into();
+        session::append(&self.edir, &start);
         let asked = params.get("protocolVersion").and_then(Value::as_str).unwrap_or_default();
         let version = PROTOCOLS.iter().find(|v| **v == asked).unwrap_or(&PROTOCOLS[0]);
-        let mode = if self.opts.write {
-            "Write tools are on: each edit is one undo step of the open mod, named after you, and appears in the \
-             mod's history. Use dry_run to preview."
-        } else {
-            "Read-only: only tools that read are listed. The user turns edits on by starting the server with --write."
+        let mode = match self.opts.mode {
+            Mode::Write => {
+                "Write tools are on: each edit is one undo step of the open mod, named after you, and appears in \
+                 the mod's history. Use dry_run to preview."
+            }
+            Mode::Suggest => {
+                "Edits are suggestions: a tool call checks the edit and the user accepts it in Studio; it is not \
+                 made until then. Use dry_run to preview."
+            }
+            Mode::ReadOnly => {
+                "Read-only: only tools that read are listed. The user turns edits on by starting the server with \
+                 --suggest or --write."
+            }
         };
         json!({
             "protocolVersion": version,
@@ -247,79 +305,124 @@ impl Server {
     fn call(&mut self, params: &Value) -> Result<Value, String> {
         let name = params.get("name").and_then(Value::as_str).ok_or("tools/call needs a name")?;
         let cmd = tools::command_of_tool(name).ok_or_else(|| format!("unknown tool `{name}`"))?;
-        match tools::exposure(cmd) {
-            Exposure::Never => {
-                return Ok(Self::refused(
-                    "not_available",
-                    format!("`{name}` is not available over MCP: it writes outside the mod's documents or cannot be undone"),
-                ));
-            }
-            Exposure::Write if !self.opts.write => {
-                return Ok(Self::refused(
-                    "write_disabled",
-                    format!("`{name}` changes the mod and this server is read-only; the user starts it with --write to allow edits"),
-                ));
-            }
-            _ => {}
-        }
-        if !self.opts.only.is_empty() && !self.opts.only.iter().any(|t| t == name) {
-            return Ok(Self::refused("not_available", format!("`{name}` is not among the tools this server was started with")));
-        }
         let args = match params.get("arguments") {
             None | Some(Value::Null) => json!({}),
             Some(a) => a.clone(),
         };
-        if let Err(e) = schema::validate(&args, &tools::input_schema(cmd), "") {
-            return Ok(Self::refused("usage", e));
+        let result = self.run_tool(name, cmd, &args);
+        self.journal(name, &args, &result);
+        Ok(result)
+    }
+
+    fn run_tool(&mut self, name: &str, cmd: &'static Command, args: &Value) -> Value {
+        let control = session::read_control(&self.edir);
+        if control.stopped {
+            return Self::refused(
+                "stopped",
+                "the user stopped agents in Studio; no tool works until they let agents work again".into(),
+            );
+        }
+        let mode = control.mode().map_or(self.opts.mode, |m| m.min(self.opts.mode));
+        match tools::exposure(cmd) {
+            Exposure::Never => {
+                return Self::refused(
+                    "not_available",
+                    format!("`{name}` is not available over MCP: it writes outside the mod's documents, cannot be undone or is the user's to decide"),
+                );
+            }
+            Exposure::Write if mode == Mode::ReadOnly => {
+                let why = if self.opts.mode == Mode::ReadOnly {
+                    "this server is read-only; the user starts it with --suggest or --write to allow edits"
+                } else {
+                    "the user has limited agents to reading in Studio"
+                };
+                return Self::refused("write_disabled", format!("`{name}` changes the mod and {why}"));
+            }
+            _ => {}
+        }
+        if !self.opts.only.is_empty() && !self.opts.only.iter().any(|t| t == name) {
+            return Self::refused("not_available", format!("`{name}` is not among the tools this server was started with"));
+        }
+        if let Err(e) = schema::validate(args, &tools::input_schema(cmd), "") {
+            return Self::refused("usage", e);
         }
         let obj = args.as_object().cloned().unwrap_or_default();
-        let mut argv: Vec<String> = cmd.name.split('.').map(str::to_string).collect();
         for (k, v) in &obj {
             let text = tools::flag_text(v);
             if tools::PATH_ARGS.contains(&k.as_str())
                 && (k != "pack" || text.contains(['/', '\\']) || text.starts_with('.') || text.ends_with(".obpk"))
                 && let Err(e) = self.guard(k, &text)
             {
-                return Ok(Self::refused("outside_mod", e));
-            }
-            match k.as_str() {
-                "dry_run" => {
-                    if v == &Value::Bool(true) {
-                        argv.push("--dry-run".into());
-                    }
-                }
-                "region" => argv.push(format!("--region={text}")),
-                _ => argv.push(format!("--{k}={text}")),
+                return Self::refused("outside_mod", e);
             }
         }
-        argv.push(format!("--mod={}", self.root.display()));
-        argv.push("--json".into());
+        // A reading tool that can also write its answer to a file (`--to`) does not, in a read-only server.
+        if mode == Mode::ReadOnly && obj.contains_key("to") {
+            return Self::refused("write_disabled", format!("`{name}` would write a file (`to`) and this server only reads"));
+        }
+        let mut argv = argv_for(cmd, &obj, &self.root);
+        // An edit while the agent only suggests is checked as a dry run and kept, not made.
+        let suggesting = cmd.kind == CommandKind::Edit && mode == Mode::Suggest && !argv.contains(&"--dry-run".to_string());
+        if suggesting {
+            argv.push("--dry-run".into());
+        }
         let (mut out, mut err) = (Vec::new(), Vec::new());
         cli::run(&argv, &self.env, &mut out, &mut err);
-        let text = String::from_utf8_lossy(&out).into_owned();
-        let doc: Value = serde_json::from_str(&text).unwrap_or_else(|_| {
+        let mut doc: Value = serde_json::from_slice(&out).unwrap_or_else(|_| {
             json!({ "format": 1, "ok": false, "error": { "kind": "failed", "message": String::from_utf8_lossy(&err) } })
         });
-        if cmd.kind == CommandKind::Edit && doc["outcome"] == "made" {
-            self.journal(name, &args, &doc);
+        if suggesting && doc["ok"] == true && doc["outcome"] == "dry_run" {
+            match suggest::make(&self.edir, &self.session, &self.client, &self.author(), name, args, &doc) {
+                Ok(s) => {
+                    doc["outcome"] = json!("suggested");
+                    doc["suggestion"] = json!(s.id);
+                    doc["message"] = json!("Kept as a suggestion: the edit is made when the user accepts it in Studio.");
+                }
+                Err(e) => return Self::refused("failed", format!("the suggestion was not kept: {e}")),
+            }
         }
+        let text = serde_json::to_string_pretty(&doc).unwrap_or_default();
         let ok = doc["ok"] == true;
-        Ok(json!({ "content": [{ "type": "text", "text": text.trim_end() }], "structuredContent": doc, "isError": !ok }))
+        json!({ "content": [{ "type": "text", "text": text }], "structuredContent": doc, "isError": !ok })
     }
 
-    /// One line in the mod's journal of agent calls; a failure to write it never undoes the edit.
-    fn journal(&self, tool: &str, args: &Value, doc: &Value) {
-        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
-        let entry = json!({
-            "format": 1, "time_ms": now, "agent": self.client, "tool": tool, "arguments": args,
-            "step": doc["step"], "label": doc["label"], "via": doc["via"],
-        });
-        let path = self.root.join(ob_map::tools::map::store::EDITOR_DIR).join(JOURNAL);
-        let _ = std::fs::create_dir_all(path.parent().unwrap_or(&self.root));
-        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
-            let _ = writeln!(f, "{entry}");
+    /// One line in the mod's journal for a call; a failure to write it never undoes the edit.
+    fn journal(&self, tool: &str, args: &Value, result: &Value) {
+        let doc = &result["structuredContent"];
+        let mut e = session::Entry::new("call", &self.session, &self.client);
+        e.tool = tool.into();
+        e.arguments = args.clone();
+        e.ok = result["isError"] == false;
+        e.outcome = doc["outcome"].as_str().unwrap_or(if e.ok { "ok" } else { "refused" }).into();
+        e.result = if e.ok {
+            doc["message"].as_str().or(doc["label"].as_str()).unwrap_or(&e.outcome).to_string()
+        } else {
+            doc["error"]["message"].as_str().unwrap_or("failed").to_string()
+        };
+        e.result = e.result.chars().take(200).collect();
+        e.step = doc["step"].as_u64();
+        e.label = doc["label"].as_str().unwrap_or_default().into();
+        e.suggestion = doc["suggestion"].as_str().unwrap_or_default().into();
+        session::append(&self.edir, &e);
+    }
+}
+
+/// The command line a tool call is: the command's words, one `--flag=value` per argument, the open mod and `--json`.
+pub(crate) fn argv_for(cmd: &Command, obj: &serde_json::Map<String, Value>, root: &Path) -> Vec<String> {
+    let mut argv: Vec<String> = cmd.name.split('.').map(str::to_string).collect();
+    for (k, v) in obj {
+        match k.as_str() {
+            "dry_run" => {
+                if v == &Value::Bool(true) {
+                    argv.push("--dry-run".into());
+                }
+            }
+            _ => argv.push(format!("--{k}={}", tools::flag_text(v))),
         }
     }
+    argv.push(format!("--mod={}", root.display()));
+    argv.push("--json".into());
+    argv
 }
 
 /// The schema resources.
@@ -347,10 +450,11 @@ fn read_resource(uri: &str) -> Result<Value, String> {
 }
 
 /// The usage text.
-pub const USAGE: &str = "overbright-studio-cli mcp --mod DIR [--write] [--tools a,b] [--game DIR]\n\
+pub const USAGE: &str = "overbright-studio-cli mcp --mod DIR [--suggest | --write] [--tools a,b] [--game DIR]\n\
 Serves Studio's commands as MCP tools on standard input and output, for the one open mod DIR.\n\
   --mod DIR     the mod's folder (the one holding map.obmap); tools work only inside it\n\
-  --write       also offer the editing tools (each edit is one undo step); without it only the reading tools\n\
+  --suggest     also offer the editing tools, but an edit is only kept as a suggestion you accept in Studio\n\
+  --write       also offer the editing tools, made at once (each edit is one undo step); without either only the reading tools\n\
   --tools LIST  offer only these tools (names with underscores, as `mcp --list` prints them)\n\
   --game DIR    the game folder (default: NFSU2_ROOT, else the one the launcher set)\n\
   --list        print the tools this setup would offer and stop\n\
@@ -378,7 +482,8 @@ pub fn main(args: &[String], mut env: Env, input: &mut dyn BufRead, out: &mut dy
             })
         };
         match name {
-            "--write" => opts.write = true,
+            "--write" => opts.mode = Mode::Write,
+            "--suggest" => opts.mode = opts.mode.max(Mode::Suggest),
             "--list" => list = true,
             "--help" | "-h" => {
                 let _ = writeln!(out, "{USAGE}");

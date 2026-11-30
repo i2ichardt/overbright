@@ -1722,6 +1722,72 @@
       "args": []
     },
     {
+      "name": "vcs.status",
+      "kind": "read",
+      "summary": "Where the mod's folder stands for git: whether .gitattributes and .gitignore are as `vcs init` writes them, and the git repository it is in, if any",
+      "args": []
+    },
+    {
+      "name": "agents.show",
+      "kind": "read",
+      "summary": "What agents did on the mod: the latest connection with each tool call, its result and the history step it made, the suggestions waiting, and what the user lets agents do now",
+      "args": []
+    },
+    {
+      "name": "agents.stop",
+      "kind": "run",
+      "summary": "Stop agents: every tool call of a connected agent is refused until `agents resume`",
+      "args": []
+    },
+    {
+      "name": "agents.resume",
+      "kind": "run",
+      "summary": "Let agents work again after `agents stop`",
+      "args": []
+    },
+    {
+      "name": "agents.mode",
+      "kind": "run",
+      "summary": "Limit what connected agents may do, over what their server was started with: read-only, suggest or write (it can lower, never raise)",
+      "args": [
+        {
+          "key": "mode",
+          "type": "text",
+          "required": "yes",
+          "merge": false,
+          "label": "read-only, suggest or write"
+        }
+      ]
+    },
+    {
+      "name": "suggestions.accept",
+      "kind": "run",
+      "summary": "Make an agent's suggested edit now, as one undo step authored by the agent (`--id` as `agents show` lists it; a unique start is enough); an edit the mod has moved away from is refused with the reason",
+      "args": [
+        {
+          "key": "id",
+          "type": "text",
+          "required": "yes",
+          "merge": false,
+          "label": "The suggestion"
+        }
+      ]
+    },
+    {
+      "name": "suggestions.reject",
+      "kind": "run",
+      "summary": "Turn an agent's suggested edit down: it is not made and leaves the list",
+      "args": [
+        {
+          "key": "id",
+          "type": "text",
+          "required": "yes",
+          "merge": false,
+          "label": "The suggestion"
+        }
+      ]
+    },
+    {
       "name": "game.find",
       "kind": "read",
       "summary": "Show which game folder the tool uses and why (--game, NFSU2_ROOT or the launcher)",

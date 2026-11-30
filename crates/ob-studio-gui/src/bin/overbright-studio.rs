@@ -283,6 +283,10 @@ fn run_shot(cli: &Cli) -> Result<()> {
             s.changes.ensure(folder.as_deref());
             s.data_enter();
         }
+        if w == Workspace::Agents {
+            let folder = s.open_mod().map(|m| m.folder.clone());
+            s.agents.load(folder.as_deref());
+        }
         if w == Workspace::Mod {
             let folder = s.open_mod().map(|m| m.folder.clone());
             s.mod_page.load(folder.as_deref());

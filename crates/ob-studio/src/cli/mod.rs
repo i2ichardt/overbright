@@ -15,6 +15,7 @@
 //!   fails at once with `--no-inbox`.
 //! - **Checks**: `checks run` runs the map checks ([`crate::validate`]) and exits 3 when one finds an error.
 
+pub mod agents;
 pub mod args;
 pub mod browser;
 pub mod collision;
@@ -99,7 +100,7 @@ pub struct Env {
     pub poll: Duration,
     /// The author the steps this run makes carry in the mod's history ([`AUTHOR`] for the command line; the MCP
     /// adapter names the agent's program).
-    pub author: String,
+    pub author: std::cell::RefCell<String>,
 }
 
 impl Env {
@@ -116,7 +117,7 @@ impl Env {
             media: Box::new(|root| Box::new(crate::browser::media::GameMedia::new(root))),
             assets: Box::new(|root| Box::new(GameAssets::new(root.to_path_buf()))),
             poll: Duration::from_millis(50),
-            author: AUTHOR.to_string(),
+            author: std::cell::RefCell::new(AUTHOR.to_string()),
         }
     }
 }
@@ -207,6 +208,9 @@ fn dispatch(line: &args::Line, env: &Env) -> Done {
         }
         "pack.create" => create(line),
         "vcs.init" => with_mod(line, vcs_init),
+        "vcs.status" => with_mod(line, vcs_status),
+        "agents.show" | "agents.stop" | "agents.resume" | "agents.mode" | "suggestions.accept"
+        | "suggestions.reject" => with_mod(line, |m| agents::run(cmd.name, line, env, &m.dir)),
         "checks.run" => with_mod(line, |m| checks(line, env, m)),
         "history.show" => with_mod(line, history_show),
         "pack.export" => with_mod(line, |m| export(line, m)),
@@ -242,6 +246,19 @@ fn vcs_init(m: &Mod) -> Done {
         }
         Err(e) => fail(FAILED, e),
     }
+}
+
+/// `vcs status`: where the mod's folder stands for git.
+fn vcs_status(m: &Mod) -> Done {
+    let st = crate::vcs::status(&m.dir);
+    let files: Vec<Value> = st.files.iter().map(|(f, s)| json!({ "file": f, "state": s.word() })).collect();
+    let mut text: Vec<String> = st.files.iter().map(|(f, s)| format!("{f}: {}", s.word())).collect();
+    text.push(match &st.repo {
+        Some(r) => format!("git repository: {}", r.display()),
+        None => "not in a git repository (run `git init` in the folder)".into(),
+    });
+    let doc = json!({ "ready": st.ready(), "files": files, "repo": st.repo.as_ref().map(|r| r.display().to_string()) });
+    Done { code: OK, doc, text }
 }
 
 fn words(cmd: &Command) -> String {
@@ -390,7 +407,7 @@ fn try_edit(line: &args::Line, cmd: &Command, env: &Env, m: &Mod) -> Result<Done
     let mut h = if dry {
         History::open_read(&m.dir, &m.edir, crate::MOD_DOCS, Arc::new(disk::Real))
     } else {
-        History::open(&m.dir, &m.edir, crate::MOD_DOCS, &env.author, Arc::new(disk::Real))
+        History::open(&m.dir, &m.edir, crate::MOD_DOCS, &env.author.borrow(), Arc::new(disk::Real))
     }
     .map_err(|e| fail(FAILED, format!("{}: {e}", m.dir.display())))?;
     let before = h.doc(store::FILE).unwrap_or_default().to_string();
@@ -495,7 +512,7 @@ fn try_edit(line: &args::Line, cmd: &Command, env: &Env, m: &Mod) -> Result<Done
     }
     let docs = BTreeMap::from([(store::FILE.to_string(), Some(after))]);
     if h.writable() {
-        let seq = match h.transact(&env.author, &change.label, None, &docs, None) {
+        let seq = match h.transact(&env.author.borrow(), &change.label, None, &docs, None) {
             Ok(Outcome::Made(seq)) => seq,
             Ok(Outcome::Unchanged) => h.seq(),
             Ok(Outcome::Refused(why)) => return Err(fail(FAILED, format!("refused: {why}"))),
@@ -522,7 +539,7 @@ fn try_edit(line: &args::Line, cmd: &Command, env: &Env, m: &Mod) -> Result<Done
     }
     let req = inbox::Request {
         id: inbox::new_id(),
-        author: env.author.clone(),
+        author: env.author.borrow().clone(),
         label: change.label.clone(),
         base: Some(h.seq()),
         docs,

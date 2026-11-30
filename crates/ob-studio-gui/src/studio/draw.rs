@@ -294,6 +294,13 @@ pub fn rail_icon(p: &Painter, w: Workspace, c: Pos2, col: Color32) {
             p.line_segment([c + vec2(-8.0, -6.0), c + vec2(-8.0, 6.0)], s);
             p.line_segment([c + vec2(8.0, -6.0), c + vec2(8.0, 6.0)], s);
         }
+        Workspace::Agents => {
+            // A small robot head: the box, two eyes, an antenna.
+            p.rect_stroke(egui::Rect::from_center_size(c + vec2(0.0, 2.0), vec2(18.0, 13.0)), 3.0, s, egui::StrokeKind::Inside);
+            p.circle_filled(c + vec2(-3.5, 2.0), 1.6, s.color);
+            p.circle_filled(c + vec2(3.5, 2.0), 1.6, s.color);
+            p.line_segment([c + vec2(0.0, -4.5), c + vec2(0.0, -9.0)], s);
+        }
         Workspace::Races => {
             p.line_segment([c + vec2(-6.0, -9.0), c + vec2(-6.0, 9.0)], s);
             p.add(Shape::line(
