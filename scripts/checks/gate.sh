@@ -37,12 +37,36 @@ echo "gate: checks profile $CK_PROFILE; parity builds: release (both sides)"
 # The player's folders before the gate (its builds, checks and parity); compared at the end (ck_player_snapshot).
 ck_player_snapshot > "$G/player-before.txt"
 [ -z "$PLAYER_DIRS" ] || ck_player_watch "$G/player-games.txt"
+# Affected tests (scope.py, docs/developing/checks.md "Affected tests"): the fast set against a commit base runs only what the
+# diff can affect. CHECKS_SCOPE=all, the full set, a base folder, or a safety trigger (manifest, lock file, build script, shader,
+# fixture, script, doc: anything but a Rust file in a crate) runs everything. checks.sh reads the same base (CHECKS_BASE).
+GATE_SCOPED=0; SCOPE_RUN=""; SCOPE_LINE="scope: all (CHECKS_SCOPE=all)"
+if [ "${CHECKS_SCOPE:-}" = all ]; then :
+elif [ "${CHECKS:-fast}" != fast ]; then SCOPE_LINE="scope: all (${CHECKS} set)"
+elif ! git rev-parse --verify -q "$B^{commit}" > /dev/null; then SCOPE_LINE="scope: all (base is a folder)"
+else
+  if SCOPE_OUT=$(python3 -I "$HERE/scope.py" --repo "$REPO" --base "$B"); then
+    eval "$SCOPE_OUT"; [ "$SCOPE_MODE" != scoped ] || GATE_SCOPED=1; export CHECKS_BASE=$B
+  else SCOPE_LINE="scope: all (scope.py failed)"; fi
+fi
+echo "gate: $SCOPE_LINE"
 "$HERE/checks.sh" "${CHECKS:-fast}" "$G/chk" > "$G/checks.log" 2>&1; CRC=$?
 if [ -f "$G/chk/checks.txt" ]; then
   grep -E '^(build|tests|data tests|selftest|prepare|shots|determinism|firstrace|firstdrag|postrace|playthrough|matrix|resolutions|lavapipe|wine_smoke|devprobes|fuzz|release|fresh|mouse[12]|wayland|selfcheck|soak|rate|player folders|FAIL|CHECKS)' "$G/chk/checks.txt"
 else
   echo "gate: checks.sh wrote no checks.txt (rc $CRC): $(tail -3 "$G/checks.log" | tr '\n' ' ')"; [ $CRC != 0 ] || CRC=1
 fi
+# The parity gates this diff can affect (scope-parts.txt); none: the parity, its two release builds included, is left out.
+PG=${GATES:-images window enhanced shots audio sim}
+case ${RATE:-strict} in 1|strict) [ "${CHECKS:-fast}" = full ] || PG="$PG rate" ;; esac
+if [ $GATE_SCOPED = 1 ]; then F=""; for g in $PG; do case " $SCOPE_RUN " in *" parity.$g "*) F="$F $g" ;; esac; done; PG=${F# }; fi
+PW="$G/perf-work"
+PARITY_ON=1; [ $GATE_SCOPED = 0 ] || [ -n "$PG" ] || PARITY_ON=0
+BINTXT=""
+if [ $PARITY_ON = 0 ]; then
+  echo "gate: parity skipped: no affected crate (${SCOPE_LINE#scope: })"
+  PRC=0; SAME=0; SRC_SAME=1; BINTXT="not built (parity skipped)"
+else
 mkdir -p "$G/src-a" "$G/src-b" "$G/a" "$G/b"
 EXC=(--exclude /target --exclude '/target-*' --exclude .git --exclude /scripts/local.env)
 for x in ${GATE_EXCLUDE:-}; do EXC+=(--exclude "$x"); done
@@ -93,11 +117,10 @@ echo "gate: parity shots:$SHOTS"
 [ -z "$SHOT_BASE_MAP" ] || echo "gate: renamed shots (new=base): $SHOT_BASE_MAP"
 # The shots with the clock pinned at 0, as checks.sh (all of fast-shots.txt repeat run to run).
 export SHOTS SHOT_BASE_MAP NFSU2_SHOT_CLOCK=$SC
-GATES_RUN=${GATES:-images window enhanced shots audio sim}
 # The rate gate (RATE=strict by default, 1, or 0 = off): checks.sh full runs it (inherited RATE); with CHECKS=fast
-# the parity's rate gate does.
+# the parity's rate gate does. PG: the gates above, as far as the scope reaches them.
 export RATE=${RATE:-strict}
-case $RATE in 1|strict) [ "${CHECKS:-fast}" = full ] || GATES_RUN="$GATES_RUN rate" ;; esac
+GATES_RUN=$PG
 # The game binaries' own data folders (std::env::temp_dir) under OUTDIR, not /tmp.
 mkdir -p "$G/tmp"
 # The harness reads the maintainer's private set from $OB_PRIVATE, else from the source folder its binary was built
@@ -143,6 +166,7 @@ if [ -n "${NFSU2_BASE:-}" ]; then
   fi
 fi
 grep -q '^PARITY: ' "$G/parity.log" || { echo "gate: perf.sh parity ended without a verdict (rc $PRC): $(tail -3 "$G/parity.log" | tr '\n' ' ')"; [ $PRC != 0 ] || PRC=1; }
+fi
 rm -rf "$G/src-a" "$G/src-b" "$G/private-set" "$PW" "$G/tmp" "$G/base"
 BRC=0; [ $SAME = 1 ] && [ $SRC_SAME = 0 ] && BRC=1
 if [ -n "$PLAYER_DIRS" ]; then
@@ -158,5 +182,5 @@ fi
 SKC=$(python3 -I -c 'import json, sys; print(len(json.load(open(sys.argv[1]))["skipped"]))' "$G/chk/summary.json" 2> /dev/null || echo "?")
 SKP=$(grep -cE '^[a-z][a-z ]*: SKIP' "$G/parity.log" 2> /dev/null); SKP=${SKP:-0}
 SKN=""; [ "$SKC" = 0 ] && [ "$SKP" = 0 ] || SKN="; skipped: checks $SKC, parity $SKP (named above)"
-echo "GATE: $([ $CRC = 0 ] && [ $PRC = 0 ] && [ $BRC = 0 ] && echo PASS || echo FAIL): checks rc=$CRC parity rc=$PRC binaries $([ $SAME = 1 ] && { [ $SRC_SAME = 1 ] && echo "identical (sources identical)" || echo "IDENTICAL WITH DIFFERENT SOURCES"; } || echo differ)$SKN"
+echo "GATE: $([ $CRC = 0 ] && [ $PRC = 0 ] && [ $BRC = 0 ] && echo PASS || echo FAIL): checks rc=$CRC parity rc=$PRC binaries ${BINTXT:-$([ $SAME = 1 ] && { [ $SRC_SAME = 1 ] && echo "identical (sources identical)" || echo "IDENTICAL WITH DIFFERENT SOURCES"; } || echo differ)}$SKN; $SCOPE_LINE"
 [ $CRC = 0 ] && [ $PRC = 0 ] && [ $BRC = 0 ]

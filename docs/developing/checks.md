@@ -475,6 +475,42 @@ holds its cache read), so the verdict names the innermost stage that carries the
 at least 80 % of the largest shift, the one with the smallest base time. `loadgate.sh selftest`: the exact U distribution, 500 generated A/A gates of 60 measures
 (about 1 % flag anything), a planted 25 ms on a quiet stage found, a new 30 ms stage found.
 
+## Affected tests (`scope.py`, `CHECKS_SCOPE`)
+
+The fast set that `gate.sh` runs against a commit base does only what the diff can reach. `scripts/checks/scope.py` takes
+the files changed against the base (committed, staged, unstaged and untracked), maps each `.rs` file under a crate's `src/`,
+`tests/` or `examples/` to its crate (`cargo metadata`), and adds every crate that depends on a changed one, transitively
+(normal, build and dev edges). That is the **affected set**. `checks.sh fast` then
+
+- runs `cargo test` for the affected default-member crates only (`-p` per crate, `nfsu2/dev-harness` when the library is in it),
+- builds only those crates' bins and examples, and
+- skips the parts whose crates are not affected (table below).
+
+The cheap lint steps (provenance, evidence, crate layers, layering, stray opens, Studio checks, importer tests) always run.
+
+| part | needs one of these crates affected |
+|---|---|
+| `tests` | its own crate (the affected set) |
+| `bin`: build of the game binary, harness check, selftest, prepare, fast shots, the four flows | the game library `nfsu2` and everything it depends on |
+| `parity.images`, `.window`, `.enhanced`, `.shots`, `.audio`, `.sim`, `.rate` (`perf.sh parity` and its two release builds) | the same |
+| `editor_shots` (`EDITOR_SHOTS=1`) | `ob-studio-gui` and its dependencies |
+
+The table is `scripts/checks/scope-parts.txt` (`@package` = the package and its dependency closure). Because the affected set
+is transitive, any change to a game crate reaches `nfsu2` and so every game part; a Studio-only change (`ob-studio`,
+`ob-studio-gui`, `ob-look`) reaches none of them.
+
+**Everything runs** (scope `all`) when: `CHECKS_SCOPE=all`; the diff is empty; the checkout is on `master`, `main` or a
+`release*` branch; the base is a folder; or any changed file is not a `.rs` file in a crate's `src/`, `tests/` or
+`examples/`: a `Cargo.toml`, `Cargo.lock`, `build.rs`, `build_support/`, a shader, a test fixture, anything under `scripts/`
+(`scripts/checks/**` included), a doc, a root file. `checks.sh full` (the nightly, the release gates) is never scoped, and
+`checks.sh` without `CHECKS_BASE` (which `gate.sh` sets to its base) runs everything. **Merge gates set `CHECKS_SCOPE=all`.**
+
+The scope is printed as `scope: ...` at the top of `checks.txt`, on the `CHECKS:` line, and at the end of the `GATE:` line, e.g.
+`scope: ob-studio, ob-studio-gui (affected) - game binary checks (selftest, prepare, shots, flows) skipped: no affected crate - parity skipped: no affected crate`
+or `scope: all (Cargo.lock (manifest, lock file or build script))`. A gate with no affected parity crate does not build the
+base or the candidate for the parity. `selfcheck.sh scope` has the cases (Studio only, a bottom crate, the safety triggers,
+the env switch).
+
 ## Self-test of the gates (`selfcheck.sh`)
 
 `scripts/checks/selfcheck.sh OUTDIR [case]` (part of `checks.sh full`, or

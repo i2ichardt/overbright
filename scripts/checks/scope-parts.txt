@@ -1,0 +1,20 @@
+# Which part of checks.sh fast / gate.sh needs which crates (scope.py, docs/developing/checks.md "Affected tests").
+# A part runs when the affected set (changed crates + every crate that depends on them) holds one of its crates;
+# a full run (CHECKS_SCOPE=all, a safety trigger, checks.sh full, the nightly, the release gates) runs every part.
+#
+# PART  CRATE|@PACKAGE|-CRATE …     @PACKAGE = the package and everything it depends on (its dependency closure);
+#                                   -CRATE leaves that crate out of the list so far.
+#
+# bin: the game binary's build, the harness check, the selftest, the prepare check, the fast shots and the four flows.
+bin               @nfsu2
+# The parity gates (perf.sh parity) compare a base build with this tree on the game's output: every one reads the whole
+# game (the affected set is transitive, so a change to any game crate reaches the game library and with it every gate).
+parity.images     @nfsu2
+parity.window     @nfsu2
+parity.enhanced   @nfsu2
+parity.shots      @nfsu2
+parity.audio      @nfsu2
+parity.sim        @nfsu2
+parity.rate       @nfsu2
+# The map editor's shot matrix (EDITOR_SHOTS=1 in fast).
+editor_shots      @ob-studio-gui
