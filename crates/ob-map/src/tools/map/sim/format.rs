@@ -12,6 +12,7 @@
 //!                                   id kind x y z qx qy qz qw speed lap checkpoint place
 //!                                   [steer0 steer1 roll0..3 lift0..3 lights]
 //! E 640 8.217 checkpoint 2 3 0.000  an event: tick time kind car checkpoint value
+//! A 640 3 pass race 41.35 x y z     an AI car's action, goal, target speed and aim (`ob.run/1.3`)
 //! H 659 5c1c3ad4e8f20b17            the state hash: last tick, hash (every 60 ticks
 //!                                   and after the last tick)
 //! R 0 1 83.410 41.200 42.210,41.200 a result: car place time best laps
@@ -49,6 +50,8 @@ pub const SCHEMA: &str = "ob.run/1.0";
 /// The schema id of a run written with the drive channels or a state hash at another interval (`ob.run/1.1`:
 /// the car's gear, rpm and pedals after its lights, the header's `hash=`).
 pub const SCHEMA_DRIVE: &str = "ob.run/1.1";
+/// The schema id of a run written with the AI channel (`ob.run/1.3`: the `A` records).
+pub const SCHEMA_AI: &str = "ob.run/1.3";
 /// The schema id of a run written with the inputs channel (`ob.run/1.2`: an `I` line before each `F` with the
 /// player's controls of that tick as exact numbers, and the header's `car=`, `clock=` and `at=`), so the run can
 /// be replayed from its inputs.
@@ -236,6 +239,23 @@ impl Drive {
             ..*near
         }
     }
+}
+
+/// What an AI car was doing at one tick (the AI channel, `ob.run/1.3`'s `A` record): its running action and goal as
+/// words, the speed it aimed for and the farthest point of the path it drove.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AiSample {
+    pub tick: u64,
+    pub car: u32,
+    /// The running action: `just-drive`, `pass`, `block`, `got-hit`, `avoid`, `recover`, `pursuit`, `drag-lane`,
+    /// `drag-wall`, `drag-hit` (a reader shows a word it does not know as it is).
+    pub action: String,
+    /// The goal: `race`, `pursuit`.
+    pub goal: String,
+    /// The target speed (m/s).
+    pub target_speed: f32,
+    /// The farthest point of the driven path, when the think made one.
+    pub aim: Option<Vec3>,
 }
 
 /// The driving actions of [`Input::acts`] a tick applied (the keys' and the pads' presses).
@@ -466,6 +486,8 @@ pub enum Line {
     Look(CarLook),
     Frame(Frame),
     Event(Event),
+    /// What an AI car did in the tick before it (`ob.run/1.3`).
+    Ai(AiSample),
     Result(ResultRow),
     /// The state hash after a tick.
     Hash { tick: u64, hash: StateHash },
@@ -486,6 +508,12 @@ fn parse_opt(s: &str) -> Result<Option<f32>, String> {
 /// One-line names: no line breaks, no `|`.
 fn clean(name: &str) -> String {
     name.chars().map(|c| if c.is_control() || c == '|' { ' ' } else { c }).collect::<String>().trim().to_string()
+}
+
+/// A word of the file: lower case, digits and `-`, never empty.
+fn clean_word(w: &str) -> String {
+    let c: String = w.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' { c.to_ascii_lowercase() } else { '-' }).collect();
+    if c.is_empty() { "-".into() } else { c }
 }
 
 impl Line {
@@ -580,6 +608,12 @@ impl Line {
             Line::Event(e) => {
                 let _ =
                     write!(o, "E {} {:.3} {} {} {} {:.3}", e.tick, e.time, e.kind.word(), e.car, e.checkpoint, e.value);
+            }
+            Line::Ai(a) => {
+                let _ = write!(o, "A {} {} {} {} {:.2}", a.tick, a.car, clean_word(&a.action), clean_word(&a.goal), a.target_speed);
+                if let Some(p) = a.aim {
+                    let _ = write!(o, " {:.2} {:.2} {:.2}", p.x, p.y, p.z);
+                }
             }
             Line::Result(r) => {
                 let laps: Vec<String> = r.laps.iter().map(|t| format!("{t:.3}")).collect();
@@ -739,6 +773,21 @@ impl Line {
                     checkpoint: int(w.next(), "checkpoint")? as u32,
                     value: num(w.next(), "value")?,
                 })
+            }
+            "A" => {
+                let mut w = rest.split_whitespace();
+                let tick = int(w.next(), "tick")? as u64;
+                let car = int(w.next(), "car")? as u32;
+                let action = w.next().ok_or("A: no action")?.to_string();
+                let goal = w.next().ok_or("A: no goal")?.to_string();
+                let target_speed = num(w.next(), "target speed")?;
+                let aim = match (w.next(), w.next(), w.next()) {
+                    (Some(x), Some(y), Some(z)) => {
+                        Some(Vec3::new(num(Some(x), "x")?, num(Some(y), "y")?, num(Some(z), "z")?))
+                    }
+                    _ => None,
+                };
+                Line::Ai(AiSample { tick, car, action, goal, target_speed, aim })
             }
             "R" => {
                 let mut w = rest.split_whitespace();
@@ -900,6 +949,15 @@ mod tests {
             }),
             Line::Look(CarLook { id: 104, model: "COROLLA".into(), camber_bits: 0, parts: Vec::new() }),
             Line::Event(Event { tick: 640, time: 8.25, kind: EventKind::Stuck, car: 2, checkpoint: 3, value: 4.0 }),
+            Line::Ai(AiSample {
+                tick: 15,
+                car: 1,
+                action: "pass".into(),
+                goal: "race".into(),
+                target_speed: 41.25,
+                aim: Some(Vec3::new(-300.5, 88.0, 4.5)),
+            }),
+            Line::Ai(AiSample { tick: 16, car: 0, action: "just-drive".into(), goal: "race".into(), target_speed: 0.0, aim: None }),
             Line::Result(ResultRow { car: 0, place: 1, time: Some(83.41), best: Some(41.2), laps: vec![42.21, 41.2] }),
             Line::Result(ResultRow { car: 3, place: 0, time: None, best: None, laps: Vec::new() }),
             Line::Hash { tick: 659, hash: StateHash(0x5c1c_3ad4_e8f2_0b17) },
@@ -929,9 +987,20 @@ mod tests {
             assert_eq!(l.write(), line);
             tags.insert(line.split(' ').next().unwrap());
         }
-        // Every record but the inputs, which are the replay example's (a recording with the inputs channel).
-        let known: std::collections::BTreeSet<&str> = run::RUN.iter().map(|r| r.tag).filter(|t| *t != "I").collect();
+        // Every record but the inputs (the replay example's) and the AI channel's (its own example).
+        let known: std::collections::BTreeSet<&str> =
+            run::RUN.iter().map(|r| r.tag).filter(|t| !matches!(*t, "I" | "A")).collect();
         assert_eq!(tags, known);
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/modding/asset-format/examples/runs/ai.obrun");
+        let ai = std::fs::read_to_string(path).unwrap();
+        run::check_run(&ai).unwrap();
+        let mut seen_ai = false;
+        for line in ai.lines() {
+            let l = Line::parse(line).unwrap().unwrap_or_else(|| panic!("unknown here: {line}"));
+            assert_eq!(l.write(), line);
+            seen_ai |= matches!(l, Line::Ai(_));
+        }
+        assert!(seen_ai);
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/modding/asset-format/examples/runs/replay.obrun");
         let example = std::fs::read_to_string(path).unwrap();
         assert_eq!(run::check_run(&example).unwrap().schema, SCHEMA_INPUTS);

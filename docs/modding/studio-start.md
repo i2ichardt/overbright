@@ -37,10 +37,12 @@ If the launcher says Studio's program is not beside it, unpack the whole downloa
 - **Changes** (Ctrl+D): every value your mod changes, beside the original, and which mod wins where two give the
   same value, textures you painted included. *Reset* gives a value back.
 - **Looks** (Ctrl+6): paint the game's textures in your own program: open one, and each save is one step of the history; see it before and after, or pick it by clicking it in World.
-- **Browser** (Ctrl+4): search the game's models, textures, sounds and strings, see where each is used, look at a
-  model's picture and mesh, play a sound, and export a model, a sound or an area for an outside program. Studio
-  never writes into the game's folder.
-- **Runs** (Ctrl+5): the mod's recorded runs, played back with their telemetry, and two runs compared.
+- **Browser** (Ctrl+4): search the game's models, textures, sounds, strings, menus, fonts, animations, magazine
+  covers, movies and speech lines, see where each is used, look at a model's picture and mesh, a menu's preview or a
+  font's glyphs, play a sound, a speech line or a world animation, and export a model, a sound or an area for an
+  outside program. Studio never writes into the game's folder.
+- **Runs** (Ctrl+5): the mod's recorded runs, played back with their telemetry, what each AI racer was doing, how a
+  test run performed, and two runs compared.
 - **Data** (Ctrl+G): the mod's props and races as a table, a cell changed with one undo step.
 - **Mod** (Ctrl+0): the mod's name, author and description, whether it is on in your game, what a shared copy
   holds, whether it is ready to share, and **Export** to one `.zip`. **Convert** makes a mod pack from an older

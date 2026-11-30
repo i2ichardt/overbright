@@ -723,9 +723,14 @@ impl ApplicationHandler for Game {
                 }
             }
             WindowEvent::RedrawRequested => {
+                // With `NFSU2_TRACE` each frame is one `frame` span (the Performance view's frame times).
+                let began = ob_core::prof::trace::on().then(Instant::now);
                 if let Err(e) = self.redraw() {
                     log::error!("frame: {e:#}");
                     ob_core::diag::events::record(ob_core::diag::events::Kind::Error, format!("frame: {e:#}"));
+                }
+                if let Some(t) = began {
+                    ob_core::prof::trace::complete("frame", t, t.elapsed(), None);
                 }
             }
             _ => {}

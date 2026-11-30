@@ -1,0 +1,40 @@
+{
+  "command": "browser.menus",
+  "count": 1,
+  "exit": 0,
+  "format": 1,
+  "found": {
+    "models": 0,
+    "textures": 0
+  },
+  "hits": [
+    {
+      "facts": [
+        {
+          "label": "Package",
+          "value": "HUD_Drag.fng"
+        },
+        {
+          "label": "Objects",
+          "value": "5"
+        },
+        {
+          "label": "Buttons",
+          "value": "2"
+        }
+      ],
+      "line": "5 objects · 2 buttons",
+      "name": "HUD_Drag",
+      "quads": 3,
+      "texts": [
+        "Race",
+        "Garage"
+      ],
+      "type": "menus"
+    }
+  ],
+  "language": null,
+  "ok": true,
+  "region": "L4RA",
+  "text": "drag"
+}

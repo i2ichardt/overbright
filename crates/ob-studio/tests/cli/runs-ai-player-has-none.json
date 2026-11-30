@@ -1,0 +1,11 @@
+{
+  "command": "runs.ai",
+  "error": {
+    "kind": "failed",
+    "message": "run ai1 has no AI records for car 0 (it has them for 1, 2)",
+    "reason": "no_car"
+  },
+  "exit": 1,
+  "format": 1,
+  "ok": false
+}

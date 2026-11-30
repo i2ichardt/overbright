@@ -1068,6 +1068,7 @@ impl Game {
                 belt: BeltState::default(),
                 think: Default::default(),
                 retained: None,
+                view: Default::default(),
             });
         }
         for (rival, renderer) in race.racers.rivals[first..].iter().zip(renderers) {

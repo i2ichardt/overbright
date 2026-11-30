@@ -243,6 +243,7 @@ fn race_ai_pass(
         };
         for (i, r) in race.racers.rivals.iter_mut().enumerate() {
             let (loaded, plan, full) = rival_think(d, r, i, &f, &mut race.racers.cars, tick);
+            r.view.take(&plan);
             rival_after_think(d, r, i, &f, (loaded, full), &plan, &mut rival_samples[i], tick);
         }
         // Past the line the player's car is an AI racer's (0x606CC0 →
@@ -282,6 +283,7 @@ fn autopilot_think(
     if let Some(route) = a.route.as_mut() {
         route.race_coord = Some(along);
     }
+    let mut plan = (Vec::new(), 0.0);
     let mut ai_state = RacerAi {
         route: &mut a.route,
         speed: &mut a.speed,
@@ -290,7 +292,7 @@ fn autopilot_think(
         actions: None,
         lane: &mut a.lane,
         drift: a.drift.as_mut(),
-        plan: None,
+        plan: Some(&mut plan),
     };
     a.controls = racer_think(
         &d.car,
@@ -308,6 +310,7 @@ fn autopilot_think(
             catch_up: None,
         },
     );
+    a.view.take(&plan);
 }
 
 /// A rival's think up to its driver (0x42ABD0 → 0x421030): its mover and

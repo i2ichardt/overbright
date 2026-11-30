@@ -618,6 +618,28 @@ pub const COMMANDS: &[Command] = &[
         args: &[RUN_NAME, f("car", U32, Req::No, "Car number (default: the player's slot, 0)")],
     },
     Command {
+        name: "runs.ai",
+        kind: CommandKind::Read,
+        summary: "What an AI car did over a run written with the AI channel: its action and goal as spans of the timeline, how long each action ran, and the speed it aimed for (default: the first car that has them)",
+        args: &[RUN_NAME, f("car", U32, Req::No, "Car number (default: the first car with AI records)")],
+    },
+    Command {
+        name: "runs.perf",
+        kind: CommandKind::Read,
+        summary: "How a test run performed: its frame times (mean, median, 95th and 99th percentile, worst), the longest frames with the spans that ran in them, and the game's profiler spans by total time; a run has them when it was recorded with Profile test runs on (or with NFSU2_TRACE set)",
+        args: &[RUN_NAME, f("worst", U32, Req::No, "How many of the longest frames to list (default 5)")],
+    },
+    Command {
+        name: "runs.profile",
+        kind: CommandKind::Run,
+        summary: "Write a run's performance trace as a Chrome trace file for a profiler (Perfetto, chrome://tracing, Speedscope)",
+        args: &[
+            RUN_NAME,
+            f("to", TEXT, Req::Yes, "The file to write (never inside the game's folder; an existing file is only replaced with --overwrite)"),
+            f("overwrite", Ty::Bool, Req::No, "Replace the file when it is there"),
+        ],
+    },
+    Command {
         name: "runs.findings",
         kind: CommandKind::Read,
         summary: "What went wrong over one or several runs, as the editor's What went wrong lists it: stuck cars, crashes (into a named prop, a car or a wall), wrong way, a route driven against the base track's direction (with the fix), missed checkpoints and trouble at the start, grouped by place with how many runs it happened in, each with its time, car and spot; the findings never change the mod (the roads need the game files, so leaving them is not checked here)",
@@ -752,6 +774,42 @@ pub const COMMANDS: &[Command] = &[
             f("text", TEXT, Req::No, "Words of the text, a hash (0x1A2B3C4D) or a label (IND_GRAPHICS_BODY)"),
             f("language", TEXT, Req::No, "The language file (default English)"),
         ],
+    },
+    Command {
+        name: "browser.menus",
+        kind: CommandKind::Read,
+        summary: "List and search the game's menus (front-end screens) by name, with their objects, buttons and texts, as the Browser's Menus chip does",
+        args: &[f("text", TEXT, Req::No, "Words of the screen's name or its line (all must be in it)")],
+    },
+    Command {
+        name: "browser.fonts",
+        kind: CommandKind::Read,
+        summary: "List and search the front end's bitmap fonts by name, with their glyph counts and line height, as the Browser's Fonts chip does",
+        args: &[f("text", TEXT, Req::No, "Words of the font's name (all must be in it)")],
+    },
+    Command {
+        name: "browser.animations",
+        kind: CommandKind::Read,
+        summary: "List and search the region's world animations (self-playing ones and shop doors) by the model they move, as the Browser's Animations chip does",
+        args: &[f("text", TEXT, Req::No, "Words of the model's name (all must be in it)")],
+    },
+    Command {
+        name: "browser.magazines",
+        kind: CommandKind::Read,
+        summary: "List and search the magazine covers with the pictures each picks from, as the Browser's Magazines chip does",
+        args: &[f("text", TEXT, Req::No, "Words of the cover's name (all must be in it)")],
+    },
+    Command {
+        name: "browser.movies",
+        kind: CommandKind::Read,
+        summary: "List and search the game's movies with their length, size and sound and the rules the original plays them by (read from the header only; nothing is decoded), as the Browser's Movies chip does",
+        args: &[f("text", TEXT, Req::No, "Words of the movie's name or line (all must be in it)")],
+    },
+    Command {
+        name: "browser.speech",
+        kind: CommandKind::Read,
+        summary: "List and search the speech banks' lines (the records of each entry, with their keys), as the Browser's Speech chip does",
+        args: &[f("text", TEXT, Req::No, "Words of the line's bank, entry or keys (all must be in it)")],
     },
     Command {
         name: "browser.wav",

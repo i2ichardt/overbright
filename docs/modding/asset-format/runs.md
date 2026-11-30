@@ -75,6 +75,14 @@ Generated from the code (crates/ob-asset-format/src/kinds/run.rs, `RUN`):
 |  | `car` | u32 | yes | The car. |
 |  | `checkpoint` | u32 | yes | The checkpoint passed, or for a problem the next one (1-based; 0 none). |
 |  | `value` | f32 | yes | A lap's or the finish's time (s), the speed a crash lost (m/s), how long stuck (s). |
+| `A`: What an AI car did in the tick before it (the AI channel, `--run-channels ai`): written when its action or goal changes and every sixth tick. | `tick` | u64 | yes | The tick. |
+|  | `car` | u32 | yes | The car. |
+|  | `action` | word | yes | The running action: `just-drive`, `pass`, `block`, `got-hit`, `avoid`, `recover`, `pursuit`, `drag-lane`, `drag-wall`, `drag-hit`; a reader shows a word it does not know as it is. |
+|  | `goal` | word | yes | The goal the action belongs to: `race`, `pursuit`. |
+|  | `speed` | f32 m/s | yes | The target speed. |
+|  | `ax` | f32 m | no | The farthest point of the path the car drove (none when the think made no path). |
+|  | `ay` | f32 m | no |  |
+|  | `az` | f32 m | no |  |
 | `H`: The state hash, every 60 ticks and after the last tick: the same seed gives the same hashes, so a replay or a second run shows the tick where it parted. | `tick` | u64 | yes | The last tick it covers. |
 |  | `hash` | hex u64 | yes | FNV-1a 64 over every tick so far: per car its id and the exact bits of its position, rotation, velocity and spin (runs.md 3.2). |
 | `R`: A racer's result at the end. | `car` | u32 | yes | The racer. |
@@ -131,7 +139,7 @@ first shows it at the first `H` that differs.
 
 ### 3.3 Channels and recording
 
-Besides the poses, a run file has three opt-in channels, asked for with `--run-channels drive,hash,inputs` (a
+Besides the poses, a run file has four opt-in channels, asked for with `--run-channels drive,hash,inputs,ai` (a
 simulation's or a recording's; no flag, and the file is as it was, `ob.run/1.0`, byte for byte):
 
 - `drive`: each car's gear (-1 reverse, 0 neutral, 1..), shown engine speed (rpm), throttle, brake, handbrake,
@@ -146,10 +154,18 @@ simulation's or a recording's; no flag, and the file is as it was, `ob.run/1.0`,
   when the run had sound: the tick's sounds draw on the game's random numbers, so a replay runs them too, on a
   mixer with no device), so a replay starts the same test. Such a header is written with the first frame. A file with it says `schema=ob.run/1.2`. In a simulation (the AI drives) the lines
   hold the player's empty input.
+- `ai`: what each AI racer was doing, as `A` records after the tick's `F` line: the tick, the car, the running
+  action (`just-drive`, `pass`, `block`, `got-hit`, `avoid`, `recover`, `pursuit`, `drag-lane`, `drag-wall`,
+  `drag-hit`), the goal (`race`, `pursuit`), the target speed (m/s) and the farthest point of the path the car drove
+  (x y z, left out when the think made none). A car gets a record when its action or goal changes and every sixth tick,
+  so a reader holds the last one until the next. The player's slot has them in a simulation (the AI drives it) and
+  the racers in any run; your own car in a recording, traffic and street racers have none. The values are the AI's
+  own, read after each update (`AiView` in the game: the target speed and the path's last point its think made); they
+  are never written back.
 
-A file with `drive` or `hash` says `schema=ob.run/1.1`; one with `inputs`, `ob.run/1.2`. A reader of 1.0 skips the
-trailing fields, and a reader of 1.1 the `I` lines, the new header keys and the `mark` event, and reads the rest
-(§9). The channels are read from the car after each update and never written back: the run is the same with them
+A file with `drive` or `hash` says `schema=ob.run/1.1`; one with `inputs`, `ob.run/1.2`; one with `ai`, `ob.run/1.3`. A
+reader of 1.0 skips the trailing fields, a reader of 1.1 the `I` lines, the new header keys and the `mark` event, and a
+reader of 1.2 the `A` records, and reads the rest (§9). The example `examples/runs/ai.obrun` has the `A` records. The channels are read from the car after each update and never written back: the run is the same with them
 on or off (the same seed gives the same poses and the same `H` lines at the ticks both write).
 
 `--record <file>` makes the window's test run (`--map-file … --map-race <id>` or `--map-at …`, docs/modding/map-editor.md)
@@ -259,6 +275,7 @@ game reads its devices as always: the game without a recording or a replay is un
 [`examples/runs/race.obrun`](examples/runs/race.obrun): a two-car race's first two ticks;
 [`examples/runs/drive.obrun`](examples/runs/drive.obrun): a recorded drive's first ticks with the drive channels
 and the hash of every tick (`ob.run/1.1`);
+[`examples/runs/ai.obrun`](examples/runs/ai.obrun): the first ticks of a race with the AI channel (`ob.run/1.3`).
 [`examples/runs/replay.obrun`](examples/runs/replay.obrun): a recorded drive's first ticks with the inputs channel and
 a problem mark (`ob.run/1.2`).
 

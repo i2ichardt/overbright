@@ -1,0 +1,55 @@
+{
+  "command": "browser.magazines",
+  "count": 1,
+  "exit": 0,
+  "format": 1,
+  "found": {
+    "models": 0,
+    "textures": 0
+  },
+  "hits": [
+    {
+      "cameras": 2,
+      "environment_maps": [
+        "Showroom"
+      ],
+      "facts": [
+        {
+          "label": "Setup",
+          "value": "0x00001234"
+        },
+        {
+          "label": "Cameras",
+          "value": "2"
+        }
+      ],
+      "layers": [
+        {
+          "layer": "Backgrounds",
+          "pictures": [
+            "ZOOM_BG_01"
+          ]
+        },
+        {
+          "layer": "Mastheads",
+          "pictures": [
+            "ZOOM_MASTHEAD_01"
+          ]
+        },
+        {
+          "layer": "Models",
+          "pictures": [
+            "ZOOM_240SX_01"
+          ]
+        }
+      ],
+      "line": "3 pictures · 2 cameras",
+      "name": "ZOOM",
+      "type": "magazines"
+    }
+  ],
+  "language": null,
+  "ok": true,
+  "region": "L4RA",
+  "text": "zoom"
+}

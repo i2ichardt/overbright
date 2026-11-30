@@ -56,6 +56,8 @@ pub(crate) struct Rival {
     /// since the last) and the action's output kept between full thinks.
     pub(crate) think: ob_sim::ai::encounter_controller::ThinkSchedule,
     pub(crate) retained: Option<ob_sim::ai::actions::Steer>,
+    /// The last think's target speed and aim, for the run file (`super::AiView`).
+    pub(crate) view: super::AiView,
 }
 
 /// A racer's BeltMover state (mode 4, `ob_sim::ai::belt`): the mover when

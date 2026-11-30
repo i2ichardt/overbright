@@ -2,7 +2,7 @@
 
 use glam::{Quat, Vec3};
 
-use super::format::{CarInfo, CarKind, CarLook, CarSample, Drive, Event, EventKind, Frame, Header, Line, ResultRow, StateHash};
+use super::format::{AiSample, CarInfo, CarKind, CarLook, CarSample, Drive, Event, EventKind, Frame, Header, Line, ResultRow, StateHash};
 use super::record::Recording;
 
 /// A recorded sprint along y = 0 (x = 20 m/s × t): racer 1 stops at
@@ -191,4 +191,36 @@ pub fn line(length: f32, track: u16) -> Vec<Line> {
     }
     r.push(Line::End("quit".into()));
     r
+}
+
+/// [`lines`] with the AI channel: at every frame racers 1 and 2 say what they do. Racer 1 drives the line, passes
+/// from 5 s to 8 s and blocks after; racer 2 drives the line and recovers from 20 s to 22 s. The target speed is
+/// 20 m/s (25 m/s while passing), the aim 30 m ahead.
+pub fn ai_lines(seed: u64) -> Vec<Line> {
+    let mut out = Vec::new();
+    for l in lines(seed, true, false) {
+        let at = match &l {
+            Line::Frame(f) => Some((f.tick, f.time, f.cars.iter().map(|c| (c.id, c.position)).collect::<Vec<_>>())),
+            _ => None,
+        };
+        out.push(l);
+        let Some((tick, time, cars)) = at else { continue };
+        for (car, position) in cars.into_iter().filter(|c| c.0 != 0) {
+            let action = match car {
+                1 if (5.0..8.0).contains(&time) => "pass",
+                1 if time >= 8.0 => "block",
+                2 if (20.0..22.0).contains(&time) => "recover",
+                _ => "just-drive",
+            };
+            out.push(Line::Ai(AiSample {
+                tick,
+                car,
+                action: action.into(),
+                goal: "race".into(),
+                target_speed: if action == "pass" { 25.0 } else { 20.0 },
+                aim: Some(position + Vec3::new(30.0, 0.0, 0.0)),
+            }));
+        }
+    }
+    out
 }

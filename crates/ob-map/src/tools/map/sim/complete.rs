@@ -148,7 +148,7 @@ pub fn check_complete(text: &str) -> Result<RunInfo, Refused> {
             Line::Hash { tick, .. } => hashes.push(tick),
             Line::Input(i) => input_at = Some(i.tick),
             Line::End(why) => end = Some(why),
-            Line::Event(_) | Line::Result(_) => {}
+            Line::Event(_) | Line::Ai(_) | Line::Result(_) => {}
         }
     }
     let Some(header) = header else {

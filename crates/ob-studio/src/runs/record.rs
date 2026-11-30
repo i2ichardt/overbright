@@ -6,7 +6,7 @@ use std::collections::HashMap;
 
 use glam::Vec3;
 
-use super::format::{CarInfo, CarKind, CarLook, CarSample, Event, EventKind, Frame, Header, Line, ResultRow};
+use super::format::{AiSample, CarInfo, CarKind, CarLook, CarSample, Event, EventKind, Frame, Header, Line, ResultRow};
 
 /// What the player's slot is called in the results, events and follow list:
 /// in a simulation the AI drives it.
@@ -25,6 +25,9 @@ pub struct Recording {
     pub looks: HashMap<u32, Vec<(f32, CarLook)>>,
     pub frames: Vec<Frame>,
     pub events: Vec<Event>,
+    /// What each AI car did (a run written with the AI channel): the time of the frame it came after, the record,
+    /// per car in time order.
+    pub ai: HashMap<u32, Vec<(f32, AiSample)>>,
     pub results: Vec<ResultRow>,
     /// The state hashes: the last tick each covers, the hash (a second run
     /// of the seed parts from this one at the first that differs).
@@ -67,6 +70,7 @@ impl Recording {
                 // times stay in order; the looks so far hold from the start.
                 if self.frames.last().is_some_and(|l| f.time < l.time) {
                     self.frames.clear();
+                    self.ai.clear();
                     for list in self.looks.values_mut() {
                         for l in list.iter_mut() {
                             l.0 = f32::NEG_INFINITY;
@@ -76,6 +80,10 @@ impl Recording {
                 self.frames.push(f);
             }
             Line::Event(e) => self.events.push(e),
+            Line::Ai(a) => {
+                let at = self.frames.last().map_or(0.0, |f| f.time);
+                self.ai.entry(a.car).or_default().push((at, a));
+            }
             Line::Result(r) => self.results.push(r),
             Line::Hash { tick, hash } => self.hashes.push((tick, hash.0)),
             Line::Input(i) => self.inputs.push(i),

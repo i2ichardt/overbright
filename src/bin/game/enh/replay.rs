@@ -215,7 +215,7 @@ pub(crate) fn run(game: &mut Game, t: &crate::shell::cli::MapTest) -> Result<()>
     let (_, header) = Feed::read(&text, None).map_err(|e| anyhow::anyhow!("--replay {}: {e}", path.display()))?;
     // The replay's own file has every channel, so it is compared with the run tick for tick.
     let mut t = t.clone();
-    t.channels = crate::enh::sim_stream::Channels { drive: true, hash: true, inputs: true };
+    t.channels = crate::enh::sim_stream::Channels { drive: true, hash: true, inputs: true, ai: false };
     let t = &t;
     game.rng = ob_core::game_rng::GameRng::boot(header.seed);
     game.boot_draws();

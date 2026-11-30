@@ -1233,6 +1233,40 @@ impl Studio {
                     Err(e) => format!("{name} was not written: {e}"),
                 });
             }
+            browser::Act::PlayAnimation { kind, index, name } => {
+                let Some(st) = self.editor.as_mut().and_then(|h| h.app.state.as_mut()) else { return };
+                if crate::editor::anim_play::which(st) == Some((kind, index)) {
+                    crate::editor::anim_play::stop(st);
+                    self.browser.playing = None;
+                    return;
+                }
+                match crate::editor::anim_play::start(st, kind, index) {
+                    Err(e) => self.verdict = Some(e),
+                    Ok(()) => {
+                        // The camera looks at it from a little way off.
+                        let at = match kind {
+                            ob_studio::browser::views::AnimKind::Loop => st.session.world.loops.get(index).map(|l| l.transform.w_axis.truncate()),
+                            ob_studio::browser::views::AnimKind::Door => st.session.world.doors.get(index).map(|d| d.transform.w_axis.truncate()),
+                        };
+                        if let Some(c) = at {
+                            crate::editor::camera::frame(&mut st.camera, c, 25.0, 1.6);
+                        }
+                        st.status = format!("{name}: {}", words::t(words::PLAYING_ANIMATION));
+                        self.browser.playing = Some((kind, index));
+                        self.workspace(Workspace::World);
+                    }
+                }
+            }
+            browser::Act::PlaySpeech { bank, entry, record, name } => {
+                self.verdict = match self.browser.media_ref().and_then(|m| m.speech_pcm(&bank, entry, record)) {
+                    None => Some(format!("{name} cannot be decoded")),
+                    Some(pcm) => self
+                        .player
+                        .get_or_insert_with(ob_studio::player::Player::new)
+                        .play(pcm.rate, pcm.samples)
+                        .err(),
+                };
+            }
             browser::Act::ExportArea => {
                 let Some(folder) = self.open_mod().map(|m| m.folder.clone()) else { return };
                 let Some(st) = self.editor.as_ref().and_then(|h| h.app.state.as_ref()) else { return };
@@ -2747,6 +2781,8 @@ impl Studio {
             let game = self.game.get_or_insert_with(ob_assets::qol::setup::game_root).clone();
             let Studio { editor, browser, .. } = self;
             browser.compact = compact;
+            // The animation playing in World, as the editor has it (Esc there stops it).
+            browser.playing = editor.as_ref().and_then(|h| h.app.state.as_ref()).and_then(crate::editor::anim_play::which);
             let a = match editor.as_ref().and_then(|h| h.app.state.as_ref().map(|s| (h, s))) {
                 Some((h, s)) if has_mod => {
                     let mut guard = h.app.panels.browser.borrow_mut();
