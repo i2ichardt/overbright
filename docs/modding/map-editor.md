@@ -263,6 +263,24 @@ mod saved with props hidden is byte for byte the mod saved without.
   runs them too, on the region's world with the mod's drawn collision applied, so a race start on drawn ground has
   a floor. In the Validation tab, **Show** on an entry about a drawn wall or ground selects it (and switches the
   collision layer on if it was off).
+- **Placement and collision checks** (Validation; they only report and never change the mod): the props the mod
+  added or moved, against the ground collision under them, and the walls it drew, against the region's roads and
+  each other. Each finding has **Show**, which selects the prop or wall and frames it, and a level:
+  - a drawn wall **across a road** where cars drive, tall enough to stop one: an error when a race of the mod
+    runs on that road, else a warning (Show goes to the crossing);
+  - **a gap** of up to 6 m between the free ends of two drawn walls (a car fits through from 2.2 m; narrower
+    looks like a broken barrier), warning;
+  - a prop **floating** more than 1.5 m above the ground, **sunk** into it by more than a metre (or half its
+    height), or **buried** (the ground above its top), warnings; a prop with **no ground** under it at all is
+    information;
+  - an **odd height**: a prop more than 100 m above or below the region's ground, a prop with no position, a
+    wall under 0.5 m or over 30 m tall.
+
+  The check works a few objects a frame, so the editor stays alive: the tab shows how far it is with **Cancel**.
+  A run that was cancelled (or whose mod changed under it) says **PARTIAL: N of M placed or drawn objects
+  checked** and never "all clear"; **Check again** starts over. A finished run says "all clear" or counts its
+  findings; at most 200 are listed. Barrier ends of the original's own collision are not compared (only the
+  walls the mod draws). Keyboard: Tab to **Cancel**, **Show** and **Check again**, Enter takes one (A on the pad).
 - **View ▸ Show nearest road** marks the road nearest the selected race point or prop (with none selected, the
   camera) in the roads the view shows, draws a line to it and takes the camera there; the status bar says how far
   it is. The mark stays until the next use or until Roads is turned off. It is a way of looking at the view, so

@@ -34,14 +34,15 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 
 use crate::history::{self, History, Outcome, disk, inbox};
+use crate::placement_checks;
 use crate::registry::{self, Command, CommandKind};
 use crate::session::{Level, MapSession};
 use crate::validate;
-use ob_menus::tools::map::assets::{GameAssets, MapAssets};
 use ob_assets::world::World;
 use ob_map::tools::map::format::MapMod;
 use ob_map::tools::map::ops::{Op, RacePart};
 use ob_map::tools::map::store;
+use ob_menus::tools::map::assets::{GameAssets, MapAssets};
 
 /// The program's name.
 pub const PROGRAM: &str = "overbright-studio-cli";
@@ -252,10 +253,8 @@ fn read_map(h: &History) -> Result<MapMod, Done> {
         }
         let mut d = fail(FAILED, message);
         if !fixes.is_empty() {
-            let bugs: Vec<Value> = found
-                .iter()
-                .map(|f| json!({ "id": f.id, "what": f.what, "written_by": f.written_by }))
-                .collect();
+            let bugs: Vec<Value> =
+                found.iter().map(|f| json!({ "id": f.id, "what": f.what, "written_by": f.written_by })).collect();
             d.doc["error"]["repair"] = json!({ "command": "pack repair", "fixes": fixes, "writer_bugs": bugs });
             d.text.extend(fixes.iter().map(|f| format!("  repair: {f}")));
         }
@@ -655,9 +654,17 @@ fn convert_pack(line: &args::Line) -> Done {
     match crate::share::convert_pack(Path::new(text("from")), Path::new(text("to")), id, &o) {
         Ok(c) => {
             let notes: Vec<String> = c.skipped.iter().map(|s| format!("left out: {s}")).collect();
-            pack_done("Converted", &c.exported.id.clone(), &c.exported, json!({ "kind": c.kind, "skipped": c.skipped }), notes)
+            pack_done(
+                "Converted",
+                &c.exported.id.clone(),
+                &c.exported,
+                json!({ "kind": c.kind, "skipped": c.skipped }),
+                notes,
+            )
         }
-        Err(e) if e.contains("original game's pixels") => fail(FAILED, format!("{e} Give --derived-ok to convert them.")),
+        Err(e) if e.contains("original game's pixels") => {
+            fail(FAILED, format!("{e} Give --derived-ok to convert them."))
+        }
         Err(e) => fail(FAILED, e),
     }
 }
@@ -668,7 +675,9 @@ fn report_pack(line: &args::Line) -> Done {
     let which = line.args.get("pack").and_then(Value::as_str).unwrap_or_default();
     let base = mp::base_in_use();
     let path = Path::new(which);
-    let report = if path.exists() { mp::report_of_path(path, base.as_ref()) } else {
+    let report = if path.exists() {
+        mp::report_of_path(path, base.as_ref())
+    } else {
         mp::report_of_id(which, base.as_ref())
             .ok_or_else(|| format!("{which} is neither a pack file or folder nor an installed pack"))
     };
@@ -721,18 +730,42 @@ fn checks(line: &args::Line, env: &Env, m: &Mod) -> Done {
     // The floor under the start, finish and grid and the mod's drawn and removed collision, from the region's
     // world with the mod on it (its drawn ground is a floor), read when the game is at hand.
     let spots = map.races.iter().any(|r| r.start.is_some() || r.finish.is_some() || !r.grid.is_empty());
-    if (spots || !map.collision.is_empty())
+    // The placement and collision checks (props against the ground, drawn walls against roads and each other):
+    // run to the end here (a window runs them a few objects a frame and can cancel).
+    let mut placement = json!({ "ran": false });
+    let mut status: Option<String> = None;
+    if (spots || !map.collision.is_empty() || !map.props.is_empty())
         && let Ok(root) = game_root(line, env)
         && let Ok(mut world) = (env.world)(&root, region)
         && world.has_floors()
     {
-        if !map.collision.is_empty() {
+        if !map.collision.is_empty() || !map.props.is_empty() {
             world.apply_map_mods(region, &[(m.folder.clone(), map.clone())]);
         }
         let under = |p| world.road_height_below(p);
         found.extend(validate::floor_checks(&map, &under));
         let c = &world.map_overlay.collision;
         found.extend(validate::collision_checks(&map, &under, &c.unmatched_at, &c.outside_at));
+        // Roads for the drawn walls: every base track of the region, unless the races' own were read above.
+        let mut road_nets = nets.clone();
+        if !placement_checks::walls_of(&map, region).is_empty() {
+            let assets = (env.assets)(&root);
+            for t in assets.tracks(region).iter().map(|t| t.number) {
+                road_nets.entry(t).or_insert_with(|| assets.road_net(t));
+            }
+        }
+        let scene = placement_checks::scene_of(&world, &map, region, &road_nets);
+        let report = placement_checks::run_all(scene, &under);
+        placement = json!({
+            "ran": true,
+            "complete": report.complete,
+            "checked": report.done,
+            "total": report.total,
+            "more": report.more,
+            "status": report.status(),
+        });
+        status = Some(report.status());
+        found.extend(report.findings);
         found.sort_by_key(|c| (std::cmp::Reverse(c.level), c.ok));
     }
     let count = |l: Level| found.iter().filter(|c| c.level == l && !c.ok).count();
@@ -753,6 +786,15 @@ fn checks(line: &args::Line, env: &Env, m: &Mod) -> Done {
             if let Some(f) = &c.fix {
                 o["fix"] = json!(f.label());
             }
+            if let Some(w) = &c.wall {
+                o["wall"] = json!(w);
+            }
+            if let Some(p) = c.prop {
+                o["prop"] = json!(p);
+            }
+            if let Some(code) = c.code {
+                o["code"] = json!(code);
+            }
             o
         })
         .collect();
@@ -764,10 +806,11 @@ fn checks(line: &args::Line, env: &Env, m: &Mod) -> Done {
             format!("{:<7} {race}{}{fix}", if c.ok { "ok" } else { level_word(c.level) }, c.text)
         })
         .collect();
+    text.extend(status);
     text.push(format!("{errors} error(s), {warnings} warning(s)"));
     Done {
         code: if errors > 0 { CHECKS } else { OK },
-        doc: json!({ "errors": errors, "warnings": warnings, "checks": list }),
+        doc: json!({ "errors": errors, "warnings": warnings, "checks": list, "placement": placement }),
         text,
     }
 }

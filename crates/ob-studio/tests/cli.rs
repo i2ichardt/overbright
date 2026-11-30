@@ -740,6 +740,47 @@ fn race_points_take_the_road_height_and_the_checks_look_under_them() {
     assert!(!out.contains("start line has no floor"), "{out}");
 }
 
+/// The placement and collision checks on a hand-built mod: a wall across the race's road, two rails with a gap, a
+/// sliver of a wall. `checks run` lists them with their codes, runs to the end and leaves the mod's file as it was.
+#[test]
+fn checks_run_lists_the_placement_findings_and_changes_nothing() {
+    let (_s, dir) = fixture("cli-placement", false);
+    let wall = |id: &str, from: [f32; 3], to: [f32; 3], height: f32| ob_map::tools::map::format::CollisionEdit::Wall {
+        id: id.into(),
+        region: "L4RA".into(),
+        from: from.into(),
+        to: to.into(),
+        height,
+        surface: 0,
+    };
+    let mut map = store::read_file(&dir.join(store::FILE)).unwrap();
+    map.collision = vec![
+        wall("across", [200.0, -8.0, 0.0], [200.0, 8.0, 0.0], 3.0),
+        wall("rail-a", [100.0, 30.0, 0.0], [110.0, 30.0, 0.0], 2.0),
+        wall("rail-b", [111.0, 30.0, 0.0], [120.0, 30.0, 0.0], 2.0),
+        wall("sliver", [150.0, 60.0, 0.0], [160.0, 60.0, 0.0], 0.5),
+    ];
+    std::fs::write(dir.join(store::FILE), map.write()).unwrap();
+    let before = std::fs::read(dir.join(store::FILE)).unwrap();
+    let flat = Env { world: Box::new(|_, _| Ok(World::flat(600.0))), ..env() };
+    let (code, out, err) = run(&["checks", "run", "--mod", "<mod>", "--json"], &dir, &flat);
+    assert_eq!(code, cli::CHECKS, "{out}{err}");
+    let doc: Value = serde_json::from_str(&out).unwrap();
+    let codes: Vec<&str> = doc["checks"].as_array().unwrap().iter().filter_map(|c| c["code"].as_str()).collect();
+    for want in ["wall_across_road", "wall_gap"] {
+        assert!(codes.contains(&want), "{want} in {codes:?}");
+    }
+    let across = doc["checks"].as_array().unwrap().iter().find(|c| c["code"] == "wall_across_road").unwrap();
+    assert_eq!((across["level"].as_str(), across["wall"].as_str()), (Some("error"), Some("across")));
+    assert_eq!(doc["placement"]["complete"], true);
+    assert_eq!(doc["placement"]["total"], 4);
+    assert_eq!(std::fs::read(dir.join(store::FILE)).unwrap(), before, "the checks never change the mod");
+    // Without the game the placement checks do not run, and the document says so.
+    let (_, out, _) = run(&["checks", "run", "--mod", "<mod>", "--json"], &dir, &no_game());
+    let doc: Value = serde_json::from_str(&out).unwrap();
+    assert!(doc.get("placement").is_none_or(|p| p["ran"] == false), "{doc}");
+}
+
 /// The game for the list commands: a region with cones, a barrier and a sign placed, one texture named ROAD.
 fn lists_env() -> Env {
     use ob_formats::formats::solid::Solid;

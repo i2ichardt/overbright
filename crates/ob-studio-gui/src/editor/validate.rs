@@ -21,8 +21,10 @@ pub fn ground(s: &EditorState, p: Vec2) -> f32 {
     s.session.world.grid_ground(p.extend(1.0e5)).unwrap_or(0.0)
 }
 
-/// Run the checks on `s` and fill `s.session.issues` with them.
-pub fn refresh(s: &mut EditorState, region_tracks: &[u16], tested: &Tested) -> Vec<Check> {
+/// The checks of the mod that are quick (the races, the floors under their points, the drawn and removed collision,
+/// the props' pop-in and model), not yet sorted and not yet in `s.session.issues` ([`publish`] does both). The
+/// placement and collision checks ([`ob_studio::placement_checks`]) take longer and run apart, a few objects a frame.
+pub fn quick(s: &EditorState, region_tracks: &[u16], tested: &Tested) -> Vec<Check> {
     let mut out = checks(&s.session.map, &s.nets, region_tracks, tested);
     // The floor under the start, finish and grid, and the mod's drawn and removed collision (a world that was not
     // read has none to check against).
@@ -35,12 +37,33 @@ pub fn refresh(s: &mut EditorState, region_tracks: &[u16], tested: &Tested) -> V
     }
     // The props the mod added or moved: where they would pop in, and models a section cannot load (view-only).
     out.extend(ob_studio::world_checks::of(w));
+    out
+}
+
+/// `quick` and the placement run's findings so far (and its status line), worst first, as the issues the status bar
+/// and the Problems dock list.
+pub fn publish(
+    s: &mut EditorState,
+    mut out: Vec<Check>,
+    placement: Option<&ob_studio::placement_checks::Report>,
+) -> Vec<Check> {
+    if let Some(r) = placement {
+        out.extend(r.findings.iter().cloned());
+        out.push(r.status_check());
+    }
     out.sort_by_key(|c| (std::cmp::Reverse(c.level), c.ok));
     s.session.issues = out
         .iter()
         .map(|c| Issue { level: c.level, text: c.text.clone(), race: c.race, at: c.at.map(|p| p.extend(ground(s, p))) })
         .collect();
     out
+}
+
+/// Run the checks on `s` and fill `s.session.issues` with them (the placement checks are not part of this: they
+/// run apart, see [`quick`]).
+pub fn refresh(s: &mut EditorState, region_tracks: &[u16], tested: &Tested) -> Vec<Check> {
+    let out = quick(s, region_tracks, tested);
+    publish(s, out, None)
 }
 
 /// Apply `fix` to race `k` as one undo step.
@@ -64,6 +87,14 @@ pub fn show(s: &mut EditorState, c: &Check) {
         s.mode = super::state::Mode::Races;
     }
     s.point = c.point;
+    // An entry about a prop selects it (in Props mode, where the selection is drawn).
+    if let Some(i) = c.prop
+        && i < s.session.world.placements.len()
+    {
+        s.mode = super::state::Mode::Props;
+        s.wall = None;
+        s.selection = vec![i];
+    }
     // An entry about a drawn wall or ground selects it (and puts the collision layer on, which draws the selection).
     if let Some(id) = &c.wall
         && let Some(p) = super::collision::pick_drawn(s, id)

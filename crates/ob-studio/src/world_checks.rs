@@ -42,6 +42,10 @@ pub struct Prop {
     pub solid: usize,
     /// The model has no triangles.
     pub empty: bool,
+    /// The placement's index in the world (what the editor selects).
+    pub index: usize,
+    /// The lowest and highest point of the placed model (metres, world z); the placement's height when it has no vertex.
+    pub z: (f32, f32),
 }
 
 /// How far (metres) a prop of cull radius `r` is seen from: where the size cull stops dropping it.
@@ -63,6 +67,12 @@ pub fn props_of(world: &World) -> Vec<Prop> {
             Some((_, id)) => format!("{} ({id})", solid.name),
             None => solid.name.clone(),
         };
+        let (mut lo, mut hi) = (f32::MAX, f32::MIN);
+        for v in &solid.vertices {
+            let z = p.transform.transform_point3(Vec3::from(v.position)).z;
+            (lo, hi) = (lo.min(z), hi.max(z));
+        }
+        let z = if lo <= hi { (lo, hi) } else { (p.transform.w_axis.z, p.transform.w_axis.z) };
         let was = if added { None } else { o.original_at.get(&i).copied() };
         out.push(Prop {
             name,
@@ -73,12 +83,16 @@ pub fn props_of(world: &World) -> Vec<Prop> {
             radius: p.cull_radius,
             solid: p.solid,
             empty: solid.indices.is_empty(),
+            index: i,
+            z,
         });
     };
     let mut moved: Vec<usize> = o.original_at.keys().copied().collect();
     moved.sort_unstable();
     for i in moved {
-        if o.first_added.is_none_or(|f| i < f) && o.original_at.get(&i).is_some_and(|&a| a != world.placements[i].transform.w_axis.truncate()) {
+        if o.first_added.is_none_or(|f| i < f)
+            && o.original_at.get(&i).is_some_and(|&a| a != world.placements[i].transform.w_axis.truncate())
+        {
             take(i, false);
         }
     }
@@ -142,7 +156,8 @@ pub fn popin(props: &[Prop], vis: &Visibility) -> Vec<Check> {
         ));
     }
     if more > 0 {
-        let mut c = Check::general(Level::Warning, format!("{more} more added or moved props would pop in"), Vec2::ZERO);
+        let mut c =
+            Check::general(Level::Warning, format!("{more} more added or moved props would pop in"), Vec2::ZERO);
         c.at = None;
         out.push(c);
     }
@@ -168,7 +183,11 @@ pub fn models(props: &[Prop], vis: &Visibility, have: &Models) -> Vec<Check> {
             break;
         }
         if p.empty {
-            out.push(Check::general(Level::Error, format!("The added prop {} has no model to draw", p.name), p.at.truncate()));
+            out.push(Check::general(
+                Level::Error,
+                format!("The added prop {} has no model to draw", p.name),
+                p.at.truncate(),
+            ));
             continue;
         }
         // The road sections that draw the prop's section, and which of them draw a section with this model.
@@ -176,7 +195,10 @@ pub fn models(props: &[Prop], vis: &Visibility, have: &Models) -> Vec<Check> {
         if drawn.is_empty() {
             continue;
         }
-        let without = drawn.iter().filter(|l| !l.iter().chain(std::iter::once(&p.section)).any(|&s| have.contains(&(p.solid, s)))).count();
+        let without = drawn
+            .iter()
+            .filter(|l| !l.iter().chain(std::iter::once(&p.section)).any(|&s| have.contains(&(p.solid, s))))
+            .count();
         if without == 0 {
             continue;
         }

@@ -14,8 +14,8 @@
 //! picks; a race tool adds on a click until Esc or another tool; New race
 //! arms Start, and the start placed arms Checkpoint.
 
-use ob_look::words;
 use glam::{Vec2, Vec3};
+use ob_look::words;
 
 use super::state::{EditorState, Mode, Panel, RacePoint, project};
 use super::undo;
@@ -77,6 +77,10 @@ pub struct Races {
     /// What the checks and previews were made from.
     seen: Option<(MapMod, Vec<u16>)>,
     pub checks: Vec<Check>,
+    /// The quick checks alone, and the placement run (a few objects a frame; None before the first and after a
+    /// change of the mod starts it again).
+    quick: Vec<Check>,
+    placement: Option<ob_studio::placement_checks::Run>,
     /// Where the inspector's Mode buttons were drawn last (the layout test reads them).
     pub mode_buttons: Vec<egui::Rect>,
     pub previews: Vec<Preview>,
@@ -376,6 +380,7 @@ impl Races {
         }
         let tracks: Vec<u16> = self.tracks(s).iter().map(|t| t.number).collect();
         if self.seen.as_ref().is_some_and(|(m, t)| *m == s.session.map && *t == tracks) {
+            self.tick(s);
             return;
         }
         if self.tested.is_none() {
@@ -396,11 +401,68 @@ impl Races {
             }
         }
         let tested = self.tested.clone().unwrap_or_default();
-        self.checks = validate::refresh(s, &tracks, &tested);
+        self.quick = validate::quick(s, &tracks, &tested);
+        self.start_placement(s, &tracks);
+        self.publish(s);
         let ground = |p: Vec2| validate::ground(s, p);
-        self.previews =
-            s.session.map.races.iter().map(|r| preview(s.nets.get(&r.track).and_then(|n| n.as_ref()), r, &ground)).collect();
+        self.previews = s
+            .session
+            .map
+            .races
+            .iter()
+            .map(|r| preview(s.nets.get(&r.track).and_then(|n| n.as_ref()), r, &ground))
+            .collect();
         self.seen = Some((s.session.map.clone(), tracks));
+    }
+
+    /// Start the placement and collision checks over the mod as it is now (the old run is dropped). The roads the
+    /// drawn walls are looked at against are read first when the mod draws any.
+    fn start_placement(&mut self, s: &mut EditorState, tracks: &[u16]) {
+        if !s.session.world.has_floors() {
+            self.placement = None;
+            return;
+        }
+        if !ob_studio::placement_checks::walls_of(&s.session.map, &s.session.region).is_empty() {
+            for t in tracks {
+                self.net(s, *t);
+            }
+        }
+        let scene = ob_studio::placement_checks::scene_of(&s.session.world, &s.session.map, &s.session.region, &s.nets);
+        self.placement = Some(ob_studio::placement_checks::Run::start(scene));
+    }
+
+    /// The quick checks and the placement run's findings so far, in `checks` and the issues.
+    fn publish(&mut self, s: &mut EditorState) {
+        let report = self.placement.as_ref().map(|r| r.report());
+        self.checks = validate::publish(s, self.quick.clone(), report.as_ref());
+    }
+
+    /// Take the next few objects of the placement run (once a frame).
+    fn tick(&mut self, s: &mut EditorState) {
+        let Some(run) = self.placement.as_mut().filter(|r| !r.finished()) else { return };
+        let w = &s.session.world;
+        let ground = |p| w.road_height_below(p);
+        run.step(&ground, ob_studio::placement_checks::PER_FRAME);
+        self.publish(s);
+    }
+
+    /// Whether the placement run is still going (a window keeps drawing frames while it is).
+    pub fn placement_running(&self) -> bool {
+        self.placement.as_ref().is_some_and(|r| !r.finished())
+    }
+
+    /// Stop the placement run: what it found stays, labelled PARTIAL.
+    pub fn cancel_placement(&mut self, s: &mut EditorState) {
+        if let Some(r) = self.placement.as_mut() {
+            r.cancel();
+        }
+        self.publish(s);
+    }
+
+    /// Run the placement checks again from the first object.
+    pub fn recheck_placement(&mut self, s: &mut EditorState) {
+        self.seen = None;
+        self.update(s);
     }
 
     /// Why Test race cannot start for the current race (None: it can).
@@ -962,6 +1024,8 @@ impl Races {
                     at: Some(Vec2::new(x, y)),
                     fix: None,
                     wall: None,
+                    prop: None,
+                    code: None,
                 };
                 validate::show(s, &c);
             }
@@ -993,10 +1057,30 @@ impl Races {
     /// The Validation tab.
     pub fn validation(&mut self, s: &mut EditorState, ui: &mut egui::Ui) {
         self.update(s);
+        self.placement_row(s, ui);
         let checks = self.checks.clone();
         if validate::panel(s, &checks, ui) {
             self.update(s);
         }
+    }
+
+    /// The placement run's row above the list: what it is on and Cancel while it runs, Check again after.
+    fn placement_row(&mut self, s: &mut EditorState, ui: &mut egui::Ui) {
+        let Some(run) = &self.placement else { return };
+        let r = run.report();
+        let running = !run.finished();
+        ui.horizontal(|ui| {
+            if running {
+                ui.add(egui::ProgressBar::new(r.done as f32 / r.total.max(1) as f32).desired_width(160.0));
+                ui.label(format!("{} {} / {}", crate::studio::words::CHECKING_PLACEMENT, r.done, r.total));
+                if ui.button(crate::studio::words::CANCEL).clicked() {
+                    self.cancel_placement(s);
+                }
+                ui.ctx().request_repaint();
+            } else if !r.complete && ui.button(crate::studio::words::CHECK_AGAIN).clicked() {
+                self.recheck_placement(s);
+            }
+        });
     }
 
     /// The Race tab: the selected race as a strip ([`super::race_strip`]).

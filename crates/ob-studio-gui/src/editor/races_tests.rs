@@ -428,3 +428,64 @@ fn the_mode_buttons_are_a_deliberate_two_by_two() {
         }
     }
 }
+
+/// A flat world under the test road, a race on it and the drawn walls given: across the road, and two with a gap.
+fn walled() -> EditorState {
+    let mut s = state(sprint(&[(20.0, 0.0), (380.0, 0.0)]));
+    s.session.world = crate::world::World::flat(600.0);
+    let wall = |id: &str, from: [f32; 3], to: [f32; 3]| crate::tools::map::format::CollisionEdit::Wall {
+        id: id.into(),
+        region: "L4RA".into(),
+        from: from.into(),
+        to: to.into(),
+        height: 3.0,
+        surface: 0,
+    };
+    s.session.map.collision = vec![
+        wall("across", [200.0, -8.0, 0.0], [200.0, 8.0, 0.0]),
+        wall("rail-a", [100.0, 30.0, 0.0], [110.0, 30.0, 0.0]),
+        wall("rail-b", [111.0, 30.0, 0.0], [120.0, 30.0, 0.0]),
+    ];
+    s
+}
+
+#[test]
+fn the_placement_checks_run_a_few_objects_a_frame_and_show_the_wall() {
+    let mut s = walled();
+    let before = s.session.map.clone();
+    let mut races = Races::new();
+    races.update(&mut s);
+    assert!(races.placement_running() || races.checks.iter().any(|c| c.code == Some("placement_done")));
+    for _ in 0..10 {
+        races.update(&mut s);
+    }
+    assert!(!races.placement_running());
+    let code = |k: &str| races.checks.iter().find(|c| c.code == Some(k)).cloned();
+    let across = code("wall_across_road").expect("the wall across the road");
+    assert_eq!((across.level, across.wall.as_deref()), (crate::editor::state::Level::Error, Some("across")));
+    assert!(code("wall_gap").is_some(), "{:?}", races.checks);
+    assert!(s.session.issues.iter().any(|i| i.text.contains("across")), "the Problems dock gets them");
+    // Show selects the drawn wall and puts the camera on it.
+    validate::show(&mut s, &across);
+    assert!(s.wall.is_some());
+    assert!((s.camera.position.x - 200.0).abs() < 60.0);
+    assert_eq!(s.session.map, before, "the checks never change the mod");
+}
+
+#[test]
+fn a_cancelled_placement_run_says_partial() {
+    let mut s = walled();
+    let mut races = Races::new();
+    races.update(&mut s);
+    assert!(races.placement_running(), "{:?}", races.checks);
+    races.cancel_placement(&mut s);
+    assert!(!races.placement_running());
+    let status = races.checks.iter().find(|c| c.code == Some("placement_partial")).expect("a PARTIAL entry");
+    assert!(status.text.starts_with("PARTIAL"), "{}", status.text);
+    assert!(!races.checks.iter().any(|c| c.text.contains("all clear")));
+    // The panel draws, with Check again; pressing it starts over.
+    let ctx = egui::Context::default();
+    let _ = crate::editor::run_headless(&ctx, egui::RawInput::default(), |ui| races.validation(&mut s, ui));
+    races.recheck_placement(&mut s);
+    assert!(races.placement_running());
+}

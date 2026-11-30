@@ -128,9 +128,13 @@ An edit's document holds:
   `changed` with its value before and after, and `lines`, the file's changed lines with two lines around each
   (` ` same, `-` removed, `+` added, `@@` lines skipped).
 
-`checks run` gives `errors`, `warnings` and `checks`: each with `level` (`error`, `warning`, `info`), `passed`,
+`checks run` gives `errors`, `warnings`, `placement` and `checks`: each with `level` (`error`, `warning`, `info`), `passed`,
 `text`, the `race` it is about, the `point` and the place (`at`, x and y) the editor's Show goes to, and the `fix`
-the editor offers. `history show` gives `step` (the current one), `steps` and `undone` (each with `step`,
+the editor offers; the placement findings also have `code` (`prop_floating`, `prop_sunk`, `prop_buried`,
+`prop_no_ground`, `prop_odd_height`, `wall_across_road`, `wall_gap`, `wall_odd_height`), `wall` (the drawn wall's id)
+or `prop` (the placement's index). `placement` says whether the placement and collision checks ran (`ran`; they
+need the game), `complete` (the command line always runs them to the end; the window's cancelled run is PARTIAL),
+`checked`, `total`, `more` (findings left out after 200) and `status`. The checks never change the mod. `history show` gives `step` (the current one), `steps` and `undone` (each with `step`,
 `author`, `label`, `time_ms`), `versions` and `unsaved`.
 
 `pack create` gives `name`, `folder`, `dir` (the new mod's folder, for `--mod`), `region` and `template`. It never writes over

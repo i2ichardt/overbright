@@ -398,6 +398,8 @@ impl Sim {
                 at: Some(at.truncate()),
                 fix: None,
                 wall: None,
+                prop: None,
+                code: None,
             };
             crate::editor::validate::show(s, &c);
             request_map_centre(ctx, at.truncate());
@@ -829,6 +831,8 @@ fn summary_list(ui: &mut egui::Ui, s: &mut EditorState, sim: &mut Sim) -> bool {
                             at: None,
                             fix: None,
                             wall: None,
+                            prop: None,
+                            code: None,
                         };
                         crate::editor::validate::mark(ui, &mark);
                         let r = ui.selectable_label(picked, &grp.text);

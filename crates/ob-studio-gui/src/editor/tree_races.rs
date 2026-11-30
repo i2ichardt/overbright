@@ -104,6 +104,8 @@ pub fn tree(races: &mut Races, s: &mut EditorState, ui: &mut egui::Ui) {
                 at: Some(at),
                 fix: None,
                 wall: None,
+                prop: None,
+                code: None,
             };
             validate::show(s, &c);
         }
