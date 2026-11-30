@@ -75,7 +75,7 @@ pub(super) fn replay_check(line: &args::Line, env: &super::Env, m: &Mod) -> Done
         Err(d) => return d,
     };
     // The mod as it is now, as the window's test runs read it (the run copy).
-    let map = crate::history::History::open_read(&m.dir, &m.edir, crate::MOD_DOCS, std::sync::Arc::new(crate::history::disk::Real))
+    let map = crate::history::History::open_read(&m.dir, &m.edir, &crate::mod_docs(&m.dir), std::sync::Arc::new(crate::history::disk::Real))
         .ok()
         .and_then(|h| ob_map::tools::map::format::MapMod::parse(h.doc(ob_map::tools::map::store::FILE)?).ok());
     let Some(maps) = m.dir.parent() else { return fail(FAILED, "the mod's folder has no parent".to_string()) };
@@ -286,7 +286,7 @@ fn findings(line: &args::Line, m: &Mod, dir: &std::path::Path) -> Done {
     let map = crate::history::History::open_read(
         &m.dir,
         &m.edir,
-        crate::MOD_DOCS,
+        &crate::mod_docs(&m.dir),
         std::sync::Arc::new(crate::history::disk::Real),
     )
     .ok()
@@ -359,7 +359,7 @@ fn telemetry(line: &args::Line, m: &Mod, name: &str, rec: &Recording) -> Done {
     let map = crate::history::History::open_read(
         &m.dir,
         &m.edir,
-        crate::MOD_DOCS,
+        &crate::mod_docs(&m.dir),
         std::sync::Arc::new(crate::history::disk::Real),
     )
     .ok()

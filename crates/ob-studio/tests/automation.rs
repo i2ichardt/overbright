@@ -24,6 +24,7 @@ fn env_with(studio: &Path) -> Env {
         world: Box::new(|_, _| Ok(World::default())),
         media: Box::new(|_| Box::new(GivenMedia::default())),
         records: Box::new(|_, _| Ok(Vec::new())),
+        texts: Box::new(|_, _| Ok(Vec::new())),
         assets: Box::new(|_| Box::new(GivenAssets::default())),
         poll: Duration::from_millis(5),
         author: std::cell::RefCell::new(cli::AUTHOR.to_string()),

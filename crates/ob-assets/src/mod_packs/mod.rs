@@ -18,6 +18,7 @@ mod inside;
 mod layers;
 mod pack_export;
 mod report;
+pub mod strings;
 pub mod sidecar;
 mod stack;
 pub mod ui_art;
@@ -229,6 +230,7 @@ pub fn mount(taken: &[String]) -> Mounted {
         // more (the engine tables' mount is a no-op unless an earlier one installed other tables).
         crate::hud_layout::mount(&[]);
         ui_art::mount(&[]);
+        strings::mount(&[]);
         crate::engine_tables::mount(&[]);
         ROOTS.write().unwrap_or_else(|e| e.into_inner()).clear();
         ACTIVE.write().unwrap_or_else(|e| e.into_inner()).clear();
@@ -267,6 +269,7 @@ pub fn mount(taken: &[String]) -> Mounted {
     }
     crate::hud_layout::mount(&roots);
     ui_art::mount(&roots);
+    strings::mount(&roots);
     crate::engine_tables::mount(&roots);
     *ROOTS.write().unwrap_or_else(|e| e.into_inner()) = roots;
     *ACTIVE.write().unwrap_or_else(|e| e.into_inner()) = out.packs.clone();

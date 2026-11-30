@@ -1,0 +1,28 @@
+{
+  "command": "data.set",
+  "diff": {
+    "items": [
+      {
+        "after": [
+          "IND_ALPHA",
+          "Drueck START"
+        ],
+        "change": "added",
+        "item": "string:0x8455FF1F"
+      }
+    ],
+    "lines": [
+      "+schema = \"ob.strings/1.0\"",
+      "+",
+      "+[[string]]",
+      "+hash = \"0x8455FF1F\"",
+      "+label = \"IND_ALPHA\"",
+      "+text = \"Drueck START\""
+    ]
+  },
+  "exit": 0,
+  "format": 1,
+  "label": "English IND_ALPHA",
+  "ok": true,
+  "outcome": "dry_run"
+}

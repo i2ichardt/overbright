@@ -25,6 +25,10 @@ pub fn items(doc: &str, text: &str) -> Option<Vec<(String, String)>> {
         // One item per record and field.
         return crate::records::items(kind, text);
     }
+    if crate::strings::language_of_file(doc).is_some() {
+        // One item per string.
+        return crate::strings::items(text);
+    }
     if doc != store::FILE {
         return Some(vec![(WHOLE.into(), text.into())]);
     }
@@ -60,6 +64,9 @@ pub fn check(doc: &str, text: &str) -> Result<(), String> {
     if let Some(kind) = crate::records::kind_of_file(doc) {
         return crate::records::check(kind, text);
     }
+    if crate::strings::language_of_file(doc).is_some() {
+        return crate::strings::check(text);
+    }
     if doc == store::FILE {
         return MapMod::parse(text).map(|_| ()).map_err(|e| e.to_string());
     }
@@ -87,6 +94,9 @@ pub fn join(doc: &str, items: &[(String, String)]) -> Option<String> {
     }
     if let Some(kind) = crate::records::kind_of_file(doc) {
         return crate::records::join(kind, items);
+    }
+    if crate::strings::language_of_file(doc).is_some() && items.iter().all(|(k, _)| k.starts_with("string:")) {
+        return crate::strings::join(items);
     }
     if doc != store::FILE || items.iter().any(|(k, _)| k == WHOLE) {
         return match items {

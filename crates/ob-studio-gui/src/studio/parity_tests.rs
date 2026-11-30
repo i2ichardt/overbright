@@ -44,7 +44,7 @@ fn workspace(w: Workspace) -> Cli {
         Workspace::Extensions => Has(&["ext show", "ext install", "ext list", "ext on", "ext off", "ext remove"]),
         Workspace::Settings => WindowOnly("Studio's own settings: layout, units and the look of the window"),
         Workspace::Changes => Has(&["data show", "history show"]),
-        Workspace::Data => Has(&["data kinds", "data show", "data set", "data export", "data import", "dyno show", "dyno set", "dyno beyond"]),
+        Workspace::Data => Has(&["data kinds", "data show", "data set", "data export", "data import", "strings languages", "strings addlanguage", "strings export", "strings import", "dyno show", "dyno set", "dyno beyond"]),
     }
 }
 

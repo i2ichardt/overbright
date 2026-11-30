@@ -1,0 +1,12 @@
+{
+  "command": "data.set",
+  "error": {
+    "detail": "Text of row strings:0x00000005: the game has no such string: name it by its label to add one",
+    "kind": "failed",
+    "message": "Text of row strings:0x00000005: the game has no such string: name it by its label to add one",
+    "reason": "bad_value"
+  },
+  "exit": 1,
+  "format": 1,
+  "ok": false
+}

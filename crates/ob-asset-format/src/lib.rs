@@ -48,6 +48,7 @@ pub mod order;
 pub mod records;
 mod refusal;
 pub mod rules;
+pub mod strings;
 pub mod text;
 
 pub use refusal::Refusal;

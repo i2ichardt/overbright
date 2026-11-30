@@ -30,6 +30,9 @@ pub enum Support {
 /// §10).
 pub fn language_support(name: &str) -> Support {
     // prov: inferred game_assets.language_support
+    if is_added(name) {
+        return Support::Yes;
+    }
     match name.to_ascii_lowercase().as_str() {
         "english" | "french" | "german" | "italian" | "spanish" | "dutch" | "swedish" | "danish" => Support::Yes,
         "korean" => Support::No("its character map is not decoded"),
@@ -38,7 +41,20 @@ pub fn language_support(name: &str) -> Support {
     }
 }
 
-/// Whether `name` can be a language name in a path (letters and digits).
+/// Whether `name` can be a language name in a path (letters, digits and `_`).
 pub fn valid_language_name(name: &str) -> bool {
-    !name.is_empty() && name.len() <= 32 && name.bytes().all(|b| b.is_ascii_alphanumeric())
+    !name.is_empty() && name.len() <= 32 && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+}
+
+static ADDED: std::sync::RwLock<Vec<String>> = std::sync::RwLock::new(Vec::new());
+
+/// Records the languages mod packs add (names as listed, [`language_support`] says Yes for them): their strings
+/// are the pack's own and the engine shows them like the one-byte languages.
+pub fn set_added_languages(names: &[String]) {
+    *ADDED.write().unwrap_or_else(|e| e.into_inner()) = names.to_vec();
+}
+
+/// Whether `name` is a language a mod pack adds ([`set_added_languages`]).
+pub fn is_added(name: &str) -> bool {
+    ADDED.read().unwrap_or_else(|e| e.into_inner()).iter().any(|a| a.eq_ignore_ascii_case(name))
 }

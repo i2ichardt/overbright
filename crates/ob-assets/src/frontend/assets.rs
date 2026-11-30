@@ -97,16 +97,19 @@ impl Assets {
 
     /// Loads the front end with the text and fonts of `language`.
     pub fn load_for(root: &Path, language: &str) -> Result<Assets> {
+        // The packs' strings and fonts are read below: they are mounted first.
+        crate::mod_packs::ensure_mounted();
+        // A language a pack adds reads the English file and puts its own strings over it.
+        let source = crate::qol::setup::text_source(root, language);
         let mut assets = Assets {
             in_game: Default::default(),
             packages: Default::default(),
             textures: Default::default(),
             fonts: HashMap::new(),
-            strings: Strings::parse(&ob_core::game_fs::read(root, &ob_settings::qol::language::text_file_of(language))?)?,
+            strings: Strings::parse(&ob_core::game_fs::read(root, &ob_settings::qol::language::text_file_of(&source))?)?,
             track_map_failed: ob_core::failed_load::FailedLoads::new(TRACK_MAPS_FAILED),
         };
-        let files = asset_files(language);
-        crate::mod_packs::ensure_mounted();
+        let files = asset_files(&source);
         // Each file read, unpacked and parsed on its own thread; merged in
         // the list's order (the first of a name wins).
         enum Item {
@@ -183,6 +186,8 @@ impl Assets {
         }
         // The mod packs' fonts over the original's (docs/modding/hud-layout.md, "UI art").
         crate::mod_packs::ui_art::apply_fonts(&mut assets.fonts, language);
+        // And their strings (docs/modding/translations.md); no pack: nothing.
+        crate::mod_packs::strings::apply(&mut assets.strings, language, source.eq_ignore_ascii_case(language));
         Ok(assets)
     }
 

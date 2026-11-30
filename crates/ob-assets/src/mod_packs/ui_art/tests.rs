@@ -123,3 +123,18 @@ fn a_broken_texture_falls_back_to_the_weaker_pack_and_the_original() {
     mount(&[]);
     assert!(roots(Domain::Ui).is_empty(), "no pack: the native path");
 }
+
+#[test]
+fn a_languages_own_fonts_are_found_by_its_lower_case_key_and_only_for_it() {
+    let _l = super::super::test_lock();
+    let p = scratch("lang-fonts");
+    put(&p, "text/klingon/fonts/PIQAD.bin", &font_bytes("PIQAD", "PIQAD", 22, &[(65, 7)]));
+    mount(&[("p".into(), p)]);
+    let mut own = HashMap::new();
+    apply_fonts(&mut own, "Klingon");
+    assert_eq!(own[&bin_hash("PIQAD")].line_height, 22.0);
+    let mut other = HashMap::new();
+    apply_fonts(&mut other, "German");
+    assert!(other.is_empty(), "another language does not get it");
+    mount(&[]);
+}

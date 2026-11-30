@@ -1,0 +1,11 @@
+{
+  "command": "data.show",
+  "error": {
+    "kind": "usage",
+    "message": "--language: no language `Klingon`: use English",
+    "reason": "bad_language"
+  },
+  "exit": 2,
+  "format": 1,
+  "ok": false
+}

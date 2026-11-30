@@ -332,7 +332,7 @@ pub struct History {
 impl History {
     /// Open the history of the mod in `dir` (its documents: `docs`, file names inside it; its editor folder:
     /// `edir`), for writing when no other program has it, else read-only.
-    pub fn open(dir: &Path, edir: &Path, docs: &[&str], program: &str, disk: Arc<dyn Disk>) -> Result<History> {
+    pub fn open(dir: &Path, edir: &Path, docs: &[impl AsRef<str>], program: &str, disk: Arc<dyn Disk>) -> Result<History> {
         let access = match lock::try_take(edir, program)? {
             Ok(l) => Access::Write(l),
             Err(owner) => Access::ReadOnly(owner),
@@ -341,7 +341,7 @@ impl History {
             disk,
             dir: dir.to_path_buf(),
             edir: edir.to_path_buf(),
-            docs: docs.iter().map(|d| d.to_string()).collect(),
+            docs: docs.iter().map(|d| d.as_ref().to_string()).collect(),
             access,
             r: Replay::default(),
             files: State::new(),
@@ -357,12 +357,12 @@ impl History {
 
     /// Open the history of the mod in `dir` read-only, without taking its lock or writing anything (what a
     /// look or a dry run reads: the mod as its writer has it now, unsaved steps included).
-    pub fn open_read(dir: &Path, edir: &Path, docs: &[&str], disk: Arc<dyn Disk>) -> Result<History> {
+    pub fn open_read(dir: &Path, edir: &Path, docs: &[impl AsRef<str>], disk: Arc<dyn Disk>) -> Result<History> {
         let mut h = History {
             disk,
             dir: dir.to_path_buf(),
             edir: edir.to_path_buf(),
-            docs: docs.iter().map(|d| d.to_string()).collect(),
+            docs: docs.iter().map(|d| d.as_ref().to_string()).collect(),
             access: match lock::holder(edir) {
                 lock::Holder::Other(o) => Access::ReadOnly(o),
                 lock::Holder::Free | lock::Holder::ThisProcess => Access::Look,

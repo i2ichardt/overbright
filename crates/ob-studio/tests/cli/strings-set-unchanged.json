@@ -1,0 +1,8 @@
+{
+  "command": "data.set",
+  "exit": 0,
+  "format": 1,
+  "label": "English IND_ALPHA",
+  "ok": true,
+  "outcome": "unchanged"
+}

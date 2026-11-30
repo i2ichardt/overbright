@@ -28,6 +28,7 @@ pub mod hud;
 pub mod looks;
 pub mod ops;
 pub mod runs;
+pub mod strings;
 mod vcs;
 
 use std::collections::BTreeMap;
@@ -102,6 +103,8 @@ pub struct Env {
     /// The game's records of a kind (`car`, `part`, `preset`) as its files store them (no mod's overlay), from the
     /// game folder.
     pub records: Box<dyn Fn(&Path, &str) -> Result<Vec<Vec<u8>>, String>>,
+    /// The game's strings of a language (no mod's text), from the game folder.
+    pub texts: Box<dyn Fn(&Path, &str) -> Result<Vec<crate::strings::Original>, String>>,
     /// The game data the checks read, from the game folder.
     pub assets: Box<dyn Fn(&Path) -> Box<dyn MapAssets>>,
     /// How often an answer from the inbox is looked for.
@@ -126,6 +129,7 @@ impl Env {
             world: Box::new(|root, region| World::load(root, region).map_err(|e| format!("{e:#}"))),
             media: Box::new(|root| Box::new(crate::browser::media::GameMedia::new(root))),
             records: Box::new(|root, kind| crate::records::originals(root, kind)),
+            texts: Box::new(|root, language| crate::strings::originals(root, language)),
             assets: Box::new(|root| Box::new(GameAssets::new(root.to_path_buf()))),
             poll: Duration::from_millis(50),
             author: std::cell::RefCell::new(AUTHOR.to_string()),
@@ -244,6 +248,15 @@ fn dispatch(line: &args::Line, env: &Env) -> Done {
         | "runs.note" => with_mod(line, |m| runs::run(cmd.name, line, m)),
         "runs.replay" => with_mod(line, |m| runs::replay_check(line, env, m)),
         "data.kinds" | "data.show" => with_mod(line, |m| data::run(cmd.name, line, env, m)),
+        "data.set" if strings::is_strings(line) => with_mod(line, |m| strings::set(line, env, m)),
+        "data.import" | "data.export" if strings::is_strings(line) => fail(
+            USAGE,
+            "the strings have their own tables for translators: use `strings export` and `strings import` (CSV or PO)",
+        ),
+        "strings.languages" => with_mod(line, |m| strings::languages(line, env, m)),
+        "strings.addlanguage" => with_mod(line, |m| strings::add_language(line, env, m)),
+        "strings.export" => with_mod(line, |m| strings::export(line, env, m)),
+        "strings.import" => with_mod(line, |m| strings::import(line, env, m)),
         "data.set" | "data.import" if data::is_record_edit(line) => with_mod(line, |m| data::edit_records(line, env, m)),
         "dyno.show" => with_mod(line, |m| dyno::show(line, env, m)),
         "dyno.set" | "dyno.beyond" => with_mod(line, |m| data::edit_records(line, env, m)),
@@ -311,7 +324,7 @@ fn with_mod(line: &args::Line, f: impl FnOnce(&Mod) -> Done) -> Done {
 }
 
 fn open_read(m: &Mod) -> Result<(History, MapMod), Done> {
-    let h = History::open_read(&m.dir, &m.edir, crate::MOD_DOCS, Arc::new(disk::Real))
+    let h = History::open_read(&m.dir, &m.edir, &crate::mod_docs(&m.dir), Arc::new(disk::Real))
         .map_err(|e| fail(FAILED, format!("{}: {e}", m.dir.display())))?;
     let map = read_map(&h)?;
     Ok((h, map))
@@ -423,9 +436,9 @@ fn try_edit(line: &args::Line, cmd: &Command, env: &Env, m: &Mod) -> Result<Done
     let region = line.flag("region").unwrap_or(REGION).to_string();
     // A dry run only reads; an edit takes the mod for writing, unless another program has it.
     let mut h = if dry {
-        History::open_read(&m.dir, &m.edir, crate::MOD_DOCS, Arc::new(disk::Real))
+        History::open_read(&m.dir, &m.edir, &crate::mod_docs(&m.dir), Arc::new(disk::Real))
     } else {
-        History::open(&m.dir, &m.edir, crate::MOD_DOCS, &env.author.borrow(), Arc::new(disk::Real))
+        History::open(&m.dir, &m.edir, &crate::mod_docs(&m.dir), &env.author.borrow(), Arc::new(disk::Real))
     }
     .map_err(|e| fail(FAILED, format!("{}: {e}", m.dir.display())))?;
     let before = h.doc(store::FILE).unwrap_or_default().to_string();

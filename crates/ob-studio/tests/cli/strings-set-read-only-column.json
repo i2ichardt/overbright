@@ -1,0 +1,11 @@
+{
+  "command": "data.set",
+  "error": {
+    "kind": "usage",
+    "message": "--field: `label` cannot be changed here: only `text` can (see `data show --kind strings`)",
+    "reason": "bad_column"
+  },
+  "exit": 2,
+  "format": 1,
+  "ok": false
+}

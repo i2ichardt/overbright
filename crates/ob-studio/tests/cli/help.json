@@ -1698,7 +1698,14 @@
     },
     {
       "command": "data.kinds",
-      "flags": [],
+      "flags": [
+        {
+          "flag": "--language",
+          "label": "Strings only: the language (default the one the game is set to)",
+          "needed": false,
+          "type": "text"
+        }
+      ],
       "kind": "read",
       "summary": "The kinds of records the Data grid shows, with their columns and how many rows the mod's view has",
       "words": "data kinds"
@@ -1708,8 +1715,14 @@
       "flags": [
         {
           "flag": "--kind",
-          "label": "The kind: placement, race or car (the game's car records)",
+          "label": "The kind: placement, race, car (the game's car records) or strings (the game's texts)",
           "needed": true,
+          "type": "text"
+        },
+        {
+          "flag": "--language",
+          "label": "Strings only: the language (default the one the game is set to)",
+          "needed": false,
           "type": "text"
         },
         {
@@ -1752,13 +1765,19 @@
       "flags": [
         {
           "flag": "--kind",
-          "label": "The kind: placement, race or car (the game's car records)",
+          "label": "The kind: placement, race, car (the game's car records) or strings (the game's texts)",
           "needed": true,
           "type": "text"
         },
         {
+          "flag": "--language",
+          "label": "Strings only: the language (default the one the game is set to)",
+          "needed": false,
+          "type": "text"
+        },
+        {
           "flag": "--row",
-          "label": "The row's key, as `data show` gives it",
+          "label": "The row's key, as `data show` gives it (a string: its 0x hash, or a label the game lacks to add one)",
           "needed": true,
           "type": "text"
         },
@@ -1908,6 +1927,79 @@
       "kind": "edit",
       "summary": "Bring a CSV file (as `data export` writes it) back as cell edits, each checked like `data set`, as one undo step; refuses the whole file when a cell is refused",
       "words": "data import"
+    },
+    {
+      "command": "strings.languages",
+      "flags": [],
+      "kind": "read",
+      "summary": "The languages the game can start in: the game's own files and the languages mods add, which one the game is set to, and how many strings this mod gives in each",
+      "words": "strings languages"
+    },
+    {
+      "command": "strings.addlanguage",
+      "flags": [
+        {
+          "flag": "--name",
+          "label": "The language's name: letters, digits and _, starting with a letter (Klingon)",
+          "needed": true,
+          "type": "text"
+        }
+      ],
+      "kind": "edit",
+      "summary": "Add a language to the mod (one undo step): its manifest, so the launcher offers it; its strings start as the English ones and are changed with `data set --kind strings` or `strings import`",
+      "words": "strings addlanguage"
+    },
+    {
+      "command": "strings.export",
+      "flags": [
+        {
+          "flag": "--to",
+          "label": "The CSV or PO file to write (never inside the game's folder)",
+          "needed": true,
+          "type": "text"
+        },
+        {
+          "flag": "--language",
+          "label": "The language (default the one the game is set to)",
+          "needed": false,
+          "type": "text"
+        },
+        {
+          "flag": "--changed",
+          "label": "Only the strings this mod gives (default every string)",
+          "needed": false,
+          "type": "bool"
+        }
+      ],
+      "kind": "run",
+      "summary": "Write a language's strings as a translator's table: CSV (hash, label, original, text) or, for a `.po` file, PO; with the original's text beside the mod's",
+      "words": "strings export"
+    },
+    {
+      "command": "strings.import",
+      "flags": [
+        {
+          "flag": "--from",
+          "label": "The CSV or PO file to read",
+          "needed": true,
+          "type": "text"
+        },
+        {
+          "flag": "--language",
+          "label": "The language (default the one the game is set to)",
+          "needed": false,
+          "type": "text"
+        },
+        {
+          "flag": "--keep-empty",
+          "label": "Keep a line with no text as a blank string instead of leaving it out",
+          "needed": false,
+          "type": "bool"
+        }
+      ],
+      "kind": "edit",
+      "summary": "Bring a translator's table (CSV or PO, as `strings export` writes it) back as the mod's texts, one undo step; a line with no text is untranslated and left out, a fuzzy PO entry too; refuses the whole file when a line is refused",
+      "words": "strings import"
     },
     {
       "command": "browser.search",

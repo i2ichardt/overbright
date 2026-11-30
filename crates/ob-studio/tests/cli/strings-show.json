@@ -1,0 +1,76 @@
+{
+  "columns": [
+    {
+      "editable": false,
+      "field": "label",
+      "label": "Label",
+      "type": "text"
+    },
+    {
+      "editable": true,
+      "field": "text",
+      "label": "Text",
+      "type": "text"
+    }
+  ],
+  "command": "data.show",
+  "count": 3,
+  "exit": 0,
+  "format": 1,
+  "kind": "strings",
+  "ok": true,
+  "rows": [
+    {
+      "cells": {
+        "label": {
+          "from": "original",
+          "original": null,
+          "text": "IND_ALPHA",
+          "yours": false
+        },
+        "text": {
+          "from": "original",
+          "original": null,
+          "text": "Press START",
+          "yours": false
+        }
+      },
+      "key": "strings:0x8455FF1F"
+    },
+    {
+      "cells": {
+        "label": {
+          "from": "original",
+          "original": null,
+          "text": "IND_BRAVO",
+          "yours": false
+        },
+        "text": {
+          "from": "original",
+          "original": null,
+          "text": "Line one\nLine, \"two\"",
+          "yours": false
+        }
+      },
+      "key": "strings:0x846B23F3"
+    },
+    {
+      "cells": {
+        "label": {
+          "from": "original",
+          "original": null,
+          "text": "IND_CHARLIE",
+          "yours": false
+        },
+        "text": {
+          "from": "original",
+          "original": null,
+          "text": "Back",
+          "yours": false
+        }
+      },
+      "key": "strings:0x81685E91"
+    }
+  ],
+  "total": 3
+}

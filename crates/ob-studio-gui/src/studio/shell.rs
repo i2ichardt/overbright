@@ -163,6 +163,8 @@ pub struct Studio {
     /// The game's records of each record kind (the Data page's Cars, Parts and Preset cars), read once per game
     /// folder.
     record_originals: Vec<(std::path::PathBuf, &'static str, std::sync::Arc<Vec<Vec<u8>>>)>,
+    /// The game's strings of the language in use (read once per game folder and language).
+    pub(crate) text_originals: Option<(std::path::PathBuf, String, std::sync::Arc<Vec<ob_studio::strings::Original>>)>,
     /// The sound output of the Browser's Play button: opened by the first click, never before.
     pub(super) player: Option<ob_studio::player::Player>,
     /// The Runs workspace's list.
@@ -272,6 +274,7 @@ impl Studio {
             hud: hud::Page::new(),
             game: None,
             record_originals: Vec::new(),
+            text_originals: None,
             player: None,
             runs: Default::default(),
             new_mod: None,
@@ -1186,7 +1189,7 @@ impl Studio {
                 let mut h = ob_studio::history::History::open(
                     &dir,
                     &ob_map::tools::map::store::editor_dir(&self.maps, &folder),
-                    ob_studio::MOD_DOCS,
+                    &ob_studio::mod_docs(&dir),
                     ob_studio::history::STUDIO,
                     std::sync::Arc::new(ob_studio::history::disk::Real),
                 )?;
@@ -1742,6 +1745,18 @@ impl Studio {
     /// The rows of `kind` for the Data page: the Changes page's, or for a kind of the game's own records the
     /// originals with this mod's overlay (`records/<kind>.toml`) on them.
     fn data_rows(&mut self, kind: &str) -> Vec<ob_studio::changes::Row> {
+        if kind == ob_studio::strings::KIND {
+            let (Some(folder), Some((language, originals))) = (self.open_mod().map(|m| m.folder.clone()), self.texts_of()) else {
+                return Vec::new();
+            };
+            let path = self.maps.join(&folder).join(ob_studio::strings::file_of(&language));
+            let mine = ob_studio::strings::read(&std::fs::read_to_string(path).unwrap_or_default()).unwrap_or_default();
+            let key = ob_assets::mod_packs::strings::key_of(&language);
+            ob_assets::mod_packs::ensure_mounted();
+            let layers = ob_assets::mod_packs::strings::layers(&key);
+            let above = layers.iter().position(|l| l.0 == folder).map_or(Vec::new(), |i| layers[i + 1..].to_vec());
+            return ob_studio::strings::rows(&originals, &mine, &above);
+        }
         let Some(kind) = ob_studio::records::kind(kind) else {
             return self.changes.data().map(|d| d.rows.clone()).unwrap_or_default();
         };
@@ -1751,6 +1766,38 @@ impl Studio {
         let path = self.maps.join(&folder).join(ob_studio::records::file_of(kind));
         let text = std::fs::read_to_string(path).unwrap_or_default();
         ob_studio::records::rows_from_text(kind, &originals, &text)
+    }
+
+    /// The language the strings tab works in (the one the game is set to) and the game's strings of it.
+    fn texts_of(&mut self) -> Option<(String, std::sync::Arc<Vec<ob_studio::strings::Original>>)> {
+        let root = self.game.get_or_insert_with(ob_assets::qol::setup::game_root).clone()?;
+        let language = ob_assets::qol::setup::language_in_use(&root);
+        if let Some((r, l, v)) = &self.text_originals
+            && *r == root
+            && *l == language
+        {
+            return Some((language, v.clone()));
+        }
+        let v = std::sync::Arc::new(ob_studio::strings::originals(&root, &language).ok()?);
+        self.text_originals = Some((root, language.clone(), v.clone()));
+        Some((language, v))
+    }
+
+    /// Strings cells written in the mod's history as one undo step.
+    fn data_strings(&mut self, edits: &[ob_studio::data::CellEdit], label: &str, refused: &str) {
+        let Some(folder) = self.open_mod().map(|m| m.folder.clone()) else { return };
+        let Some((language, originals)) = self.texts_of() else {
+            self.data.note = Some(format!("{refused}: {}", words::t(words::GAME_FOLDER_NOT_SET)));
+            return;
+        };
+        let session = self.editor.as_mut().and_then(|h| h.app.state.as_mut()).map(|s| &mut s.session);
+        let done = self.changes.edit_strings(session, &folder, &language, &originals, edits, label);
+        self.data.note = Some(match done {
+            Ok(l) => format!("{l} · {}", words::t(words::TAKES_IT_BACK)),
+            Err(e) => format!("{refused}: {e}"),
+        });
+        self.changes.load(&folder);
+        self.data_reload();
     }
 
     /// The game's records of `kind` as its files store them (read once per game folder).
@@ -1785,6 +1832,12 @@ impl Studio {
     /// Write `text` in a cell of the Data page as one undo step: in the editor session that writes the mod when
     /// World or Races has it open, else (races only; props need World's loaded city) in the mod's history.
     pub fn data_edit(&mut self, kind: &'static str, key: &str, field: &'static str, text: &str) {
+        if kind == ob_studio::strings::KIND {
+            let edits = [ob_studio::data::CellEdit { key: key.to_string(), field, text: text.to_string() }];
+            let language = self.texts_of().map(|t| t.0).unwrap_or_default();
+            let label = ob_studio::strings::label(&language, &edits);
+            return self.data_strings(&edits, &label, words::t(words::NOT_CHANGED));
+        }
         if let Some(kind) = ob_studio::records::kind(kind) {
             let edits = [ob_studio::data::CellEdit { key: key.to_string(), field, text: text.to_string() }];
             let label = ob_studio::records::label(kind, &edits);
@@ -1825,6 +1878,9 @@ impl Studio {
 
     /// Several cells of the Data page as one undo step (a fill, a paste, an import).
     fn data_cells(&mut self, kind: &'static str, edits: &[ob_studio::data::CellEdit], label: &str, refused: &str) {
+        if kind == ob_studio::strings::KIND {
+            return self.data_strings(edits, label, refused);
+        }
         if let Some(kind) = ob_studio::records::kind(kind) {
             return self.data_records(kind, edits, label, refused);
         }
@@ -1848,6 +1904,9 @@ impl Studio {
 
     /// Write the shown table as CSV.
     fn data_export(&mut self) {
+        if self.data.kind == ob_studio::strings::KIND {
+            return self.strings_export();
+        }
         let (Some(file), Some(g)) = (self.data_table_file(), self.data.grid.as_ref()) else { return };
         let game = self.game.clone().flatten();
         self.data.note = Some(match ob_studio::data::export_file(g, &file, game.as_deref()) {
@@ -1858,6 +1917,9 @@ impl Studio {
 
     /// Bring the table's file back as edits.
     fn data_import(&mut self) {
+        if self.data.kind == ob_studio::strings::KIND {
+            return self.strings_import();
+        }
         let Some(file) = self.data_table_file() else { return };
         if !file.is_file() {
             self.data.note = Some(words::t(words::NO_TABLE_FILE_YET).into());
@@ -1871,6 +1933,75 @@ impl Studio {
             }
         };
         self.data_ask(ask);
+    }
+
+    /// The translator's tables of the strings tab: `strings-<language>.csv` and `.po` in the mod's reference folder.
+    fn strings_tables(&mut self) -> Option<(String, std::path::PathBuf, std::path::PathBuf)> {
+        let folder = self.open_mod()?.folder.clone();
+        let (language, _) = self.texts_of()?;
+        let dir = ob_studio::browser::gltf::reference_dir(&self.maps.join(folder));
+        let key = ob_assets::mod_packs::strings::key_of(&language);
+        Some((language, dir.join(format!("strings-{key}.csv")), dir.join(format!("strings-{key}.po"))))
+    }
+
+    /// Write the strings as both translators' tables: every string with the original beside this mod's text.
+    fn strings_export(&mut self) {
+        let (Some(folder), Some((language, csv, po)), Some((_, originals))) =
+            (self.open_mod().map(|m| m.folder.clone()), self.strings_tables(), self.texts_of())
+        else {
+            return;
+        };
+        let mine = std::fs::read_to_string(self.maps.join(folder).join(ob_studio::strings::file_of(&language)))
+            .ok()
+            .and_then(|t| ob_studio::strings::read(&t).ok())
+            .unwrap_or_default();
+        let lines = ob_studio::strings::lines(&originals, &mine, false);
+        let key = ob_assets::mod_packs::strings::key_of(&language);
+        let done = (|| -> std::io::Result<()> {
+            if let Some(d) = csv.parent() {
+                std::fs::create_dir_all(d)?;
+            }
+            ob_core::platform::fs::write_atomic(&csv, ob_studio::strings::export(&lines, &key, false).as_bytes(), false)?;
+            ob_core::platform::fs::write_atomic(&po, ob_studio::strings::export(&lines, &key, true).as_bytes(), false)
+        })();
+        self.data.note = Some(match done {
+            Ok(()) => format!("{} {} · {}", words::t(words::TABLE_WRITTEN_TO), csv.display(), po.display()),
+            Err(e) => format!("{}: {e}", words::t(words::NOT_EXPORTED)),
+        });
+    }
+
+    /// Bring a translator's table back (the newer of the two files) as one undo step.
+    fn strings_import(&mut self) {
+        let Some((language, csv, po)) = self.strings_tables() else { return };
+        let newest = [&po, &csv]
+            .into_iter()
+            .filter_map(|p| Some((std::fs::metadata(p).ok()?.modified().ok()?, p)))
+            .max_by_key(|x| x.0)
+            .map(|x| x.1.clone());
+        let Some(file) = newest else {
+            self.data.note = Some(words::t(words::NO_TABLE_FILE_YET).into());
+            return;
+        };
+        let (Some(folder), Some((_, originals))) = (self.open_mod().map(|m| m.folder.clone()), self.texts_of()) else { return };
+        let mine = std::fs::read_to_string(self.maps.join(folder).join(ob_studio::strings::file_of(&language)))
+            .ok()
+            .and_then(|t| ob_studio::strings::read(&t).ok())
+            .unwrap_or_default();
+        let got = std::fs::read(&file)
+            .map_err(|e| e.to_string())
+            .and_then(|b| ob_studio::strings::import(&String::from_utf8_lossy(&b), ob_studio::strings::is_po(&file.to_string_lossy()), false));
+        match got {
+            Ok(got) => {
+                let edits = ob_studio::strings::edits_of(&got, &mine, &originals);
+                if edits.is_empty() {
+                    self.data.note = Some(words::t(words::NOTHING_TO_CHANGE).into());
+                } else {
+                    let label = format!("{} {} ({})", words::t(words::IMPORT_TABLE), words::t(words::LABEL_STRINGS), edits.len());
+                    self.data_strings(&edits, &label, words::t(words::NOT_IMPORTED));
+                }
+            }
+            Err(e) => self.data.note = Some(format!("{}: {e}", words::t(words::NOT_IMPORTED))),
+        }
     }
 
     /// A Data row's entry on the Changes page.
