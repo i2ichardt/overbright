@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "words.schema.json",
+  "title": "Overbright asset format: the tools' words in a language (ob.words)",
+  "description": "text.md section 3.10. text/<language>/words.toml: the English text of a tool word to its text in the language.",
+  "type": "object",
+  "properties": {
+    "schema": { "type": "string", "pattern": "^ob\\.words/1\\.[0-9]+$" },
+    "words": {
+      "type": "object",
+      "additionalProperties": { "type": "string", "minLength": 1, "maxLength": 400 }
+    }
+  },
+  "required": ["schema"],
+  "additionalProperties": false
+}

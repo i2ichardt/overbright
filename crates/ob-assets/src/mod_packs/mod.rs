@@ -127,6 +127,11 @@ pub fn root_of(id: &str) -> Option<PathBuf> {
     ROOTS.read().unwrap_or_else(|e| e.into_inner()).iter().find(|r| r.0 == id).map(|r| r.1.clone())
 }
 
+/// The mounted packs' ids and folders, weakest first.
+pub fn roots() -> Vec<(String, PathBuf)> {
+    ROOTS.read().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
 /// The texture folders of the mounted packs (the world's, or the cars' with `car`), the strongest pack first. None
 /// mounted: empty.
 pub fn texture_dirs(car: bool) -> Vec<PathBuf> {
@@ -215,6 +220,7 @@ pub fn mount(taken: &[String]) -> Mounted {
             log::warn!("mod packs clash: {} more not listed", clashes.len() - 20);
         }
     }
+    crate::hud_layout::mount(&roots);
     *ROOTS.write().unwrap_or_else(|e| e.into_inner()) = roots;
     *ACTIVE.write().unwrap_or_else(|e| e.into_inner()) = out.packs.clone();
     out
@@ -286,7 +292,7 @@ pub fn materialize(p: &modpack::Installed) -> Result<PathBuf, String> {
     let tmp = cache.join("mod-packs").join(format!(".tmp-{}-{}", p.id, ob_core::unique_tag()));
     let _ = std::fs::remove_dir_all(&tmp);
     let wanted = |path: &str| {
-        path == store::FILE || ["textures/", "world/", "races/", "cars/", "global/"].iter().any(|d| path.starts_with(d))
+        path == store::FILE || ["textures/", "world/", "races/", "cars/", "global/", "frontend/", "text/"].iter().any(|d| path.starts_with(d))
     };
     let mut total = 0u64;
     let r = (|| -> Result<(), String> {

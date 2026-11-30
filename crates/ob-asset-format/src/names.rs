@@ -171,6 +171,7 @@ pub const KINDS: &[&str] = &[
     "fe-package",
     "fe-object",
     "font",
+    "hud-layout",
     "language",
     "string",
     "credits",

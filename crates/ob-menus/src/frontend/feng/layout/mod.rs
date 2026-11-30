@@ -44,6 +44,28 @@ fn feng_debug() -> bool {
     false
 }
 
+/// A mod pack's HUD layout changes for this package's objects, by object index (`ob_assets::hud_layout`). Empty with
+/// no layout in force, so the native path reads nothing.
+struct Adjusts(Vec<Option<crate::hud_layout::Adjust>>);
+
+impl Adjusts {
+    fn of(package: &Package) -> Adjusts {
+        let Some(layout) = crate::hud_layout::current() else { return Adjusts(Vec::new()) };
+        let Some(entries) = layout.of(package.name.trim_end_matches(".fng")) else { return Adjusts(Vec::new()) };
+        let ids: Vec<u32> = package.objects.iter().map(|o| o.guid).collect();
+        crate::hud_layout::report_unknown(&package.name, entries, &ids);
+        Adjusts(package.objects.iter().map(|o| entries.get(&o.guid).copied().filter(|a| !a.is_identity())).collect())
+    }
+
+    fn get(&self, i: usize) -> Option<&crate::hud_layout::Adjust> {
+        self.0.get(i).and_then(Option::as_ref)
+    }
+
+    fn hides(&self, i: usize) -> bool {
+        self.get(i).is_some_and(|a| a.hidden)
+    }
+}
+
 /// The package's quads at `now` ms, back to front.
 ///
 /// The FEng renderer (0x52C5E0 → 0x51B7F0 / 0x51B850 → 0x5370B0): each
@@ -68,6 +90,7 @@ pub fn layout(assets: &Assets, package: &Package, state: &ScreenState, now: f32)
         cache: std::cell::RefCell::new(vec![None; package.objects.len()]),
     };
     let mut placed: Vec<Option<Placed>> = vec![None; package.objects.len()];
+    let adj = Adjusts::of(package);
     // A hidden object's transform, colour and keys are read only by the
     // mouse's hit tests (`mouse::record_hidden`): without them (no frame
     // recording) only its `hidden` and `root` are worked out, for its
@@ -83,6 +106,7 @@ pub fn layout(assets: &Assets, package: &Package, state: &ScreenState, now: f32)
         parents: &[Option<usize>],
         placed: &mut Vec<Option<Placed>>,
         full: bool,
+        adj: &Adjusts,
     ) -> Placed {
         if let Some(p) = placed[i] {
             return p;
@@ -92,10 +116,10 @@ pub fn layout(assets: &Assets, package: &Package, state: &ScreenState, now: f32)
             let parent = parents[i].filter(|_| depth < 16);
             let shut = match parent {
                 Some(g) => {
-                    let up = place(g, depth + 1, package, state, attrs, parents, placed, full);
-                    (up.hidden || up.color[3] == 0 || hidden(o, state)).then_some(up.root)
+                    let up = place(g, depth + 1, package, state, attrs, parents, placed, full, adj);
+                    (up.hidden || up.color[3] == 0 || hidden(o, state) || adj.hides(i)).then_some(up.root)
                 }
-                None => hidden(o, state).then_some(i),
+                None => (hidden(o, state) || adj.hides(i)).then_some(i),
             };
             if let Some(root) = shut {
                 let p = Placed {
@@ -129,6 +153,13 @@ pub fn layout(assets: &Assets, package: &Package, state: &ScreenState, now: f32)
             size.x = s.x;
             size.y = s.y;
         }
+        // A mod pack's HUD layout (`hud_layout`), on top of the package's own values; none: untouched.
+        if let Some(m) = adj.get(i) {
+            position.x += m.dx;
+            position.y += m.dy;
+            size.x *= m.scale;
+            size.y *= m.scale;
+        }
         let rotation = state.angle.get(&o.hash).map_or_else(|| a.rotation(), |&r| Quat::from_rotation_z(r));
         let own = state.color.get(&o.hash).copied().unwrap_or_else(|| a.color()).map(|c| (c * 255.0).round() as i32);
         let local = local_matrix(size, a.pivot(), rotation, position);
@@ -136,7 +167,7 @@ pub fn layout(assets: &Assets, package: &Package, state: &ScreenState, now: f32)
         let parent = parents[i].filter(|_| depth < 16);
         let p = match parent {
             Some(g) => {
-                let up = place(g, depth + 1, package, state, attrs, parents, placed, full);
+                let up = place(g, depth + 1, package, state, attrs, parents, placed, full, adj);
                 let color = std::array::from_fn(|k| (own[k] * up.color[k] + 0x80) >> 8);
                 // 0x51B850: own z + the parent's world z.
                 let z = position.z + up.world.w_axis.z;
@@ -144,7 +175,7 @@ pub fn layout(assets: &Assets, package: &Package, state: &ScreenState, now: f32)
                 Placed {
                     world: up.world * local,
                     color,
-                    hidden: up.hidden || up.color[3] == 0 || hidden(o, state),
+                    hidden: up.hidden || up.color[3] == 0 || hidden(o, state) || adj.hides(i),
                     z,
                     key: up.key * key,
                     queue_z,
@@ -154,7 +185,7 @@ pub fn layout(assets: &Assets, package: &Package, state: &ScreenState, now: f32)
             None => Placed {
                 world: local,
                 color: own,
-                hidden: hidden(o, state),
+                hidden: hidden(o, state) || adj.hides(i),
                 z: position.z,
                 key,
                 queue_z: a.pivot().z + position.z,
@@ -172,7 +203,7 @@ pub fn layout(assets: &Assets, package: &Package, state: &ScreenState, now: f32)
     let mut queued: Vec<(f32, f32, usize, std::ops::Range<usize>)> = Vec::new();
     let mut all: Vec<Quad> = Vec::new();
     for (i, o) in package.objects.iter().enumerate() {
-        let p = place(i, 0, package, state, &attrs, &index.parents, &mut placed, full);
+        let p = place(i, 0, package, state, &attrs, &index.parents, &mut placed, full, &adj);
         // 0x51A970: nothing with alpha 0 is queued, nor what its view
         // transform (0x504B50) puts at z <= 0 (0x51A9D0 against 0.0 at
         // 0x7D7D3C; a NaN passes). The view matrix is the identity

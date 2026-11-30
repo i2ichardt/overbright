@@ -375,7 +375,8 @@ get exactly what it gets from the original files today:
 | The minimap's calibration per track | career data ([career.md](career.md)) | The HUD mod changes these (§4). |
 | Placement on screens wider than 4:3 | engine code: `crates/ob-menus/src/frontend/enh/widescreen.rs:38` | An Overbright rule; nothing moves at 4:3. |
 
-HUD layout as data with anchors is an extension point (§9), not part of 1.0.
+A pack changes the HUD through `ob.hud-layout/1.0` (§3.6); the native placement stays the default. Anchors (left,
+centre, right × top, middle, bottom) are an extension point (§9), not part of 1.0.
 
 ### 3.5 Garage platforms and environment maps
 
@@ -399,6 +400,43 @@ The solids (DISC01–03, BACKDROP, BACKDROP_FLOOR, PLATFORMBASE) follow [meshes.
 the six environment faces (named `XPOS` … `ZNEG` and found by name hash in the unit, `crates/ob-formats/src/formats/magazines.rs:83`)
 and the texture animation follow [textures.md](textures.md). `FRONTEND/FRONTA.BUN` is empty (0 bytes): the
 residual records it.
+
+### 3.6 HUD layout (`ob.hud-layout/1.0`)
+
+A pack's `frontend/ui/hud-layout.toml` changes single HUD objects on top of the package's own values. The user page
+is [docs/modding/hud-layout.md](../hud-layout.md).
+
+```toml
+schema = "ob.hud-layout/1.0"
+
+[object."HUD_SingleRace/0x0000AB12"]   # <PACKAGE>/0x<ID>: the package name without .fng, the object's id (OP word 0)
+dx = 12.0          # canvas pixels added to the object's position
+dy = -8.0
+scale = 1.25       # multiplies the object's size, so its children's too
+hidden = false     # true: the object and its children are not drawn
+```
+
+| Field | Type | Unit | Req. | Default | Meaning |
+|---|---|---|---|---|---|
+| `schema` | string | – | yes | – | `ob.hud-layout/1.0` |
+| `object` | table of tables | – | no | empty | Key `<PACKAGE>/0x<ID>` (`fe-object` key of §2 with the package first): `[A-Za-z0-9_]{1,59}`, `/0x`, up to 8 hex digits. |
+| `dx`, `dy` | number | canvas pixel | no | 0 | Within ±4096. The canvas is the package's own 640 × 480; on wider screens the element's place strip moves with it as without a layout. |
+| `scale` | number | factor | no | 1 | From 0.05 to 20. |
+| `hidden` | bool | – | no | false | |
+
+Rules, as the engine applies them:
+
+- The file is read from every mounted pack, weakest first; a stronger pack's entry for an object replaces a weaker
+  pack's whole entry (the entry, not its fields). No pack, or no file, is the native layout: the engine reads nothing
+  and the quads are bit for bit those of the package alone, which a test holds (an entry that names every object and
+  changes none draws the same quads as no file).
+- The change is applied where the package's objects are placed, after the screen's own code set position and size, so
+  it holds through every script and every HUD update.
+- A file larger than 1 MiB, with another `schema`, or that is not TOML is not used at all; the log names the pack and
+  the reason and the HUD keeps its own layout. A wrong entry (bad key, a value out of range, an unknown field) is left
+  out alone, named in the log. An entry whose id is no object of its package is not used and is logged once per
+  package.
+- The file does not change the game's behaviour: only where and how big objects are drawn, and whether.
 
 ## 4. Layering
 
@@ -517,11 +555,9 @@ each); it is reported for the base set and not an error.
 
 - Minor versions add optional fields: names for the open words when they are traced (`Sb`, `PkHd` word 3, `Targ`,
   the font header words), and the layering of §4's extension point (`ob.fe-package/1.1`).
-- **HUD layout extension point**: a later kind `ob.hud-layout` in `frontend/ui/hud-layout.toml`, keyed by
-  `fe-object:<PACKAGE>/0xID` of top-level HUD objects, giving an anchor (left, centre, right × top, middle,
-  bottom) and an offset in canvas pixels. Absent means the engine's built-in placement (§3.4), so a base set
-  never contains it and native placement is unchanged. Reserved: there is no pack form of it in 1.0 (package
-  overrides are refused, `MRG.3`, §4; `OB_` extension names are Overbright's own, conventions §9).
+- **HUD layout**: `ob.hud-layout/1.0` (§3.6) gives offsets, sizes and visibility; a base set never contains it, so
+  native placement is unchanged. A later minor version may add an anchor (left, centre, right × top, middle,
+  bottom) so a layout holds on every screen shape. Package overrides stay refused (`MRG.3`, §4).
 - New screens (packages a pack adds) need engine code and are not planned.
 
 ## 10. Open points

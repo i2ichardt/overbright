@@ -39,6 +39,7 @@ of the music caption, which are built into the executable (`crates/ob-formats/sr
 
 ```text
 text/<language>/
+  words.toml                  ob.words         words:<language>   (the tools' own words, §3.10)
   language.toml               ob.language      language:<language>
   strings.toml                ob.strings       string:0xHASH   (resolved in the active language, §3.8)
   charmap.bin                 charmap_region   the original's character map (imported languages)
@@ -298,6 +299,26 @@ as one texture set of the `frontend/` unit ([textures.md](textures.md)), not spl
 unit for pictures is `text/<language>/textures/`: texture sets a pack adds for one language (the glyph pages of
 its fonts, translated menu art) and that load only with it. Imported base sets leave it empty. Texture keys there
 resolve before the shared sets of the same hash while that language is active.
+
+### 3.10 Tool words (`ob.words/1.0`)
+
+The words of Overbright's own tools (the launcher's, the editor's, Studio's buttons and lines; docs/STYLE.md) are
+not the game's strings. A pack translates them with `text/<language>/words.toml`; the user page is
+[docs/modding/translations.md](../translations.md).
+
+```toml
+schema = "ob.words/1.0"
+
+[words]
+"Back" = "Zurück"
+"Create" = "Erstellen"
+```
+
+The key is the English text of the word as the tool shows it; the value is the text in the language (1 to 400 bytes,
+no NUL). The language is the game's (§3.8); packs are read weakest first and the stronger wins per word. A word the
+table lacks shows in English, a language with no file is all English, and a file that is not TOML, has another
+`schema` or exceeds 1 MiB is not used (the log names the pack). English has no file: its words are the keys. No
+translation is shipped, and none is made by machine. A string table of the game (§3.2) is unchanged by it.
 
 ## 4. Layering
 

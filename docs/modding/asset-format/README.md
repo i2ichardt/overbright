@@ -116,8 +116,10 @@ references (by name or hash) resolve in the referencing unit by the engine's ori
 | `track`, `track-map` | `ob.tracks/1.0`, `ob.track-maps/1.0` | `track:<n>`, `track-map:<n>` | [career.md](career.md) |
 | – | `ob.magazines/1.0` | `<kind>:<name or 0xHASH>` | [career.md](career.md) |
 | `fe-package`, `fe-object` | `ob.fe-package/1.0` | `fe-package:<NAME>`; `fe-object:<NAME>/0xID` | [ui.md](ui.md) |
+| `hud-layout` | `ob.hud-layout/1.0` (packs) | `hud-layout:<PACKAGE>/0xID` | [ui.md](ui.md) |
 | `font` | `ob.font/1.0` | `font:<name>` (no case; the language's fonts first) | [ui.md](ui.md) |
 | `language`, `string` | `ob.language/1.0`, `ob.strings/1.0` | `language:<language>`; `string:0xHASH` (in the active language) | [text.md](text.md) |
+| – | `ob.words/1.0` (packs) | `words:<language>` (one English text → one text) | [text.md](text.md) |
 | – | `ob.credits/1.0`, `ob.legal-text/1.0`, `ob.memcard-text/1.0`, `ob.subtitles/1.0` | `credits:<language>/<FILE>`, `legal-text:<language>/<FILE>`, `memcard-text:<language>`, `subtitles:<NAME>` | [text.md](text.md) |
 | `sound-bank`, `sound`, `sound-event` | `ob.sound-bank/1.0` | `<DIR>/<STEM>` (`IG_GLOBAL/ENV_COMMON_MB`), `…/<slot>`, `…/<EVENT>` (file names: no case) | [audio.md](audio.md) |
 | `engine-recording` | `ob.engine-recording/1.0` | file stem (no case) | [audio.md](audio.md) |

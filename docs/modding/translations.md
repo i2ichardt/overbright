@@ -1,0 +1,29 @@
+# Translating the tools' words
+
+The buttons and lines of Overbright's own tools (launcher, map editor, Studio) are written in English. A mod pack can
+bring a translation for a language; nothing is translated by machine and no translation is shipped with Overbright.
+
+## Make one
+
+1. In your pack's folder make `text/<language>/words.toml`, where `<language>` is the game's language in lower
+   case (`german`, `french`, `spanish`, …). The tools use the language the game is set to.
+2. List the words. The key is the English text exactly as the tool shows it.
+
+```toml
+schema = "ob.words/1.0"
+
+[words]
+"Back" = "Zurück"
+"Create" = "Erstellen"
+```
+
+A word you leave out shows in English, so you can translate a little at a time. With several packs on, the stronger
+pack's word wins. A file that cannot be read is left out whole and the log names the pack and the reason.
+
+The format is in [asset-format/text.md](asset-format/text.md) §3.10. The game's own texts (menus, subtitles) are
+the string tables of the same page and are not changed by this file.
+
+## State of the tools
+
+The lookup and the file are in place (`ob_look::words::tr`, `ob_assets::words_table`); the tools' buttons and
+lines move over to it one screen at a time, so a word shows translated once its screen has been moved.
