@@ -113,6 +113,8 @@ pub struct Data {
     pub clashes: Vec<ClashLine>,
     /// Where the folder stands for git (`vcs status`).
     pub vcs: ob_studio::vcs::Status,
+    /// How many conflicts a git merge left in the mod ([`ob_studio::vcs_merge`]).
+    pub conflicts: usize,
     pub derived: Vec<Derived>,
     pub ready: Vec<Point>,
     /// The map checks' warnings (the ready list says them in one line).
@@ -217,6 +219,7 @@ pub fn load(maps: &Path, folder: &str, game: Option<&Path>, given: Option<GivenT
         map,
         clashes,
         vcs: ob_studio::vcs::status(&dir),
+        conflicts: ob_studio::vcs_merge::read(&store::editor_dir(maps, folder)).len(),
         derived,
         ready,
     })
@@ -445,6 +448,7 @@ impl Page {
                 let d = self.data.as_ref()?;
                 Some(Act::Go(format!("ob://{}/@agents", d.folder)))
             }
+
             Line::Convert => Some(Act::Convert),
             Line::Report => {
                 self.report_open = !self.report_open;
@@ -734,11 +738,23 @@ impl Page {
         let vc = match (d.vcs.ready(), &d.vcs.repo) {
             (true, Some(_)) => words::t(words::VERSION_CONTROL_READY),
             (true, None) => words::t(words::VERSION_CONTROL_NO_REPO),
+            (false, _) if d.vcs.files.iter().all(|f| f.1 == ob_studio::vcs::FileState::Ready) => words::t(words::VERSION_CONTROL_NO_DRIVER),
             (false, _) if d.vcs.files.iter().any(|f| f.1 != ob_studio::vcs::FileState::Missing) => words::t(words::VERSION_CONTROL_NEEDS),
             (false, _) => words::t(words::VERSION_CONTROL_NOT_SET),
         };
-        let vm = if d.vcs.ready() { Mark::Ok } else { Mark::Info };
-        if row(ui, &mut y, left, Some(Line::Vcs), vm, words::t(words::VERSION_CONTROL), vc, self, drawn) {
+        let vc = if d.conflicts > 0 {
+            format!("{} · {}", home::plural(d.conflicts, "conflict waiting", "conflicts waiting"), words::t(words::DECIDE_THEM_CTRL_M))
+        } else {
+            vc.to_string()
+        };
+        let vm = if d.conflicts > 0 {
+            Mark::Warn
+        } else if d.vcs.ready() {
+            Mark::Ok
+        } else {
+            Mark::Info
+        };
+        if row(ui, &mut y, left, Some(Line::Vcs), vm, words::t(words::VERSION_CONTROL), &vc, self, drawn) {
             clicked = Some(Line::Vcs);
         }
         if row(ui, &mut y, left, Some(Line::Agents), Mark::Info, words::t(words::AGENTS), words::t(words::AGENTS_ROW_VALUE), self, drawn) {

@@ -28,6 +28,7 @@ pub mod hud;
 pub mod looks;
 pub mod ops;
 pub mod runs;
+mod vcs;
 
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -220,6 +221,10 @@ fn dispatch(line: &args::Line, env: &Env) -> Done {
         "pack.create" => create(line),
         "vcs.init" => with_mod(line, vcs_init),
         "vcs.status" => with_mod(line, vcs_status),
+        "vcs.merge" => vcs::merge_driver(line),
+        "vcs.conflicts" => with_mod(line, vcs::conflicts),
+        "vcs.resolve" => with_mod(line, |m| vcs::resolve(line, env, m)),
+        "ext.show" | "ext.install" | "ext.list" | "ext.on" | "ext.off" | "ext.remove" => vcs::ext(cmd.name, line),
         "agents.show" | "agents.stop" | "agents.resume" | "agents.mode" | "suggestions.accept"
         | "suggestions.reject" => with_mod(line, |m| agents::run(cmd.name, line, env, &m.dir)),
         "tools.list" | "tools.run" | "forms.list" | "forms.show" | "forms.check" | "templates.list" | "templates.show"
@@ -273,11 +278,12 @@ fn vcs_status(m: &Mod) -> Done {
     let st = crate::vcs::status(&m.dir);
     let files: Vec<Value> = st.files.iter().map(|(f, s)| json!({ "file": f, "state": s.word() })).collect();
     let mut text: Vec<String> = st.files.iter().map(|(f, s)| format!("{f}: {}", s.word())).collect();
+    text.push(format!("merge driver: {}", st.driver.word()));
     text.push(match &st.repo {
         Some(r) => format!("git repository: {}", r.display()),
         None => "not in a git repository (run `git init` in the folder)".into(),
     });
-    let doc = json!({ "ready": st.ready(), "files": files, "repo": st.repo.as_ref().map(|r| r.display().to_string()) });
+    let doc = json!({ "ready": st.ready(), "files": files, "repo": st.repo.as_ref().map(|r| r.display().to_string()), "driver": st.driver.word() });
     Done { code: OK, doc, text }
 }
 

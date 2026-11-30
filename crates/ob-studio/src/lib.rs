@@ -14,6 +14,7 @@ pub mod cli;
 pub mod collision_view;
 pub mod create;
 pub mod data;
+pub mod extensions;
 pub mod dyno;
 pub mod history;
 pub mod keys;
@@ -30,6 +31,7 @@ pub mod session;
 pub mod share;
 pub mod validate;
 pub mod vcs;
+pub mod vcs_merge;
 pub mod world_checks;
 pub mod writer_bugs;
 

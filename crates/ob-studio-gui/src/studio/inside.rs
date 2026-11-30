@@ -70,6 +70,7 @@ impl Studio {
             && self.new_mod.is_none()
             && self.nav.level != Level::Menu
             && !self.in_browser_dock()
+            && !self.in_agents_dock()
             && !(self.nav.area == Area::View && self.nav.workspace.kind() == Kind::Page)
             && !(self.editing() && matches!(self.nav.area, Area::View | Area::Left | Area::Bottom))
     }
@@ -128,6 +129,11 @@ impl Studio {
                 self.browser_dock_in = true;
                 self.nav.level = Level::Row;
             }
+            Spot::RightTab(RightTab::Agents) if self.dock_tab() == RightTab::Agents => {
+                // Enter on the Agents tab goes into it: its rows have the keys.
+                self.agents_dock_in = true;
+                self.nav.level = Level::Row;
+            }
             Spot::RightTab(t) => self.right_tab = t,
             Spot::BottomTab(i) => self.pick_bottom_tab(i),
             Spot::Tree(_) | Spot::RightRow(_) | Spot::BottomRow(_) => {}
@@ -140,8 +146,13 @@ impl Studio {
             0 => self.bottom_tab = BottomTab::Problems,
             1 => self.bottom_tab = BottomTab::Log,
             2 => self.bottom_tab = BottomTab::Jobs,
+            3 => {
+                self.bottom_tab = BottomTab::Agents;
+                self.agents_dock_in = true;
+                self.nav.level = Level::Row;
+            }
             n => {
-                if let Some(t) = self.editor_tabs().get(n - 3) {
+                if let Some(t) = self.editor_tabs().get(n - 4) {
                     self.bottom_tab = BottomTab::Editor;
                     self.editor_pick_tab(t.0);
                 }
@@ -173,6 +184,8 @@ impl Studio {
             }
             Workspace::Mod if a == Area::View => self.mod_page.step_focus(if end { 1000 } else { -1000 }),
             Workspace::Agents if a == Area::View => _ = self.agents.step_focus(if end { 1000 } else { -1000 }),
+            Workspace::Conflicts if a == Area::View => _ = self.conflicts.step_focus(if end { 1000 } else { -1000 }),
+            Workspace::Extensions if a == Area::View => _ = self.extensions.step_focus(if end { 1000 } else { -1000 }),
             Workspace::Automation if a == Area::View => _ = self.automation.step_focus(if end { 1000 } else { -1000 }),
             Workspace::Looks if a == Area::View => {
                 self.looks.focus = if end { self.looks.lines().saturating_sub(1) } else { 0 }
@@ -216,6 +229,7 @@ impl Studio {
             }
             Workspace::Browser => self.browser.step_focus(d),
             _ if self.in_browser_dock() => self.browser.step_focus(d),
+            _ if self.in_agents_dock() => self.agents.step_focus(d),
             Workspace::Looks => self.looks.step_focus(d),
             Workspace::Hud => self.hud.step_focus(d),
             Workspace::Changes => {
@@ -225,6 +239,8 @@ impl Studio {
             }
             Workspace::Data => self.data.step_row(d, false),
             Workspace::Agents => self.agents.step_focus(d),
+            Workspace::Conflicts => self.conflicts.step_focus(d),
+            Workspace::Extensions => self.extensions.step_focus(d),
             Workspace::Automation => self.automation.step_focus(d),
             Workspace::Settings => self.settings.step_focus(d),
             _ => false,

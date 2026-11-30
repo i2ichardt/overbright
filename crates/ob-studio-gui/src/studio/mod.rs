@@ -41,6 +41,7 @@ pub mod hud;
 pub mod inside;
 pub mod keymap;
 pub mod jobs;
+pub mod lists;
 pub mod layout;
 pub mod looks;
 pub mod memory;
@@ -67,6 +68,8 @@ mod access_tests;
 mod windows_tests;
 #[cfg(test)]
 mod agents_tests;
+#[cfg(test)]
+mod lists_tests;
 #[cfg(test)]
 mod automation_tests;
 #[cfg(test)]

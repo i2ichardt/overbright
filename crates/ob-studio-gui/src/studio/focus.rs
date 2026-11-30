@@ -22,6 +22,8 @@ pub enum RightTab {
     Help,
     /// The Browser as a dock tab (the Browser workspace's page in the dock; a tool workspace's right dock).
     Browser,
+    /// The Agents tab: what an agent may do, what it did, its suggestions (also a tab of the bottom dock).
+    Agents,
 }
 
 /// One of the shell's own controls.

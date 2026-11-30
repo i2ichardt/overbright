@@ -6,10 +6,10 @@
 //! overbright-studio [--mod <name|folder>] [--maps <dir>]  the window, with that mod open (its folder name in the
 //!                                                        mods folder, or its folder's path)
 //! overbright-studio --shot out.png [--size WxH] [--scale F] [--mod <folder>] [--maps <dir>]
-//!                   [--workspace home|world|races|looks|browser|runs|hud|mod|settings|changes|data|agents|automation] [--input mouse|keyboard|xbox|playstation|deck]
+//!                   [--workspace home|world|races|looks|browser|runs|hud|mod|settings|changes|data|agents|automation|conflicts|extensions] [--input mouse|keyboard|xbox|playstation|deck]
 //!                   [--focus rail|address|toolbar|left|view|right|bottom] [--drawer] [--access high-contrast,reduced-motion,perf,ui=150] [--files] [--warning] [--find] [--address]
 //!                   [--run NAME] [--compare NAME] [--car ID] [--at SECONDS] [--dyno CAR]
-//!                   [--select N] [--preview N] [--collision off|invisible|all] [--search WORDS] [--kind models|textures|sounds|strings (Browser) | placement|race|car|part|preset (Data)] [--row N] [--places] [--job WORDS] [--right-tab inspector|history|help|browser] [--editor-tab telemetry|performance] [--shading game|textured|unlit|vertex|wire] [--popout runs|log|browser|view] [--open-row] [--new-mod NAME]
+//!                   [--select N] [--preview N] [--collision off|invisible|all] [--search WORDS] [--kind models|textures|sounds|strings (Browser) | placement|race|car|part|preset (Data)] [--row N] [--places] [--job WORDS] [--right-tab inspector|history|help|browser|agents] [--bottom-tab agents] [--install-from PATH] [--editor-tab telemetry|performance] [--shading game|textured|unlit|vertex|wire] [--popout runs|log|browser|view] [--open-row] [--new-mod NAME]
 //!                                   the whole window drawn off-screen into a PNG (no window)
 //! ```
 //! A `--shot` prints one line "studio layout: fits …" or "studio layout: clipped: …" (the clip and overlap check).
@@ -36,7 +36,7 @@ use winit::event::WindowEvent;
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::window::{Window, WindowId};
 
-const USAGE: &str = "usage: overbright-studio [--mod <folder>] [--maps <dir>]\n       overbright-studio --shot out.png [--size WxH] [--scale F] [--mod <folder>] [--maps <dir>] [--workspace home|world|races|looks|browser|runs|hud|mod|settings|changes|data|agents|automation] [--input mouse|keyboard|xbox|playstation|deck] [--focus rail|address|toolbar|left|view|right|bottom] [--drawer] [--access high-contrast,reduced-motion,perf,ui=150] [--files] [--warning] [--find] [--address] [--select N] [--preview N] [--row N] [--places] [--job WORDS] [--right-tab inspector|history|help|browser] [--open-row] [--new-mod NAME] [--tutorial 1-6] [--race-tutorial 1-7] [--dyno CAR]";
+const USAGE: &str = "usage: overbright-studio [--mod <folder>] [--maps <dir>]\n       overbright-studio --shot out.png [--size WxH] [--scale F] [--mod <folder>] [--maps <dir>] [--workspace home|world|races|looks|browser|runs|hud|mod|settings|changes|data|agents|automation|conflicts|extensions] [--input mouse|keyboard|xbox|playstation|deck] [--focus rail|address|toolbar|left|view|right|bottom] [--drawer] [--access high-contrast,reduced-motion,perf,ui=150] [--files] [--warning] [--find] [--address] [--select N] [--preview N] [--row N] [--places] [--job WORDS] [--right-tab inspector|history|help|browser|agents] [--bottom-tab agents] [--install-from PATH] [--open-row] [--new-mod NAME] [--tutorial 1-6] [--race-tutorial 1-7] [--dyno CAR]";
 
 #[derive(Default)]
 struct Cli {
@@ -88,6 +88,10 @@ struct Cli {
     job: Option<String>,
     /// The right dock's tab (`--right-tab inspector|history|help|browser`, a `--shot`).
     right_tab: Option<RightTab>,
+    /// The bottom dock's tab shown (`--bottom-tab agents`, a `--shot`).
+    bottom_tab_agents: bool,
+    /// The Extensions page with the install dialog for this folder or .zip (a `--shot`).
+    install_from: Option<String>,
     /// Runs: the bottom tab shown (`--editor-tab telemetry|performance`, a `--shot`).
     editor_tab: Option<String>,
     /// The 3D view's shading mode (`--shading game|textured|unlit|vertex|wire`, a `--shot`).
@@ -153,9 +157,15 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Cli> {
                     "history" => RightTab::History,
                     "help" => RightTab::Help,
                     "browser" => RightTab::Browser,
+                    "agents" => RightTab::Agents,
                     v => bail!("--right-tab {v}?"),
                 })
             }
+            "--install-from" => c.install_from = Some(val("--install-from")?),
+            "--bottom-tab" => match val("--bottom-tab")?.as_str() {
+                "agents" => c.bottom_tab_agents = true,
+                v => bail!("--bottom-tab {v}?"),
+            },
             "--shading" => {
                 let v = val("--shading")?;
                 c.shading = Some(ob_studio_gui::studio::windows::Shade::from_key(&v).with_context(|| format!("--shading {v}?"))?);
@@ -334,6 +344,13 @@ fn run_shot(cli: &Cli) -> Result<()> {
             let folder = s.open_mod().map(|m| m.folder.clone());
             s.agents.load(folder.as_deref());
         }
+        if matches!(w, Workspace::Conflicts | Workspace::Extensions) {
+            let folder = s.open_mod().map(|m| m.folder.clone());
+            s.load_lists(folder.as_deref());
+            if let Some(from) = &cli.install_from {
+                s.extensions.show_install(from);
+            }
+        }
         if w == Workspace::Automation {
             let folder = s.open_mod().map(|m| m.folder.clone());
             s.automation.load(folder.as_deref());
@@ -403,6 +420,9 @@ fn run_shot(cli: &Cli) -> Result<()> {
     s.nav.drawer_open = cli.drawer;
     if let Some(t) = cli.right_tab {
         s.right_tab = t;
+    }
+    if cli.bottom_tab_agents {
+        s.bottom_tab = ob_studio_gui::studio::shell::BottomTab::Agents;
     }
     if let Some(i) = cli.row {
         // One frame draws the area's controls, then the focus on the one asked for.

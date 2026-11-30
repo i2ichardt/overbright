@@ -564,6 +564,78 @@ pub const COMMANDS: &[Command] = &[
         args: &[],
     },
     Command {
+        name: "vcs.merge",
+        kind: CommandKind::Run,
+        summary: "Git's merge driver for the mod's files (also spelled `vcs merge-driver`, as the git configuration names it), set up by `vcs init` (not run by hand): merges the base, ours and theirs files field by field, keeps ours in the file where both sides changed a field and writes a conflict entry for it (words after the command: the base file, ours, theirs and the file's path in the repository)",
+        args: &[f("text", TEXT, Req::Yes, "Git's %O %A %B %P")],
+    },
+    Command {
+        name: "vcs.conflicts",
+        kind: CommandKind::Read,
+        summary: "The conflicts a git merge left in the mod: each field both sides changed, with the base, ours and theirs values (resolve one with `vcs resolve`)",
+        args: &[],
+    },
+    Command {
+        name: "vcs.resolve",
+        kind: CommandKind::Run,
+        summary: "Decide one conflict: keep ours, take theirs or give a value; each is one step of the mod's history and the conflict leaves the list",
+        args: &[
+            f("doc", TEXT, Req::Yes, "The document (`map.obmap`), as `vcs conflicts` lists it"),
+            f("item", TEXT, Req::Yes, "The item (`prop:add/a1`)"),
+            f("field", TEXT, Req::No, "The field inside the item; leave out when the whole item conflicts"),
+            f("pick", TEXT, Req::Yes, "ours, theirs or value"),
+            f("value", TEXT, Req::No, "With --pick value: the value as JSON"),
+        ],
+    },
+    Command {
+        name: "ext.show",
+        kind: CommandKind::Run,
+        summary: "What an extension adds and exactly what it may read and write: the install dialog's list, for a folder or .zip (--from) or an installed one (--name); nothing is copied",
+        args: &[
+            f("from", TEXT, Req::No, "The extension's folder or .zip"),
+            f("name", TEXT, Req::No, "An installed extension"),
+            f("folder", TEXT, Req::No, "The extensions folder (default: Studio's own)"),
+        ],
+    },
+    Command {
+        name: "ext.install",
+        kind: CommandKind::Run,
+        summary: "Install an extension: copy its files into Studio's extensions folder, run nothing. Without --yes it only shows what it would install (the install dialog's list)",
+        args: &[
+            f("from", TEXT, Req::Yes, "The extension's folder or .zip"),
+            f("yes", Ty::Bool, Req::No, "Install after reading the list"),
+            f("folder", TEXT, Req::No, "The extensions folder (default: Studio's own)"),
+        ],
+    },
+    Command {
+        name: "ext.list",
+        kind: CommandKind::Run,
+        summary: "The installed extensions, what each adds and whether it is on",
+        args: &[f("folder", TEXT, Req::No, "The extensions folder (default: Studio's own)")],
+    },
+    Command {
+        name: "ext.on",
+        kind: CommandKind::Run,
+        summary: "Turn an installed extension on",
+        args: &[f("name", TEXT, Req::Yes, "The extension"), f("folder", TEXT, Req::No, "The extensions folder (default: Studio's own)")],
+    },
+    Command {
+        name: "ext.off",
+        kind: CommandKind::Run,
+        summary: "Turn an installed extension off: its tools, forms, templates and rules are not offered; its files stay",
+        args: &[f("name", TEXT, Req::Yes, "The extension"), f("folder", TEXT, Req::No, "The extensions folder (default: Studio's own)")],
+    },
+    Command {
+        name: "ext.remove",
+        kind: CommandKind::Destructive,
+        summary: "Remove an installed extension and its files; asks first (--yes)",
+        args: &[
+            f("name", TEXT, Req::Yes, "The extension"),
+            f("yes", Ty::Bool, Req::No, "Remove it"),
+            f("folder", TEXT, Req::No, "The extensions folder (default: Studio's own)"),
+        ],
+    },
+    Command {
         name: "agents.show",
         kind: CommandKind::Read,
         summary: "What agents did on the mod: the latest connection with each tool call, its result and the history step it made, the suggestions waiting, and what the user lets agents do now",

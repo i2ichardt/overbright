@@ -113,7 +113,7 @@ pub struct KeyRow {
 }
 
 /// The key table: Help ▸ Controls and the legend row are made from it.
-pub const KEYS: [KeyRow; 25] = [
+pub const KEYS: [KeyRow; 27] = [
     KeyRow {
         command: Command::Select,
         keys: words::ENTER,
@@ -226,6 +226,20 @@ pub const KEYS: [KeyRow; 25] = [
         pad: None,
         word: words::AGENTS,
         help: words::CONNECT_AN_AGENT_SEE_WHAT,
+    },
+    KeyRow {
+        command: Command::Workspace(Workspace::Conflicts),
+        keys: words::CTRL_M,
+        pad: None,
+        word: words::CONFLICTS,
+        help: words::CONFLICTS_WHAT,
+    },
+    KeyRow {
+        command: Command::Workspace(Workspace::Extensions),
+        keys: words::CTRL_H,
+        pad: None,
+        word: words::EXTENSIONS,
+        help: words::EXTENSIONS_WHAT,
     },
     KeyRow {
         command: Command::Workspace(Workspace::Automation),
@@ -358,6 +372,8 @@ pub fn key_command(k: Key) -> Option<Command> {
         (K::D, true, false, false) => Command::Workspace(Workspace::Changes),
         (K::G, true, false, false) => Command::Workspace(Workspace::Data),
         (K::J, true, false, false) => Command::Workspace(Workspace::Agents),
+        (K::M, true, false, false) => Command::Workspace(Workspace::Conflicts),
+        (K::H, true, false, false) => Command::Workspace(Workspace::Extensions),
         (K::U, true, false, false) => Command::Workspace(Workspace::Automation),
         (K::Y, true, false, false) => Command::Redo,
         (K::Escape, false, false, false) => Command::Back,

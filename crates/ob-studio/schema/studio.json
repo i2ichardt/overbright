@@ -1965,6 +1965,208 @@
       "args": []
     },
     {
+      "name": "vcs.merge",
+      "kind": "run",
+      "summary": "Git's merge driver for the mod's files (also spelled `vcs merge-driver`, as the git configuration names it), set up by `vcs init` (not run by hand): merges the base, ours and theirs files field by field, keeps ours in the file where both sides changed a field and writes a conflict entry for it (words after the command: the base file, ours, theirs and the file's path in the repository)",
+      "args": [
+        {
+          "key": "text",
+          "type": "text",
+          "required": "yes",
+          "merge": false,
+          "label": "Git's %O %A %B %P"
+        }
+      ]
+    },
+    {
+      "name": "vcs.conflicts",
+      "kind": "read",
+      "summary": "The conflicts a git merge left in the mod: each field both sides changed, with the base, ours and theirs values (resolve one with `vcs resolve`)",
+      "args": []
+    },
+    {
+      "name": "vcs.resolve",
+      "kind": "run",
+      "summary": "Decide one conflict: keep ours, take theirs or give a value; each is one step of the mod's history and the conflict leaves the list",
+      "args": [
+        {
+          "key": "doc",
+          "type": "text",
+          "required": "yes",
+          "merge": false,
+          "label": "The document (`map.obmap`), as `vcs conflicts` lists it"
+        },
+        {
+          "key": "item",
+          "type": "text",
+          "required": "yes",
+          "merge": false,
+          "label": "The item (`prop:add/a1`)"
+        },
+        {
+          "key": "field",
+          "type": "text",
+          "required": "no",
+          "merge": false,
+          "label": "The field inside the item; leave out when the whole item conflicts"
+        },
+        {
+          "key": "pick",
+          "type": "text",
+          "required": "yes",
+          "merge": false,
+          "label": "ours, theirs or value"
+        },
+        {
+          "key": "value",
+          "type": "text",
+          "required": "no",
+          "merge": false,
+          "label": "With --pick value: the value as JSON"
+        }
+      ]
+    },
+    {
+      "name": "ext.show",
+      "kind": "run",
+      "summary": "What an extension adds and exactly what it may read and write: the install dialog's list, for a folder or .zip (--from) or an installed one (--name); nothing is copied",
+      "args": [
+        {
+          "key": "from",
+          "type": "text",
+          "required": "no",
+          "merge": false,
+          "label": "The extension's folder or .zip"
+        },
+        {
+          "key": "name",
+          "type": "text",
+          "required": "no",
+          "merge": false,
+          "label": "An installed extension"
+        },
+        {
+          "key": "folder",
+          "type": "text",
+          "required": "no",
+          "merge": false,
+          "label": "The extensions folder (default: Studio's own)"
+        }
+      ]
+    },
+    {
+      "name": "ext.install",
+      "kind": "run",
+      "summary": "Install an extension: copy its files into Studio's extensions folder, run nothing. Without --yes it only shows what it would install (the install dialog's list)",
+      "args": [
+        {
+          "key": "from",
+          "type": "text",
+          "required": "yes",
+          "merge": false,
+          "label": "The extension's folder or .zip"
+        },
+        {
+          "key": "yes",
+          "type": "bool",
+          "required": "no",
+          "merge": false,
+          "label": "Install after reading the list"
+        },
+        {
+          "key": "folder",
+          "type": "text",
+          "required": "no",
+          "merge": false,
+          "label": "The extensions folder (default: Studio's own)"
+        }
+      ]
+    },
+    {
+      "name": "ext.list",
+      "kind": "run",
+      "summary": "The installed extensions, what each adds and whether it is on",
+      "args": [
+        {
+          "key": "folder",
+          "type": "text",
+          "required": "no",
+          "merge": false,
+          "label": "The extensions folder (default: Studio's own)"
+        }
+      ]
+    },
+    {
+      "name": "ext.on",
+      "kind": "run",
+      "summary": "Turn an installed extension on",
+      "args": [
+        {
+          "key": "name",
+          "type": "text",
+          "required": "yes",
+          "merge": false,
+          "label": "The extension"
+        },
+        {
+          "key": "folder",
+          "type": "text",
+          "required": "no",
+          "merge": false,
+          "label": "The extensions folder (default: Studio's own)"
+        }
+      ]
+    },
+    {
+      "name": "ext.off",
+      "kind": "run",
+      "summary": "Turn an installed extension off: its tools, forms, templates and rules are not offered; its files stay",
+      "args": [
+        {
+          "key": "name",
+          "type": "text",
+          "required": "yes",
+          "merge": false,
+          "label": "The extension"
+        },
+        {
+          "key": "folder",
+          "type": "text",
+          "required": "no",
+          "merge": false,
+          "label": "The extensions folder (default: Studio's own)"
+        }
+      ]
+    },
+    {
+      "name": "ext.remove",
+      "kind": "destructive",
+      "summary": "Remove an installed extension and its files; asks first (--yes)",
+      "args": [
+        {
+          "key": "name",
+          "type": "text",
+          "required": "yes",
+          "merge": false,
+          "label": "The extension"
+        },
+        {
+          "key": "yes",
+          "type": "bool",
+          "required": "no",
+          "merge": false,
+          "label": "Remove it"
+        },
+        {
+          "key": "folder",
+          "type": "text",
+          "required": "no",
+          "merge": false,
+          "label": "The extensions folder (default: Studio's own)"
+        }
+      ]
+    },
+    {
       "name": "agents.show",
       "kind": "read",
       "summary": "What agents did on the mod: the latest connection with each tool call, its result and the history step it made, the suggestions waiting, and what the user lets agents do now",

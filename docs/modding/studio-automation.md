@@ -178,6 +178,15 @@ overbright-studio-cli race set --race dash --name 'Quay dash' --mod /home/you/..
   ignored (it runs on this mod), and a path in it must be inside the mod. `--dry-run` shows the edit and writes nothing.
   An agent has no `script run`: it has each edit as a tool already.
 
+## Extensions
+
+An extension (a folder or `.zip` with an `extension.toml`) brings tools, forms, templates, rules and MCP tools of the
+kinds above as data and programs you start, with the access each declares. Studio's **Extensions** page (Ctrl+H)
+shows, before anything is copied, what it adds and exactly what it may read and write, with **Install** and
+**Cancel**; the same list is `ext show`. The page also turns an installed extension on or off and removes it. What an
+extension declares is listed with the others of its kind while it is on, and runs only when you start it
+([Studio command-line tool](studio-cli.md#extensions), [Studio](studio.md#extensions)).
+
 ## For agents (MCP)
 
 The MCP server's tools follow the registry's kinds: `tools list`, `forms list`, `forms show`, `forms check`, `templates

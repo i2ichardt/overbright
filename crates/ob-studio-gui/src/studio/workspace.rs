@@ -28,6 +28,10 @@ pub enum Workspace {
     Data,
     /// The Agents page (Ctrl+J): connect an agent, what it did, its suggestions; not on the rail either.
     Agents,
+    /// The Conflicts page (Ctrl+M): what a git merge left to decide; not on the rail either.
+    Conflicts,
+    /// The Extensions page (Ctrl+E): install, turn off and remove; not on the rail either.
+    Extensions,
     /// The Automation page (Ctrl+U): tools, templates, forms, check rules and script lines; not on the rail either.
     Automation,
 }
@@ -83,6 +87,8 @@ impl Workspace {
             Workspace::Changes => words::t(words::CHANGES),
             Workspace::Data => words::t(words::DATA),
             Workspace::Agents => words::t(words::AGENTS),
+            Workspace::Conflicts => words::t(words::CONFLICTS),
+            Workspace::Extensions => words::t(words::EXTENSIONS),
             Workspace::Automation => words::t(words::AUTOMATION),
         }
     }
@@ -102,6 +108,8 @@ impl Workspace {
             Workspace::Changes => "D",
             Workspace::Data => "G",
             Workspace::Agents => "J",
+            Workspace::Conflicts => "M",
+            Workspace::Extensions => "H",
             Workspace::Automation => "U",
         }
     }
@@ -119,6 +127,8 @@ impl Workspace {
             Workspace::Changes => words::t(words::EVERYTHING_YOUR_MOD_CHANGES_AND_WHICH),
             Workspace::Data => words::t(words::YOUR_PROPS_AND_RACES_AS_A),
             Workspace::Agents => words::t(words::CONNECT_AN_AGENT_SEE_WHAT),
+            Workspace::Conflicts => words::t(words::CONFLICTS_WHAT),
+            Workspace::Extensions => words::t(words::EXTENSIONS_WHAT),
             Workspace::Automation => words::t(words::AUTOMATION_WHAT),
             Workspace::Mod => words::t(words::ITS_DETAILS_WHETHER_IT_IS_READY),
             Workspace::Settings => words::t(words::STUDIO_S_OWN_SETTINGS),
@@ -136,6 +146,7 @@ impl Workspace {
             | Workspace::Hud
             | Workspace::Changes
             | Workspace::Data => Section::Make,
+            Workspace::Mod | Workspace::Agents | Workspace::Conflicts | Workspace::Extensions => Section::Share,
             Workspace::Mod | Workspace::Agents | Workspace::Automation => Section::Share,
             Workspace::Settings => Section::Bottom,
         }
@@ -163,6 +174,8 @@ impl Workspace {
             Workspace::Changes => "@changes",
             Workspace::Data => "@data",
             Workspace::Agents => "@agents",
+            Workspace::Conflicts => "@conflicts",
+            Workspace::Extensions => "@extensions",
             Workspace::Automation => "@automation",
         }
     }
@@ -172,12 +185,20 @@ impl Workspace {
     }
 
     /// The pages that are not on the rail (opened by key, address or a button).
-    pub const PAGES: [Workspace; 4] = [Workspace::Changes, Workspace::Data, Workspace::Agents, Workspace::Automation];
+    pub const PAGES: [Workspace; 6] = [
+        Workspace::Changes,
+        Workspace::Data,
+        Workspace::Agents,
+        Workspace::Automation,
+        Workspace::Conflicts,
+        Workspace::Extensions,
+    ];
 
     /// The rail's entry that shows as current while this is open (Changes: World).
     pub fn on_rail(self) -> Workspace {
         match self {
             Workspace::Changes | Workspace::Data => Workspace::World,
+            Workspace::Agents | Workspace::Conflicts | Workspace::Extensions => Workspace::Mod,
             Workspace::Agents | Workspace::Automation => Workspace::Mod,
             w => w,
         }

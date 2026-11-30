@@ -336,6 +336,19 @@ pub fn rail_icon(p: &Painter, w: Workspace, c: Pos2, col: Color32) {
             p.circle_filled(c + vec2(3.5, 2.0), 1.6, s.color);
             p.line_segment([c + vec2(0.0, -4.5), c + vec2(0.0, -9.0)], s);
         }
+        Workspace::Conflicts => {
+            // Two lines that meet and cross: a merge.
+            p.line_segment([c + vec2(-7.0, -8.0), c + vec2(0.0, 0.0)], s);
+            p.line_segment([c + vec2(7.0, -8.0), c + vec2(0.0, 0.0)], s);
+            p.line_segment([c + vec2(0.0, 0.0), c + vec2(0.0, 9.0)], s);
+            p.circle_filled(c + vec2(0.0, 9.0), 1.8, s.color);
+        }
+        Workspace::Extensions => {
+            // A box with a tab: a plug-in.
+            p.rect_stroke(egui::Rect::from_center_size(c + vec2(0.0, 2.0), vec2(16.0, 12.0)), 2.0, s, egui::StrokeKind::Inside);
+            p.line_segment([c + vec2(-3.0, -4.0), c + vec2(-3.0, -9.0)], s);
+            p.line_segment([c + vec2(3.0, -4.0), c + vec2(3.0, -9.0)], s);
+        }
         Workspace::Automation => {
             // A gear: a ring with four teeth.
             p.circle_stroke(c, 5.0, s);

@@ -9,10 +9,10 @@
 ```
 overbright-studio [--mod <name|folder>] [--maps <dir>]
 overbright-studio --shot out.png [--size WxH] [--scale F] [--mod <folder>] [--maps <dir>]
-                  [--workspace home|world|races|looks|browser|runs|hud|mod|settings|changes|data|agents|automation] [--input mouse|keyboard|xbox|playstation|deck]
+                  [--workspace home|world|races|looks|browser|runs|hud|mod|settings|changes|data|agents|automation|conflicts|extensions] [--input mouse|keyboard|xbox|playstation|deck]
                   [--focus rail|address|toolbar|left|view|right|bottom] [--drawer] [--access high-contrast,reduced-motion,perf,ui=150] [--files] [--warning] [--open-row]
                   [--find] [--address] [--select N] [--preview N] [--row N] [--places] [--job WORDS]
-                  [--right-tab inspector|history|help|browser] [--editor-tab telemetry|performance] [--new-mod NAME] [--tutorial N] [--race-tutorial N]
+                  [--right-tab inspector|history|help|browser|agents] [--bottom-tab agents] [--install-from PATH] [--editor-tab telemetry|performance] [--new-mod NAME] [--tutorial N] [--race-tutorial N]
                   [--collision off|invisible|all]
                   [--shading game|textured|unlit|vertex|wire] [--popout runs|log|browser|view]
                   [--search WORDS] [--kind models|textures|sounds|strings|menus|fonts|animations|magazines|movies|speech]
@@ -29,6 +29,7 @@ typed. `--files` folds the Mod page's Files open, `--warning` shows its "Made fr
 `--tutorial N` shows *Your first mod* at step N (1 to 5; 6 is the last card), `--race-tutorial N` *Make your first
 race* at step N (1 to 6; 7 is the last card). `--row N` focuses the focused
 area's N-th control, `--places` opens the places under ← (after World and Mod), `--job WORDS` shows a running
+job, `--right-tab` picks the right dock's tab, `--bottom-tab agents` the bottom dock's Agents tab, `--install-from` the Extensions page with the install dialog for a folder or .zip, `--editor-tab` Runs' bottom tab (telemetry or performance). `--collision` sets World's collision layer. On Browser, `--search` types
 job, `--right-tab` picks the right dock's tab, `--editor-tab` Runs' bottom tab (telemetry or performance). `--access` lists the accessibility choices drawn into the picture (`high-contrast`, `reduced-motion`, `perf`, `ui=100|125|150|200`) without touching the saved settings. `--collision` sets World's collision layer. On Browser, `--search` types
 words into the field, `--kind` picks the chip and `--select N` focuses the N-th result. On Runs, `--run` opens a run
 file of the mod's runs folder, `--compare` compares it with another, `--car` picks the telemetry car and `--at` seeks
@@ -40,7 +41,7 @@ to a frame. The game folder is
 | Part | What it is |
 |---|---|
 | Menu bar | File, Edit, View, Go (every place, Changes and Data included), Test, Mod, Help; back and forward (← →); the address bar; Find; the open mod's name with its lamp. Under 1100 points wide, Test and Mod sit in Go and File. |
-| Rail | Home at the top, then the workspaces that make things (MAKE) in the order they shipped, then Mod (SHARE) and Settings at the bottom. With names and Ctrl+number at 850 or more points high, icons only below (the name shows on hover). The entries share the rail's height when it is shorter than their full size (never under 74 points); `studio::access_tests` checks that no entry meets another at any standard size. A workspace never moves and its Ctrl+number is never given to another. Changes (Ctrl+D), Data (Ctrl+G), Agents (Ctrl+J) and Automation (Ctrl+U) are pages, not rail entries (Changes and Data open over World, Agents and Automation under Mod): the Go menu, Home's list of places and Find open them. |
+| Rail | Home at the top, then the workspaces that make things (MAKE) in the order they shipped, then Mod (SHARE) and Settings at the bottom. With names and Ctrl+number at 850 or more points high, icons only below (the name shows on hover). The entries share the rail's height when it is shorter than their full size (never under 74 points); `studio::access_tests` checks that no entry meets another at any standard size. A workspace never moves and its Ctrl+number is never given to another. Changes (Ctrl+D), Data (Ctrl+G), Agents (Ctrl+J), Automation (Ctrl+U), Conflicts (Ctrl+M) and Extensions (Ctrl+H) are pages, not rail entries (Changes and Data open over World, the others under Mod): the Go menu, Home's list of places and Find open them. |
 | Left panel | The workspace's own (World: the Mod tree). 270 points (230 under 1400 wide), dragged between 180 and 40 % of the width; folds to a 28-point strip under 1400 wide. |
 | Right dock | Inspector, History, Help, Browser (the Mod page's dock holds the Browser only, open from 1400 wide, a drawer under that). 320 points (300 under 1400 wide), 260 to 40 %; under 1180 wide a 28-point strip that opens a 340-point drawer over the view (Esc or B closes it). |
 | Bottom dock | Problems, Log, Jobs, then the workspace's tabs. 20 % of the height (120 to 240); folded to its tab strip under 700 points high (Runs: open at any height, 36 % of it, for its graphs). It spans the view's width only. |
@@ -606,14 +607,64 @@ the Agents page for the open mod. It is the window's side of the MCP server (`ov
   step of the history, authored by the agent (Ctrl+Z takes it back); an edit the mod has moved away from is refused
   with the reason and stays until rejected.
 - **This session**: what the latest connected agent did: each tool call with its result and, for an edit, the
-  history step it made, and your decisions on its suggestions. The page reads the mod's `.editor/` folder every second.
+  history step it made, and your decisions on its suggestions. The page reads the mod's `.editor/` folder every second. A call or decision that made a
+  step is a row of its own (↑ ↓): **Enter** (the pad's A, or a click) shows what that step changed, on the Changes
+  page at the step (`ob://<mod id>/@changes?step=N`), where each item has its Show in World or Races. That is the
+  highlight of what an agent just changed. Reads make no step and are not rows.
 
 The command line has the same: `agents show`, `agents stop`, `agents resume`, `agents mode`, `suggestions accept`
 and `suggestions reject`.
 
-**How the Agents page's output is checked.** `studio::agents_tests` draws it at the matrix sizes for the mouse,
-keys and pad, and makes a suggestion's accept, a reject, Stop and the mode as the page does.
+**Agents as a dock tab.** The same page is the **Agents** tab of the right dock in World, Races and Runs and of the
+bottom dock (the fourth tab, after Problems, Log and Jobs): it can sit where it is least in the way, beside the
+view you are editing, without leaving it. Enter on the tab goes into its rows (↑ ↓, ← →, Enter as on the page; Esc or
+B comes back to the tabs); a click in it puts the keys there. It shows the same data as the page and as
+`agents show`.
 
+**How the Agents page's output is checked.** `studio::agents_tests` draws it at the matrix sizes for the mouse,
+keys and pad, and makes a suggestion's accept, a reject, Stop, the mode and a call's Show as the page does.
+
+## Conflicts
+
+Ctrl+M (or `ob://<mod id>/@conflicts`; the Go menu, and the Mod page's Version control row says when conflicts wait) lists what a git merge
+of the mod's files could not decide ([Per-field merge](studio-cli.md#per-field-merge)). The merge settles every item
+and field only one side changed; where both sides changed the same field it keeps this side's value in the file (so
+the file always reads, with no conflict marker inside it) and writes a conflict entry. Each entry shows the document
+and field, the base, ours and theirs values, and three buttons (← → choose, Enter does it, or click):
+
+- **Keep ours**: the file stays as it is; the decision is a step of the history, and the entry goes.
+- **Take theirs**: the field gets the other side's value, as one step.
+- **Edit**: a text field opens with ours; type the value (JSON, as shown), Enter makes it one step, Esc leaves it.
+
+Every decision is one step (Ctrl+Z takes it back); when the list is empty, `git add` the files and finish the merge.
+The command line has the same: `vcs conflicts` and `vcs resolve`. The page reads the mod's `.editor/` folder every
+second.
+
+**How the Conflicts page's output is checked.** `studio::lists_tests` draws it at the matrix sizes for the mouse,
+keys and pad and decides conflicts by key, pad and typed value; `crates/ob-studio/tests/vcs.rs` makes the conflicts
+with real git repositories.
+
+## Extensions
+
+Ctrl+H (or `ob://<mod id>/@extensions`; the Go menu) installs and keeps
+extensions: content others make for Studio as a folder or `.zip` with an `extension.toml`
+([Extensions](studio-cli.md#extensions) says what a manifest declares). Extensions are the same for every mod.
+
+- **Install from**: type the folder or `.zip`, Enter keeps it. **Show what it adds** (Enter) is the install dialog:
+  it lists, before anything is copied, what the extension adds (external tools with their command lines, forms,
+  templates, check rules, MCP tools), exactly what its commands may read and write (the open mod's folder, the game's
+  folder read only, its own folder, a folder you choose when you start one; never your saves, never the game's
+  folder for writing), and how many files it copies. **Install** copies them; **Cancel** (or Esc) leaves nothing
+  behind. Nothing runs when it is installed; no code of an extension runs inside Studio, and a command starts only
+  when you start it.
+- **Installed**: each extension with its version, what it adds and On or Off. **Turn off** (Enter) makes the loaders
+  skip it (its files stay), **Turn on** brings it back, **Remove** (← then Enter, Enter again to confirm) deletes it.
+
+The command line has the same: `ext show`, `ext install`, `ext list`, `ext on`, `ext off` and `ext remove`.
+
+**How the Extensions page's output is checked.** `studio::lists_tests` draws it at the matrix sizes and installs, turns
+off and removes by key; `crates/ob-studio/tests/extensions.rs` checks the list, that nothing runs at install, the
+refusals and the access rules.
 ## Automation
 
 Ctrl+U (or `ob://<mod id>/@automation`; Go ▸ Automation, Home's list of places and Find) opens the Automation page for the open
@@ -658,8 +709,11 @@ Ctrl+0 (SHARE ▸ Mod, `ob://<mod id>/@mod`) shows the open mod as you share it:
   Changes on its Clashes view.
 - **Version control**: Enter (**Use version control**) writes a `.gitattributes` and a `.gitignore` into the mod's
   folder (`vcs init`) so the mod lives in git: text files pinned to line feeds, images and sounds binary, and
-  `.editor/` and `work/` kept out. The row says where the folder stands (`vcs status`): not set up, needs its
-  lines, files in place (run `git init` in the folder), or ready for git. Studio runs no git itself.
+  `.editor/` and `work/` kept out, and the mod's documents on Studio's per-field merge driver, which it sets in the
+  folder's git repository with `git config` when there is one (no other git command; `git init` is yours to run, then
+  Use version control again). The row says where the folder stands (`vcs status`): not set up, needs its lines, files
+  in place (run `git init` in the folder, or merge driver not set), or ready for git; with conflicts waiting from a
+  merge it says how many (Ctrl+M decides them).
 - **Agents**: Enter opens the Agents page.
 - **Convert from** and **Convert**: type the folder or `.zip` of an older map mod or Overbright texture pack and
   Convert makes a mod pack (`.obpk`) in the `exports` folder, as `overbright-studio-cli modpack convert` does. It
@@ -769,6 +823,8 @@ letters are the tools' keys and typing here (the launcher keeps Q E, Space and R
 | – | Ctrl+D | Changes |
 | – | Ctrl+G | Data |
 | – | Ctrl+J | Agents |
+| – | Ctrl+M | Conflicts |
+| – | Ctrl+H | Extensions |
 | – | Ctrl+U | Automation |
 | – | Ctrl+N | New mod |
 | – (Home's card) | F1 | The tutorial's step; starts the tutorial |

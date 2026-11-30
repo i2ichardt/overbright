@@ -273,3 +273,26 @@ fn the_mod_page_sets_up_version_control_and_opens_the_agents_page() {
     assert_eq!(s.nav.workspace, Workspace::Agents);
     let _ = std::fs::remove_dir_all(&d);
 }
+
+#[test]
+fn a_call_that_made_a_step_is_shown_on_the_changes_page_by_key_and_by_click_row() {
+    let d = maps("highlight");
+    let mut a = agent(&d, Mode::Write);
+    call(&mut a, "history_show", json!({}));
+    call(&mut a, "pack_details", json!({ "name": "Harbour at night" }));
+    let mut s = studio(&d);
+    s.go(&Address::view(FOLDER, "@agents")).unwrap();
+    let data = s.agents.data.clone().unwrap();
+    let step = data.latest.lines.iter().find(|e| e.tool == "pack_details").and_then(|e| e.step).expect("the edit made a step");
+    // Only the call that made a step is a row of its own; the read is not.
+    let calls: Vec<Line> = s.agents.lines().into_iter().filter(|l| matches!(l, Line::Call(_))).collect();
+    assert_eq!(calls.len(), 1);
+    s.agents.focus = s.agents.lines().iter().position(|l| *l == calls[0]).unwrap();
+    // Enter (the keys) goes to the step on the Changes page; the pad's A does the same through the same row.
+    let go = s.agents.activate();
+    assert_eq!(go, Some(Act::Go(format!("ob://{FOLDER}/@changes?step={step}"))));
+    s.agents_act(go.unwrap());
+    assert_eq!(s.nav.workspace, Workspace::Changes);
+    assert_eq!(s.changes.mode, super::changes::Mode::Step(step));
+    let _ = std::fs::remove_dir_all(&d);
+}

@@ -68,6 +68,8 @@ pub enum BottomTab {
     Problems,
     Log,
     Jobs,
+    /// The Agents tab, the same page as the right dock's.
+    Agents,
     /// The map editor's tab shown (World and Races: Prop browser, Validation, Simulate).
     Editor,
 }
@@ -132,6 +134,9 @@ pub struct Studio {
     pub(super) perf: super::perf::Meter,
     /// The Agents page.
     pub agents: super::agents::Page,
+    /// The Conflicts page and the Extensions page ([`super::lists`]).
+    pub conflicts: super::lists::Page,
+    pub extensions: super::lists::Page,
     /// The Automation page.
     pub automation: super::automation::Page,
     /// The Browser workspace.
@@ -188,6 +193,8 @@ pub struct Studio {
     pub repair_report: Option<(Mark, Vec<String>)>,
     /// The keys and the pad are in the Browser tab of the right dock (Enter on its tab; Esc / B back to the tabs).
     pub browser_dock_in: bool,
+    /// The keys and the pad are in the Agents tab of a dock (right or bottom): its rows have them.
+    pub agents_dock_in: bool,
 }
 
 /// What one of Home's controls does.
@@ -254,6 +261,8 @@ impl Studio {
             settings: Default::default(),
             perf: Default::default(),
             agents: super::agents::Page::new(maps.clone()),
+            conflicts: super::lists::Page::new(maps.clone(), super::lists::Which::Conflicts),
+            extensions: super::lists::Page::new(maps.clone(), super::lists::Which::Extensions),
             automation: super::automation::Page::new(maps.clone()),
             browser: browser::Page::new(),
             kept_target: None,
@@ -278,6 +287,7 @@ impl Studio {
             places_menu: false,
             repair_report: None,
             browser_dock_in: false,
+            agents_dock_in: false,
         };
         let here = s.address();
         s.places.go(here);
@@ -369,6 +379,9 @@ impl Studio {
                 if w == Workspace::Agents && (self.open.is_none() || a.pack == STUDIO) {
                     return Err(words::t(words::AGENTS_SHOW_A_MOD_OPEN_ONE).into());
                 }
+                if w == Workspace::Conflicts && (self.open.is_none() || a.pack == STUDIO) {
+                    return Err(words::t(words::CONFLICTS_SHOW_A_MOD_OPEN_ONE).into());
+                }
                 if w == Workspace::Automation && (self.open.is_none() || a.pack == STUDIO) {
                     return Err(words::t(words::AUTOMATION_SHOW_A_MOD_OPEN_ONE).into());
                 }
@@ -421,6 +434,7 @@ impl Studio {
         if self.nav.workspace == Workspace::Agents {
             self.agents.load(Some(&self.mods[i].folder.clone()));
         }
+        self.load_lists(Some(&self.mods[i].folder.clone()));
         if self.nav.workspace == Workspace::Automation {
             self.automation.load(Some(&self.mods[i].folder.clone()));
         }
@@ -449,6 +463,10 @@ impl Studio {
         if w == Workspace::Agents {
             let f = self.open_mod().map(|m| m.folder.clone());
             self.agents.load(f.as_deref());
+        }
+        if matches!(w, Workspace::Conflicts | Workspace::Extensions) {
+            let f = self.open_mod().map(|m| m.folder.clone());
+            self.load_lists(f.as_deref());
         }
         if w == Workspace::Automation {
             let f = self.open_mod().map(|m| m.folder.clone());
@@ -511,6 +529,11 @@ impl Studio {
             // Out of the dock's Browser rows to its tabs.
             Command::Back if self.in_browser_dock() && !self.nav.find_open && !self.nav.address_text => {
                 self.browser_dock_in = false;
+                self.nav.level = Level::Area;
+                return;
+            }
+            Command::Back if self.in_agents_dock() && !self.nav.find_open && !self.nav.address_text => {
+                self.agents_dock_in = false;
                 self.nav.level = Level::Area;
                 return;
             }
@@ -820,6 +843,25 @@ impl Studio {
                 return;
             }
         }
+        if self.on_lists_rows() {
+            let mut handled = true;
+            if let Some(page) = self.lists_open() {
+                match b {
+                    Pad::Up => _ = page.step_focus(-1),
+                    Pad::Down => _ = page.step_focus(1),
+                    Pad::Left => page.change(-1),
+                    Pad::Right => page.change(1),
+                    Pad::A => _ = page.activate(),
+                    Pad::B if page.back() => {}
+                    _ => handled = false,
+                }
+            }
+            if handled {
+                self.nav.input = kind;
+                self.nav.level = Level::Row;
+                return;
+            }
+        }
         if self.on_automation_rows() {
             let act = match b {
                 Pad::Up => Some(self.automation.step_focus(-1)).map(|_| None),
@@ -1054,6 +1096,16 @@ impl Studio {
             && self.nav.area == Area::Right
             && self.dock_tab() == RightTab::Browser
             && (self.nav.workspace.kind() == Kind::Tool || self.nav.workspace == Workspace::Mod)
+    }
+
+    /// The keys and the pad are in the Agents tab of the right or the bottom dock.
+    pub(super) fn in_agents_dock(&self) -> bool {
+        self.agents_dock_in
+            && match self.nav.area {
+                Area::Right => self.dock_tab() == RightTab::Agents && self.nav.workspace.kind() == Kind::Tool,
+                Area::Bottom => self.bottom_tab == BottomTab::Agents,
+                _ => false,
+            }
     }
 
     /// The right dock's tab now: the Mod page's dock holds the Browser only.
@@ -1540,10 +1592,42 @@ impl Studio {
             && self.verdict.is_none()
     }
 
-    /// The Agents page's rows have the keys (↑ ↓ ← →, Enter / A): its view has focus and nothing else is typed.
-    fn on_agents_rows(&self) -> bool {
-        self.nav.workspace == Workspace::Agents
+    fn typing_in_lists(&self) -> bool {
+        match self.nav.workspace {
+            Workspace::Conflicts => self.conflicts.typing(),
+            Workspace::Extensions => self.extensions.typing(),
+            _ => false,
+        }
+    }
+
+    /// Read the Conflicts and Extensions pages again.
+    pub fn load_lists(&mut self, folder: Option<&str>) {
+        self.conflicts.load(folder);
+        self.extensions.load(folder);
+    }
+
+    /// The Conflicts or Extensions page that is open, when the keys are on its rows.
+    pub(super) fn lists_open(&mut self) -> Option<&mut super::lists::Page> {
+        match self.nav.workspace {
+            Workspace::Conflicts => Some(&mut self.conflicts),
+            Workspace::Extensions => Some(&mut self.extensions),
+            _ => None,
+        }
+    }
+
+    /// The Conflicts or Extensions page has the keys: its view has focus and nothing else is typed.
+    pub(super) fn on_lists_rows(&self) -> bool {
+        matches!(self.nav.workspace, Workspace::Conflicts | Workspace::Extensions)
             && self.nav.area == Area::View
+            && self.nav.level != Level::Menu
+            && !self.nav.find_open
+            && !self.nav.address_text
+            && self.verdict.is_none()
+    }
+
+    /// The Agents page's rows have the keys (↑ ↓ ← →, Enter / A): its view has focus and nothing else is typed.
+    pub(super) fn on_agents_rows(&self) -> bool {
+        (self.nav.workspace == Workspace::Agents && self.nav.area == Area::View || self.in_agents_dock())
             && self.nav.level != Level::Menu
             && !self.nav.find_open
             && !self.nav.address_text
@@ -1575,6 +1659,11 @@ impl Studio {
         if let super::agents::Act::Copy(text) = a {
             self.ctx.copy_text(text);
             self.agents.note = Some((ob_look::lamp::Mark::Ok, words::t(words::COPIED).into()));
+        } else if let super::agents::Act::Go(a) = a {
+            match Address::parse(&a) {
+                Ok(a) => self.verdict = self.go(&a).err(),
+                Err(e) => self.verdict = Some(e.to_string()),
+            }
         } else {
             self.agents.act(&a);
         }
@@ -1839,6 +1928,8 @@ impl Studio {
         let typing = self.nav.address_text
             || self.nav.find_open
             || self.mod_page.editing.is_some()
+            || self.conflicts.typing() && self.nav.workspace == Workspace::Conflicts
+            || self.extensions.typing() && self.nav.workspace == Workspace::Extensions
             || (self.nav.workspace == Workspace::Automation && self.automation.is_typing())
             || (self.nav.workspace == Workspace::Data && self.data.typing());
         // In World and Races the map editor has its own keys: its undo, redo and F5 (its shortcuts read them),
@@ -1848,6 +1939,7 @@ impl Studio {
         let rows = self.on_changes_rows()
             || (self.on_mod_rows() && self.mod_page.editing.is_none())
             || self.on_agents_rows()
+            || (self.on_lists_rows() && !self.typing_in_lists())
             || (self.on_automation_rows() && !self.automation.is_typing())
             || self.on_home_rows()
             || self.on_browser_rows()
@@ -2016,7 +2108,7 @@ impl Studio {
                     && (matches!(
                         key,
                         egui::Key::ArrowUp | egui::Key::ArrowDown | egui::Key::Enter | egui::Key::Tab
-                    ) || ((data_rows || hud_rows || agents_rows || settings_rows) && matches!(key, egui::Key::ArrowLeft | egui::Key::ArrowRight))
+                    ) || ((data_rows || hud_rows || agents_rows || settings_rows || self.on_lists_rows()) && matches!(key, egui::Key::ArrowLeft | egui::Key::ArrowRight))
                         || (data_rows && matches!(key, egui::Key::PageUp | egui::Key::PageDown))) =>
             {
                 row_keys.push((*key, modifiers.shift));
@@ -2264,6 +2356,16 @@ impl Studio {
                 }
                 continue;
             }
+            if let Some(page) = self.lists_open() {
+                match key {
+                    egui::Key::ArrowUp => _ = page.step_focus(-1),
+                    egui::Key::ArrowDown => _ = page.step_focus(1),
+                    egui::Key::ArrowLeft => page.change(-1),
+                    egui::Key::ArrowRight => page.change(1),
+                    _ => _ = page.activate(),
+                }
+                continue;
+            }
             if self.nav.workspace == Workspace::Automation {
                 let act = match key {
                     egui::Key::ArrowUp => {
@@ -2283,7 +2385,7 @@ impl Studio {
                 }
                 continue;
             }
-            if self.nav.workspace == Workspace::Agents {
+            if self.nav.workspace == Workspace::Agents || self.in_agents_dock() {
                 let act = match key {
                     egui::Key::ArrowUp => {
                         self.agents.step_focus(-1);
@@ -2354,6 +2456,15 @@ impl Studio {
                 self.changes.undo_with(c == Command::Redo, session);
                 continue;
             }
+            if let Some(page) = self.lists_open() {
+                if c == Command::Select && page.typing() {
+                    page.activate();
+                    continue;
+                }
+                if c == Command::Back && page.back() {
+                    continue;
+                }
+            }
             if self.nav.workspace == Workspace::Mod {
                 // The text field: Enter keeps it (one step), Esc leaves it; the warning: Enter exports, Esc not.
                 if c == Command::Select && (self.mod_page.editing.is_some() || self.mod_page.confirm) {
@@ -2400,6 +2511,9 @@ impl Studio {
         self.apply_shade();
         if self.browser_dock_in && !self.in_browser_dock() {
             self.browser_dock_in = false;
+        }
+        if self.agents_dock_in && !self.in_agents_dock() {
+            self.agents_dock_in = false;
         }
         self.guide_frame();
         self.take_mouse_places(&mut raw);
@@ -2997,6 +3111,17 @@ impl Studio {
                     self.refresh_mod(&f);
                 }
             }
+            w @ (Workspace::Conflicts | Workspace::Extensions) => {
+                let focused = self.nav.area == Area::View && self.nav.legend();
+                let time = self.time();
+                let page = if w == Workspace::Conflicts { &mut self.conflicts } else { &mut self.extensions };
+                page.draw(ui, inner, focused, time);
+                if std::mem::take(&mut page.changed)
+                    && let Some(f) = self.open_mod().map(|m| m.folder.clone())
+                {
+                    self.refresh_mod(&f);
+                }
+            }
             Workspace::Automation => {
                 let focused = self.nav.area == Area::View && self.nav.legend();
                 if let Some(a) = self.automation.draw(ui, inner, focused, self.time()) {
@@ -3522,14 +3647,15 @@ impl Studio {
             p.line_segment([r.left_top(), r.right_top()], Stroke::new(1.0, draw::rule()));
             // Problems · Log · Jobs, then the map editor's own tabs (World, Races).
             let extra = self.editor_tabs();
-            let mut names = vec![words::t(words::PROBLEMS), words::t(words::LOG), words::t(words::JOBS)];
+            let mut names = vec![words::t(words::PROBLEMS), words::t(words::LOG), words::t(words::JOBS), words::t(words::AGENTS)];
             names.extend(extra.iter().map(|t| t.1));
             let shown_tab = if self.bottom_tab == BottomTab::Editor { self.editor_tab() } else { None };
             let sel = match self.bottom_tab {
                 BottomTab::Problems => 0,
                 BottomTab::Log => 1,
                 BottomTab::Jobs => 2,
-                BottomTab::Editor => 3 + extra.iter().position(|t| Some(t.0) == shown_tab).unwrap_or(0),
+                BottomTab::Agents => 3,
+                BottomTab::Editor => 4 + extra.iter().position(|t| Some(t.0) == shown_tab).unwrap_or(0),
             };
             let rects = tabs(&p, r, &names, sel, self.nav.area == Area::Bottom);
             if !editing {
@@ -3542,6 +3668,7 @@ impl Studio {
                 use super::world::EditorBody;
                 match self.bottom_tab {
                     BottomTab::Log if self.popped(Pop::Log) => self.popped_note(ui, body, Pop::Log),
+                    BottomTab::Agents => self.agents_in_dock(ui, body.expand2(vec2(6.0, 0.0)), Area::Bottom),
                     BottomTab::Editor if editing => self.editor_bottom(ui, body, EditorBody::Tab),
                     BottomTab::Log if editing => self.editor_bottom(ui, body, EditorBody::Log),
                     BottomTab::Problems if editing => self.editor_bottom(ui, body, EditorBody::Problems),
@@ -3726,8 +3853,14 @@ impl Studio {
             (vec![RightTab::Browser], vec![words::t(words::BROWSER)])
         } else {
             (
-                vec![RightTab::Inspector, RightTab::History, RightTab::Help, RightTab::Browser],
-                vec![words::t(words::INSPECTOR), words::t(words::HISTORY), words::t(words::HELP), words::t(words::BROWSER)],
+                vec![RightTab::Inspector, RightTab::History, RightTab::Help, RightTab::Browser, RightTab::Agents],
+                vec![
+                    words::t(words::INSPECTOR),
+                    words::t(words::HISTORY),
+                    words::t(words::HELP),
+                    words::t(words::BROWSER),
+                    words::t(words::AGENTS),
+                ],
             )
         };
         let sel = all.iter().position(|t| *t == now).unwrap_or(0);
@@ -3757,6 +3890,7 @@ impl Studio {
                 }
                 self.browser_draw(ui, inner, focused, true);
             }
+            RightTab::Agents => self.agents_in_dock(ui, body.expand2(vec2(6.0, 0.0)).with_min_y(body.top() + 4.0), Area::Right),
             RightTab::Inspector if self.editing() => self.editor_inspector(ui, body),
             RightTab::Inspector => {
                 clip.text(body.left_top(), Align2::LEFT_TOP, words::t(words::NOTHING_SELECTED), font(TITLE, 20.0), rgb(t.lime));
@@ -3811,6 +3945,31 @@ impl Studio {
                     y += 24.0;
                 }
             }
+        }
+    }
+
+    /// The Agents page in a dock's body (the right dock's or the bottom dock's tab): the same page and the same
+    /// keys as the Agents workspace; a click in it puts the keys there.
+    fn agents_in_dock(&mut self, ui: &mut egui::Ui, inner: Rect, area: Area) {
+        if self.agents.data.is_none() && let Some(f) = self.open_mod().map(|m| m.folder.clone()) {
+            self.agents.load(Some(&f));
+        }
+        if ui.input(|i| i.pointer.primary_pressed()) && ui.input(|i| i.pointer.interact_pos()).is_some_and(|at| inner.contains(at)) {
+            self.nav.mouse();
+            self.nav.area = area;
+            self.agents_dock_in = true;
+        }
+        let focused = self.in_agents_dock() && self.nav.legend();
+        self.agents.dock = true;
+        let act = self.agents.draw(ui, inner, focused, self.time());
+        self.agents.dock = false;
+        if let Some(a) = act {
+            self.agents_act(a);
+        }
+        if std::mem::take(&mut self.agents.changed)
+            && let Some(f) = self.open_mod().map(|m| m.folder.clone())
+        {
+            self.refresh_mod(&f);
         }
     }
 
