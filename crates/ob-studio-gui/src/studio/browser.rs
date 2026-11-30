@@ -590,7 +590,21 @@ impl Page {
         if focused && self.focus == 0 {
             drawn.focus = Some(line0);
         }
-        let line1 = Rect::from_min_size(pos2(inner.left(), line0.bottom() + 4.0), vec2(inner.width(), 28.0));
+        // The language chips run on to more lines when they do not fit one, so every language shows.
+        let mut lang_rows = 0.0;
+        if self.query.kind == Kind::Strings {
+            let mut lx = inner.left();
+            for l in self.index().map(|i| i.languages.clone()).unwrap_or_default() {
+                let w = self.chip_width(&clip, &l);
+                if lx > inner.left() && lx + w > inner.right() {
+                    lx = inner.left();
+                    lang_rows += 1.0;
+                }
+                lx += w + if self.compact { 4.0 } else { 6.0 };
+            }
+        }
+        let line1 =
+            Rect::from_min_size(pos2(inner.left(), line0.bottom() + 4.0), vec2(inner.width(), 28.0 + lang_rows * 32.0));
         let mut x = inner.left();
         match self.query.kind {
             Kind::Models => {
@@ -623,8 +637,14 @@ impl Page {
             }
             Kind::Strings => {
                 let languages = self.index().map(|i| (i.languages.clone(), i.language.clone())).unwrap_or_default();
+                let mut row = 0.0;
                 for l in &languages.0 {
-                    let r = self.chip(ui, &clip, &mut x, line1, l, *l == languages.1, focused && self.focus == 1);
+                    if x > inner.left() && x + self.chip_width(&clip, l) > inner.right() {
+                        x = inner.left();
+                        row += 1.0;
+                    }
+                    let at = Rect::from_min_size(pos2(inner.left(), line1.top() + row * 32.0), vec2(inner.width(), 28.0));
+                    let r = self.chip(ui, &clip, &mut x, at, l, *l == languages.1, focused && self.focus == 1);
                     drawn.chips.push(r.0);
                     if r.1 {
                         self.language = l.clone();

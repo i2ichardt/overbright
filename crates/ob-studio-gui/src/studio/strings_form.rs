@@ -18,6 +18,28 @@ use crate::editor::theme::{self, TITLE, font, rgb, tokens};
 use super::draw;
 use super::words;
 
+/// The height of one row of language chips.
+const CHIP_ROW: f32 = 34.0;
+
+/// Where each language's chip goes in a row `width` wide: (row, offset in the row, chip width). A chip that does not fit
+/// the row starts the next one, so every language has a place.
+fn chip_slots(p: &egui::Painter, languages: &[String], width: f32) -> Vec<(usize, f32, f32)> {
+    let (mut row, mut x) = (0, 0.0);
+    languages
+        .iter()
+        .map(|l| {
+            let w = p.layout_no_wrap(l.clone(), draw::label_font(14.0), rgb(tokens().ink)).size().x + 20.0;
+            if x > 0.0 && x + w > width {
+                row += 1;
+                x = 0.0;
+            }
+            let at = (row, x, w);
+            x += w + 4.0;
+            at
+        })
+        .collect()
+}
+
 /// What the dialog does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
@@ -199,7 +221,10 @@ impl Dialog {
             let field_w = w - 48.0;
             let string = self.mode == Mode::String;
             // Title and line, the name, (language and text,) the check, the buttons.
-            let h = 60.0 + 26.0 + 70.0 + if string { 2.0 * 70.0 } else { 0.0 } + 46.0 + 56.0;
+            // The language chips run on to more rows when they do not fit one: every language shows.
+            let slots = if string { chip_slots(&p, &self.languages, field_w) } else { vec![] };
+            let extra = slots.last().map_or(0.0, |s| s.0 as f32 * CHIP_ROW);
+            let h = 60.0 + 26.0 + 70.0 + if string { 2.0 * 70.0 + extra } else { 0.0 } + 46.0 + 56.0;
             let card = Rect::from_center_size(screen.center(), vec2(w, h));
             let under = t.dialog;
             p.rect_filled(card, 8.0, rgb(under));
@@ -270,15 +295,12 @@ impl Dialog {
                     font("body", 14.0),
                     rgb(t.dim),
                 );
-                let mut x = card.left() + 24.0;
-                let row_y = y + 20.0;
                 for (i, l) in self.languages.iter().enumerate() {
-                    let g = p.layout_no_wrap(l.clone(), draw::label_font(14.0), rgb(t.ink));
-                    let w = g.size().x + 20.0;
-                    if x + w > card.right() - 24.0 {
-                        break;
-                    }
-                    let r = Rect::from_min_size(pos2(x, row_y), vec2(w, 30.0));
+                    let (row, off, w) = slots[i];
+                    let r = Rect::from_min_size(
+                        pos2(card.left() + 24.0 + off, y + 20.0 + row as f32 * CHIP_ROW),
+                        vec2(w, 30.0),
+                    );
                     let on = i == self.lang;
                     let has = !self.texts[i].is_empty();
                     if on && focus == 1 && focused {
@@ -302,9 +324,8 @@ impl Dialog {
                         self.lang = i;
                         focus = 1;
                     }
-                    x = r.right() + 4.0;
                 }
-                y += 70.0;
+                y += 70.0 + extra;
                 let i = self.lang.min(self.texts.len().saturating_sub(1));
                 let mut text = std::mem::take(&mut self.texts[i]);
                 field(ui, y, Part::Text, words::t(words::STRING_TEXT), &mut text, "", &mut focus, 4096);
