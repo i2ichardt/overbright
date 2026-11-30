@@ -172,7 +172,9 @@ above.
 Ranked by what a player notices. Each fix is checked with the parity harness from the same start
 ([parity-harness.md](../../developing/parity-harness.md), statistics with `aistats`) or by memory reads
 of the original under Wine (controllers found by vtable 0x785370; action +0x6F8 → +0x200 / +0x204 /
-+0x218; lane record +0x54 +0x30C). All belong to #141.
++0x218; lane record +0x54 +0x30C). All belong to #141, which is open. The latest racer measurements against the original are in
+[racer-traffic-217.md](../../notes/parity/racer-traffic-217.md) (Street X car contacts 8.5 against the original's 8.5
+in its latest boots).
 
 | # | Gap | Rows | What a player sees | How to verify |
 |---|---|---|---|---|

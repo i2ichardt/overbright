@@ -253,7 +253,7 @@ edit changes only its own lines and `git diff` reads like `history show`), the a
 feeds on every system, and Studio's own folder (`.editor/`: the history, lock and reference exports made from the
 game's files) and the Looks `work/` folder are kept out of git. The history stays on the computer it was made on; what
 is shared is the files. Merging two branches is git's text merge for now; a per-field merge with conflict entries is
-still to come.
+still to come (#82).
 
 ## Same as the window
 

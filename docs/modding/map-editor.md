@@ -801,8 +801,9 @@ Open: the original's own pack build is not traced (the cell rule is read from th
 
 ## Limits
 
-- A solid the original gives no collision (benches, most signs) has none when added, and a solid placed only
-  once takes no floor with it (see "Collision of edited scenery").
+- A solid the original gives no collision (benches, most signs) has none when added. A solid placed only once in
+  the original (the road, the terrain and other ground) takes no floor with it; the floors of a solid placed two or
+  more times go with it (see "Collision of edited scenery").
 - Overlays (route, checkpoints, handles, collision) are drawn over the world without depth.
 - Drawn ground is flat between its corners.
 - A texture swap takes a texture of the region the mod is made for, with the edges of the one it replaces (the

@@ -67,7 +67,8 @@ shared mod is [From install to a shared mod](getting-started.md); sharing is [Sh
 
 These come in a later update:
 
-- **More settings**: UI size, keys and pads in Settings.
+- **UI size, high contrast and reduced motion** in Settings: #308 (open).
+- **Keys and pads** in Settings: #414 (open).
 
 The map editor (`overbright-editor`, [Map editor](map-editor.md)) is still in the download and edits the same map
 mods.
