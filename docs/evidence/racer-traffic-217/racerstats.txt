@@ -1,0 +1,30 @@
+== osx: 12 runs
+  car contacts per run: median 15.0 range 7-24  [7, 12, 12, 13, 14, 15, 15, 15, 17, 20, 21, 24]
+  wall contacts per run: median 11.5 range 5-26  [5, 8, 8, 10, 10, 11, 12, 16, 17, 17, 21, 26]
+  avoid episodes per rival-minute: median 3.15 range 1.22-5.49
+  lap time: median 24.5 s (n 252), p25 23.8, p75 25.2
+  speed at 1 s: median 5.8 m/s range 4.5-7.1
+  speed at 2 s: median 9.5 m/s range 8.4-11.8
+  speed at 3 s: median 13.9 m/s range 12.6-16.2
+== nsx: 8 runs
+  car contacts per run: median 3.5 range 2-8  [2, 2, 3, 3, 4, 6, 7, 8]
+  wall contacts per run: median 10.0 range 6-21  [6, 7, 8, 8, 12, 13, 16, 21]
+  avoid episodes per rival-minute: median 1.83 range 1.02-2.95
+  lap time: median 24.0 s (n 161), p25 23.2, p75 24.7
+  speed at 1 s: median 6.9 m/s range 5.1-18.9
+  speed at 2 s: median 12.6 m/s range 9.8-20.2
+  speed at 3 s: median 15.8 m/s range 0.1-23.1
+== odrag: 16 runs
+  car contacts per run: median 0.0 range 0-14  [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 14]
+  wall contacts per run: median 0.0 range 0-4  [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 4]
+  avoid episodes per rival-minute: median 2.20 range 0.00-14.26
+  speed at 1 s: median 5.4 m/s range 4.5-7.2
+  speed at 2 s: median 10.7 m/s range 8.2-13.0
+  speed at 3 s: median 15.1 m/s range 12.3-17.5
+== ndrag: 6 runs
+  car contacts per run: median 0.0 range 0-0  [0, 0, 0, 0, 0, 0]
+  wall contacts per run: median 0.0 range 0-0  [0, 0, 0, 0, 0, 0]
+  avoid episodes per rival-minute: median 0.21 range 0.00-2.14
+  speed at 1 s: median 7.6 m/s range 5.1-17.1
+  speed at 2 s: median 13.2 m/s range 9.2-17.1
+  speed at 3 s: median 16.6 m/s range 12.6-18.9

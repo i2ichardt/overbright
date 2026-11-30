@@ -18,5 +18,6 @@ The tools are the [parity harness](../../developing/parity-harness.md) and the
 | [Replay cameras](replay-cameras.md) | The original's replay director traced and compared: typed track cameras, holds and the chase view ([player page](../../playing/replay-cameras.md)). |
 | [Knock-over prop hits](prop-hits.md) | How loud prop hits are and how props behave, against the original. |
 | [First career drag](first-drag.md) | Why rivals tipped over in the first drag. |
+| [Racers with traffic and in Street X](racer-traffic-217.md) | Drag with traffic and Street X measured in both games: drag the same; Street X rivals bump each other four times as often (open). |
 | [First career race](first-race-regression.md) | Rivals cutting across and the animation stutter in the first race. |
 | [Scene follow-ups](scene-follow-ups.md) | Scene cars on the NIS mover, event cameras, the dyno camera, a won ending's car sounds. |
