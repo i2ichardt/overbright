@@ -3933,3 +3933,22 @@ fn extra_options_settings_come_over() {
     assert!(r.iter().any(|(m, l)| *m == Mark::Info && l.starts_with("Gameplay / StartingCash = 5000: not brought over")), "{r:?}");
     assert_eq!(r.len(), 4);
 }
+
+/// A note's lock goes the moment its program's value is dropped, even while other threads start processes
+/// (a child shares the open file until it runs its program, and would keep a plain lock).
+#[test]
+fn a_dropped_run_note_is_free_while_processes_start() {
+    use ob_core::studio_run::{Held, Note, take_bad_exits};
+    let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let hs: Vec<_> = (0..8).map(|_| { let s = stop.clone(); std::thread::spawn(move || { while !s.load(std::sync::atomic::Ordering::Relaxed) { let _ = std::process::Command::new("true").status(); } }) }).collect();
+    let dir = std::env::temp_dir().join(format!("ob-zz-{}", ob_core::unique_tag()));
+    let mut miss = 0;
+    for _ in 0..3000 {
+        drop(Held::create(&dir, Note { program: "p".into(), exe: "e".into(), ..Note::default() }).unwrap());
+        if take_bad_exits(&dir, &dir).is_empty() { miss += 1; }
+    }
+    stop.store(true, std::sync::atomic::Ordering::Relaxed);
+    for h in hs { h.join().unwrap(); }
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(miss, 0, "missed {miss}");
+}

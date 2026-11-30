@@ -697,15 +697,15 @@ mod tests {
             "{text}"
         );
         // Exit 0: no failure.
-        std::fs::write(&stub, "#!/bin/sh\necho fine\nexit 0\n").unwrap();
+        crate::testkit::write_script(&stub, "#!/bin/sh\necho fine\nexit 0\n");
         let e = start(&stub, &[], None, None).unwrap().wait();
         assert!(!e.failed() && e.log.is_none());
         // Exit 0 without a window (the game's own line): a failed start.
-        std::fs::write(&stub, "#!/bin/sh\necho 'could not open a window: no GPU adapter' >&2\nexit 0\n").unwrap();
+        crate::testkit::write_script(&stub, "#!/bin/sh\necho 'could not open a window: no GPU adapter' >&2\nexit 0\n");
         let e = start(&stub, &[], None, None).unwrap().wait();
         assert!(e.failed() && e.during_start() && e.how().starts_with("no game window"), "{e:?}");
         // The chosen game folder reaches the game as NFSU2_ROOT.
-        std::fs::write(&stub, "#!/bin/sh\necho \"root=$NFSU2_ROOT\"\nexit 0\n").unwrap();
+        crate::testkit::write_script(&stub, "#!/bin/sh\necho \"root=$NFSU2_ROOT\"\nexit 0\n");
         let e = start(&stub, &[], None, Some(Path::new("/games/nfsu2"))).unwrap().wait();
         assert!(e.tail.iter().any(|l| l == "root=/games/nfsu2"), "{e:?}");
         // A missing program.
