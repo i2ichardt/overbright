@@ -226,7 +226,7 @@ volume = 127
 - Refused operations fail with `MRG.3`. No wildcard units.
 - **VP6 in IVF from packs.** A pack's added or replacing movie is VP6 in IVF (§3.1), with its sound as an EA stream
   (§3.2) or none. This is the passthrough form [conventions.md](conventions.md) §4.6 lets a kind page accept where
-  no open alternative is decided yet: it holds until an open video codec is chosen (§9), and then remains readable.
+  no open alternative is decided: it holds until an open video codec is chosen (§9), and then remains readable.
   The movie form has no other sound field before that version, so the exception covers the movie as a whole.
 - Switching a movie off is a `merge` that carries only `disabled = true` (the `name` and nothing else; example
   [`examples/movies/movie-disabled.toml`](examples/movies/movie-disabled.toml)).

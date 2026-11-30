@@ -354,7 +354,7 @@ The native race status and racer offsets used are listed under Fields.
   `race_state` accessor reads 2 while the scene's camera runs.
 * **`arm = "scene"`**: frame 0 is the start scene's first frame (race
   status 2) on both sides (the clone: the first frame of its race start
-  scene). In the scene the player has no input yet: the throttle event
+  scene). In the scene the player has no input: the throttle event
   0x91 has no handler registered and the player's input object (car
   +0x30) is not the one the countdown binds (its +0x2A8 reads 0; another
   object takes the keys from the countdown on), so the key check

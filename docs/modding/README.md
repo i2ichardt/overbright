@@ -40,4 +40,4 @@ art; every pack is one you add yourself.
 [asset-format/](asset-format/README.md): the format for base sets and mod packs. It is mostly a design: its core
 library (`crates/ob-asset-format`) exists and tests the examples and schemas, Studio and its command-line tool
 use it for a mod's changes and checks, and the map editor's run files ([runs.md](asset-format/runs.md)) are one
-of its kinds; no program reads game data through it yet.
+of its kinds; no program reads game data through it.

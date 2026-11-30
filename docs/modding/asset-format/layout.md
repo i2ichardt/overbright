@@ -57,7 +57,7 @@ together); the second level is the **kind folder**. A pack holds only the folder
 | `movies/` | full-motion videos, their table, the subtitle cues (language-neutral; kind defined on [text.md](text.md)) | `MOVIES/*`, `SUBTITLES/*`, the movie table in `GLOBAL/GLOBALB.BUN` |
 | `tables/` | engine table overrides (mod packs and community base sets; an imported base set has none, its tables are built into the engine) | – |
 | `races/` | custom races (mod packs) | – |
-| `residual/` | original bytes no decoder reads yet (base sets made by the importer only) | any file |
+| `residual/` | original bytes no decoder reads (base sets made by the importer only) | any file |
 | `.studio/` | authoring state: journal, autosave, panel state (folder form only; never in a bundle or `.obpk`) | – |
 
 Kind folders inside a unit: `textures/` ([textures.md](textures.md)), `meshes/` ([meshes.md](meshes.md)),
@@ -174,7 +174,7 @@ each file kind is defined on the page named at the right. Shortened with `…`.
         global/meshes/InGameCommon.bun.0.gltf    shared solids                                  meshes.md
         global/anim/InGameCommon.bun.cameras.toml  typed cameras                                animation.md
         residual/GLOBAL/GlobalB.lzc.map.toml     the fate of every byte of that file            residual.md
-        residual/GLOBAL/GlobalB.lzc.kept.bin     bytes no decoder reads yet
+        residual/GLOBAL/GlobalB.lzc.kept.bin     bytes no decoder reads
       frontend.obz
         frontend/ui/packages/UI_Main.toml        one menu package                               ui.md
         frontend/ui/fonts/<name>.toml            a shared font

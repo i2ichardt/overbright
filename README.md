@@ -74,7 +74,7 @@ More about starting:
 
 | | Linux | Windows |
 |---|---|---|
-| System | 64-bit x86 (x86-64), glibc 2.28 or newer, X11 or Wayland | Windows 10 or 11, 64-bit. Experimental: tested under Wine, not yet on real hardware |
+| System | 64-bit x86 (x86-64), glibc 2.28 or newer, X11 or Wayland | Windows 10 or 11, 64-bit. Experimental: tested under Wine, not yet on real hardware (#419) |
 | Graphics | The Vulkan loader and a Vulkan driver: Mesa 22 or newer for AMD and Intel graphics, or NVIDIA's own driver | A Vulkan driver (Direct3D 12 is a fallback, untested) |
 | Sound | PipeWire, PulseAudio or ALSA | Built in |
 
@@ -159,7 +159,7 @@ original, with its switch, is in [docs/playing/native-deviations.md](docs/playin
 - **The first start opens a 1280×960 window**, not a full screen at the desktop's resolution. Pick the size and
   full screen in the launcher's Settings or in the game's Display options.
 - **Enter skips every movie and in-game scene.** The original has its own skip rule for each; there is no switch
-  back to those rules yet.
+  back to those rules.
 
 **Differences from the original that are still open**
 
@@ -302,7 +302,7 @@ Building from source: [BUILDING.md](BUILDING.md). How the code is laid out: [ARC
 All the documentation, by reader: [docs/README.md](docs/README.md). How to write it: [docs/STYLE.md](docs/STYLE.md).
 What is known about the original's files and code, with addresses: [docs/formats.md](docs/formats.md).
 The asset format for base sets and mod packs (draft 1; its core library exists, no program reads game data
-through it yet): [docs/modding/asset-format/](docs/modding/asset-format/README.md).
+through it): [docs/modding/asset-format/](docs/modding/asset-format/README.md).
 
 ## How it was made
 

@@ -304,7 +304,7 @@ uploads one rumble-style periodic effect (magnitude 0) on such a device.
 ## Open
 
 - Force feedback on a real wheel (strength and direction of the steering force by feel; Linux drivers that
-  lack effects), and on Windows at all (a DirectInput output is to come). The steering force's sign follows
+  lack effects), and on Windows at all (a DirectInput output is to come (#419)). The steering force's sign follows
   DirectInput's +X → evdev 0x4000 mapping (SDL, Wine), not checked on hardware.
 - Which axes and buttons gilrs gives a real wheel (`Layout::Wheel` reads gilrs's left stick, LeftZ, right
   stick and RightZ, which is how gilrs names unmapped ABS_X / Y / Z / RX / RY / RZ).

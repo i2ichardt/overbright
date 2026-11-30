@@ -50,7 +50,7 @@ Equality at stage 0 holds by construction.
 
 **On demand, with every kind as the goal.** A kind graduates when a tool edits it or a base set needs it, not in one
 block before anything else: each graduation is a parity proof and a risk to native play, so it is paid for when it
-buys something. Kinds no tool edits yet stay in the original's own encoding inside Overbright's own bundles, and their
+buys something. Kinds no tool edits stay in the original's own encoding inside Overbright's own bundles, and their
 original parsers stay in the game until then; the format is honest about being only a container for those kinds. The
 goal stays that every kind graduates (only then do the original's parsers leave the game, and only then can a
 community base set or new content replace the kind), and every kind must have graduated before the engine-level work

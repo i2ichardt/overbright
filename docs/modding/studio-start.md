@@ -2,7 +2,7 @@
 
 Overbright Studio is the program for making mods: the map editor's new home, where its tools and the later
 workspaces move in. It ships in the Linux and Windows downloads beside the launcher, and the parts that are not
-there yet are listed below. Studio never changes the game's files or your career save.
+in this version are listed below. Studio never changes the game's files or your career save.
 
 ## Starting it
 
@@ -65,9 +65,9 @@ shared mod is [From install to a shared mod](getting-started.md); sharing is [Sh
 **Looks** (painting a game texture in your own paint program) is in the window; the command line has `looks open`,
 `looks import` and `looks watch` too. See [Studio Looks](studio-looks.md).
 
-## Not there yet
+## Not in this version
 
-These come in a later update:
+These come in a later update (#414):
 
 - **Keys and pads** in Settings: #414 (open).
 

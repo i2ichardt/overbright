@@ -46,7 +46,7 @@ Every chunk of the two track files maps to exactly one place. "Residual" means t
 | `0x8003B200` | camera tracks | [animation.md](animation.md) |
 | `0x8003B600` | parameter maps (fog and other values by position) | `fog.toml` (§3.7) |
 | `0x00034250` | horizon fog sources | `fog.toml` (§3.7) |
-| `0x00035021` | the region's particle effect descriptions (the records placed emitters name) | `effects.bin`, carried opaque: no kind owns them yet ([README.md](README.md) §3; §3.8) |
+| `0x00035021` | the region's particle effect descriptions (the records placed emitters name) | `effects.bin`, carried opaque: no kind owns them ([README.md](README.md) §3; §3.8) |
 | `0x00034111`, `0x00034112`, `0x00034113`, `0x8003B000` | not read | residual |
 | id 0 | alignment padding | residual `fill` nodes |
 
@@ -578,7 +578,7 @@ Layout `emitter` (0xD0 bytes, alignment 4; `src/particles/mod.rs:280`):
 |---|---|---|---|---|---|
 | 0x00 | 8 | `u32[2]` | `const` | – | 11, 11 in all 148 emitters: list links. |
 | 0x08 | 4 | `u32` | `u_0x08` | – | **open**. |
-| 0x0C | 4 | `hash32` | `description` | – | Bare hash of a particle effect description's name (the description's +0x08); no kind owns descriptions yet (§1 "Effects"). Scope: the resident description list in load order, `GLOBALB.BUN`'s first, then this region's (`effects.bin`); the first match wins (0x48BC00). |
+| 0x0C | 4 | `hash32` | `description` | – | Bare hash of a particle effect description's name (the description's +0x08); no kind owns descriptions (§1 "Effects"). Scope: the resident description list in load order, `GLOBALB.BUN`'s first, then this region's (`effects.bin`); the first match wins (0x48BC00). |
 | 0x10 | 4 | `u32` | `state` | – | Default 1 (every emitter): 1 emitting, 0 waiting; any other value never runs. |
 | 0x14 | 20 | `u8[20]` | `pad` | – | |
 | 0x28 | 4 | `u32` | `u_0x28` | – | **open**. |
@@ -760,7 +760,7 @@ Layout `horizon_source` (0x64 bytes, alignment 4; `crates/ob-render/src/render/n
 ### 3.8 `effects.bin` (stopgap)
 
 The region's particle effect descriptions (`0x35021`, 0x220-byte records; L4RA 37, L4RD 25; the other six regions
-have the chunk with no records) are read by the engine (`src/particles/mod.rs:204`), but no kind owns them yet
+have the chunk with no records) are read by the engine (`src/particles/mod.rs:204`), but no kind owns them
 ([README.md](README.md) §3). Until one does, `region.toml` MAY carry `effects = { file = "effects.bin", offset,
 count, layout = "emitter_description" }`, layout `emitter_description` = one row `u8[0x220] record`, the record
 exactly as found, decoded by the engine's existing parser. Without `effects` the region has no descriptions of its
@@ -911,7 +911,7 @@ nothing is skipped and counted (`WLD.15`).
 
 A mod may give one placement another texture on a surface of its model and a tint, with no copy of any picture.
 It is not a field of a `placements.toml` entry in this version: it is a `[look]` section of the pack's
-`map.obmap` (the file that holds what no kind file holds yet, layering.md), which names the placement the way
+`map.obmap` (the file that holds what no kind file holds, layering.md), which names the placement the way
 a legacy edit does (`region`, `section`, `solid`, `at`, `nth`, or `region` and `id` for an addition) and carries:
 
 | Key | Type | Req. | Meaning |
@@ -932,7 +932,7 @@ Today's map mods (`maps/<folder>/map.obmap`, format 1, docs/modding/map-editor.m
 (layering.md §7) and can be converted to `placements.toml`. A format-1 edit names an original placement by
 `PropRef` (`crates/ob-map/src/tools/map/format.rs:63`): `region`, `section` (a **stream** section's number), `solid` (the name of
 the drawn solid) and `at` (its original position), matched within 5 cm. The map editor's **next format-1
-revision** (not released; no file has it yet) adds the additive key `nth` (an integer ≥ 1, written only when
+revision** (not released; no file has it) adds the additive key `nth` (an integer ≥ 1, written only when
 > 0), which tells exact duplicates apart by their rank in the original order; every file without it reads as
 `nth` = 0, which is today's behaviour. Resolution into a key is deterministic:
 

@@ -599,7 +599,7 @@ written: a second run of the seed, or a replay, that parts from this one shows i
 The same seed still gives the same stream byte for byte, hashes included. A reader skips records and trailing fields
 it does not know, so a stream from before the looks and wheels still plays (as boxes), and the version stays 1.
 The editor rebuilds each look with the game's own car loader (`Car::load_with` on the model and parts) and draws
-its flares with the game's own flare sprites and glow pass. Not yet drawn from the stream: the spinners' own turn.
+its flares with the game's own flare sprites and glow pass. Not yet drawn from the stream (#419): the spinners' own turn.
 
 ## The game's free camera
 
@@ -643,7 +643,7 @@ The L key steps through the three.
 - **View ▸ Collision ▸ By kind** (the default) colours the walls and floors as above.
 - **View ▸ Collision ▸ By surface** colours every wall, barrier and floor by the surface id its face carries in the
   pack (grip and sound; the same id always has the same colour), and the key lists the most common ids with their
-  counts. Ids have no names yet.
+  counts. Ids have no names.
 
 The mod's own collision is set apart from the original's in every mode, in thicker lines, and shows in Invisible
 barriers too: an added prop's collision in blue, a moved prop's at its new place in lime, the walls and ground the

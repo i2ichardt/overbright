@@ -146,7 +146,7 @@ folder, diffs it against the tree, validates examples and fixtures, and fails on
 that references cannot); the field tables of `pack.toml` and the schemas `pack.schema.json` and
 `pack-migrations.schema.json`, made from the same field descriptions the reader checks files with; the manifest
 examples read and write back byte for byte. The check runs as the crate's test `docs_in_step` (so in every
-`cargo test`) and as `scripts/checks/asset_format.sh` (not yet a step of `checks.sh`). The rest of the table above
+`cargo test`) and as `scripts/checks/asset_format.sh` (not yet a step of `checks.sh`, #419). The rest of the table above
 follows with the kinds' readers. A change to a
 reader without its docs change, or the other way round, fails the check, so format changes and their documentation
 land in the same commit.

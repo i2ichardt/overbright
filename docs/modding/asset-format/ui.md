@@ -453,7 +453,7 @@ Rules, as the engine applies them:
 - **Glyph list**: an added glyph (`op = "add"`) goes into code order, not to the end, because the table is sorted
   by code; a disabled glyph is left out of the cooked font (the character then draws nothing, as for any missing
   code). No wildcard units.
-- **Extension point for menu edits** (refused in 1.0, planned as `ob.fe-package/1.1`): `merge` of a package by
+- **Extension point for menu edits** (refused in 1.0, planned as `ob.fe-package/1.1` (#419)): `merge` of a package by
   name, with `object` a keyed list (key `id`), `state` fields replaced per field, `script` keyed by `name_hash`,
   `track` keyed by (`param`, `target_word`), response lists keyed by `message`; objects a pack adds keyed by
   (pack id, local id) and appended after the base objects, so no base object moves in the draw order. The

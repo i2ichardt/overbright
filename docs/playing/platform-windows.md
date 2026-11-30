@@ -146,7 +146,7 @@ game's normal-priority threads always win a core.
   Overbright's own file access does not depend on it: Rust's `std::fs` hands an absolute path that is too long
   to Windows in the `\\?\` form, which has no MAX_PATH limit. Checked under Wine 11 (`wine_smoke.sh` steps
   `l_list`, `l_hud`, `l_tpf`: a 340-character folder with accents). A real Windows machine with
-  LongPathsEnabled off is still to be checked ([checks.md](../developing/checks.md) "Wine smoke").
+  LongPathsEnabled off has not been checked ([checks.md](../developing/checks.md) "Wine smoke").
 - `activeCodePage UTF-8` (Windows 10 1903+): any ANSI API a dependency calls gets UTF-8.
 
 `scripts/release/check_pe.py` requires the manifest (RT_MANIFEST with PerMonitorV2 and longPathAware); an exe

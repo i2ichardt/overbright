@@ -60,7 +60,7 @@ A pack that is refused is not mounted at all and the log and the launcher say wh
 the one in use is …"). A pack made from a Studio map mod holds the kinds as their own files: `world/<REGION>/placements.toml`
 (`ob.placements`), `races/<id>.toml` (`ob.race`) and image-only texture entries (`world/_any/textures/images/0x<HASH>.png`,
 `cars/_any/textures/images/…`); the static collision edits and the props' texture swaps and tints (`[look]`, world.md §3.9), which have no kind
-file yet, stay in a `map.obmap` that holds nothing else. An older pack with its whole map in `map.obmap` and `textures/world|car/…` still reads, and a converted texture
+file, stay in a `map.obmap` that holds nothing else. An older pack with its whole map in `map.obmap` and `textures/world|car/…` still reads, and a converted texture
 pack's `global/textures/images/` folders are read by renderer (§7). The game reads them above the plain map mods and
 reports clashes between packs (§4) in its log and in the launcher's Mods page. A `.obpk` is unpacked once into the cache,
 keyed by its digest.
@@ -118,7 +118,7 @@ they apply in byte order of their file names, so the result never depends on the
   set's** value, whatever lower packs did (the role of CSS's `revert-layer`, https://www.w3.org/TR/css-cascade-5/),
   so a higher pack can undo a lower pack's change without pinning a number that would be wrong on another base set.
   A kind adopts it in a minor version by adding the field to its entry schema, only for fields packs may merge and
-  only on items that have a base value; in draft 1 no kind has adopted it yet, so packs write the value explicitly.
+  only on items that have a base value; in draft 1 no kind has adopted it, so packs write the value explicitly.
 - Writers SHOULD drop a field whose value equals the lower layers' merged value (Studio does this on save), so a
   pack holds only real changes. Readers MUST NOT treat an equal value differently from an absent one, except for
   clash reporting (§4).

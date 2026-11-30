@@ -498,6 +498,8 @@ changed"). Nothing happens without the link: a game started without the flag nev
 | Mod name, author, description | Nothing to do: they are not part of play. | "Game: nothing changed in the world" |
 | Packs of the player (texture packs, the HUD mod) | Not part of the mod. With Reload Packs When Changed on they apply live ([Reload Packs When Changed](pack-hot-reload.md)); with it off they are read when the world or the car loads. | none |
 | Sounds and strings | A mod cannot hold them yet (their asset layers are not built, see the [asset format](asset-format/README.md)), so there is nothing to reload. | none |
+| Cars, parts and presets (`records/car.toml`, `part.toml`, `preset.toml`) | Not sent over the link: an edit to them alone changes nothing in the running game. The game reads these overlays with its mounted packs when it starts; a reload does not read them again, so a new value shows once the game starts again. | none |
+| Engine tables (a pack's `tables/*.toml`) | Read when the game starts and fixed while it runs: a changed table needs a new game start. | none |
 
 A change the game cannot take (a file that does not read, a car it does not have) leaves the run as it was and the
 status bar says why.
@@ -670,7 +672,7 @@ Ctrl+0 (SHARE ▸ Mod, `ob://<mod id>/@mod`) shows the open mod as you share it:
   launcher set), the mod has a name, and each texture of the mod's texture list is in the pack data as the picture
   the list names, in a size the game reads (else an error that stops the export; when all are, "N textures in
   place"); textures made from the original game's pixels are listed as a warning. The
-  tested mark comes later.
+  tested mark comes later (#419).
 - **Export to** and **Export**: one `.zip` (or, for a name without `.zip`, a new folder). It proposes
   `<folder>.zip` in the `exports` folder of Overbright's data folder ([Where Overbright keeps its files](../playing/platform-dirs.md)),
   which the first export makes; the note under it says where the file went. The `.zip` holds
