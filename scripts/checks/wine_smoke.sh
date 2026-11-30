@@ -173,6 +173,24 @@ evidence() {
   for (( i = 0; i < old; i++ )); do rm -rf -- "${all[$i]}"; done
   return 0
 }
+# settle STEP: a step has ended, so nothing of it may be left. Stops this prefix's own Wine processes
+# (wineserver -k with its WINEPREFIX, then -w for them to be gone: what the step started, a launcher or game
+# its script could not end included; nothing is ever killed by name) and checks our display has no window
+# left (up to 10 s for the X server to see the clients go). A window that stays is the STEP's failure, said
+# so, so the next step does not fail with "another window on the display" for something it did not start.
+# Skipped without our display (--env-check) or without xdotool.
+settle() {
+  [ -n "$DNUM" ] && command -v xdotool > /dev/null || return 0
+  local i n
+  WINEPREFIX="$O/prefix" timeout 20 wineserver -k > /dev/null 2>&1
+  WINEPREFIX="$O/prefix" timeout 30 wineserver -w > /dev/null 2>&1
+  for i in $(seq 50); do
+    n=$(DISPLAY=":$DNUM" xdotool search --onlyvisible --name . 2> /dev/null | wc -l)
+    [ "$n" = 0 ] && return 0
+    sleep 0.2
+  done
+  return 1
+}
 result() {
   local now secs; now=$(date +%s); secs=$(( now - LAST_T )); LAST_T=$now; DURS+=("$1=${secs}s")
   case $2 in
@@ -180,6 +198,9 @@ result() {
     XFAIL) XFAIL+=("$1"); say "$1: XFAIL $3" ;;
     *) FAIL+=("$1"); say "$1: FAIL $3"; evidence "$1" "$secs" "$3" ;;
   esac
+  if ! settle; then
+    FAIL+=("$1_leftover"); say "$1_leftover: FAIL the step ended with a window still on :$DNUM (a launcher or game it started was not ended)"
+  fi
 }
 
 # ---- the checks (each takes its input, so --selfcheck can hand it a broken one) --------------------------------
@@ -710,7 +731,7 @@ PY
   ok=ok; [ "$BAD" = 0 ] && grep -q 'made for another game (GTA-SA.EXE)' "$O/l_tpf.log" || ok=no
   result l_tpf $ok "rc=$RC $(grep -m1 -E '^(ok|error):' "$O/l_tpf.log" | cut -c1-100)"
   mkdir -p "$O/l_start"
-  W env WINEPREFIX="$WINEPREFIX" OB_WINE=1 NFSU2_ROOT="$NFSU2_ROOT" sh "$REPO/tests/launcher_start.sh" "$O/exe/overbright.exe" ":$DNUM" \
+  timeout 900 env -u WAYLAND_DISPLAY -u XDG_SESSION_TYPE XDG_RUNTIME_DIR="$O/xdg" DISPLAY=":$DNUM" WINEPREFIX="$WINEPREFIX" OB_WINE=1 NFSU2_ROOT="$NFSU2_ROOT" sh "$REPO/tests/launcher_start.sh" "$O/exe/overbright.exe" ":$DNUM" \
     "$O/l_start" "$O/exe/game.exe" > "$O/l_start.log" 2>&1 &
   wait $!; RC=$?
   ok=ok; [ $RC = 0 ] && tail -1 "$O/l_start.log" | grep -q '^PASS' || ok=no
@@ -718,7 +739,7 @@ PY
   # The launcher by the mouse alone (tests/launcher_mouse.sh under Wine): the browser, the drives, the game folder
   # chosen, a package added; the home folder is this prefix's profile folder.
   mkdir -p "$O/l_mouse"
-  W env WINEPREFIX="$WINEPREFIX" OB_WINE=1 NFSU2_ROOT="$NFSU2_ROOT" bash "$REPO/tests/launcher_mouse.sh" "$O/exe/overbright.exe" ":$DNUM" \
+  timeout 900 env -u WAYLAND_DISPLAY -u XDG_SESSION_TYPE XDG_RUNTIME_DIR="$O/xdg" DISPLAY=":$DNUM" WINEPREFIX="$WINEPREFIX" OB_WINE=1 NFSU2_ROOT="$NFSU2_ROOT" bash "$REPO/tests/launcher_mouse.sh" "$O/exe/overbright.exe" ":$DNUM" \
     "$O/l_mouse" > "$O/l_mouse.log" 2>&1 &
   wait $!; RC=$?
   ok=ok; [ $RC = 0 ] && tail -1 "$O/l_mouse.log" | grep -q '^MOUSE: PASS' || ok=no
