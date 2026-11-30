@@ -1,6 +1,7 @@
 use crate::*;
 
 mod dispatch;
+mod fe_repeat;
 mod hydraulics;
 mod keys;
 pub(crate) mod mouse;

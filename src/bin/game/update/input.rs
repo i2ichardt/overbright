@@ -7,6 +7,7 @@ impl Game {
     /// and this frame's driving controls (with the look-back and rumble).
     pub(super) fn tick_input(&mut self, dt: f32) -> Result<TickControls> {
         self.pad_frame();
+        self.fe_repeat();
         static INPUT_LOG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
         let log = *INPUT_LOG.get_or_init(|| debug_env().input_log.clone().is_some());
         let (m, before) = (self.platform.mouse, if log { self.input_tag() } else { String::new() });
