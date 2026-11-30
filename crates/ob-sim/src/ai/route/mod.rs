@@ -26,6 +26,7 @@ mod lane_speeds;
 mod path;
 mod query;
 mod target_speed;
+mod turns;
 mod walk;
 
 pub use human::{HumanRoad, HumanStep, ROAD_PATH_SPEED, human_append};

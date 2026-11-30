@@ -25,18 +25,18 @@ this map and have their own section.
 
 | Status | Rows |
 |---|---|
-| PORTED | 45 |
-| SIMPLIFIED | 10 |
+| PORTED | 47 |
+| SIMPLIFIED | 9 |
 | GUESSED | 8 |
-| MISSING | 6 |
+| MISSING | 5 |
 | NOT NEEDED | 6 |
 | **Total** | **75** |
 
 Launches, the countdown, the racing line, catch-up, the think schedule, Pass, Block, IJustGotHit,
 AvoidAvoidable, GetUnstuck and the junction odds (shortcuts) are traced and match the original in the
 harness runs, and so do the drag race's own hit and wall actions, the actions' nitrous asks and how
-free-roam encounter cars get past traffic. The largest gap left is the corner apex of a turn
-junction.
+free-roam encounter cars get past traffic. The corner apex of a turn junction is ported and
+matches the original's turn record; the largest gap left is the BeltMover's hand-back to physics.
 
 The original's AI counts frames, so its think rate and per-frame tests change with its frame rate.
 Native numbers marked "fixed 1/60" come from runs of the original at a fixed 1/60 s frame, this
@@ -64,8 +64,8 @@ rate"); older real-time runs on wined3d at an unknown frame rate are indicative 
 |---|---|---|---|---|---|---|
 | 0x42CDC0, 0x413590, 0x5E2E50 | — | road node search: race records by mask, coordinate range first | `ai/route/walk.rs:find`, `restart` | **SIMPLIFIED** | traced; the old-node direction blend is not used and the walk's start passes no race coordinate (the record decides in a race) | low |
 | 0x422220, 0x41EC20, 0x418C50, 0x418DA0, 0x41A180 | AIRoute_Walk, … | the racer's walk: points, 8 m fill points, Hermite bend of the lane offsets | `ai/route/walk.rs` | **PORTED** | traced; read under Wine (record 476 and 655 fill points) | low |
-| 0x41EE20, 0x418A50, 0x40B0B0 | AIWalk_AddTurn | corner apex at a bit-26 junction: trim, insert, walk to the apex | `ai/route/walk.rs` (lane line at s_t) | **SIMPLIFIED** | traced; the clone takes the lane line at s_t and skips the trim and insert; the comparands' vectors are **open** | med: line through turn junctions |
-| 0x422780, 0x419000 | —, AIWalk_BendTurnLanes | after the speeds, bend the lane offsets of each turn record (+0xD0, 0x80 bytes) on Hermite curves | — | **MISSING** | traced in this map's trace (0x419000 adds 0x4123C0 of a Hermite blend to each walk point's +0x04 over a turn's points) | med: same as the apex row |
+| 0x41EE20, 0x418A50, 0x40B0B0 | AIWalk_AddTurn | corner apex at a bit-26 junction: the list cut at the corner and filled every 3 m, the apex 3.54 m inside the edge, the target walked on to 3 m past it | `ai/route/turns.rs:add_turn` | **PORTED** | traced (disassembled end to end); observed under Wine, Quick Race 4014 forward: the rivals' turn record at 423 / 33 → 435 / 22 has the apex (−338.73, −315.53), inside right, the point before at +0x58 8.0 and the target at 1.5 in both games (test `the_4014_turn_matches_the_original`); 0x41A090 with five turns registered is **open** | low |
+| 0x422780, 0x41F8E0, 0x419000 | AIWalk_TurnSpeedLimits, AIWalk_TurnCornerPoints, AIWalk_BendTurnLanes | on every list update after the smoothing: the corner points at s_t ∓ 37.5 / ∓ 75, the racing line bent through them and the apex on four Hermite spans, the speed from the circle K1 – apex – K3, traffic lanes 6 m/s at the turn | `ai/route/turns.rs:turns`, `turn_lines` | **PORTED** | traced; observed: knots, spans and the bent line (+0x04 of the point before 10.88 natively, 10.87 here) match the original's turn record. Rivals taking the 4014 turn pass the apex at p50 1.9 m [0.5–7.0] (9 passes) against the original's 2.3 m [1.2–3.5] (4 passes, wined3d real time, indicative), 9.4 m [3.2–9.8] before | low |
 | 0x40A8C0, 0x411DD0 | — | lane speed bytes per point; speed at s | `ai/route/lane_speeds.rs`, `ai/route/query.rs` | **PORTED** | traced | low |
 | 0x5E9E90, 0x5DDFD0, 0x5E8790 | — | racing-line speeds rewritten at race load (50 rounds), by speed mode and class | `ai/route/lane_speeds.rs:racing_speeds` | **SIMPLIFIED** | traced; observed career class 0 at load; the writer of that 0 is **open** and taken as observed | low |
 | 0x42B340, 0x41D530, 0x420D40, 0x40FC80 | — (JustDrive path) | the next 20 points, back to the line at 0.05 m per m (0.2 in Street X) | `ai/route/path.rs:line_path`, `ai/actions/manager.rs:just_drive` | **PORTED** | traced; observed: JustDrive held the plain plan in 971 of 973 samples, the clone the same | low |
@@ -178,7 +178,7 @@ in its latest boots).
 
 | # | Gap | Rows | What a player sees | How to verify |
 |---|---|---|---|---|
-| 1 | Corner apex at turn junctions not ported (apex insert, turn lane bend) | 0x41EE20 (SIMPLIFIED), 0x422780 / 0x419000 (MISSING) | rivals take turn junctions on the lane line instead of the apex | trace which walks meet bit-26 junctions; per-frame line comparison on a race that crosses one (rival lateral off the line, lap time) |
+| 1 | Closed: the corner apex at turn junctions (apex, list cut, bend, turn speeds) | 0x41EE20, 0x422780, 0x41F8E0, 0x419000 (PORTED) | rivals took turn junctions on the lane line instead of the apex | done: the turn record against the original's memory (4014 forward) and the apex distance of the rivals' passes |
 | 2 | BeltMover hand-back to physics | 0x5A9040 / 0x59EC90 (SIMPLIFIED) | a rival far away can lose time on a barrier | first-lap times by row against the original (six seeds × 3 cars); belt contact records |
 | 3 | Reversing out past an edge (IJustGotHit and GetUnstuck tails) | 0x423E20 tail (MISSING), IJustGotHit (SIMPLIFIED) | a hit rival recovers differently off the road | Wine: target +0x1F0 after a hit near an edge |
 | 4 | Small untraced parts: start-hold number in career, the bend 0x419E10, reach term vt+0x60, sweep of a reversing car | GUESSED / SIMPLIFIED rows | rare differences in passes and start behaviour | harness Pass offsets and action counts per 20 s |

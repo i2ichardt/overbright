@@ -365,45 +365,85 @@ Everything above the low-level driver; verified except where noted.
   and backward v ≤ √(v_next² + 2·decel·Δs) (0x40A6E0; traffic lanes ±0.2 m/s
   per m). Decel by class 12, 10.6, 9.3, 8 (SUV 10, 9, 8, 6, 0x7A4748/68),
   grip 3.7, 3.4, 3.1, 2.8 g (SUV 3, 3, 3, 2, 0x7A4758/78). Turns (bit-26
-  junctions, 0x41EE20, five at most): v_t = √(g·9.8/max(|κ|, g·9.8/60²))
-  from the circle through the line 75 m before, at and 75 m after the turn
-  (0x5D4780 / 0x5D46B0; 60 near the list's end); the point before is held to
-  √(v_t² + 2·decel·Δs), the one after to √(v_t² + 2·a(v_t)·Δs), then both
-  ways again (0x422780). Corner points (0x41F8E0(turn, d, mode), d = ∓75
-  in mode 1, 0x783C74; ∓10 in mode 2, 0x783C78, which only fills a local
-  array): at s_t + d·0.5 (0x784260; s_t the entry's +0x130), on the
-  point at or before that s behind, at or after ahead; 0x4122C0 adds
-  extra = ±8 (0x783C9C) − the point's +0x04 adjust (side by the entry's
-  +0x151), clamped to vt+0x10(0) − 5 on the right / vt+0xC(0) + 5 on the
-  left (0x783C98; 0x40B1F0 / 0x40B2A0: the +0x16 / −(+0x14) half widths
-  less lane offset + adjust); stored behind at +0xDC/+0xE0, ahead at
-  +0xEC/+0xF0, with the plain lane line at s_t ± 75 at +0xD4/+0xD8 and
-  +0xF4/+0xF8. The circle runs through +0xDC, the apex +0xE4 (written by
-  0x41EE20) and +0xEC; the speed is 60 outright when the entry's +0x148 >
-  count − 2. Then the four lane floats +0x138…+0x144 become 6.0.
-  **Corner apex** (0x41EE20, decompiled and disassembled; a turn is taken
-  only while +0xD0 < 5, else 0x41A090). The turn record at +0xD0 (0x80 bytes each) gets +0x148 =
-  list count − 2 and +0x130 = s_t = the shorter of two 0x40AE30 lengths
-  (0x41F175–0x41F1A6); +0x151 = side: 1 when [esp+0x28] > [esp+0x18]
-  (0x41F3A7–0x41F3BB), which the decompile reads as the left edges (vt+0xC),
-  else 0 (right edges, vt+0x10); +0xE4, +0xE8 and +0x104 take the apex
-  values from the stack (0x41F870–0x41F88F). Lanes 2–5 give four clearances
-  √(room²/2) − 1.2 against a minimum that starts at 3.535534; a lane point
-  sits at s = clearance + 3.535534 on the edge ∓ clearance (0x4122C0). The
-  list is trimmed while its last s > min + d − 3 (d the shorter of two
-  0x40AE30 lengths) and grown at s + 3 by 0x418A50 while more than 6 m short
-  of min + d (40 points at most). The new entry gets s = min + 3 and is
-  walked to the apex (0x41EC20); on the right side, 0x40B0B0 picks the
-  highest lane 2–5 whose flag is set, and that lane's point sets the walk's
-  s (vt+0x2C), else the lane-0 point does. **Clone gap**: the clone takes
-  the lane line at s_t and skips the trim and insert, so the apex is not
-  ported. Still open: the two comparands' vectors (not traced), the x/y
-  pairing of the apex stores, and lateral travel backward (the clone swaps
-  the half widths).
-  Only bit-26 junctions add turns, and a walk on 4001, 4013, 4101 … crosses
-  none: the corners come from the lane bytes the race load rewrites (next).
-  **Open**: the files set bit 26 on many junctions (4001F: 96 of 455, of
-  types 7, 2 and 4), so which a walk meets wants checking again.
+  junctions, 0x41EE20, five at most; 0x422780, called at 0x4281AD after
+  the speeds 0x40A8C0 and the bend 0x41A180 on every list update, so the
+  clone runs it after `smooth` as `RacerRoute::turns`): per turn record
+  (walk +0xD4 + 0x80k) first the corner points and the bend (below), then
+  v_t = √(g·9.8/max(|κ|, g·9.8/60²)) (0x5D46B0) from the circle through K1
+  (+0xDC), the apex (+0xE4) and K3 (+0xEC) (0x5D4780), 60 outright when the
+  turn's point +0x148 > count − 2; the point before is held to
+  √(v_t² − 2·decel·(s − s_t)), the one after to √(v_t² + 2·a(v_t)·(s −
+  s_t)) (a negative root is NaN on the FPU and lowers nothing), the traffic
+  lanes 2–5 to 6.0 ∓ 0.2·(s − s_t): the four floats +0x138…+0x144 are set
+  to 6.0 just before they are read (the clone took v_t there before), then 0x40A6E0 both ways from the point before − 1 and the
+  point after + 1. **Corner points** (0x41F8E0(turn, d, mode), traced in the
+  disassembly): mode 1, d = ∓75 (0x42960000): mid = s_t + d/2, far = s_t +
+  d; behind from the turn's point down (the last point with s ≤ mid, then
+  the last with s ≤ far), ahead from the point after up (the first with s ≥
+  mid, then the first ≥ far, at most count − 1); K1 / K3 = 0x4122C0(mid
+  point, mid, extra, lane 0) with extra = min(8 − adj, vt+0x10(0) − 5) when
+  +0x151 is set (the corner point toward the outside, 8 m (0x783C9C) off
+  the lane-0 line, 5 m (0x783C98) inside the edge), else max(−8 − adj,
+  vt+0x0C(0) + 5); K0 / K4 = the plain lane-0 line at far on the far point
+  (lateral −adj); knot s +0xFC (far behind), +0x100 (mid), +0x104 (the
+  apex's), +0x108, +0x10C (reset to −1 first); span index bytes (first
+  +0x149…+0x14C, last +0x14D…+0x150, reset to −1): span 0 from min(far + 1,
+  mid) to mid, span 1 from min(mid + 1, idx) to idx, span 2 from idx + 1 to
+  max(mid − 1, idx + 1), span 3 from mid to max(far − 1, mid), each clamped
+  to 0…count − 1; nothing is written when the start point (idx, idx + 1) is
+  outside the list. Mode 2 (d = ∓10) only fills a local array (four lane
+  points) and changes nothing. **The bend** (AIWalk_BendTurnLanes
+  0x419000): span j runs on a cubic Hermite (0x574840) from K_j to K_j+1
+  over len_j = S_j+1 − S_j, skipped when len_j ≤ 0.1 or an index is out of
+  the list; the end tangent of spans 0–2 points to the next knot, length
+  max(1, 0.75·len_j), span 3's to the lane-0 line of the point after its
+  last (else the list's last direction), a tenth as long; the start tangent
+  is the direction of the list's first point when the span starts at 0, else
+  K_j minus the lane-0 line of the point before the span, length 0.1·max(1,
+  0.75·len_0) for span 0 and max(1, 0.75·len_j) for the others; each point
+  i of the span gets t = (s_i − S_j)/len_j and +0x04 += 0x4123C0 (the
+  curve point's lateral off its lane-0 line). Lanes 2–5 are not bent.
+  **Corner apex** (AIWalk_AddTurn 0x41EE20, disassembled end to end;
+  the caller 0x422220 has made the target q with s = the last
+  point's + the straight distance between the control points and zero
+  adjusts, 0x422599): with p the list's last point, the road edges (vt+0x38
+  at the point's own place, the lane-2 line plus vt+0x0C(2) / vt+0x10(2):
+  the edge itself) P_L, P_R at p and Q_L, Q_R at q; A = 0x40AE30 of P_L on
+  q, B of P_R on q, C of Q_L on p, D of Q_R on p (0x40AE30: the point's s −
+  +0x58 + its vt+0x2C along); the inside is the left (+0x151 = 1) when A >
+  B; s_t = min(C, D) (+0x130). Clearances for lanes 2–5 on the inside, c_k
+  = √(room²·0.5) − 1.2 (room vt+0x0C / vt+0x10 of the lane), and least =
+  min(3.535534 (√(5²·0.5), 0x783C80), c_k); total = least + s_t. The list
+  is cut while its last s ≥ total − 3 (emptied: q is appended as it is and
+  no turn is registered) and grown by 0x418A50 with points 3 m on along the
+  last one's segment (+0x54 and +0x58 + 3, same adjusts, unflagged) while
+  its last s < total − 6 (40 at most). On the list's last point the apex
+  (+0xE4, +0xE8) lies 3.535534 inside the inside edge at s_t + 3.535534
+  (+0x104), lane k's point c_k inside it at s_t + c_k (+0x110…, eight
+  floats). The target is the apex, or with the inside to the right the
+  point of the highest lane 2–5 q's record has (0x40B0B0: record +0x82 +
+  lane); q is walked on (0x41EC20, junction decisions as usual) while its
+  segment (vt+0x40) is no longer than the target's along + 3, and then
+  sits at +0x58 = that along + 3 with +0x54 = total + 3. A full list (40)
+  drops q but still registers. The turn is registered while +0xD0 < 5
+  (+0x148 = count − 2, s_t, side, apex, its s, the lane points), else
+  0x41A090 runs (**open**, not ported). Ported as `RacerRoute::add_turn`,
+  `turns`, `turn_lines` (the human walk's 0x428030 runs 0x422780 too; its
+  speeds are not kept, so it gets the bend only) in `ai/route/turns.rs`.
+  Before this port the clone kept the target at its control point, took the
+  turn's place as the midpoint of the two points and the lane-0 line there
+  as the circle's middle point, and bent nothing: a racer drove a turn
+  junction on the plain lane line. Which walks meet one: a clone walk over
+  every race record of 4014F met turns at records 422 / 423, of 4014B at
+  435 / 705 / 784, none on 4001F; 4041F–4045F and 4101F–4143F 3–9 each
+  (unit-test scan). Observed under Wine (Quick Race 4014 forward, the
+  three rivals' walks at controller +0x370 read every 0.25 s): the turn
+  record at 423 / 33 → 435 / 22 holds the apex (−338.73, −315.53), +0x151
+  0, apex s = s_t + 3.6, knots K0 (−416.6, −299.4), K1 (−379.0, −299.0), K3
+  (−326.7, −340.8), the point before at +0x58 8.0 with +0x04 10.88 and the
+  target at +0x58 1.5, s_t − 0.2 and s_t + 6.6 along the list; the clone's
+  walk gives the same (test `the_4014_turn_matches_the_original`). Rivals
+  on the other approach (record 422, y ≈ −318) meet no turn in either game.
 * **Free-roam post-load** (0x5E9E90 with g_RouteCoordRace 0x88F2BE clear,
   from 0x57A660 after 0x578070 closed the paths file's barriers
   `BARRIERS_<track>`, `PLAYER_BARRIERS_<track>`, `BARRIERS_CAREER<stage>`

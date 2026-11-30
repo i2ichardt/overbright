@@ -24,15 +24,32 @@ pub(super) struct FuturePoint {
     pub(super) inserted: Option<Vec3>,
 }
 
-/// A turn entry (planner +0xD4.., five at most): the point before the
-/// turn's junction, and the turn's place along the list.
+/// A turn record (walk +0xD4 + 0x80·k, five at most, count +0xD0), written
+/// by 0x41EE20 when the walk takes a turn junction (bit 26) and refreshed by
+/// 0x422780 (its corner points, 0x41F8E0) on every list update.
 #[derive(Clone, Debug)]
 pub(super) struct Turn {
-    /// Index of the point before the turn (entry +0x148).
+    /// +0x148: the index of the point before the turn's target (the list's
+    /// count − 2 once the target is appended).
     pub(super) fp: usize,
+    /// +0x130: s_t, where the target road's nearer edge lies along the
+    /// point before (the lesser of 0x40AE30 of the target's two edge points).
     pub(super) s: f32,
-    /// +1 when the turn bends left (the outside is to the right).
+    /// +0x151: 1 when the inside of the turn is to the left (vt+0x0C), −1
+    /// to the right (vt+0x10).
     pub(super) side: f32,
+    /// +0xE4 / +0xE8: the apex, 3.54 m inside the edge at s_t + 3.54; its s
+    /// (+0x104).
+    pub(super) apex: Vec2,
+    pub(super) apex_s: f32,
+    /// +0xD4 … +0xF8: the corner points K0 (the plain lane-0 line at
+    /// s_t − 75), K1 (s_t − 37.5, 8 m to the outside), K3, K4 (ahead), as
+    /// 0x41F8E0 mode 1 leaves them; K2 is the apex.
+    pub(super) knots: [Vec2; 5],
+    /// +0xFC … +0x10C: the knots' s (−1 when 0x41F8E0 found no point).
+    pub(super) knot_s: [f32; 5],
+    /// +0x149 … +0x150: each span's first and last point index (−1 none).
+    pub(super) spans: [(i32, i32); 4],
 }
 
 /// One racer's walk along the route.
@@ -452,6 +469,7 @@ impl RacerRoute {
         self.extend(f, target);
         self.speeds(f, class, suv, accel);
         self.smooth(f, from);
+        self.turns(f, class, suv, accel);
     }
 
     /// The list rebuilt from a searched node (0x42CDC0's node, then
@@ -533,6 +551,7 @@ impl RacerRoute {
         let from = self.points.len().saturating_sub(1);
         self.extend(f, target);
         self.smooth(f, from);
+        self.turn_lines(f);
     }
 
     /// 42B002..42B02D: the own entry is strictly beyond the last point.
@@ -798,15 +817,8 @@ impl RacerRoute {
             };
             let turn = junction.is_some_and(|j| f.junctions[j].turn());
             if turn {
-                // A turn entry (0x41EE20): the point before and its side.
-                let din = f.direction(last.record, last.cp, last.backward);
-                let dout = f.direction(record, cp, backward);
-                let side = if din.perp_dot(dout) > 0.0 { 1.0 } else { -1.0 };
-                if self.turns.len() < 5 {
-                    self.turns.push(Turn { fp: self.points.len() - 1, s: (last.s + new.s) * 0.5, side });
-                }
                 self.last_turn = last.s;
-                self.points.push(new);
+                self.add_turn(f, new);
                 continue;
             }
             // 0x418C50: a record's last point (no junction, flags
@@ -852,10 +864,11 @@ impl RacerRoute {
         }
     }
 
-    /// The speeds (0x40A8C0, then the turns 0x422780).
+    /// The speeds (0x40A8C0); the turns' limits follow the smoothing
+    /// ([`RacerRoute::turns`], 0x422780 after 0x41A180 in 0x428030).
     pub(super) fn speeds(&mut self, f: &RouteFile, class: usize, suv: bool, accel: &dyn Fn(f32) -> f32) {
         let c = class.min(3);
-        let (decel, grip) = if suv { (DECEL_SUV[c], GRIP_SUV[c]) } else { (DECEL[c], GRIP[c]) };
+        let decel = if suv { DECEL_SUV[c] } else { DECEL[c] };
         let first = self.points.iter().position(|p| (p.speed[0] + 1.0).abs() < 0.001).unwrap_or(self.points.len());
         for i in first..self.points.len() {
             let p = &self.points[i];
@@ -868,65 +881,6 @@ impl RacerRoute {
             self.points[i].speed = speed;
         }
         self.propagate(first, true, decel, accel);
-        for t in self.turns.clone() {
-            let (entry, exit) = (t.fp, t.fp + 1);
-            if exit >= self.points.len() {
-                continue;
-            }
-            let v_t = if self.points.len() < 2 || exit + 1 >= self.points.len() {
-                TURN_CAP
-            } else {
-                // 0x41F8E0(turn, ±75, mode 1): the circle (0x5D4780 on entry
-                // +0xDC, +0xE4, +0xEC) runs through the points midway to the
-                // 75 m marks, s_t ± 37.5 (0x784260 × 75, 0x783C74), on the
-                // point at or before (behind) / at or after (ahead) that s:
-                // 8 m (0x783C9C) to the turn's side of its plain lane-0
-                // line (extra = ±8 − its +0x04 adjust), kept 5 m (0x783C98)
-                // inside that side's edge (vt+0x10 / vt+0xC: the half width
-                // less the lane line). The middle point is the line at the
-                // turn's place (the game's apex +0xE4 from 0x41EE20 is not
-                // fully traced).
-                let mid = |d: f32| {
-                    let s = t.s + d * 0.5;
-                    let p = if d < 0.0 {
-                        self.points[..=entry].iter().rev().find(|p| p.s <= s).unwrap_or(&self.points[0])
-                    } else {
-                        self.points[exit..].iter().find(|p| p.s >= s).unwrap_or(&self.points[self.points.len() - 1])
-                    };
-                    let cp = &f.records[p.record].points[p.cp];
-                    let base = lane_offset(cp, lane(0, p.backward));
-                    let (left, right) = if p.backward {
-                        (cp.half_width[1], cp.half_width[0])
-                    } else {
-                        (cp.half_width[0], cp.half_width[1])
-                    };
-                    let l = if t.side > 0.0 { (base + 8.0).min(right - 5.0) } else { (base - 8.0).max(5.0 - left) };
-                    self.line_point(f, p, s - p.s + p.offset, l - base - p.adjust)
-                };
-                let a = mid(-75.0);
-                let b = self.point_at(f, t.s, 0.0);
-                let c3 = mid(75.0);
-                turn_speed(grip, curvature(a.truncate(), b.truncate(), c3.truncate()))
-            };
-            let into = self.points[entry].s - t.s;
-            let out = self.points[exit].s - t.s;
-            let v_in = (v_t * v_t - 2.0 * decel * into).max(0.0).sqrt();
-            let v_out = (v_t * v_t + 2.0 * accel(v_t) * out).max(0.0).sqrt();
-            let e = &mut self.points[entry].speed;
-            e[0] = e[0].min(v_in);
-            for v in &mut e[1..] {
-                *v = v.min(v_t - 0.2 * into);
-            }
-            let x = &mut self.points[exit].speed;
-            x[0] = x[0].min(v_out);
-            for v in &mut x[1..] {
-                *v = v.min(v_t + 0.2 * out);
-            }
-            if entry > 0 {
-                self.propagate(entry - 1, false, decel, accel);
-            }
-            self.propagate(exit + 1, true, decel, accel);
-        }
     }
 
     /// 0x40A6E0: from `start`, each point is held to what the car can reach
