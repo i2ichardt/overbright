@@ -18,7 +18,7 @@ pub(in crate::render) enum MapState {
 /// A read-back map's tri-state flag: a failed map (device lost, out of
 /// memory) must be seen as failed, not as "still pending".
 #[derive(Default)]
-pub(in crate::render) struct MapFlag(std::sync::atomic::AtomicU8);
+pub(in crate::render) struct MapFlag(std::sync::atomic::AtomicU8, std::sync::atomic::AtomicU32);
 
 impl MapFlag {
     pub(in crate::render) fn set(&self, ok: bool) {
@@ -26,6 +26,10 @@ impl MapFlag {
     }
 
     pub(in crate::render) fn state(&self) -> MapState {
+        // `read_back_busy` (a test aid): the first checks see it pending.
+        if self.1.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < read_back_busy() {
+            return MapState::Pending;
+        }
         match self.0.load(std::sync::atomic::Ordering::Acquire) {
             0 => MapState::Pending,
             1 => MapState::Ready,
@@ -117,14 +121,28 @@ impl WorldRenderer {
         // away from the car (replays, photo mode, the bench's fountain
         // orbit) baked new probes every frame. Without a car: the eye.
         let eye = params.headlight_pools.first().map_or(params.camera.position, |p| p.transform.w_axis.truncate());
-        // The read-back of the last probe, if done.
         let device = &gpu.device;
         let _ = device.poll(wgpu::PollType::Poll);
         let mut baker = self.probes.take().unwrap();
-        if let Some((probe, done)) = baker.pending.clone() {
-            // A read-back still on the GPU, or held as if it were
-            // (`read_back_lag`, a test aid).
-            let state = if read_back_lag() { MapState::Pending } else { done.state() };
+        // A world tick (or a draw without published ticks) to step.
+        let due = match baker.gate.due(crate::render::enh::tick_views::frame().as_deref()) {
+            crate::render::enh::tick_views::Due::Draw => true,
+            crate::render::enh::tick_views::Due::Ticks(v) => !v.is_empty(),
+        };
+        // The last probe's read-back is stored on the next tick, waited for
+        // there if the GPU has not finished it: when it lands then depends
+        // on the ticks alone, not on how busy the GPU is (a busy GPU stored
+        // it a tick or more later, and every probe after it moved too: the
+        // cars' light at a tick differed run to run and across rates).
+        // Frames between two ticks leave it pending.
+        if due && let Some((probe, done)) = baker.pending.clone() {
+            // Held as still on the GPU (`read_back_lag`, a test aid: the
+            // arrival burst below then meets a read-back in flight).
+            let state = if read_back_lag() {
+                MapState::Pending
+            } else {
+                done.wait(64, || device.poll(wgpu::PollType::wait_indefinitely()).is_ok())
+            };
             match state {
                 MapState::Ready if baker.discard => {
                     baker.readback.unmap();
@@ -149,10 +167,6 @@ impl WorldRenderer {
         }
         baker.reversed = Some(params.reversed);
         publish(Some(baker.field.clone()));
-        let due = match baker.gate.due(crate::render::enh::tick_views::frame().as_deref()) {
-            crate::render::enh::tick_views::Due::Draw => true,
-            crate::render::enh::tick_views::Due::Ticks(v) => !v.is_empty(),
-        };
         let mut plan = baker.field.read().unwrap().plan(eye);
         // Arrival while the last single probe's read-back is still on the
         // GPU (a slow or busy GPU): that read-back is waited for here, so

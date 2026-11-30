@@ -308,6 +308,22 @@ pub fn read_back_lag() -> bool {
     READ_BACK_LAG.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+static READ_BACK_BUSY: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// A check aid (the tests): each probe read-back is seen as still on the
+/// GPU at its first n checks, as on a GPU busy with other work (0: off,
+/// outside the tests that set it, [`set_read_back_busy`]). Unlike
+/// [`read_back_lag`] it ends: a wait for the read-back gets it.
+pub fn read_back_busy() -> u32 {
+    READ_BACK_BUSY.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Sets [`read_back_busy`] for the process (the tests).
+#[doc(hidden)]
+pub fn set_read_back_busy(checks: u32) {
+    READ_BACK_BUSY.store(checks, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// Sets [`read_back_lag`] for the process (the tests).
 #[doc(hidden)]
 pub fn set_read_back_lag(on: bool) {

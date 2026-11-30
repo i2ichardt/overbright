@@ -231,3 +231,9 @@ module only appends to car.wgsl and keeps the native colour/alpha as base); `qol
   frames lit the cars without them). Game test
   `the_race_start_bakes_its_nearest_probes_with_a_read_back_in_flight` holds every read-back as pending
   (`probes::set_read_back_lag`, a test aid) and compares the race's first frames with an idle GPU's.
+* The one-a-tick probe's read-back is stored on the next world tick, waited for there if the GPU has not
+  finished it (frames between two ticks leave it pending). Before, a frame stored it once it found the map
+  done, so on a busy GPU (other programs drawing, several runs at once) it landed a tick or more later and
+  every probe after it moved too: the cars' light at a tick differed by one level in a few pixels run to run
+  and across display rates (the rate gate's Extreme image classes). The field at a tick is now a function of
+  the ticks alone; game test `the_probe_field_does_not_depend_on_the_gpus_pace`.
