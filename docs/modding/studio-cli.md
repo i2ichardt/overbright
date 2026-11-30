@@ -82,6 +82,7 @@ and its schema export (`crates/ob-studio/schema/studio.json`) use, so `help` is 
 | `browser area` | run | Write the area around a point as one glTF 2.0 reference (`--at x,y,z` in the game's metres, Z up, as the camera's place shows; `--radius` 1 to 300, default 60; `--to` a folder, else the mod's `.editor/reference/`), marked and refused as `browser export` is; needs the game |
 | `browser export` | run | Write a model as a glTF 2.0 file for an outside 3D program, as the Browser's Export glTF does (the model's name or hash after the command or `--text`; `--to` a folder, else the mod's `.editor/reference/`; never inside the game's folder). The files say `origin = "from-game-files"`, `share = "local-only"`; needs the game |
 | `browser import` | run | Bring an edited glTF back as a mod model (`--file`, optional `--model`, default the one the file says it was exported from; needs `--mod` and the game). The file's materials are mapped onto the original model's parts by name; a material that is not a part, a part with no triangles, texture coordinates or (lit models) normals missing, more than 65,535 vertices, or a file for another model is refused with the reason (exit 1). A model made from your game files is kept in the mod's `.editor/models/` and never shared; `--own` says the model is entirely your own work: it goes to `models/` (shared) without the game's pictures, and is refused while the file is still marked from the game's files or the shape is the game's unchanged. The file is read by an isolated worker process (20 s, 3 GB of memory on Linux and macOS, bounded output): a file that crashes or hangs it is refused and nothing else is touched |
+| `vcs init` | run | Make the mod's folder ready for git: a `.gitattributes` (text files with line feeds, images and sounds binary) and a `.gitignore` (`.editor/` and the Looks `work/` folder stay on this computer). Runs no `git`; lines already in either file stay, the tool's own block is added once ([Version control](#version-control)) |
 | `game find` | read | The game folder the tool uses and where it came from: `--game`, `NFSU2_ROOT` or the launcher's choice (exit 4 when none, or it does not exist) |
 | `checks run` | read | Run the map checks on the mod |
 | `history show` | read | The mod's kept steps, with their authors |
@@ -198,6 +199,60 @@ editor has the mod open: that program makes the step and, when it next saves the
 texture under `textures/`, as `looks import` does itself when nothing else has the mod open). `looks watch` gives `saves`, one per save taken in, with its `outcome` (or `refused` and the `reason`).
 `looks list` gives `textures` (each with `texture`, `name`, `origin`, `derived`, `size`, `image`, `pack_file`)
 and `work`.
+
+## MCP server
+
+`overbright-studio-cli mcp --mod DIR` serves Studio's commands as tools for an AI agent over standard input and output
+(the Model Context Protocol, JSON-RPC, one message per line). Add it to an agent's list of MCP servers as that
+command. `--list` prints the tools a setup would offer.
+
+```
+overbright-studio-cli mcp --mod maps/docks                 # read-only
+overbright-studio-cli mcp --mod maps/docks --write         # also the editing tools
+overbright-studio-cli mcp --mod maps/docks --write --tools race_set,history_show
+```
+
+An agent that runs on your computer has your rights: the server limits what its tools do, not what the agent could
+do by another route (a shell, a file editor). Start it read-only unless the agent should edit.
+
+**What is exposed.** One tool per command of the registry, named with underscores (`race set` is `race_set`), with
+an input schema made from the command's arguments (the ones `schema export` and the flags use). The schemas are also
+resources: `ob://schema/commands`, `ob://schema/kinds` and `ob://schema/studio`.
+
+| Commands | Tool | When |
+|---|---|---|
+| `read` | yes | always |
+| `edit` | yes | only with `--write` |
+| `run` and `destructive` (exports, `pack create`, `looks watch`, `runs delete`, ...) | no | never: they write outside the mod's documents, cannot be undone or do not end |
+
+A tool returns the command's own `--json` document, as text and as structured content, with `isError` set when the
+command failed. A call checked against the schema first: an unknown or badly typed argument is refused with the
+argument's name. A write tool called without `--write` is refused (`error.kind` `write_disabled`) and nothing runs.
+
+**How to restrict it.**
+- Leave out `--write` for a read-only server. With it, `--tools a,b` offers only those tools.
+- The server works on the one mod given with `--mod`; no argument changes it, and a mod inside the game's folder is
+  refused at the start. The game folder is `--game`, else `NFSU2_ROOT`, else the launcher's, as for the command line.
+- An argument that names a file (`file`, `from`, `to`, `pack`) must name one inside the mod; `..` and links that leave
+  it are refused (`error.kind` `outside_mod`). No tool writes into the game's folder or the player's folders.
+
+**Edits are Studio's edits.** A call runs through the same command as the shell does, so it is checked by the same
+rules, is one undo step in the mod's history (`history show`, Edit > Undo in Studio) with the author
+`overbright-studio (MCP, <the agent's program>)`, and goes through Studio's inbox when Studio has the mod open. Each
+write call that made a step also adds a line (time, agent, tool, arguments, step) to `.editor/mcp-session.jsonl`.
+`dry_run` shows an edit's diff and changes nothing.
+
+Not here yet: edits arriving as suggestions you accept one by one, the Agents tab and the connect-an-agent flow.
+
+## Version control
+
+A mod is a folder of text, so it can live in git. `vcs init --mod DIR` writes the `.gitattributes` and `.gitignore`
+for it; then run `git init` yourself. `map.obmap` is written in one fixed order (the same mod is the same bytes, so an
+edit changes only its own lines and `git diff` reads like `history show`), the attributes pin text files to line
+feeds on every system, and Studio's own folder (`.editor/`: the history, lock and reference exports made from the
+game's files) and the Looks `work/` folder are kept out of git. The history stays on the computer it was made on; what
+is shared is the files. Merging two branches is git's text merge for now; a per-field merge with conflict entries is
+still to come.
 
 ## Same as the window
 

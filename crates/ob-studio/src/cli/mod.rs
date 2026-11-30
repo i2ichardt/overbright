@@ -97,6 +97,9 @@ pub struct Env {
     pub assets: Box<dyn Fn(&Path) -> Box<dyn MapAssets>>,
     /// How often an answer from the inbox is looked for.
     pub poll: Duration,
+    /// The author the steps this run makes carry in the mod's history ([`AUTHOR`] for the command line; the MCP
+    /// adapter names the agent's program).
+    pub author: String,
 }
 
 impl Env {
@@ -113,6 +116,7 @@ impl Env {
             media: Box::new(|root| Box::new(crate::browser::media::GameMedia::new(root))),
             assets: Box::new(|root| Box::new(GameAssets::new(root.to_path_buf()))),
             poll: Duration::from_millis(50),
+            author: AUTHOR.to_string(),
         }
     }
 }
@@ -202,6 +206,7 @@ fn dispatch(line: &args::Line, env: &Env) -> Done {
             Done { code: OK, text: vec![registry::export().pretty()], doc: json!({ "schema": doc }) }
         }
         "pack.create" => create(line),
+        "vcs.init" => with_mod(line, vcs_init),
         "checks.run" => with_mod(line, |m| checks(line, env, m)),
         "history.show" => with_mod(line, history_show),
         "pack.export" => with_mod(line, |m| export(line, m)),
@@ -223,6 +228,18 @@ fn dispatch(line: &args::Line, env: &Env) -> Done {
         }
         _ if cmd.kind == CommandKind::Edit => with_mod(line, |m| edit(line, cmd, env, m)),
         other => fail(USAGE, format!("`{other}` is not on the command line yet")),
+    }
+}
+
+/// `vcs init`: the mod's folder made ready for git ([`crate::vcs`]).
+fn vcs_init(m: &Mod) -> Done {
+    match crate::vcs::init(&m.dir) {
+        Ok(files) => {
+            let text = files.iter().map(|(f, o)| format!("{f}: {}", o.word())).collect();
+            let list: Vec<Value> = files.iter().map(|(f, o)| json!({ "file": f, "outcome": o.word() })).collect();
+            Done { code: OK, doc: json!({ "files": list }), text }
+        }
+        Err(e) => fail(FAILED, e),
     }
 }
 
@@ -372,7 +389,7 @@ fn try_edit(line: &args::Line, cmd: &Command, env: &Env, m: &Mod) -> Result<Done
     let mut h = if dry {
         History::open_read(&m.dir, &m.edir, crate::MOD_DOCS, Arc::new(disk::Real))
     } else {
-        History::open(&m.dir, &m.edir, crate::MOD_DOCS, AUTHOR, Arc::new(disk::Real))
+        History::open(&m.dir, &m.edir, crate::MOD_DOCS, &env.author, Arc::new(disk::Real))
     }
     .map_err(|e| fail(FAILED, format!("{}: {e}", m.dir.display())))?;
     let before = h.doc(store::FILE).unwrap_or_default().to_string();
@@ -477,7 +494,7 @@ fn try_edit(line: &args::Line, cmd: &Command, env: &Env, m: &Mod) -> Result<Done
     }
     let docs = BTreeMap::from([(store::FILE.to_string(), Some(after))]);
     if h.writable() {
-        let seq = match h.transact(AUTHOR, &change.label, None, &docs, None) {
+        let seq = match h.transact(&env.author, &change.label, None, &docs, None) {
             Ok(Outcome::Made(seq)) => seq,
             Ok(Outcome::Unchanged) => h.seq(),
             Ok(Outcome::Refused(why)) => return Err(fail(FAILED, format!("refused: {why}"))),
@@ -504,7 +521,7 @@ fn try_edit(line: &args::Line, cmd: &Command, env: &Env, m: &Mod) -> Result<Done
     }
     let req = inbox::Request {
         id: inbox::new_id(),
-        author: AUTHOR.into(),
+        author: env.author.clone(),
         label: change.label.clone(),
         base: Some(h.seq()),
         docs,

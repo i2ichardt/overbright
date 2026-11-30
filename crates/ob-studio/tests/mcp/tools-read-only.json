@@ -1,0 +1,90 @@
+[
+  {
+    "name": "modpack_report",
+    "readOnly": true
+  },
+  {
+    "name": "looks_list",
+    "readOnly": true
+  },
+  {
+    "name": "props_solids",
+    "readOnly": true
+  },
+  {
+    "name": "race_tracks",
+    "readOnly": true
+  },
+  {
+    "name": "looks_find",
+    "readOnly": true
+  },
+  {
+    "name": "game_find",
+    "readOnly": true
+  },
+  {
+    "name": "collision_show",
+    "readOnly": true
+  },
+  {
+    "name": "runs_list",
+    "readOnly": true
+  },
+  {
+    "name": "runs_show",
+    "readOnly": true
+  },
+  {
+    "name": "runs_telemetry",
+    "readOnly": true
+  },
+  {
+    "name": "runs_compare",
+    "readOnly": true
+  },
+  {
+    "name": "runs_check",
+    "readOnly": true
+  },
+  {
+    "name": "data_kinds",
+    "readOnly": true
+  },
+  {
+    "name": "data_show",
+    "readOnly": true
+  },
+  {
+    "name": "browser_search",
+    "readOnly": true
+  },
+  {
+    "name": "browser_sounds",
+    "readOnly": true
+  },
+  {
+    "name": "browser_strings",
+    "readOnly": true
+  },
+  {
+    "name": "browser_mesh",
+    "readOnly": true
+  },
+  {
+    "name": "browser_used",
+    "readOnly": true
+  },
+  {
+    "name": "checks_run",
+    "readOnly": true
+  },
+  {
+    "name": "history_show",
+    "readOnly": true
+  },
+  {
+    "name": "schema_export",
+    "readOnly": true
+  }
+]

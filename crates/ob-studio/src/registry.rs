@@ -507,6 +507,12 @@ pub const COMMANDS: &[Command] = &[
         args: &[f("text", TEXT, Req::Yes, "Words of the name, or the hash (0x1A2B3C4D)")],
     },
     Command {
+        name: "vcs.init",
+        kind: CommandKind::Run,
+        summary: "Make the mod's folder ready for git: a .gitattributes (text with line feeds, images binary) and a .gitignore (Studio's own folder and the Looks work files stay local); runs no git",
+        args: &[],
+    },
+    Command {
         name: "game.find",
         kind: CommandKind::Read,
         summary: "Show which game folder the tool uses and why (--game, NFSU2_ROOT or the launcher)",

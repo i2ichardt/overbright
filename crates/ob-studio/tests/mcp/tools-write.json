@@ -1,0 +1,198 @@
+[
+  {
+    "name": "props_move",
+    "readOnly": false
+  },
+  {
+    "name": "props_delete",
+    "readOnly": false
+  },
+  {
+    "name": "props_reset",
+    "readOnly": false
+  },
+  {
+    "name": "props_add",
+    "readOnly": false
+  },
+  {
+    "name": "props_duplicate",
+    "readOnly": false
+  },
+  {
+    "name": "props_drop",
+    "readOnly": false
+  },
+  {
+    "name": "props_swap",
+    "readOnly": false
+  },
+  {
+    "name": "props_tint",
+    "readOnly": false
+  },
+  {
+    "name": "props_look_reset",
+    "readOnly": false
+  },
+  {
+    "name": "collision_remove",
+    "readOnly": false
+  },
+  {
+    "name": "collision_wall",
+    "readOnly": false
+  },
+  {
+    "name": "collision_ground",
+    "readOnly": false
+  },
+  {
+    "name": "race_create",
+    "readOnly": false
+  },
+  {
+    "name": "race_delete",
+    "readOnly": false
+  },
+  {
+    "name": "race_set",
+    "readOnly": false
+  },
+  {
+    "name": "race_point_add",
+    "readOnly": false
+  },
+  {
+    "name": "race_point_move",
+    "readOnly": false
+  },
+  {
+    "name": "race_point_delete",
+    "readOnly": false
+  },
+  {
+    "name": "race_put",
+    "readOnly": false
+  },
+  {
+    "name": "pack_details",
+    "readOnly": false
+  },
+  {
+    "name": "pack_put",
+    "readOnly": false
+  },
+  {
+    "name": "modpack_report",
+    "readOnly": true
+  },
+  {
+    "name": "pack_repair",
+    "readOnly": false
+  },
+  {
+    "name": "edit_group",
+    "readOnly": false
+  },
+  {
+    "name": "ops_apply",
+    "readOnly": false
+  },
+  {
+    "name": "looks_import",
+    "readOnly": false
+  },
+  {
+    "name": "looks_list",
+    "readOnly": true
+  },
+  {
+    "name": "props_solids",
+    "readOnly": true
+  },
+  {
+    "name": "race_tracks",
+    "readOnly": true
+  },
+  {
+    "name": "looks_find",
+    "readOnly": true
+  },
+  {
+    "name": "game_find",
+    "readOnly": true
+  },
+  {
+    "name": "collision_show",
+    "readOnly": true
+  },
+  {
+    "name": "runs_list",
+    "readOnly": true
+  },
+  {
+    "name": "runs_show",
+    "readOnly": true
+  },
+  {
+    "name": "runs_telemetry",
+    "readOnly": true
+  },
+  {
+    "name": "runs_compare",
+    "readOnly": true
+  },
+  {
+    "name": "runs_check",
+    "readOnly": true
+  },
+  {
+    "name": "data_kinds",
+    "readOnly": true
+  },
+  {
+    "name": "data_show",
+    "readOnly": true
+  },
+  {
+    "name": "data_set",
+    "readOnly": false
+  },
+  {
+    "name": "data_import",
+    "readOnly": false
+  },
+  {
+    "name": "browser_search",
+    "readOnly": true
+  },
+  {
+    "name": "browser_sounds",
+    "readOnly": true
+  },
+  {
+    "name": "browser_strings",
+    "readOnly": true
+  },
+  {
+    "name": "browser_mesh",
+    "readOnly": true
+  },
+  {
+    "name": "browser_used",
+    "readOnly": true
+  },
+  {
+    "name": "checks_run",
+    "readOnly": true
+  },
+  {
+    "name": "history_show",
+    "readOnly": true
+  },
+  {
+    "name": "schema_export",
+    "readOnly": true
+  }
+]

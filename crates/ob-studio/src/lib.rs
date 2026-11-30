@@ -16,6 +16,7 @@ pub mod data;
 pub mod history;
 pub mod keys;
 pub mod looks;
+pub mod mcp;
 pub mod merge;
 pub mod placement_checks;
 pub mod player;
@@ -24,6 +25,7 @@ pub mod runs;
 pub mod session;
 pub mod share;
 pub mod validate;
+pub mod vcs;
 pub mod world_checks;
 pub mod writer_bugs;
 

@@ -13,6 +13,17 @@ fn main() {
         std::process::exit(ob_studio::browser::worker::run_worker(std::path::Path::new(&argv[1])));
     }
     let env = ob_studio::cli::Env::system();
+    // The MCP server: Studio's commands as tools for an agent, on standard input and output (docs/modding/studio-cli.md).
+    if argv.first().map(String::as_str) == Some("mcp") {
+        let code = ob_studio::mcp::main(
+            &argv[1..],
+            env,
+            &mut std::io::stdin().lock(),
+            &mut std::io::stdout().lock(),
+            &mut std::io::stderr().lock(),
+        );
+        std::process::exit(code);
+    }
     let code = ob_studio::cli::run(&argv, &env, &mut std::io::stdout().lock(), &mut std::io::stderr().lock());
     std::process::exit(code);
 }
