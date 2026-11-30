@@ -792,6 +792,14 @@ a private Xvfb (`-displayfd`, or `WINE_DISPLAY=<n>`), a fresh private `WINEPREFI
 (`winepath` included) gets `DISPLAY` = that Xvfb, no `WAYLAND_DISPLAY` / `XDG_SESSION_TYPE` and
 `XDG_RUNTIME_DIR=<outdir>/xdg`; at the end only that prefix's wineserver (`wineserver -k` with its `WINEPREFIX`)
 and our Xvfb (by PID) are stopped.
+- Wine's kill after a program's exit: once a Windows program has closed its wineserver connection on its way
+  out, the server sends its Unix process SIGKILL if it is still there about half a second later
+  (`server/process.c`, `process_sigkill`). On a busy machine the C library's exit handlers (the Vulkan driver's)
+  can take that long, and a program that did all its work and exited with 0 came back as rc 137 (its shot written,
+  0 pixels off). `scripts/checks/wine_exit_note.c` (built with `cc` into the output dir and preloaded into every
+  headless run) writes the status `exit()` was given before it carries on; rc 137 with the program's own note
+  counts as that status and is listed in a `wine_exit_kills:` line, rc 137 without one (killed before it exited)
+  stays a failure. Without `cc` the runs go as before (`exit notes: off`). `--env-check` proves both cases.
 - `NFSU2_HEADLESS_ONLY`: `checks.sh` exports it for everything it starts, and Wine hands the Unix environment to
   the Windows program, so the windowed steps (`w_window`, `l_play`) drop it (one wrapper, only with our own
   display set); every other Wine run sets it itself (stand-alone runs too), and the Linux reference shots do.

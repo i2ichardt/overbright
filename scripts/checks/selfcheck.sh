@@ -439,6 +439,7 @@ expect fail matrix-panic mat matrix-panic matrixpanic
 wsenv() {
   local c=$1 sedexpr=$2 d="$O/$1/s"
   mkdir -p "$d/checks"; ln -sfn "$REPO/scripts/lib" "$d/lib"
+  cp "$HERE/wine_exit_note.c" "$d/checks/"
   if [ -z "$sedexpr" ]; then cp "$HERE/wine_smoke.sh" "$d/checks/"
   else sed "$sedexpr" "$HERE/wine_smoke.sh" > "$d/checks/wine_smoke.sh"
     cmp -s "$HERE/wine_smoke.sh" "$d/checks/wine_smoke.sh" && { echo "the edit '$sedexpr' changed nothing"; return 0; }
@@ -451,6 +452,9 @@ expect fail wineenv-window-desktop-display wsenv wineenv-window-desktop-display 
 expect fail wineenv-window-wayland wsenv wineenv-window-wayland '/^  env -u WAYLAND_DISPLAY/s/-u WAYLAND_DISPLAY //'
 expect fail wineenv-headless-unguarded wsenv wineenv-headless-unguarded '/^  W "\${WENV\[@\]}"/s/ NFSU2_HEADLESS_ONLY=1//'
 expect fail wineenv-window-heard wsenv wineenv-window-heard '/^  env -u WAYLAND_DISPLAY/s/ NFSU2_AUDIO_HOST=none//'
+# rc 137 from Wine after the program's own exit counts as its status (the note), a kill before it does not.
+expect fail wineenv-exit-note-ignored wsenv wineenv-exit-note-ignored '/REAPED+=/s/ RC=\$st;//'
+expect fail wineenv-exit-note-any wsenv wineenv-exit-note-any '/^  if \[ \$RC = 137 \]; then/a\    RC=0'
 
 # A failed step keeps its evidence outside the gate folder (WINE_EVIDENCE_DIR: a temp folder here): log, work
 # folder, timing; only the 20 newest folders stay.
