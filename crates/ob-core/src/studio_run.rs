@@ -146,9 +146,15 @@ impl Held {
     /// A clean end: the note goes. (Dropping a `Held` without this is a crash for the reader: the lock
     /// goes, the note stays.)
     pub fn finish(self) {
-        let Held { file, path, .. } = self;
-        drop(file);
-        let _ = std::fs::remove_file(path);
+        let _ = std::fs::remove_file(&self.path);
+    }
+}
+
+impl Drop for Held {
+    /// The lock goes with this value, at once: a child process forked at this moment (before it runs
+    /// its program) still shares the open file and would keep the lock, hiding the bad end from the reader.
+    fn drop(&mut self) {
+        let _ = self.file.unlock();
     }
 }
 
