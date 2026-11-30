@@ -109,7 +109,39 @@ pub fn is_newer(current: &str, candidate: &Version) -> bool {
 }
 
 fn trusted(url: &str) -> bool {
-    TRUSTED.iter().any(|t| url.starts_with(t)) && !url.contains("..")
+    (TRUSTED.iter().any(|t| url.starts_with(t)) || loopback_test(url)) && !url.contains("..")
+}
+
+/// The developer harness's test server: a plain-HTTP address on this computer's loopback, nothing else. Built only
+/// with the `dev-harness` feature (never in a shipped launcher), so no environment variable or file can steer the
+/// shipping launcher to another place than [`RELEASES_URL`]. `scripts/checks/wine_smoke.sh` serves a fake release there.
+#[cfg(feature = "dev-harness")]
+pub(super) fn loopback_test(url: &str) -> bool {
+    // `http://127.0.0.1:<port>` and then a path or nothing: not `http://127.0.0.1:80@elsewhere/`, not another host.
+    let Some(rest) = url.strip_prefix("http://127.0.0.1:") else { return false };
+    let port = rest.split(['/', '?', '#']).next().unwrap_or("");
+    !port.is_empty() && port.len() <= 5 && port.bytes().all(|b| b.is_ascii_digit())
+}
+#[cfg(not(feature = "dev-harness"))]
+pub(super) fn loopback_test(_: &str) -> bool {
+    false
+}
+
+/// Where the release list is asked for: [`RELEASES_URL`]; in a developer-harness build, `OVERBRIGHT_UPDATE_TEST_URL`
+/// when it names a loopback address ([`loopback_test`]).
+fn releases_url() -> String {
+    releases_url_from(std::env::var("OVERBRIGHT_UPDATE_TEST_URL").ok())
+}
+
+/// [`releases_url`] for a given value of the variable (the shipping launcher ignores it).
+pub(super) fn releases_url_from(test_url: Option<String>) -> String {
+    #[cfg(feature = "dev-harness")]
+    if let Some(u) = test_url.filter(|u| loopback_test(u)) {
+        return u;
+    }
+    #[cfg(not(feature = "dev-harness"))]
+    let _ = test_url;
+    RELEASES_URL.to_string()
 }
 
 /// The newest published release in a release list (the GitHub API's JSON): drafts and pre-releases are ignored, so
@@ -170,7 +202,7 @@ pub struct UreqHttp;
 pub const NO_ROOTS: &str = "no trusted certificates on this system";
 
 impl UreqHttp {
-    fn agent(global: Option<Duration>) -> ureq::Agent {
+    fn agent(global: Option<Duration>, https_only: bool) -> ureq::Agent {
         use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
         let tls = TlsConfig::builder()
             .provider(TlsProvider::Rustls)
@@ -180,7 +212,7 @@ impl UreqHttp {
         ureq::Agent::config_builder()
             .tls_config(tls)
             .user_agent(user_agent())
-            .https_only(true)
+            .https_only(https_only)
             .max_redirects(5)
             .timeout_connect(Some(CHECK_TIMEOUT))
             .timeout_global(global)
@@ -191,7 +223,7 @@ impl UreqHttp {
 
 impl Http for UreqHttp {
     fn get(&self, url: &str, limit: usize) -> Result<Vec<u8>, String> {
-        let mut r = Self::agent(Some(CHECK_TIMEOUT))
+        let mut r = Self::agent(Some(CHECK_TIMEOUT), !loopback_test(url))
             .get(url)
             .header("Accept", "application/vnd.github+json")
             .call()
@@ -200,7 +232,7 @@ impl Http for UreqHttp {
     }
 
     fn download(&self, url: &str, to: &Path, limit: u64) -> Result<(), String> {
-        let mut r = Self::agent(Some(Duration::from_secs(3 * 3600))).get(url).call().map_err(tls_words)?;
+        let mut r = Self::agent(Some(Duration::from_secs(3 * 3600)), !loopback_test(url)).get(url).call().map_err(tls_words)?;
         let mut f = std::fs::File::create(to).map_err(|e| format!("{}: {e}", to.display()))?;
         let mut body = r.body_mut().with_config().limit(limit).reader();
         std::io::copy(&mut body, &mut f).map_err(|e| e.to_string())?;
@@ -229,7 +261,7 @@ pub enum Found {
 
 /// One check: asks for the release list and compares with `current`.
 pub fn check(http: &dyn Http, current: &str) -> Result<Found, String> {
-    let body = http.get(RELEASES_URL, LIST_LIMIT)?;
+    let body = http.get(&releases_url(), LIST_LIMIT)?;
     Ok(match parse_releases(&body)? {
         Some(r) if is_newer(current, &r.version) => Found::Newer(r),
         _ => Found::UpToDate,

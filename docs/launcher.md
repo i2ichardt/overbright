@@ -1126,6 +1126,11 @@ start tries again.
 Overbright X.Y.Z**: it starts the old version, which then removes the new folder. Settings, saves, mods, the asset cache and
 the player's folders are never touched by any of this.
 
+**Tests.** The Windows path (zip, the old program still running) is run under Wine by the Windows smoke's `l_update` case
+(docs/developing/checks.md "Wine smoke") against a fake release served from the loopback address only. Only a
+developer-harness launcher takes its release list from `OVERBRIGHT_UPDATE_TEST_URL` (and only a `http://127.0.0.1:` one);
+the shipping launcher asks GitHub's address alone.
+
 Build facts: the network is ureq with rustls and the operating system's own trusted certificates (no bundled list of authorities); when the system has none to trust the main page says "Couldn't check for new versions: no trusted certificates on this system", the Linux archive is a gzip'd
 tar. Tests use a counting fake of the network (`launcher/update_tests.rs`), never the network.
 

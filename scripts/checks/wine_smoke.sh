@@ -245,6 +245,105 @@ result() {
   fi
 }
 
+# l_update: the launcher's updater on Windows against a FAKE newer release served from 127.0.0.1 only (a local HTTP
+# server of this run, scripts/checks/update_fake_release.py, stopped by its PID; never the internet, never GitHub).
+# The launcher is the developer-harness one ($WINE_LAUNCHER_DEV, else overbright.exe beside the build's game.exe):
+# `--update-test <step>` runs the updater's own code step by step, and only that build takes its release list from
+# OVERBRIGHT_UPDATE_TEST_URL (a loopback address; the shipping launcher has no such hook).
+#   find / install   the check finds 99.0.0; the zip is downloaded, its checksum verified, unpacked beside the OLD folder
+#                    (which keeps running: `hold`), only the two update notes are written, the portable marker and data are copied
+#   housekeeping     before the new version has started once: the old folder stays; after `started`: removed while the old program
+#                    still runs (Windows refuses, or Wine allows: said in the line), and when it has ended, the old program's
+#                    files are gone, its portable data stays
+#   rollback         a second install, then the way back: the old version removes the new version's files (its portable data folder stays)
+#   mismatch         a wrong checksum is refused: nothing is installed, no note, no leftover work folder
+upd_exe() { # upd_exe NAME DIR ARGS...: the launcher in DIR, one step
+  local n=$1 d=$2; shift 2
+  WENV=(OVERBRIGHT_UPDATE_TEST_URL="http://127.0.0.1:$UPORT/${UREL:-good}/releases" NFSU2_NO_PADS=1)
+  wrun "$n" 120 "$(wp "$d")\\overbright.exe" --update-test "$@"
+}
+upd_tree() { # upd_tree DIR: an old portable install with a player file in its data folder
+  mkdir -p "$1/data"; cp -f "$2" "$1/overbright.exe"
+  echo "marker" > "$1/portable.txt"; echo "player" > "$1/data/keep.txt"
+}
+check_update() { # check_update EXE
+  local exe=$1 U="$TMPD/upd" why="" SPID UPORT n
+  rm -rf "$U"; mkdir -p "$U"
+  python3 -I "$REPO/scripts/checks/update_fake_release.py" "$exe" "$U/port" > "$O/l_update_server.log" 2>&1 &
+  SPID=$!
+  for _ in $(seq 100); do [ -s "$U/port" ] && break; sleep 0.1; done
+  UPORT=$(cat "$U/port" 2> /dev/null)
+  [ -n "$UPORT" ] || { kill "$SPID" 2> /dev/null; result l_update no "the fake release server did not start"; return; }
+  # --- A: find, install while the old program runs, the old stays until the new has started once, then goes
+  local A="$U/a"; mkdir -p "$A"; upd_tree "$A/overbright-old" "$exe"
+  local old_sum; old_sum=$(md5sum < "$A/overbright-old/overbright.exe")
+  UREL=good upd_exe l_update_find "$A/overbright-old" find
+  grep -q '^found: 99.0.0' "$O/l_update_find.log" || why="$why find(rc=$RC);"
+  WENV=(NFSU2_NO_PADS=1)
+  W "${WENV[@]}" OB_PRIVATE="$PRIV_W" NFSU2_HEADLESS_ONLY=1 XDG_DATA_HOME="$(wp "$TMPD")" TMP="$(wp "$TMPD")" timeout 300 wine "$(wp "$A/overbright-old")\\overbright.exe" --update-test hold "$(wp "$U")\\release-hold" > "$O/l_update_hold.log" 2>&1 &
+  local HPID=$!
+  for _ in $(seq 150); do grep -q '^holding' "$O/l_update_hold.log" 2> /dev/null && break; sleep 0.2; done
+  grep -q '^holding' "$O/l_update_hold.log" || why="$why hold-not-running;"
+  UREL=good upd_exe l_update_install "$A/overbright-old" install
+  grep -q '^staged: .* 99.0.0' "$O/l_update_install.log" || why="$why install(rc=$RC: $(grep -m1 -i 'error' "$O/l_update_install.log" | cut -c1-80));"
+  local NEW="$A/overbright-99.0.0-windows-x86_64"
+  { [ -f "$NEW/overbright.exe" ] && [ -f "$NEW/NEW-VERSION.txt" ] && [ -f "$NEW/update-pending.txt" ] && grep -q fresh "$NEW/update-pending.txt" \
+    && [ -f "$A/overbright-old/update-replaced-by.txt" ] && [ "$(cat "$NEW/data/keep.txt" 2> /dev/null)" = player ] && [ -f "$NEW/portable.txt" ]; } \
+    || why="$why new-folder-wrong;"
+  # only Overbright's own files: the old folder holds its files plus the one note; the parent holds the two folders and no work folder
+  [ "$(md5sum < "$A/overbright-old/overbright.exe")" = "$old_sum" ] || why="$why old-exe-changed;"
+  [ "$(ls -A "$A/overbright-old" | sort | tr '\n' ' ')" = "data overbright.exe portable.txt update-replaced-by.txt " ] || why="$why old-folder-changed;"
+  [ "$(ls -A "$A" | sort | tr '\n' ' ')" = "overbright-99.0.0-windows-x86_64 overbright-old " ] || why="$why parent-folder: $(ls -A "$A" | tr '\n' ' ');"
+  # the new version has not started once: the old stays
+  upd_exe l_update_hk1 "$NEW" housekeeping
+  grep -q '^plan: nothing' "$O/l_update_hk1.log" && [ -f "$A/overbright-old/overbright.exe" ] || why="$why old-removed-too-early;"
+  upd_exe l_update_started "$NEW" started
+  grep -q '^noted' "$O/l_update_started.log" && grep -q started "$NEW/update-pending.txt" || why="$why not-noted;"
+  # the old program still runs: the removal is tried (Windows refuses; Wine may allow it)
+  upd_exe l_update_hk2 "$NEW" housekeeping
+  grep -q '^plan: remove-old' "$O/l_update_hk2.log" || why="$why hk2-plan;"
+  local while_running; while_running=$(grep -m1 '^result:' "$O/l_update_hk2.log" | cut -c1-60)
+  kill -0 "$HPID" 2> /dev/null || why="$why old-program-died;"
+  touch "$U/release-hold"; wait "$HPID" 2> /dev/null
+  upd_exe l_update_hk3 "$NEW" housekeeping
+  case $while_running in 'result: removed'*) grep -q '^plan: nothing' "$O/l_update_hk3.log" || why="$why hk3-after-removal;" ;;
+    *) grep -q '^result: removed' "$O/l_update_hk3.log" || why="$why hk3-not-removed;" ;; esac
+  { [ ! -f "$A/overbright-old/overbright.exe" ] && [ ! -f "$A/overbright-old/update-replaced-by.txt" ] && [ ! -f "$NEW/update-pending.txt" ] \
+    && [ "$(cat "$A/overbright-old/data/keep.txt" 2> /dev/null)" = player ] && [ -f "$NEW/overbright.exe" ]; } || why="$why old-not-gone-or-data-lost;"
+  # --- B: the way back
+  local Bd="$U/b"; mkdir -p "$Bd"; upd_tree "$Bd/overbright-old" "$exe"
+  UREL=good upd_exe l_update_install2 "$Bd/overbright-old" install
+  local NEWB="$Bd/overbright-99.0.0-windows-x86_64"
+  upd_exe l_update_back "$NEWB" rollback
+  grep -q '^rollback: .*overbright-old.overbright.exe' "$O/l_update_back.log" && grep -q rolledback "$NEWB/update-pending.txt" || why="$why rollback;"
+  upd_exe l_update_back2 "$Bd/overbright-old" housekeeping
+  grep -q '^plan: remove-new' "$O/l_update_back2.log" && [ ! -e "$NEWB/overbright.exe" ] && [ ! -e "$NEWB/update-pending.txt" ] && [ -f "$Bd/overbright-old/overbright.exe" ] \
+    && [ ! -f "$Bd/overbright-old/update-replaced-by.txt" ] && [ "$(cat "$Bd/overbright-old/data/keep.txt")" = player ] || why="$why back-not-clean;"
+  # --- C: a mismatching checksum is refused
+  local C="$U/c"; mkdir -p "$C"; upd_tree "$C/overbright-old" "$exe"
+  UREL=bad upd_exe l_update_bad "$C/overbright-old" install
+  { [ "$RC" != 0 ] && grep -q "does not match the release's checksum" "$O/l_update_bad.log"; } || why="$why mismatch-not-refused(rc=$RC);"
+  [ "$(ls -A "$C" | tr '\n' ' ')" = "overbright-old " ] && [ ! -e "$C/overbright-old/update-replaced-by.txt" ] || why="$why mismatch-left-files: $(ls -A "$C" | tr '\n' ' ');"
+  # the server is ours: stopped by its PID after the same-command check
+  ps -o args= -p "$SPID" 2> /dev/null | grep -q update_fake_release && kill "$SPID" 2> /dev/null; wait "$SPID" 2> /dev/null
+  local ok=ok; [ -z "$why" ] || ok=no
+  result l_update $ok "find, install beside the running old, old kept until started (while running: ${while_running:-?}), back, mismatch refused${why:+: $why}"
+}
+
+finish() {
+  if command -v xdotool > /dev/null; then
+    say "windows on :$DNUM at the end: $(DISPLAY=":$DNUM" xdotool search --onlyvisible --name . 2> /dev/null | wc -l) (the shots are headless)"
+  fi
+  SECS=$(( $(date +%s) - T0 ))
+  say "step_seconds: ${DURS[*]}"
+  [ ${#REAPED[@]} = 0 ] || say "wine_exit_kills: ${REAPED[*]} (rc 137 from Wine after the program's own exit: its status counted)"
+  X=""; [ ${#XFAIL[@]} -gt 0 ] && X=" xfail: ${XFAIL[*]};"
+  if [ ${#FAIL[@]} = 0 ]; then say "WINE_SMOKE: PASS (${X# } $SECS s)"; exit 0; fi
+  E=""; [ ${#EVID[@]} -gt 0 ] && E=" evidence: ${EVID[*]};"
+  say "WINE_SMOKE: FAIL (${FAIL[*]};$X$E $SECS s)"
+  exit 1
+}
+
 # ---- the checks (each takes its input, so --selfcheck can hand it a broken one) --------------------------------
 check_harness() { # EXE
   WENV=(); wrun harness 120 "$1" --dev-harness
@@ -552,7 +651,7 @@ EOF
   check_window "$O/exe/game.exe"
   check_play "$O/exe/overbright.exe"
   ( unset NFSU2_HEADLESS_ONLY; WENV=(); wrun env_headless 60 "$O/exe/game.exe" --version )
-  glog=$(ls "$O"/tmp/play-data/logs/game-*.log 2> /dev/null | head -1)
+  glog=$(ls "$TMPD"/play-data/logs/game-*.log 2> /dev/null | head -1)
   for f in "$O/w_window.log" "${glog:-$O/no-game-log}" "$O/env_headless.log"; do
     n=$(basename "$f" .log)
     ok=ok why=""
@@ -594,9 +693,9 @@ command -v wine > /dev/null || skip "no wine"
 command -v Xvfb > /dev/null || skip "no Xvfb"
 command -v winepath > /dev/null || skip "no winepath"
 ck_need_root
-[ -x "$PIXDIFF" ] || ck_die "no pixdiff at $PIXDIFF (cargo build --profile $CK_PROFILE --examples)"
+[ "${WINE_ONLY:-}" = update ] || [ -x "$PIXDIFF" ] || ck_die "no pixdiff at $PIXDIFF (cargo build --profile $CK_PROFILE --examples)"
 # The Linux game shoots the references (all of them for vk_fallback and without WINE_REF): it needs the harness.
-[ "$("$LBIN" --dev-harness 2>&1)" = "dev-harness: on" ] || ck_die "$LBIN is not a dev-harness build (the Linux references)"
+[ "${WINE_ONLY:-}" = update ] || [ "$("$LBIN" --dev-harness 2>&1)" = "dev-harness: on" ] || ck_die "$LBIN is not a dev-harness build (the Linux references)"
 
 # ---- the exe ------------------------------------------------------------------------------------------------
 EXE=${WINE_EXE:-}
@@ -673,6 +772,14 @@ PRIV=${OB_PRIVATE:-$REPO}
 PRIV_W=$(wp "$PRIV")
 say "private set $PRIV as $PRIV_W"
 
+LDEV=${WINE_LAUNCHER_DEV:-$(dirname "$EXE")/overbright.exe}
+# WINE_ONLY=update: only the updater's step (l_update), for working on it.
+if [ "${WINE_ONLY:-}" = update ]; then
+  [ -f "$LDEV" ] || ck_die "no developer-harness launcher $LDEV"
+  check_update "$LDEV"
+  finish
+fi
+
 if [ "$SELFCHECK" = 0 ]; then
   check_window "$O/exe/game.exe"
   check_link "$O/exe/game.exe"
@@ -718,6 +825,8 @@ else
   else
     result e_missing no "(no editor exe $EEXE or no Linux editor $LED: its checks cannot be tested)"
   fi
+  # The updater step on a cut launcher: it cannot find, install or go back.
+  if [ -f "${LDEV:-}" ]; then head -c 65536 "$LDEV" > "$O/exe/broken-updater.exe"; check_update "$O/exe/broken-updater.exe"; fi
   # Expected: every step failed.
   N=$(grep -cE '^[a-z_0-9]+: ' "$REP"); NF=${#FAIL[@]}
   say "selfcheck: $NF of $(( NF + $(grep -cE '^[a-z_0-9]+: (ok|XFAIL) ' "$REP") )) checks failed on broken input (all must)"
@@ -809,15 +918,8 @@ PY
 else
   [ "$SELFCHECK" = 0 ] && say "launcher: SKIP (no $LEXE or no Linux launcher $LOB)"
 fi
-
-if command -v xdotool > /dev/null; then
-  say "windows on :$DNUM at the end: $(DISPLAY=":$DNUM" xdotool search --onlyvisible --name . 2> /dev/null | wc -l) (the shots are headless)"
+if [ "$SELFCHECK" = 0 ]; then
+  if [ -f "$LDEV" ]; then check_update "$LDEV"; else say "l_update: SKIP (no developer-harness launcher $LDEV)"; fi
 fi
-SECS=$(( $(date +%s) - T0 ))
-say "step_seconds: ${DURS[*]}"
-[ ${#REAPED[@]} = 0 ] || say "wine_exit_kills: ${REAPED[*]} (rc 137 from Wine after the program's own exit: its status counted)"
-X=""; [ ${#XFAIL[@]} -gt 0 ] && X=" xfail: ${XFAIL[*]};"
-if [ ${#FAIL[@]} = 0 ]; then say "WINE_SMOKE: PASS (${X# } $SECS s)"; exit 0; fi
-E=""; [ ${#EVID[@]} -gt 0 ] && E=" evidence: ${EVID[*]};"
-say "WINE_SMOKE: FAIL (${FAIL[*]};$X$E $SECS s)"
-exit 1
+
+finish

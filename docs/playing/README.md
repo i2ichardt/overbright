@@ -7,6 +7,7 @@ Pages for players: starting the game, the settings, and what differs from the or
 | Page | What it covers |
 |---|---|
 | [Launcher](../launcher.md) | The `overbright` launcher: finding and checking your game, mods, starting. |
+| [Updating Overbright](updates.md) | The update check (asked once, off until you allow it), installing a new version, and going back to the old one. |
 | [Troubleshooting and bug reports](../troubleshooting.md) | What to try when the game does not start or stops; the support file. |
 | [Where Overbright keeps its files](platform-dirs.md) | Saves, settings, the cache, the log file, and how the game folder is found. |
 | [Overbright on Windows](platform-windows.md) | The graphics API, shader compiler and frame pacing on Windows. |

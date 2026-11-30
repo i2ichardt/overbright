@@ -269,6 +269,11 @@ fn run_cli(args: &[String]) -> Result<(), String> {
                 let dir = it.next().ok_or(format!("--list-folder <dir>\n{USAGE}"))?;
                 return list_folder(dir, it.next().map(String::as_str));
             }
+            #[cfg(feature = "dev-harness")]
+            "--update-test" => {
+                let step = it.next().ok_or(format!("--update-test <step>\n{USAGE}"))?;
+                return ob_launcher::launcher::update_drive::run(step, it.next().map(String::as_str));
+            }
             "--add-packages" | "--add-hud-mod" => {
                 let rest: Vec<String> = it.by_ref().cloned().collect();
                 if rest.is_empty() {

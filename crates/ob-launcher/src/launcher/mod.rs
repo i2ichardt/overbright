@@ -46,6 +46,8 @@ pub mod transfer;
 pub mod trial;
 pub mod ui;
 pub mod update_check;
+#[cfg(feature = "dev-harness")]
+pub mod update_drive;
 pub mod update_swap;
 #[cfg(windows)]
 mod win_dialog;
