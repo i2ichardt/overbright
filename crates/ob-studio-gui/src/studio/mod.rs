@@ -31,6 +31,7 @@ pub mod draw;
 pub mod focus;
 pub mod guide;
 pub mod home;
+pub mod hud;
 pub mod inside;
 pub mod jobs;
 pub mod layout;
@@ -68,6 +69,8 @@ mod parity_tests;
 mod preview_tests;
 #[cfg(test)]
 mod looks_tests;
+#[cfg(test)]
+mod hud_tests;
 #[cfg(test)]
 mod matrix;
 #[cfg(test)]

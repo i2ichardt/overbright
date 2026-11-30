@@ -76,6 +76,59 @@ impl HudLayout {
     }
 }
 
+impl HudLayout {
+    /// The layout as a `hud-layout.toml`: every entry, with the fields that differ from the native value (an entry that
+    /// changes nothing is its bare header). Reads back as the same layout ([`parse`]).
+    pub fn write(&self) -> String {
+        let mut out = format!("schema = \"{SCHEMA}\"\n");
+        for (package, entries) in &self.objects {
+            for (id, a) in entries {
+                out.push_str(&format!("\n[object.\"{package}/0x{id:08X}\"]\n"));
+                if a.dx != 0.0 {
+                    out.push_str(&format!("dx = {}\n", num(a.dx)));
+                }
+                if a.dy != 0.0 {
+                    out.push_str(&format!("dy = {}\n", num(a.dy)));
+                }
+                if a.scale != 1.0 {
+                    out.push_str(&format!("scale = {}\n", num(a.scale)));
+                }
+                if a.hidden {
+                    out.push_str("hidden = true\n");
+                }
+                if let Some(w) = a.anchor.map(anchor_word) {
+                    out.push_str(&format!("anchor = \"{w}\"\n"));
+                }
+            }
+        }
+        out
+    }
+}
+
+fn num(v: f32) -> String {
+    let t = format!("{v}");
+    if t.contains('.') || t.contains('e') || t.contains("inf") || t.contains("NaN") { t } else { format!("{t}.0") }
+}
+
+/// The word for an anchor ([`parse_anchor`] reads it back): `centre`, one side, or a pair such as `top-left`.
+pub fn anchor_word(a: (i8, i8)) -> &'static str {
+    match a {
+        (-1, -1) => "top-left",
+        (0, -1) => "top",
+        (1, -1) => "top-right",
+        (-1, 0) => "left",
+        (1, 0) => "right",
+        (-1, 1) => "bottom-left",
+        (0, 1) => "bottom",
+        (1, 1) => "bottom-right",
+        _ => "centre",
+    }
+}
+
+/// The nine anchors in the order a view steps through them, native (no anchor) not among them.
+pub const ANCHORS: [(i8, i8); 9] =
+    [(-1, -1), (0, -1), (1, -1), (-1, 0), (0, 0), (1, 0), (-1, 1), (0, 1), (1, 1)];
+
 /// `PACKAGE/0xID` as a package name and an id.
 pub fn parse_key(key: &str) -> Result<(String, u32), String> {
     let (pkg, id) = key.rsplit_once('/').ok_or("the key is not <PACKAGE>/0x<ID>")?;

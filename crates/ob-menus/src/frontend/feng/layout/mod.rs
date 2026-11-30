@@ -45,22 +45,26 @@ fn feng_debug() -> bool {
     false
 }
 
-/// The HUD layout in force: the mod packs' (`hud_layout::current`, process-wide). In this crate's unit tests only a
-/// test's own layout ([`with_hud_layout`], on its thread) is ever in force, so no test puts one in force for the
-/// others that libtest runs beside it; a process-wide one there fails the test ([`assert_hud_globals_native`]).
+/// The HUD layout in force: this thread's own ([`with_hud_layout`]: Studio's HUD view and the unit tests), else the
+/// mod packs' (`hud_layout::current`, process-wide). In this crate's unit tests only a thread's own layout is ever in
+/// force, so no test puts one in force for the others that libtest runs beside it; a process-wide one there fails the
+/// test ([`assert_hud_globals_native`]).
 fn in_force() -> Option<std::sync::Arc<ob_assets::hud_layout::HudLayout>> {
     #[cfg(test)]
+    assert_hud_globals_native();
+    if let Some(l) = THREAD_LAYOUT.with_borrow(Clone::clone) {
+        return Some(l);
+    }
+    #[cfg(test)]
     {
-        assert_hud_globals_native();
-        TEST_LAYOUT.with_borrow(Clone::clone)
+        None
     }
     #[cfg(not(test))]
     ob_assets::hud_layout::current()
 }
 
-#[cfg(test)]
 thread_local! {
-    static TEST_LAYOUT: std::cell::RefCell<Option<std::sync::Arc<ob_assets::hud_layout::HudLayout>>> =
+    static THREAD_LAYOUT: std::cell::RefCell<Option<std::sync::Arc<ob_assets::hud_layout::HudLayout>>> =
         const { std::cell::RefCell::new(None) };
 }
 
@@ -75,20 +79,21 @@ pub(crate) fn assert_hud_globals_native() {
     );
 }
 
-/// Runs `f` with `l` as the HUD layout on this thread only (tests; the process-wide one stays untouched, which it
-/// checks before and after), the previous one back afterwards, also on a panic.
-#[cfg(test)]
-pub(crate) fn with_hud_layout<R>(l: ob_assets::hud_layout::HudLayout, f: impl FnOnce() -> R) -> R {
+/// Runs `f` with `l` as the HUD layout on this thread only (Studio's HUD view and the tests; the process-wide one
+/// stays untouched, which test builds check before and after), the previous one back afterwards, also on a panic.
+pub fn with_hud_layout<R>(l: ob_assets::hud_layout::HudLayout, f: impl FnOnce() -> R) -> R {
     struct Restore(Option<std::sync::Arc<ob_assets::hud_layout::HudLayout>>);
     impl Drop for Restore {
         fn drop(&mut self) {
-            TEST_LAYOUT.set(self.0.take());
+            THREAD_LAYOUT.set(self.0.take());
         }
     }
+    #[cfg(test)]
     assert_hud_globals_native();
-    let restore = Restore(TEST_LAYOUT.replace(Some(std::sync::Arc::new(l))));
+    let restore = Restore(THREAD_LAYOUT.replace(Some(std::sync::Arc::new(l))));
     let r = f();
     drop(restore);
+    #[cfg(test)]
     assert_hud_globals_native();
     r
 }
@@ -134,6 +139,24 @@ impl Adjusts {
 /// from 255 down to 0 (0x537249), each in the order it was filled. The
 /// canvas is the world moved by (320, 240) (0x536F70).
 pub fn layout(assets: &Assets, package: &Package, state: &ScreenState, now: f32) -> Vec<Quad> {
+    layout_impl(assets, package, state, now, None)
+}
+
+/// [`layout`] with, for each quad, the id (`guid`) of the top-level object whose element it belongs to: what the
+/// HUD view of Studio shows and selects by. The quads are the same as [`layout`]'s.
+pub fn layout_tagged(assets: &Assets, package: &Package, state: &ScreenState, now: f32) -> Vec<(u32, Quad)> {
+    let mut tags = Vec::new();
+    let quads = layout_impl(assets, package, state, now, Some(&mut tags));
+    tags.into_iter().zip(quads).collect()
+}
+
+fn layout_impl(
+    assets: &Assets,
+    package: &Package,
+    state: &ScreenState,
+    now: f32,
+    tags: Option<&mut Vec<u32>>,
+) -> Vec<Quad> {
     let index = tree_index(package);
     // The package's run, then each object's attributes when its place is
     // worked out (a hidden one's never are, see `full`): the same values
@@ -257,7 +280,7 @@ pub fn layout(assets: &Assets, package: &Package, state: &ScreenState, now: f32)
     let mut places: Vec<Option<Place>> = vec![None; package.objects.len()];
     // Per queued object: (bucket, queue z, queue position, its quads'
     // range in `all`).
-    let mut queued: Vec<(f32, f32, usize, std::ops::Range<usize>)> = Vec::new();
+    let mut queued: Vec<(f32, f32, usize, std::ops::Range<usize>, u32)> = Vec::new();
     let mut all: Vec<Quad> = Vec::new();
     for (i, o) in package.objects.iter().enumerate() {
         let p = place(i, 0, package, state, &attrs, &index.parents, &mut placed, full, &adj);
@@ -418,7 +441,7 @@ pub fn layout(assets: &Assets, package: &Package, state: &ScreenState, now: f32)
                 g = index.parents[pi];
             }
         }
-        queued.push((z, p.queue_z, order[i], first..all.len()));
+        queued.push((z, p.queue_z, order[i], first..all.len(), package.objects[root].guid));
     }
     // Back to front: the larger bucket first (0x537249), each in fill
     // order. The fill order is the queue sorted by its z (0x5114F0: a
@@ -427,7 +450,11 @@ pub fn layout(assets: &Assets, package: &Package, state: &ScreenState, now: f32)
     // equal ones the later queued first.
     queued.sort_by(|a, b| b.0.total_cmp(&a.0).then(b.1.total_cmp(&a.1)).then(b.2.cmp(&a.2)));
     let mut out = Vec::with_capacity(all.len());
+    let mut tags = tags;
     for q in queued {
+        if let Some(t) = tags.as_deref_mut() {
+            t.extend(std::iter::repeat_n(q.4, q.3.len()));
+        }
         out.extend_from_slice(&all[q.3]);
     }
     out

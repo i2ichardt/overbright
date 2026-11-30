@@ -1,0 +1,25 @@
+{
+  "command": "hud.show",
+  "count": 2,
+  "exit": 0,
+  "format": 1,
+  "objects": [
+    {
+      "anchor": "top-left",
+      "dx": 12.0,
+      "dy": 0.0,
+      "hidden": false,
+      "key": "HUD_Drag/0x00000001",
+      "scale": 1.0
+    },
+    {
+      "anchor": null,
+      "dx": 0.0,
+      "dy": 0.0,
+      "hidden": true,
+      "key": "HUD_Drag/0x00000002",
+      "scale": 1.5
+    }
+  ],
+  "ok": true
+}

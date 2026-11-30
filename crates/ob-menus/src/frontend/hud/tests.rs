@@ -586,14 +586,13 @@ fn a_mod_layout_moves_hides_and_scales_an_element() {
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn a_mod_anchor_sets_the_elements_place_only() {
     let assets = Assets::load(&crate::testkit::game_root()).unwrap();
-    let native = layout_run(&assets);
+    let native = with_hud_layout(Default::default(), || layout_run(&assets));
     let package = assets.package("HUD_SingleRace").unwrap();
     let mut l = hud_layout::HudLayout::default();
     let entries = l.objects.entry("HUD_SingleRace".into()).or_default();
     for o in &package.objects {
         entries.insert(o.guid, hud_layout::Adjust { anchor: Some((1, 1)), ..Default::default() });
     }
-    // On this thread only: a process-wide layout would show in the HUD tests that run beside this one.
     let anchored = with_hud_layout(l, || layout_run(&assets));
     let mut moved = 0;
     for (a, b) in anchored.iter().zip(&native).take(12) {

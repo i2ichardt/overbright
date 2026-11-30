@@ -43,6 +43,7 @@ pub use feng::dim::{DIM_SCRIPT, EVENT_HANDLER, MENUFADE_SCRIPT, MENUFADEOUT_SCRI
 #[cfg(any(test, feature = "dev-harness"))]
 pub use feng::layout::drawn_texts;
 pub use feng::layout::layout;
+pub use feng::layout::{layout_tagged, with_hud_layout};
 pub use feng::package_run::{History, PackageRun, run_package};
 pub use feng::script::{FE_RATE, animate, attributes, host_time};
 pub use feng::state::{CANVAS, HAIRLINE_UV, Quad, ScreenState};

@@ -1,0 +1,10 @@
+{
+  "command": "hud.set",
+  "error": {
+    "kind": "usage",
+    "message": "--scale: must be within 0.05 to 20"
+  },
+  "exit": 2,
+  "format": 1,
+  "ok": false
+}

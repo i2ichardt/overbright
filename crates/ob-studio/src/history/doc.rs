@@ -56,6 +56,9 @@ pub fn check(doc: &str, text: &str) -> Result<(), String> {
     if doc == store::FILE {
         return MapMod::parse(text).map(|_| ()).map_err(|e| e.to_string());
     }
+    if doc == crate::hud::FILE {
+        return ob_assets::hud_layout::parse(text).map(|_| ());
+    }
     Ok(())
 }
 

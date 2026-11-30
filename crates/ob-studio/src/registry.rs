@@ -445,6 +445,33 @@ pub const COMMANDS: &[Command] = &[
         args: &[f("to", TEXT, Req::No, "Write to this file (default: print it); never over an existing file")],
     },
     Command {
+        name: "hud.show",
+        kind: CommandKind::Read,
+        summary: "The mod's HUD layout: each object it moves, resizes, hides or anchors",
+        args: &[],
+    },
+    Command {
+        name: "hud.start",
+        kind: CommandKind::Edit,
+        summary: "Start the mod's HUD layout from the native HUD (every object, nothing changed), as one undo step",
+        args: &[],
+    },
+    Command {
+        name: "hud.set",
+        kind: CommandKind::Edit,
+        summary: "Change one HUD object's offset, size, visibility or anchor in the mod's layout (as one undo step)",
+        args: &[
+            f("package", TEXT, Req::Yes, "The HUD package (HUD_SingleRace, HUD_Drag, HUD_Drift, HUD_Short_Track)"),
+            f("object", TEXT, Req::Yes, "The object's id, 0x1234ABCD"),
+            f("dx", F32, Req::No, "Canvas pixels to the right (640 x 480 canvas)"),
+            f("dy", F32, Req::No, "Canvas pixels down"),
+            f("scale", F32, Req::No, "Size factor, 0.05 to 20"),
+            f("hidden", Ty::Bool, Req::No, "Leave the object out (--hidden=false shows it again)"),
+            f("anchor", TEXT, Req::No, "left, right, top, bottom, centre or a pair such as top-left; none: the native rule"),
+            f("reset", Ty::Bool, Req::No, "Take the object's entry out: native values again"),
+        ],
+    },
+    Command {
         name: "pack.repair",
         kind: CommandKind::Edit,
         summary: "Repair a map file that no longer reads, where a safe repair exists (as one undo step)",

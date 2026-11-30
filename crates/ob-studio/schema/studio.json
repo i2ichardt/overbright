@@ -1572,6 +1572,81 @@
       ]
     },
     {
+      "name": "hud.show",
+      "kind": "read",
+      "summary": "The mod's HUD layout: each object it moves, resizes, hides or anchors",
+      "args": []
+    },
+    {
+      "name": "hud.start",
+      "kind": "edit",
+      "summary": "Start the mod's HUD layout from the native HUD (every object, nothing changed), as one undo step",
+      "args": []
+    },
+    {
+      "name": "hud.set",
+      "kind": "edit",
+      "summary": "Change one HUD object's offset, size, visibility or anchor in the mod's layout (as one undo step)",
+      "args": [
+        {
+          "key": "package",
+          "type": "text",
+          "required": "yes",
+          "merge": false,
+          "label": "The HUD package (HUD_SingleRace, HUD_Drag, HUD_Drift, HUD_Short_Track)"
+        },
+        {
+          "key": "object",
+          "type": "text",
+          "required": "yes",
+          "merge": false,
+          "label": "The object's id, 0x1234ABCD"
+        },
+        {
+          "key": "dx",
+          "type": "f32",
+          "required": "no",
+          "merge": false,
+          "label": "Canvas pixels to the right (640 x 480 canvas)"
+        },
+        {
+          "key": "dy",
+          "type": "f32",
+          "required": "no",
+          "merge": false,
+          "label": "Canvas pixels down"
+        },
+        {
+          "key": "scale",
+          "type": "f32",
+          "required": "no",
+          "merge": false,
+          "label": "Size factor, 0.05 to 20"
+        },
+        {
+          "key": "hidden",
+          "type": "bool",
+          "required": "no",
+          "merge": false,
+          "label": "Leave the object out (--hidden=false shows it again)"
+        },
+        {
+          "key": "anchor",
+          "type": "text",
+          "required": "no",
+          "merge": false,
+          "label": "left, right, top, bottom, centre or a pair such as top-left; none: the native rule"
+        },
+        {
+          "key": "reset",
+          "type": "bool",
+          "required": "no",
+          "merge": false,
+          "label": "Take the object's entry out: native values again"
+        }
+      ]
+    },
+    {
       "name": "pack.repair",
       "kind": "edit",
       "summary": "Repair a map file that no longer reads, where a safe repair exists (as one undo step)",

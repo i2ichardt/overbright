@@ -22,6 +22,7 @@ pub mod collision;
 pub mod data;
 pub mod diff;
 pub mod find;
+pub mod hud;
 pub mod looks;
 pub mod ops;
 pub mod runs;
@@ -218,6 +219,7 @@ fn dispatch(line: &args::Line, env: &Env) -> Done {
         "modpack.convert" => convert_pack(line, env),
         "modpack.report" => report_pack(line),
         "hud.export" => hud_export(line, env),
+        "hud.show" | "hud.start" | "hud.set" => with_mod(line, |m| crate::cli::hud::run(cmd.name, line, env, m)),
         "props.solids" | "race.tracks" | "looks.find" | "game.find" => find::run(cmd.name, line, env),
         "runs.list" | "runs.show" | "runs.findings" | "runs.telemetry" | "runs.compare" | "runs.check" | "runs.rename" | "runs.delete" => {
             with_mod(line, |m| runs::run(cmd.name, line, m))

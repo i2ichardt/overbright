@@ -1,0 +1,10 @@
+{
+  "command": "hud.start",
+  "error": {
+    "kind": "failed",
+    "message": "frontend/ui/hud-layout.toml exists already; `hud start` never writes over it"
+  },
+  "exit": 1,
+  "format": 1,
+  "ok": false
+}

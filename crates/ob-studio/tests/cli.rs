@@ -1279,3 +1279,42 @@ fn a_mesh_and_the_area_around_a_point_come_from_the_regions_models() {
     assert_eq!(run(&["browser", "area", "--at", "0,0,0", "--to", "game/area"], &dir, &e).0, cli::FAILED);
     assert_eq!(run(&["browser", "area", "--mod", "<mod>"], &dir, &e).0, cli::USAGE);
 }
+
+#[test]
+fn the_hud_layout_commands_edit_show_and_ship_with_the_mod() {
+    let (s, dir) = fixture("cli-hud", false);
+    let e = env();
+    assert_eq!(golden("hud-show-none", &["hud", "show", "--mod", "<mod>"], &s, &dir, &e), cli::OK);
+    let set = ["hud", "set", "--mod", "<mod>", "--package", "HUD_Drag", "--object", "0x00000001"];
+    assert_eq!(golden("hud-set-dry-run", &[&set[..], &["--dx", "12", "--anchor", "top-left", "--dry-run"]].concat(), &s, &dir, &e), cli::OK);
+    assert!(!dir.join(ob_studio::hud::FILE).exists(), "a dry run writes nothing");
+    assert_eq!(golden("hud-set", &[&set[..], &["--dx", "12", "--anchor", "top-left"]].concat(), &s, &dir, &e), cli::OK);
+    assert_eq!(golden("hud-set-more", &["hud", "set", "--mod", "<mod>", "--package", "HUD_Drag.fng", "--object", "0x00000002", "--hidden", "--scale", "1.5"], &s, &dir, &e), cli::OK);
+    assert_eq!(golden("hud-show", &["hud", "show", "--mod", "<mod>"], &s, &dir, &e), cli::OK);
+    assert!(std::fs::read_to_string(dir.join(ob_studio::hud::FILE)).unwrap().contains("anchor = \"top-left\""));
+    assert_eq!(
+        golden("hud-set-bad-anchor", &[&set[..], &["--anchor", "upper"]].concat(), &s, &dir, &e),
+        cli::USAGE
+    );
+    assert_eq!(golden("hud-set-bad-scale", &[&set[..], &["--scale", "0"]].concat(), &s, &dir, &e), cli::USAGE);
+    assert_eq!(golden("hud-set-nothing", &set, &s, &dir, &e), cli::USAGE);
+    assert_eq!(golden("hud-start-has-layout", &["hud", "start", "--mod", "<mod>"], &s, &dir, &e), cli::FAILED);
+    // Each change is a step; the layout goes into the mod pack the mod is exported as.
+    let h = History::open_read(&dir, &dir.join(store::EDITOR_DIR), ob_studio::MOD_DOCS, std::sync::Arc::new(disk::Real)).unwrap();
+    assert!(h.steps().iter().filter(|st| st.label.contains("HUD")).count() >= 2);
+    let packs = s.path().join("packs");
+    let pto = packs.to_string_lossy().to_string();
+    let (code, out, _) = run(&["modpack", "export", "--mod", "<mod>", "--to", &pto, "--json"], &dir, &e);
+    assert_eq!(code, cli::OK, "{out}");
+    let file = packs.join("docks-1.0.0.obpk");
+    let b = ob_asset_format::bundle::Bundle::open(&file, ob_asset_format::bundle::Kind::PackFile).unwrap();
+    b.verify().unwrap();
+    assert!(b.get("frontend/ui/hud-layout.toml").is_some());
+    // Reset takes the entry out; the last one takes the file with it.
+    for o in ["0x00000001", "0x00000002"] {
+        let (code, _, _) = run(&["hud", "set", "--mod", "<mod>", "--package", "HUD_Drag", "--object", o, "--reset"], &dir, &e);
+        assert_eq!(code, cli::OK);
+    }
+    assert!(!dir.join(ob_studio::hud::FILE).exists());
+    assert_eq!(golden("hud-start-no-game", &["hud", "start", "--mod", "<mod>"], &s, &dir, &no_game()), cli::NO_GAME);
+}

@@ -545,6 +545,47 @@ pub const EDIT_REPORT: &str = "Edit report";
 pub const EDIT_REPORT_NOT_MADE: &str = "The edit report could not be made";
 pub const BROWSER_TAB_HINT: &str = "Press Enter to search the game's models and textures here";
 
+pub const HUD: &str = "HUD";
+pub const HUD_STEP_START: &str = "Start the HUD from the native layout";
+pub const SEE_THE_HUD_ON_EVERY_SCREEN_SHAPE: &str = "See the HUD on every screen shape and place its parts";
+pub const NO_MOD_OPEN_OPEN_ONE_FOR_HUD: &str = "No mod open: open one on Home to lay out its HUD";
+pub const THE_HUD_NEEDS_THE_GAME_FOLDER: &str = "The game folder is not known: choose it once in the launcher to see the HUD.";
+pub const READING_THE_GAME_S_HUD: &str = "Reading the game's HUD…";
+pub const THE_GAME_S_HUD_DID_NOT_LOAD: &str = "The game's HUD did not load:";
+pub const SCREEN: &str = "Screen";
+pub const START_FROM_THE_NATIVE_LAYOUT: &str = "Start from the native layout";
+pub const THE_LAYOUT_HAS_ITS_OWN_FILE: &str = "This mod has its own HUD layout";
+pub const ELEMENTS: &str = "ELEMENTS";
+pub const NO_ELEMENTS_SHOWN: &str = "Nothing to show for this race";
+pub const PICK_AN_ELEMENT: &str = "Pick an element in the list or the picture.";
+pub const MOVE_RIGHT: &str = "Move right";
+pub const MOVE_DOWN: &str = "Move down";
+pub const SIZE: &str = "Size";
+pub const SHOWN: &str = "Shown";
+pub const YES: &str = "Yes";
+pub const NO: &str = "No";
+pub const STICKS_TO: &str = "Sticks to";
+pub const THE_ORIGINAL_S_RULE: &str = "The original's rule";
+pub const HUD_FIELDS_HINT: &str = "Enter opens the fields; ← → change one, Shift ten at a time; Esc goes back.";
+pub const LEFT: &str = "Left";
+pub const RIGHT: &str = "Right";
+pub const TOP: &str = "Top";
+pub const BOTTOM: &str = "Bottom";
+pub const CENTRE: &str = "Centre";
+/// The HUD workspace: the race modes it can show, in the order ◀ ▶ walk them.
+pub const FREE_ROAM_AND_CIRCUITS: &str = "Free roam and circuits";
+pub const DRAG_RACE: &str = "Drag";
+pub const DRIFT_RACE: &str = "Drift";
+pub const STREET_X_RACE: &str = "Street X";
+pub const RACE_MODES: [&str; 4] = [FREE_ROAM_AND_CIRCUITS, DRAG_RACE, DRIFT_RACE, STREET_X_RACE];
+/// The HUD workspace's sub-line.
+pub fn hud_sub(entries: usize) -> String {
+    match entries {
+        0 => "the original's layout".to_string(),
+        1 => "1 object changed".to_string(),
+        n => format!("{n} objects changed"),
+    }
+}
 /// The Agents page and the Mod page's version-control row (docs/modding/studio.md, "Agents").
 pub const AGENTS: &str = "Agents";
 pub const CONNECT_AN_AGENT_SEE_WHAT: &str = "Connect an AI agent, see what it did, accept its suggestions";
@@ -986,6 +1027,37 @@ pub const ALL: &[&str] = &[
     LANGUAGE_FILES_NEED_GAME,
     GAME_FOLDER_NOT_SET,
     LOOKS,
+    HUD,
+    HUD_STEP_START,
+    SEE_THE_HUD_ON_EVERY_SCREEN_SHAPE,
+    NO_MOD_OPEN_OPEN_ONE_FOR_HUD,
+    THE_HUD_NEEDS_THE_GAME_FOLDER,
+    READING_THE_GAME_S_HUD,
+    THE_GAME_S_HUD_DID_NOT_LOAD,
+    SCREEN,
+    START_FROM_THE_NATIVE_LAYOUT,
+    THE_LAYOUT_HAS_ITS_OWN_FILE,
+    ELEMENTS,
+    NO_ELEMENTS_SHOWN,
+    PICK_AN_ELEMENT,
+    MOVE_RIGHT,
+    MOVE_DOWN,
+    SIZE,
+    SHOWN,
+    YES,
+    NO,
+    STICKS_TO,
+    THE_ORIGINAL_S_RULE,
+    HUD_FIELDS_HINT,
+    LEFT,
+    RIGHT,
+    TOP,
+    BOTTOM,
+    CENTRE,
+    FREE_ROAM_AND_CIRCUITS,
+    DRAG_RACE,
+    DRIFT_RACE,
+    STREET_X_RACE,
     PAINT_THE_GAME_S_TEXTURES_IN_YOUR,
     OPEN_IN_PAINT_PROGRAM,
     REPAINT_FROM_BLANK,

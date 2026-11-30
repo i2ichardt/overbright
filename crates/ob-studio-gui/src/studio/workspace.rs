@@ -18,6 +18,8 @@ pub enum Workspace {
     Browser,
     /// The mod's recorded runs: play one back, its telemetry, compare two.
     Runs,
+    /// The in-game HUD on every screen shape, with the mod's HUD layout.
+    Hud,
     Mod,
     Settings,
     /// The Changes page (Ctrl+D): not on the rail; it opens over World and goes back to where it was opened.
@@ -52,13 +54,14 @@ pub enum Kind {
 
 impl Workspace {
     /// Every workspace in rail order (top to bottom).
-    pub const ALL: [Workspace; 8] = [
+    pub const ALL: [Workspace; 9] = [
         Workspace::Home,
         Workspace::World,
         Workspace::Races,
         Workspace::Looks,
         Workspace::Browser,
         Workspace::Runs,
+        Workspace::Hud,
         Workspace::Mod,
         Workspace::Settings,
     ];
@@ -72,6 +75,7 @@ impl Workspace {
             Workspace::Races => words::t(words::RACES),
             Workspace::Browser => words::t(words::BROWSER),
             Workspace::Runs => words::t(words::RUNS),
+            Workspace::Hud => words::t(words::HUD),
             Workspace::Mod => words::t(words::MOD),
             Workspace::Settings => words::t(words::SETTINGS),
             Workspace::Changes => words::t(words::CHANGES),
@@ -89,6 +93,7 @@ impl Workspace {
             Workspace::Browser => "4",
             Workspace::Runs => "5",
             Workspace::Looks => "6",
+            Workspace::Hud => "7",
             Workspace::Mod => "0",
             Workspace::Settings => ",",
             Workspace::Changes => "D",
@@ -106,6 +111,7 @@ impl Workspace {
             Workspace::Looks => words::t(words::PAINT_THE_GAME_S_TEXTURES_IN_YOUR),
             Workspace::Browser => words::t(words::FIND_THE_GAME_S_MODELS_AND),
             Workspace::Runs => words::t(words::PLAY_A_RECORDED_RUN_BACK_READ),
+            Workspace::Hud => words::t(words::SEE_THE_HUD_ON_EVERY_SCREEN_SHAPE),
             Workspace::Changes => words::t(words::EVERYTHING_YOUR_MOD_CHANGES_AND_WHICH),
             Workspace::Data => words::t(words::YOUR_PROPS_AND_RACES_AS_A),
             Workspace::Agents => words::t(words::CONNECT_AN_AGENT_SEE_WHAT),
@@ -122,6 +128,7 @@ impl Workspace {
             | Workspace::Races
             | Workspace::Browser
             | Workspace::Runs
+            | Workspace::Hud
             | Workspace::Changes
             | Workspace::Data => Section::Make,
             Workspace::Mod | Workspace::Agents => Section::Share,
@@ -145,6 +152,7 @@ impl Workspace {
             Workspace::Browser => "@browser",
             Workspace::Runs => "@runs",
             Workspace::Looks => "@looks",
+            Workspace::Hud => "@hud",
             Workspace::Mod => "@mod",
             Workspace::Settings => "@settings",
             Workspace::Changes => "@changes",
@@ -198,6 +206,7 @@ mod tests {
                 Section::Make,
                 Section::Make,
                 Section::Make,
+                Section::Make,
                 Section::Share,
                 Section::Bottom
             ]
@@ -213,6 +222,7 @@ mod tests {
         assert_eq!(Workspace::for_ctrl_key("4"), Some(Workspace::Browser));
         assert_eq!(Workspace::for_ctrl_key("5"), Some(Workspace::Runs));
         assert_eq!(Workspace::for_ctrl_key("6"), Some(Workspace::Looks));
+        assert_eq!(Workspace::for_ctrl_key("7"), Some(Workspace::Hud));
     }
 
     #[test]

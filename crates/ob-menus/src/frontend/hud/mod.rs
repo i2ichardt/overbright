@@ -29,6 +29,7 @@ mod minimap;
 mod objects;
 mod outrun_meter;
 mod popups;
+pub mod preview;
 mod prompt_queue;
 mod prompts;
 mod race_info;
