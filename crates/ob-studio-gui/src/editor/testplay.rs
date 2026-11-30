@@ -1009,12 +1009,12 @@ mod tests {
         );
         s.session.dirty = true;
         // A blocking issue stops the test before anything is written.
-        s.session.issues.push(super::super::state::Issue {
-            level: Level::Error,
-            text: "no road from 1 to 2".into(),
-            race: Some(0),
-            at: None,
-        });
+        s.session.issues.push(super::super::state::Issue::at(
+            Level::Error,
+            "no road from 1 to 2".into(),
+            Some(0),
+            None,
+        ));
         assert!(start_test(&mut s, &exe, Target::Race("dock".into())).unwrap_err().contains("no road"));
         assert!(!store::run_file(&maps, "my-map").exists());
         s.session.issues.clear();

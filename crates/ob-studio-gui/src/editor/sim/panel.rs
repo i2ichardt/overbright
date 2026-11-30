@@ -137,7 +137,7 @@ pub type Shared = Rc<RefCell<Sim>>;
 /// checkpoint 3"), with the spot to show. The race checks may call this to
 /// list them with their own; the frame hook keeps them in `s.session.issues`.
 pub fn issues(rec: &Recording, race: Option<usize>) -> Vec<Issue> {
-    rec.problems().into_iter().map(|p| Issue { level: Level::Warning, text: p.text(), race, at: p.at }).collect()
+    rec.problems().into_iter().map(|p| Issue::at(Level::Warning, p.text(), race, p.at)).collect()
 }
 
 fn ctx_id(name: &str) -> egui::Id {
@@ -1146,7 +1146,7 @@ mod tests {
             crate::world::World::default(),
             crate::draw::camera::Camera::new(Vec3::ZERO, 0.0, 0.0),
         );
-        s.session.issues.push(Issue { level: Level::Error, text: "no road".into(), race: Some(0), at: None });
+        s.session.issues.push(Issue::at(Level::Error, "no road".into(), Some(0), None));
         let mut sim = Sim { rec, what: Some(What::Race("r".into())), race: Some(0), ..Default::default() };
         sync_issues(&mut sim, &mut s);
         sync_issues(&mut sim, &mut s);
@@ -1196,7 +1196,7 @@ mod tests {
         assert_eq!(end_words(Some("quit")), "stopped");
         let mut sim = Sim { what: Some(What::Race("r".into())), ..Default::default() };
         assert_eq!(problems_words(&sim), "No problems found.");
-        sim.issued = vec![Issue { level: Level::Warning, text: "x".into(), race: None, at: None }; 2];
+        sim.issued = vec![Issue::at(Level::Warning, "x".into(), None, None); 2];
         assert_eq!(problems_words(&sim), "2 problems added to Validation.");
     }
 
