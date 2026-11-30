@@ -19,5 +19,6 @@ The tools are the [parity harness](../../developing/parity-harness.md) and the
 | [Knock-over prop hits](prop-hits.md) | How loud prop hits are and how props behave, against the original. |
 | [First career drag](first-drag.md) | Why rivals tipped over in the first drag. |
 | [Racers with traffic and in Street X](racer-traffic-217.md) | Drag with traffic and Street X measured in both games: drag the same; Street X rivals bump each other four times as often (open). |
+| [Circuit traffic, measured again](circuit-traffic-206.md) | Quick Race circuit traffic against the original after the look-ahead and racer fixes; the car that circled after a contact traced to the pinned steering. |
 | [First career race](first-race-regression.md) | Rivals cutting across and the animation stutter in the first race. |
 | [Scene follow-ups](scene-follow-ups.md) | Scene cars on the NIS mover, event cameras, the dyno camera, a won ending's car sounds. |

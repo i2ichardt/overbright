@@ -597,9 +597,13 @@ fn traffic_circling_soak() {
 /// HATCHBACK02 at an intersection in the countdown, 8.4 / 10.4 s; on
 /// the default stream a PICKUP flips at 93 s). How often the clone's belt cars
 /// get there is the open part (docs/notes/parity/race-ai-parity.md "Belt
-/// cars in "Avoid Cars""). The MeloMvr car in "Avoid Cars" once seen
-/// orbiting at 12.6 m/s on stream 5 (spot 1, 66 s) no longer appears with
-/// the traffic and racer fixes since (#141, #217): streams 0–12 pass.
+/// cars in "Avoid Cars""). The MeloMvr car once seen looping at 12.6 m/s
+/// on stream 5 (spot 1, 66 s) was the driver's pinned branch (0x421030)
+/// reading 0x591FD0's outputs as right / ahead while the player's car
+/// pushed it: it steered the wrong way, spun when the contact ended and
+/// looped back onto its lane; with the literal reading (`travel_frame`,
+/// #217) it slows and recovers (docs/notes/parity/circuit-traffic-206.md).
+/// Streams 0–19 pass.
 #[test]
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn traffic_does_not_circle() {
