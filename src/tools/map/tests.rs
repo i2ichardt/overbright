@@ -4,6 +4,7 @@
 use glam::{Mat3, Vec2, Vec3};
 
 use super::*;
+use crate::tools::map::ops::PropKey;
 use crate::testkit;
 
 fn sample() -> MapMod {
@@ -71,6 +72,18 @@ fn sample() -> MapMod {
                 outline: vec![Vec3::new(0.0, 0.0, 1.0), Vec3::new(10.0, 0.0, 1.0), Vec3::new(10.0, 10.0, 2.0)],
                 surface: 0,
             },
+        ],
+        looks: vec![
+            PropLook {
+                region: "L4RA".into(),
+                key: PropKey::Original(PropRef { region: "L4RA".into(), section: 1408, solid: "XO_CONE_01".into(), at: Vec3::new(10.0, 20.0, 3.0), nth: 2 }),
+                swaps: vec![
+                    TextureSwap { from: "CONE_01".into(), to: "CONE_02".into() },
+                    TextureSwap { from: "BASE_01".into(), to: "ASPHALT_03".into() },
+                ],
+                tint: Some([1.0, 0.3, 0.125]),
+            },
+            PropLook { region: "L4RB".into(), key: PropKey::Added("kiosk-7".into()), swaps: Vec::new(), tint: Some([0.0, 2.0, 0.1]) },
         ],
     }
 }

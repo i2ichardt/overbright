@@ -156,6 +156,10 @@ pub struct Props {
     /// Where the right button went down over the viewport and the camera
     /// then: a click (no move, no flight) opens the prop menu.
     rmb_from: Option<(Pos2, Vec3)>,
+    /// The tint being typed in the Look section (nothing of it is in the mod until the field is left).
+    tint_shown: Option<[f32; 3]>,
+    /// What the texture lists are narrowed to.
+    texture_filter: String,
 }
 
 impl Default for Props {
@@ -173,6 +177,8 @@ impl Default for Props {
             menu_at: None,
             turn_by: 45.0,
             rmb_from: None,
+            tint_shown: None,
+            texture_filter: String::new(),
         }
     }
 }
@@ -383,6 +389,59 @@ pub fn reset_selection(s: &mut EditorState) {
         return;
     }
     run_on(s, "Reset", &of, ops);
+}
+
+/// Put the region's texture `to` where the selection's models have `from` (the props whose model has no `from` are
+/// left out; with none that can, the reason is in the status bar). One undo step.
+pub fn swap_selection(s: &mut EditorState, from: &str, to: &str) {
+    let mut why = None;
+    let (of, ops): (Vec<usize>, Vec<Op>) = editable(s)
+        .into_iter()
+        .filter(|(i, _)| match s.session.world.check_swap(*i, from, to) {
+            Ok(()) => true,
+            Err(e) => {
+                why = Some(e);
+                false
+            }
+        })
+        .map(|(i, key)| (i, Op::SwapTexture { key, from: from.into(), to: to.into() }))
+        .unzip();
+    match (ops.is_empty(), why) {
+        (true, Some(e)) => s.status = e,
+        _ => {
+            run_on(s, "Swap texture", &of, ops);
+        }
+    }
+}
+
+/// Multiply the selection's colours by `tint` (None: take the tint back). One undo step.
+pub fn tint_selection(s: &mut EditorState, tint: Option<[f32; 3]>) {
+    let (of, ops): (Vec<usize>, Vec<Op>) =
+        editable(s).into_iter().map(|(i, key)| (i, Op::TintProp { key, tint })).unzip();
+    run_on(s, "Tint", &of, ops);
+}
+
+/// Take the swapped textures and the tint off the selection (Edit ▸ Revert look); the props with no look have
+/// nothing to go back to.
+pub fn revert_look_selection(s: &mut EditorState) {
+    let (of, ops): (Vec<usize>, Vec<Op>) = editable(s)
+        .into_iter()
+        .filter(|(_, key)| s.session.map.looks.iter().any(|l| l.key == *key))
+        .map(|(i, key)| (i, Op::RevertLook { key }))
+        .unzip();
+    if ops.is_empty() {
+        if !s.selection.is_empty() {
+            s.status = crate::studio::words::NOTHING_TO_REVERT.into();
+        }
+        return;
+    }
+    run_on(s, "Revert look", &of, ops);
+}
+
+/// The look the mod gives placement `i`.
+fn look_of(s: &EditorState, i: usize) -> Option<&crate::tools::map::PropLook> {
+    let key = s.session.key_of(i)?;
+    s.session.map.looks.iter().find(|l| l.key == key && l.region.eq_ignore_ascii_case(&s.session.region))
 }
 
 /// Stand the selection upright (heading kept).
@@ -973,6 +1032,85 @@ fn finished(r: &egui::Response) -> bool {
     r.drag_stopped() || r.lost_focus() || (r.changed() && !r.dragged() && !r.has_focus())
 }
 
+impl Props {
+    /// The Look section: a texture list for each surface of the model, the tint and Revert look. The first selected
+    /// prop is shown; a change goes to every selected prop this mod can edit.
+    fn look_section(&mut self, s: &mut EditorState, ui: &mut Ui, first: usize, editable: bool) {
+        use crate::studio::words;
+        heading(ui, words::LOOK);
+        let surfaces = s.session.world.look_surfaces(first);
+        let look = look_of(s, first).cloned();
+        let mut swap: Option<(String, String)> = None;
+        if surfaces.is_empty() {
+            ui.label(RichText::new(words::NO_SWAPPABLE).small().color(colour(THEME_A.dim)));
+        }
+        ui.add_enabled_ui(editable, |ui| {
+            for from in &surfaces {
+                let now = look.as_ref().and_then(|l| l.swaps.iter().find(|w| w.from == *from)).map(|w| w.to.clone());
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(from).small().color(colour(THEME_A.dim)));
+                    egui::ComboBox::from_id_salt(("look-texture", from))
+                        .width(170.0)
+                        .selected_text(now.clone().unwrap_or_else(|| words::TEXTURE_AS_GAME.to_string()))
+                        .show_ui(ui, |ui| {
+                            ui.add(egui::TextEdit::singleline(&mut self.texture_filter).hint_text(words::FIND_TEXTURE));
+                            if ui.selectable_label(now.is_none(), words::TEXTURE_AS_GAME).clicked() {
+                                swap = Some((from.clone(), from.clone()));
+                                ui.close();
+                            }
+                            let want = self.texture_filter.to_ascii_lowercase();
+                            let all = s.session.world.swap_choices(from);
+                            let mut shown = 0;
+                            for t in all.iter().filter(|t| want.is_empty() || t.to_ascii_lowercase().contains(&want)) {
+                                if shown == 80 {
+                                    ui.label(RichText::new(words::MORE_TEXTURES).small().color(colour(THEME_A.dim)));
+                                    break;
+                                }
+                                shown += 1;
+                                if ui.selectable_label(now.as_deref() == Some(t.as_str()), t).clicked() {
+                                    swap = Some((from.clone(), t.clone()));
+                                    ui.close();
+                                }
+                            }
+                        });
+                });
+            }
+            // The tint: three numbers and the colour they make. Left or Enter in a field is one step.
+            let current = look.as_ref().and_then(|l| l.tint).unwrap_or([1.0; 3]);
+            let mut t = self.tint_shown.unwrap_or(current);
+            let mut done = false;
+            ui.horizontal(|ui| {
+                ui.label(words::TINT).on_hover_text(words::TINT_HINT);
+                for (k, axis) in ["R", "G", "B"].into_iter().enumerate() {
+                    let r = ui.add(
+                        egui::DragValue::new(&mut t[k]).speed(0.01).range(0.0..=crate::tools::map::format::MAX_TINT).fixed_decimals(2).prefix(format!("{axis} ")),
+                    );
+                    done |= finished(&r);
+                }
+                let c = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+                let (rect, _) = ui.allocate_exact_size(egui::vec2(28.0, 16.0), egui::Sense::hover());
+                ui.painter().rect_filled(rect, 3.0, Color32::from_rgb(c(t[0]), c(t[1]), c(t[2])));
+                ui.painter().rect_stroke(rect, 3.0, Stroke::new(1.0, colour(THEME_A.dim)), egui::StrokeKind::Inside);
+            });
+            self.tint_shown = (t != current).then_some(t);
+            if done && t != current {
+                self.tint_shown = None;
+                tint_selection(s, Some(t).filter(|t| *t != [1.0; 3]));
+            }
+        });
+        if let Some((from, to)) = swap {
+            self.texture_filter.clear();
+            swap_selection(s, &from, &to);
+        }
+        ui.horizontal(|ui| {
+            if ui.add_enabled(editable && look.is_some(), egui::Button::new(words::REVERT_LOOK)).clicked() {
+                revert_look_selection(s);
+            }
+        });
+        ui.label(RichText::new(words::LOOK_NOTE).small().color(colour(THEME_A.dim)));
+    }
+}
+
 impl Panel for Props {
     /// The properties of the selection.
     fn ui(&mut self, s: &mut EditorState, ui: &mut Ui) {
@@ -1156,6 +1294,8 @@ impl Panel for Props {
                 delete_selection(s);
             }
         });
+        ui.separator();
+        self.look_section(s, ui, first, editable);
         ui.separator();
         heading(ui, "Collision");
         ui.label(RichText::new(if knock {

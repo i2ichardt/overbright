@@ -87,12 +87,14 @@ pub fn write(map: &MapMod) -> Vec<(String, Vec<u8>)> {
     for r in &map.races {
         out.push((format!("races/{}.toml", r.id), race_text(r).into_bytes()));
     }
-    if !map.collision.is_empty() {
+    // The static collision edits and the props' looks have no kind file yet: they stay in a `map.obmap` that holds nothing else.
+    if !map.collision.is_empty() || !map.looks.is_empty() {
         let only = MapMod {
             name: map.name.clone(),
             author: map.author.clone(),
             description: map.description.clone(),
             collision: map.collision.clone(),
+            looks: map.looks.clone(),
             ..Default::default()
         };
         out.push((store::FILE.to_string(), only.write().into_bytes()));

@@ -339,6 +339,19 @@ fn edits_dry_run_make_steps_and_refuse() {
         ),
         cli::NO_GAME
     );
+    // The look edits read the world too: the swap, the tint and the revert are refused the same way.
+    for (case, words) in [
+        ("props-swap-refused", vec!["props", "swap", "--key", "added:a9", "--from", "WALL_A", "--to", "WALL_B"]),
+        ("props-tint-refused", vec!["props", "tint", "--key", "added:a9", "--tint", "1,0.5,0.25"]),
+        ("props-look-reset-refused", vec!["props", "look", "reset", "--key", "added:a9"]),
+    ] {
+        let mut a = words.clone();
+        a.splice(2..2, ["--mod", "<mod>"]);
+        if words[1] == "look" {
+            a = vec!["props", "look", "reset", "--mod", "<mod>", "--key", "added:a9"];
+        }
+        assert_eq!(golden(case, &a, &s, &dir, &e), cli::FAILED, "{case}");
+    }
     assert_eq!(golden("history-show", &["history", "show", "--mod", "<mod>"], &s, &dir, &e), cli::OK);
     // The steps are the tool's, in the mod's history, and undo takes them back in Studio.
     let mut h =

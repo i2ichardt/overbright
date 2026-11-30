@@ -66,6 +66,13 @@ nothing is written to your options.
 Studio's and the map editor's **Test race** and **Drive here** start the game this way: the mod's `textures/`
 folder is that run's live folder, so what you painted shows in the test, and a save during it shows within a second.
 
+## One prop's surface: swap or tint
+
+Painting a texture changes every place the game uses it. To change one placed prop only, give it another of the
+game's own textures or a tint in the map editor (the **Look** section of the Properties panel, [map-editor.md](map-editor.md) "Texture swap
+and tint"; `props swap` and `props tint` on the command line). The mod stores the texture's name and the tint's
+three numbers in `map.obmap`, no picture; the live test game shows the change as it shows a moved prop.
+
 ## In the player's game
 
 When the mod is on in the launcher (`maps/enabled.txt`), its `textures/` load in a normal start through the same

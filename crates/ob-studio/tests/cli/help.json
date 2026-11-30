@@ -139,6 +139,66 @@
       "words": "props drop"
     },
     {
+      "command": "props.swap",
+      "flags": [
+        {
+          "flag": "--key",
+          "label": "Object",
+          "needed": true,
+          "type": "text"
+        },
+        {
+          "flag": "--from",
+          "label": "Texture",
+          "needed": true,
+          "type": "text"
+        },
+        {
+          "flag": "--to",
+          "label": "New texture",
+          "needed": true,
+          "type": "text"
+        }
+      ],
+      "kind": "edit",
+      "summary": "Put another of the region's textures on one texture of a prop (to equal from takes the swap back)",
+      "words": "props swap"
+    },
+    {
+      "command": "props.tint",
+      "flags": [
+        {
+          "flag": "--key",
+          "label": "Object",
+          "needed": true,
+          "type": "text"
+        },
+        {
+          "flag": "--tint",
+          "label": "Tint",
+          "needed": false,
+          "type": "vec3"
+        }
+      ],
+      "kind": "edit",
+      "summary": "Multiply a prop's colours by a tint (red, green, blue, 0 to 2; left out takes the tint back)",
+      "words": "props tint"
+    },
+    {
+      "command": "props.look.reset",
+      "flags": [
+        {
+          "flag": "--key",
+          "label": "Object",
+          "needed": true,
+          "type": "text"
+        }
+      ],
+      "kind": "edit",
+      "summary": "Take every swapped texture and the tint off a prop",
+      "words": "props look reset"
+    },
+    {
       "command": "collision.remove",
       "flags": [
         {

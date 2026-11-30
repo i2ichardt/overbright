@@ -17,6 +17,17 @@ pub const SNAP_HINT_ROAD: &str = "To the road";
 pub const STREET_SELECTED: &str = "Street selected up to the junctions at both ends";
 pub const NO_STREET_HERE: &str = "No street to select: select a prop on a street first";
 pub const APPLY: &str = "Apply";
+/// The map editor's Look section (a prop's swapped textures and tint) and Edit ▸ Revert look.
+pub const LOOK: &str = "Look";
+pub const REVERT_LOOK: &str = "Revert look";
+pub const TEXTURE_AS_GAME: &str = "As the game has it";
+pub const FIND_TEXTURE: &str = "Find a texture…";
+pub const NO_SWAPPABLE: &str = "This model has no texture you can swap.";
+pub const TINT: &str = "Tint";
+pub const TINT_HINT: &str = "Multiplies the prop's colours: 1 leaves them, 0 takes the colour out, up to 2";
+pub const LOOK_NOTE: &str = "Only this prop changes. Its mapping and edges stay; the mod holds names and numbers, no picture.";
+pub const NOTHING_TO_REVERT: &str = "Its look is not changed by this map mod";
+pub const MORE_TEXTURES: &str = "More: type to narrow the list";
 pub const TYPED_VALUE_WAITING: &str = "Enter or Apply uses it; Esc puts it back";
 
 pub const STUDIO: &str = "Overbright Studio";
