@@ -246,7 +246,11 @@ mod read_once_tests {
     #[test]
     #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
     fn shared_banks_live_while_held() {
-        let root = crate::testkit::game_root();
+        // The bank cache is process-wide and other tests hold this bank (the
+        // scrape sounds, the drive prewarm) while this one runs: a spelling of
+        // the root nobody else uses (`..` is its own path component) makes the
+        // cache keys this test's alone.
+        let root = crate::testkit::game_root().join("SOUND").join("..");
         const P: &str = "SOUND/IG_GLOBAL/FX_Misc_MB.abk";
         let warm = prewarm_banks(&root, &[P]);
         crate::game_fs::record_reads();
