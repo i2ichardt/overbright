@@ -273,3 +273,23 @@ fn a_real_pack_in_a_game_copy_decodes() {
     eprintln!("real pack: {} car types, {} recordings and {} banks decoded", types.len(), gins.len(), banks.len());
     eprintln!("recordings: {}", gins.into_iter().collect::<Vec<_>>().join(" "));
 }
+
+#[test]
+fn the_summary_and_the_off_hint_reach_the_default_log() {
+    // No logger is installed here, so Info is filtered, as in a player's run: only `fact` lines reach the file.
+    let logs = std::env::temp_dir().join(format!("ob-tuner-log-{}", ob_core::unique_tag()));
+    ob_core::log_file::start(logs.clone());
+    let f = Folder::new();
+    f.tuner().put("scripts/CarSoundData/EngineData/01.ini", ENGINE_01);
+    install(&f.0, &[], false);
+    install(&f.0, &[], true);
+    set(None);
+    ob_core::log_file::flush(std::time::Duration::from_secs(5));
+    let text: String = std::fs::read_dir(&logs)
+        .unwrap()
+        .filter_map(|e| std::fs::read_to_string(e.unwrap().path()).ok())
+        .collect();
+    let _ = std::fs::remove_dir_all(&logs);
+    assert!(text.contains("car sounds: a Car Sound Tuner install is in the game folder; the 2004 car sounds are used"), "{text}");
+    assert!(text.contains("car sounds: Car Sound Tuner data from scripts/CarSoundData ("), "{text}");
+}

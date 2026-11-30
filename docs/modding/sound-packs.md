@@ -54,7 +54,7 @@ Off (the default) the game plays the 2004 car sounds, even when a tuner install 
 - `scripts/NFSU2CarSoundTunerSettings.ini` with `EnableCarSoundTuner = 0` turns it off, as for the original.
 
 The log says what was taken: `car sounds: Car Sound Tuner data from scripts/CarSoundData (N files; M car types
-mapped)` and one line per car that plays another row. A key the plugin does not know (a typo) is named and left
+mapped)` and, with `RUST_LOG=info`, one line per car that plays another row. A key the plugin does not know (a typo) is named and left
 out; `DualGinsu`'s `Unk0` is not used by Overbright and is named when a file sets it.
 
 ## When a pack is not heard
