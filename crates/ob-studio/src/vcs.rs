@@ -8,8 +8,14 @@
 //! - **Kept out**: Studio's own folder (`.editor/`: the history, the lock, the inbox, reference exports made from
 //!   the game's files) and the Looks work files (`work/`) are local to one computer and are never committed.
 //!
-//! The tool writes two files into the mod's folder and runs no `git` itself; the lines it adds sit between two
-//! marker lines, so running it again changes nothing and a file the user has already written keeps its own lines.
+//! - **Per-field merge**: the mod's documents are attributed to the merge driver (`merge=overbright-studio`,
+//!   [`crate::vcs_merge`]), and `init` sets the driver in the repository's own git configuration when the folder is
+//!   in one; two branches that changed different fields of a record merge cleanly, and a field both changed becomes
+//!   a conflict entry instead of a conflict marker in the file.
+//!
+//! The tool writes two files into the mod's folder; the lines it adds sit between two marker lines, so running it
+//! again changes nothing and a file the user has already written keeps its own lines. The one `git` it runs is
+//! `git config` for the driver, in a repository that exists already (it never runs `git init`).
 
 use std::path::Path;
 
@@ -18,7 +24,7 @@ const BEGIN: &str = "# >>> overbright-studio (version control)";
 const END: &str = "# <<< overbright-studio";
 
 /// `.gitattributes`: text files diff and merge as text with line feeds; images and sounds are binary.
-pub const ATTRIBUTES: &str = "*.obmap text eol=lf\n\
+const ATTRIBUTES_BASE: &str = "*.obmap text eol=lf\n\
 *.toml text eol=lf\n\
 *.json text eol=lf\n\
 *.jsonl text eol=lf\n\
@@ -29,6 +35,15 @@ pub const ATTRIBUTES: &str = "*.obmap text eol=lf\n\
 *.wav binary\n\
 *.bin binary\n\
 *.obpk binary\n";
+
+/// `.gitattributes`'s block: the text and binary lines, then each document of the mod on the merge driver.
+pub fn attributes() -> String {
+    let mut s = ATTRIBUTES_BASE.to_string();
+    for d in crate::vcs_merge::attributed_docs() {
+        s.push_str(&format!("{d} merge={}\n", crate::vcs_merge::DRIVER));
+    }
+    s
+}
 
 /// `.gitignore`: what stays on this computer.
 pub const IGNORE: &str = "/.editor/\n/work/\n";
@@ -94,9 +109,71 @@ fn put(dir: &Path, name: &str, lines: &str) -> Result<Outcome, String> {
     Ok(if existing.is_none() { Outcome::Written } else { Outcome::Updated })
 }
 
-/// Make the mod folder `dir` ready for git: `.gitattributes` and `.gitignore`, as `(file, outcome)`.
+/// Make the mod folder `dir` ready for git: `.gitattributes` and `.gitignore`, then the merge driver in the
+/// repository's configuration when the folder is in one, as `(what, outcome)`.
 pub fn init(dir: &Path) -> Result<Vec<(&'static str, Outcome)>, String> {
-    Ok(vec![(".gitattributes", put(dir, ".gitattributes", ATTRIBUTES)?), (".gitignore", put(dir, ".gitignore", IGNORE)?)])
+    let exe = std::env::current_exe().ok();
+    init_with(dir, &crate::mcp::connect::program_near(exe.as_deref()))
+}
+
+/// [`init`] with the program the merge driver names.
+pub fn init_with(dir: &Path, program: &Path) -> Result<Vec<(&'static str, Outcome)>, String> {
+    let mut out =
+        vec![(".gitattributes", put(dir, ".gitattributes", &attributes())?), (".gitignore", put(dir, ".gitignore", IGNORE)?)];
+    if let Some(repo) = find_repo(dir) {
+        out.push(("merge driver", set_driver(&repo, program)?));
+    }
+    Ok(out)
+}
+
+fn find_repo(dir: &Path) -> Option<std::path::PathBuf> {
+    dir.ancestors().find(|d| d.join(".git").exists()).map(Path::to_path_buf)
+}
+
+/// The command git runs to merge one file.
+pub fn driver_command(program: &Path) -> String {
+    format!("{} vcs merge-driver %O %A %B %P", crate::mcp::connect::quote(&program.to_string_lossy()))
+}
+
+fn git_config(repo: &Path, args: &[&str]) -> Option<String> {
+    let out = std::process::Command::new("git").arg("-C").arg(repo).arg("config").arg("--local").args(args).output().ok()?;
+    out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
+}
+
+fn set_driver(repo: &Path, program: &Path) -> Result<Outcome, String> {
+    let key = format!("merge.{}.driver", crate::vcs_merge::DRIVER);
+    let want = driver_command(program);
+    let had = git_config(repo, &["--get", &key]);
+    if had.as_deref() == Some(want.as_str()) {
+        return Ok(Outcome::Unchanged);
+    }
+    let name_key = format!("merge.{}.name", crate::vcs_merge::DRIVER);
+    for (k, v) in [(&key, want.as_str()), (&name_key, "Overbright Studio per-field merge")] {
+        if git_config(repo, &[k, v]).is_none() {
+            return Err(format!("`git config {k}` failed in {} (is git installed?)", repo.display()));
+        }
+    }
+    Ok(if had.is_some() { Outcome::Updated } else { Outcome::Written })
+}
+
+/// Whether the repository's configuration names the merge driver.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DriverState {
+    /// The folder is in no git repository.
+    NoRepo,
+    /// The repository does not have it (run `vcs init`).
+    Missing,
+    Ready,
+}
+
+impl DriverState {
+    pub fn word(self) -> &'static str {
+        match self {
+            DriverState::NoRepo => "no repository",
+            DriverState::Missing => "not set",
+            DriverState::Ready => "ready",
+        }
+    }
 }
 
 /// How one of the two files stands.
@@ -127,12 +204,14 @@ pub struct Status {
     pub files: Vec<(&'static str, FileState)>,
     /// The folder that holds the `.git` the mod is in (the mod's own or one above it), when there is one.
     pub repo: Option<std::path::PathBuf>,
+    /// The per-field merge driver in the repository's git configuration.
+    pub driver: DriverState,
 }
 
 impl Status {
     /// Both files are as `vcs init` writes them.
     pub fn ready(&self) -> bool {
-        self.files.iter().all(|(_, s)| *s == FileState::Ready)
+        self.files.iter().all(|(_, s)| *s == FileState::Ready) && self.driver != DriverState::Missing
     }
 }
 
@@ -146,10 +225,21 @@ fn state_of(dir: &Path, name: &str, lines: &str) -> FileState {
 
 /// The state of the mod folder `dir`: its two files and the git repository it is in.
 pub fn status(dir: &Path) -> Status {
-    let repo = dir.ancestors().find(|d| d.join(".git").exists()).map(Path::to_path_buf);
+    let repo = find_repo(dir);
+    let driver = match &repo {
+        None => DriverState::NoRepo,
+        Some(r) => {
+            if git_config(r, &["--get", &format!("merge.{}.driver", crate::vcs_merge::DRIVER)]).is_some() {
+                DriverState::Ready
+            } else {
+                DriverState::Missing
+            }
+        }
+    };
     Status {
+        driver,
         files: vec![
-            (".gitattributes", state_of(dir, ".gitattributes", ATTRIBUTES)),
+            (".gitattributes", state_of(dir, ".gitattributes", &attributes())),
             (".gitignore", state_of(dir, ".gitignore", IGNORE)),
         ],
         repo,

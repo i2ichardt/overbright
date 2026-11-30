@@ -37,6 +37,8 @@ pub struct Line {
     pub common: BTreeMap<String, String>,
     /// Words after `help`.
     pub help_for: Option<Vec<String>>,
+    /// The words after a command that takes `text`, each as given (a file name with a space stays one word).
+    pub rest: Vec<String>,
 }
 
 impl Line {
@@ -51,7 +53,9 @@ impl Line {
 
 /// The command a list of words names (`["race", "point", "add"]`).
 pub fn command_of_words(words: &[String]) -> Option<&'static Command> {
-    registry::command(&words.join("."))
+    // `vcs merge-driver`: the name git's configuration gives the driver, for `vcs merge`.
+    let spelled: Vec<&str> = words.iter().map(|w| if w == "merge-driver" { "merge" } else { w.as_str() }).collect();
+    registry::command(&spelled.join("."))
 }
 
 /// Read `argv` (without the program's name).
@@ -104,6 +108,7 @@ pub fn parse(argv: &[String]) -> Result<Line, String> {
                     Some((c, n)) => {
                         line.command = Some(c);
                         positional = Some(words[n..].join(" "));
+                        line.rest = words[n..].to_vec();
                     }
                     None => return Err(unknown_command(&words)),
                 }

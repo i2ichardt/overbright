@@ -975,6 +975,197 @@
       "words": "vcs status"
     },
     {
+      "command": "vcs.merge",
+      "flags": [
+        {
+          "flag": "--text",
+          "label": "Git's %O %A %B %P",
+          "needed": true,
+          "type": "text"
+        }
+      ],
+      "kind": "run",
+      "summary": "Git's merge driver for the mod's files (also spelled `vcs merge-driver`, as the git configuration names it), set up by `vcs init` (not run by hand): merges the base, ours and theirs files field by field, keeps ours in the file where both sides changed a field and writes a conflict entry for it (words after the command: the base file, ours, theirs and the file's path in the repository)",
+      "words": "vcs merge"
+    },
+    {
+      "command": "vcs.conflicts",
+      "flags": [],
+      "kind": "read",
+      "summary": "The conflicts a git merge left in the mod: each field both sides changed, with the base, ours and theirs values (resolve one with `vcs resolve`)",
+      "words": "vcs conflicts"
+    },
+    {
+      "command": "vcs.resolve",
+      "flags": [
+        {
+          "flag": "--doc",
+          "label": "The document (`map.obmap`), as `vcs conflicts` lists it",
+          "needed": true,
+          "type": "text"
+        },
+        {
+          "flag": "--item",
+          "label": "The item (`prop:add/a1`)",
+          "needed": true,
+          "type": "text"
+        },
+        {
+          "flag": "--field",
+          "label": "The field inside the item; leave out when the whole item conflicts",
+          "needed": false,
+          "type": "text"
+        },
+        {
+          "flag": "--pick",
+          "label": "ours, theirs or value",
+          "needed": true,
+          "type": "text"
+        },
+        {
+          "flag": "--value",
+          "label": "With --pick value: the value as JSON",
+          "needed": false,
+          "type": "text"
+        }
+      ],
+      "kind": "run",
+      "summary": "Decide one conflict: keep ours, take theirs or give a value; each is one step of the mod's history and the conflict leaves the list",
+      "words": "vcs resolve"
+    },
+    {
+      "command": "ext.show",
+      "flags": [
+        {
+          "flag": "--from",
+          "label": "The extension's folder or .zip",
+          "needed": false,
+          "type": "text"
+        },
+        {
+          "flag": "--name",
+          "label": "An installed extension",
+          "needed": false,
+          "type": "text"
+        },
+        {
+          "flag": "--folder",
+          "label": "The extensions folder (default: Studio's own)",
+          "needed": false,
+          "type": "text"
+        }
+      ],
+      "kind": "run",
+      "summary": "What an extension adds and exactly what it may read and write: the install dialog's list, for a folder or .zip (--from) or an installed one (--name); nothing is copied",
+      "words": "ext show"
+    },
+    {
+      "command": "ext.install",
+      "flags": [
+        {
+          "flag": "--from",
+          "label": "The extension's folder or .zip",
+          "needed": true,
+          "type": "text"
+        },
+        {
+          "flag": "--yes",
+          "label": "Install after reading the list",
+          "needed": false,
+          "type": "bool"
+        },
+        {
+          "flag": "--folder",
+          "label": "The extensions folder (default: Studio's own)",
+          "needed": false,
+          "type": "text"
+        }
+      ],
+      "kind": "run",
+      "summary": "Install an extension: copy its files into Studio's extensions folder, run nothing. Without --yes it only shows what it would install (the install dialog's list)",
+      "words": "ext install"
+    },
+    {
+      "command": "ext.list",
+      "flags": [
+        {
+          "flag": "--folder",
+          "label": "The extensions folder (default: Studio's own)",
+          "needed": false,
+          "type": "text"
+        }
+      ],
+      "kind": "run",
+      "summary": "The installed extensions, what each adds and whether it is on",
+      "words": "ext list"
+    },
+    {
+      "command": "ext.on",
+      "flags": [
+        {
+          "flag": "--name",
+          "label": "The extension",
+          "needed": true,
+          "type": "text"
+        },
+        {
+          "flag": "--folder",
+          "label": "The extensions folder (default: Studio's own)",
+          "needed": false,
+          "type": "text"
+        }
+      ],
+      "kind": "run",
+      "summary": "Turn an installed extension on",
+      "words": "ext on"
+    },
+    {
+      "command": "ext.off",
+      "flags": [
+        {
+          "flag": "--name",
+          "label": "The extension",
+          "needed": true,
+          "type": "text"
+        },
+        {
+          "flag": "--folder",
+          "label": "The extensions folder (default: Studio's own)",
+          "needed": false,
+          "type": "text"
+        }
+      ],
+      "kind": "run",
+      "summary": "Turn an installed extension off: its tools, forms, templates and rules are not offered; its files stay",
+      "words": "ext off"
+    },
+    {
+      "command": "ext.remove",
+      "flags": [
+        {
+          "flag": "--name",
+          "label": "The extension",
+          "needed": true,
+          "type": "text"
+        },
+        {
+          "flag": "--yes",
+          "label": "Remove it",
+          "needed": false,
+          "type": "bool"
+        },
+        {
+          "flag": "--folder",
+          "label": "The extensions folder (default: Studio's own)",
+          "needed": false,
+          "type": "text"
+        }
+      ],
+      "kind": "destructive",
+      "summary": "Remove an installed extension and its files; asks first (--yes)",
+      "words": "ext remove"
+    },
+    {
       "command": "agents.show",
       "flags": [],
       "kind": "read",

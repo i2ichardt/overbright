@@ -54,8 +54,14 @@ fn private_cache() {
 #[test]
 fn home_lists_every_place() {
     let listed: Vec<Workspace> = PLACES.to_vec();
+    // Conflicts and Extensions are reached from the Go menu, Ctrl+M and Ctrl+E (the Mod page's Version control row
+    // says when conflicts wait); Home lists the places that make or look at things.
+    let on_the_mod_page = [Workspace::Conflicts, Workspace::Extensions];
     for w in Workspace::ALL.into_iter().chain(Workspace::PAGES) {
-        assert!(w == Workspace::Home || listed.contains(&w), "{w:?} is not in Home's list of places");
+        assert!(
+            w == Workspace::Home || on_the_mod_page.contains(&w) || listed.contains(&w),
+            "{w:?} is not in Home's list of places"
+        );
     }
     // With the room, every one of them is a control on Home (so the keys and the pad reach it).
     let d = damaged("places");

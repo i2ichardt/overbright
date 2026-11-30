@@ -102,8 +102,17 @@ and its schema export (`crates/ob-studio/schema/studio.json`) use, so `help` is 
 | `browser area` | run | Write the area around a point as one glTF 2.0 reference (`--at x,y,z` in the game's metres, Z up, as the camera's place shows; `--radius` 1 to 300, default 60; `--to` a folder, else the mod's `.editor/reference/`), marked and refused as `browser export` is; needs the game |
 | `browser export` | run | Write a model as a glTF 2.0 file for an outside 3D program, as the Browser's Export glTF does (the model's name or hash after the command or `--text`; `--to` a folder, else the mod's `.editor/reference/`; never inside the game's folder). The files say `origin = "from-game-files"`, `share = "local-only"`; needs the game |
 | `browser import` | run | Bring an edited glTF back as a mod model (`--file`, optional `--model`, default the one the file says it was exported from; needs `--mod` and the game). The file's materials are mapped onto the original model's parts by name; a material that is not a part, a part with no triangles, texture coordinates or (lit models) normals missing, more than 65,535 vertices, or a file for another model is refused with the reason (exit 1). A model made from your game files is kept in the mod's `.editor/models/` and never shared; `--own` says the model is entirely your own work: it goes to `models/` (shared) without the game's pictures, and is refused while the file is still marked from the game's files or the shape is the game's unchanged. The file is read by an isolated worker process (20 s, 3 GB of memory on Linux and macOS, bounded output): a file that crashes or hangs it is refused and nothing else is touched |
-| `vcs init` | run | Make the mod's folder ready for git: a `.gitattributes` (text files with line feeds, images and sounds binary) and a `.gitignore` (`.editor/` and the Looks `work/` folder stay on this computer). Runs no `git`; lines already in either file stay, the tool's own block is added once ([Version control](#version-control)) |
+| `vcs init` | run | Make the mod's folder ready for git: a `.gitattributes` (text files with line feeds, images and sounds binary) and a `.gitignore` (`.editor/` and the Looks `work/` folder stay on this computer). Also attributes the mod's documents to the per-field merge driver and, in an existing git repository, sets the driver with `git config --local` (no other git command is run); lines already in either file stay, the tool's own block is added once ([Version control](#version-control)) |
 | `vcs status` | read | Where the mod's folder stands for git: whether `.gitattributes` and `.gitignore` are as `vcs init` writes them (`ready`, `needs the lines`, `missing`), and the git repository it is in, if any |
+| `vcs merge` | run | Git's merge driver for the mod's files, set up by `vcs init`; git runs it as `overbright-studio-cli vcs merge-driver %O %A %B %P` (`vcs merge-driver` is the same command) (base, ours, theirs, path), you do not. It merges map, record and table files field by field; a field both sides changed stays as ours in the file and becomes a conflict entry, and the exit code is 1 so git stops the merge for you to decide ([Per-field merge](#per-field-merge)) |
+| `vcs conflicts` | read | The conflicts a merge left in the mod: for each, the document, the item, the field and the base, ours and theirs values |
+| `vcs resolve` | run | Decide one conflict (`--doc`, `--item`, `--field`, `--pick ours`, `theirs` or `value` with `--value` as JSON): each is one step of the mod's history, and the conflict leaves the list |
+| `ext show` | run | What an extension adds and exactly what it may read and write: the install dialog's list, for a folder or `.zip` (`--from`) or an installed extension (`--name`). Copies nothing ([Extensions](#extensions)) |
+| `ext install` | run | Install an extension (`--from`): its files go into Studio's extensions folder (`--folder` names another), nothing runs. Without `--yes` it shows the list and installs nothing |
+| `ext list` | run | The installed extensions, what each adds and whether it is on |
+| `ext on` | run | Turn an installed extension on (`--name`) |
+| `ext off` | run | Turn an installed extension off (`--name`): what it declares is not offered; its files stay |
+| `ext remove` | destructive | Remove an installed extension and its files (`--name`); asks first: give `--yes` |
 | `tools list` | read | The external tools the mod's `studio/tools/` and Studio's own folder declare: what each works on, what it may read and write, its command line, and any file that does not read ([Automation](studio-automation.md#external-tools)) |
 | `tools run` | run | Run a tool you chose (`--tool`; `--selection` for a tool on a selection): its output is shown, or the documents it declares it writes are taken back as one history step. Never an MCP tool: only a person starts a tool |
 | `forms list` | read | The forms the mod and Studio's own folder declare ([Automation](studio-automation.md#forms)) |
@@ -311,8 +320,8 @@ the history step it made. `agents show` and the Agents page read it; it stays on
 External tools, forms, templates and check rules as data, and any step as a command line, are in
 [Studio automation](studio-automation.md): the reads (`tools list`, `forms list`, `forms show`, `forms check`,
 `templates list`, `templates show`, `rules list`) are tools, `templates apply` and `forms apply` are edit tools like any
-edit, and `tools run` and `script run` are never tools (they run a program, or a line a person pasted). Extensions with
-an install dialog, and the per-field git merge, are still to come (#82).
+edit, and `tools run` and `script run` are never tools (they run a program, or a line a person pasted). Extensions
+([Extensions](#extensions)) add more of the same, as data and as programs that you start.
 
 ## Version control
 
@@ -322,10 +331,72 @@ whether the folder is in a git repository; then run `git init` yourself. `map.ob
 (the same mod is the same bytes, so an edit changes only its own lines and `git diff` reads like `history show`), the
 attributes pin text files to line feeds on every system, and Studio's own folder (`.editor/`: the history, lock,
 agents' journal and reference exports made from the game's files) and the Looks `work/` folder are kept out of git.
-The history stays on the computer it was made on; what is shared is the files. Merging two branches is git's text
-merge; the per-field merge that turns a conflicting field into a conflict entry is still to come (#82). The history's steps can be
-copied as command lines (`history show --script`) and run again (`script run`), which is how an edit moves between
-mods or branches without a merge ([Studio automation](studio-automation.md#script-lines)).
+The history stays on the computer it was made on; what is shared is the files.
+
+### Per-field merge
+
+`vcs init` also attributes the mod's documents (`map.obmap`, `looks.toml`, the HUD layout and the `records/` overlays)
+to Studio's merge driver and, when the folder is in a git repository, sets the driver in that repository's own git
+configuration (`git config --local merge.overbright-studio.driver`; `vcs status` says `merge driver: ready`). It runs
+no other git command, and a repository made later needs `vcs init` once more. Merging two branches then goes field by
+field, not line by line:
+
+- Different items changed (two props, two races, two records), or different fields of one item (one branch moved a
+  prop, the other turned it; one changed a car's mass, the other its drag): both changes are in the merged file and
+  git merges without a stop.
+- The **same** field changed two ways: the merged file keeps this side's value, so it always reads (never a conflict
+  marker inside it), and the field becomes a **conflict entry** in the mod's `.editor/conflicts.json` with the base,
+  ours and theirs values. The driver exits 1, so git reports the file as unmerged and the merge waits for you.
+- `vcs conflicts` lists the entries (Studio's Conflicts page, Ctrl+M, shows the same); `vcs resolve` decides one: keep
+  ours, take theirs or give a value. Each is one step of the mod's history (Undo takes it back), after which you
+  `git add` the file and finish the merge. A document that does not read on both sides is one item: the whole file.
+- Two branches that both added the same file are merged the same way, with no common ancestor.
+
+## Extensions
+
+An extension is content other people make for Studio, as a folder or a `.zip` with an `extension.toml` at its root.
+It is user content and **data**: no code from an extension runs inside Studio's process, and nothing runs when it is
+installed. It declares what it adds and, for every command it declares, exactly what the command may read and write;
+a command only starts when you start it, and only ever with the access it declared.
+
+```toml
+format = "overbright-extension/1"
+name = "slope-tools"            # a-z, 0-9, - and _; names its folder
+title = "Slope tools"
+version = "1.2.0"
+author = "Someone"
+
+[[tool]]                        # an external program you start
+name = "slope-report"
+summary = "Report the steepest roads"
+command = ["python3", "slope.py", "{mod}"]   # a name on the PATH or a file inside the extension; never an absolute path
+read = ["mod"]                  # places: mod, game, extension, output
+write = ["output"]              # only mod and output may be written
+
+[[form]]                        # forms, templates and rules are data files inside the extension
+name = "bridge"
+file = "forms/bridge.toml"
+# [[template]] and [[rule]] are written the same way; [[mcp]] declares a tool offered to connected agents (a command
+# and its access, like a tool; it runs only when you let it)
+```
+
+The places are `mod` (the open mod's folder, never its `.editor` folder), `game` (read only), `extension` (its own
+folder, read only) and `output` (a folder you name when you start the command). A manifest that asks to write the
+game's folder or its own folder, names any other place, has an absolute program path, a link, a name that climbs out
+of the extension or a file it does not hold is refused. Whatever it asks, a started command can never write the game's
+folder, the player's saves, the extension's folder or the mod's `.editor` folder ((`ob_studio::extensions::Roots::may_write`)).
+
+**Install dialog.** `ext show --from SOURCE` (Studio's Extensions page shows the same list before it copies) says what
+the extension adds (each tool with its command line and access, forms, templates, rules, MCP tools), everything it may
+read and write, how many files it copies and that nothing runs at install. `ext install --from SOURCE` without `--yes`
+only shows it; with `--yes` it copies the files into the extensions folder (`studio-extensions` in Overbright's own
+folder), replacing an installed version of the same name and keeping its on or off state. `ext list` lists what is
+installed, `ext off` and `ext on` turn one off and on (what it declares is not offered while it is off; its files stay)
+and `ext remove` deletes its folder. An extension's tools, forms, templates, rules and MCP tools are listed with the
+others of their kind, from the extensions that are on.
+
+The history's steps can be copied as command lines (`history show --script`) and run again (`script run`), which is
+how an edit moves between mods or branches without a merge ([Studio automation](studio-automation.md#script-lines)).
 
 ## Same as the window
 

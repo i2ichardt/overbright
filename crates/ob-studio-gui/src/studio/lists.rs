@@ -1,0 +1,592 @@
+//! The Conflicts and Extensions pages (Ctrl+M, `ob://<mod>/@conflicts`; Ctrl+H, `ob://<mod>/@extensions`;
+//! docs/modding/studio.md, "Conflicts" and "Extensions"): two lists of rows walked with ↑ ↓, each row with chips
+//! chosen with ← → and taken with Enter, built like the Agents page.
+//!
+//! * **Conflicts**: what a git merge of the mod's files left ([`ob_studio::vcs_merge`]): for each field both
+//!   sides changed, the base, ours and theirs values; Keep ours, Take theirs or Edit (a typed value). Each is one
+//!   step of the mod's history, made by the command line's `vcs resolve`.
+//! * **Extensions**: the install dialog (a folder or `.zip`, what it adds and may read and write, listed before
+//!   anything is copied), the installed extensions with On/Off and Remove ([`ob_studio::extensions`]; `ext show`,
+//!   `ext install`, `ext on`, `ext off`, `ext remove`).
+
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Receiver, TryRecvError, channel};
+
+use egui::{Align2, Rect, Stroke, StrokeKind, pos2, vec2};
+use ob_look::lamp::Mark;
+use ob_map::tools::map::store;
+use ob_studio::extensions::{self, Installed, Plan};
+use ob_studio::vcs_merge::{self, Conflict};
+
+use crate::editor::theme::{self, TITLE, font, rgb, tokens};
+
+use super::draw;
+use super::words;
+
+/// How often the page reads the disk again while it is open, in seconds.
+const REREAD: f32 = 1.0;
+/// The widest the page's column gets.
+const COLUMN_W: f32 = 940.0;
+
+/// Which of the two pages.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Which {
+    Conflicts,
+    Extensions,
+}
+
+/// The rows the keys and the pad walk.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Line {
+    /// Extensions: the folder or `.zip` to install from (a text field).
+    From,
+    /// Extensions: show what it adds; with the list up, the Install and Cancel chips.
+    Show,
+    /// Extensions: an installed one (chips: On or Off, Remove).
+    Ext(usize),
+    /// Conflicts: one entry (chips: Keep ours, Take theirs, Edit).
+    Conflict(usize),
+}
+
+type Done = (Mark, String, bool);
+
+/// The page's state in one window.
+pub struct Page {
+    maps: PathBuf,
+    pub which: Which,
+    folder: Option<String>,
+    root: PathBuf,
+    pub conflicts: Vec<Conflict>,
+    pub installed: Vec<Installed>,
+    pub focus: usize,
+    /// The chip the keys are on in the focused row.
+    pub choice: usize,
+    /// The text field being typed in: the install source, or a conflict's edited value.
+    pub editing: Option<String>,
+    pub from: String,
+    /// What installing would do, once shown, and the line the install dialog says for it.
+    pub plan: Option<Result<Plan, String>>,
+    /// Remove was asked once for this installed one; Enter again removes it.
+    pub confirm_remove: Option<usize>,
+    pub note: Option<(Mark, String)>,
+    /// A conflict being decided on a thread of its own (the step may go through Studio's inbox).
+    running: Option<Receiver<Done>>,
+    /// The mod's own history changed (a conflict was decided): the shell reads the mod again.
+    pub changed: bool,
+    last_read: f32,
+    scroll: f32,
+    pub last: Drawn,
+}
+
+/// What was drawn where (for the tests' clip check).
+#[derive(Clone, Debug, Default)]
+pub struct Drawn {
+    pub rows: Vec<Rect>,
+    pub focus: Option<Rect>,
+}
+
+impl Page {
+    pub fn new(maps: PathBuf, which: Which) -> Page {
+        Page {
+            maps,
+            which,
+            folder: None,
+            root: extensions::default_root(),
+            conflicts: vec![],
+            installed: vec![],
+            focus: 0,
+            choice: 0,
+            editing: None,
+            from: String::new(),
+            plan: None,
+            confirm_remove: None,
+            note: None,
+            running: None,
+            changed: false,
+            last_read: f32::NEG_INFINITY,
+            scroll: 0.0,
+            last: Drawn::default(),
+        }
+    }
+
+    /// Install into and list this folder instead of Studio's own (tests).
+    pub fn set_root(&mut self, root: PathBuf) {
+        self.root = root;
+    }
+
+    fn mod_dir(&self) -> Option<PathBuf> {
+        self.folder.as_ref().map(|f| self.maps.join(f))
+    }
+
+    /// Read the disk (every visit, and every second while the page is open).
+    pub fn load(&mut self, folder: Option<&str>) {
+        let other = self.folder.as_deref() != folder;
+        self.folder = folder.map(str::to_string);
+        match self.which {
+            Which::Conflicts => {
+                self.conflicts = match &self.folder {
+                    Some(f) => vcs_merge::read(&store::editor_dir(&self.maps, f)),
+                    None => vec![],
+                };
+            }
+            Which::Extensions => self.installed = extensions::list(&self.root),
+        }
+        if other {
+            self.focus = 0;
+            self.choice = 0;
+            self.editing = None;
+            self.plan = None;
+            self.confirm_remove = None;
+            self.note = None;
+            self.scroll = 0.0;
+        }
+        self.clamp();
+    }
+
+    fn clamp(&mut self) {
+        self.focus = self.focus.min(self.lines().len().saturating_sub(1));
+    }
+
+    /// The rows the keys walk.
+    pub fn lines(&self) -> Vec<Line> {
+        match self.which {
+            Which::Conflicts => (0..self.conflicts.len()).map(Line::Conflict).collect(),
+            Which::Extensions => {
+                let mut v = vec![Line::From, Line::Show];
+                v.extend((0..self.installed.len()).map(Line::Ext));
+                v
+            }
+        }
+    }
+
+    pub fn line(&self) -> Option<Line> {
+        self.lines().get(self.focus).copied()
+    }
+
+    /// The chips of a row, in order.
+    fn chips(&self, l: Line) -> Vec<&'static str> {
+        match l {
+            Line::From => vec![],
+            Line::Show => match &self.plan {
+                Some(Ok(_)) => vec![words::t(words::INSTALL), words::t(words::CANCEL)],
+                _ => vec![],
+            },
+            Line::Ext(i) => {
+                let on = self.installed.get(i).is_some_and(|e| e.enabled);
+                vec![if on { words::t(words::TURN_OFF) } else { words::t(words::TURN_ON) }, words::t(words::REMOVE)]
+            }
+            Line::Conflict(_) => vec![words::t(words::KEEP_OURS), words::t(words::TAKE_THEIRS), words::t(words::EDIT)],
+        }
+    }
+
+    pub fn step_focus(&mut self, d: i32) -> bool {
+        if self.editing.is_some() {
+            return false;
+        }
+        let before = self.focus;
+        self.focus = (self.focus as i32 + d).clamp(0, self.lines().len() as i32 - 1).max(0) as usize;
+        self.choice = 0;
+        self.confirm_remove = None;
+        self.focus != before
+    }
+
+    /// ← → on the focused row: the chip.
+    pub fn change(&mut self, d: i32) {
+        if self.editing.is_some() {
+            return;
+        }
+        if let Some(l) = self.line() {
+            let n = self.chips(l).len();
+            if n > 0 {
+                self.choice = (self.choice as i32 + d).clamp(0, n as i32 - 1) as usize;
+            }
+        }
+    }
+
+    /// Whether a text field has the typed letters.
+    pub fn typing(&self) -> bool {
+        self.editing.is_some()
+    }
+
+    /// Enter / A on the focused row.
+    pub fn activate(&mut self) -> bool {
+        let Some(line) = self.line() else { return false };
+        if let Some(text) = self.editing.take() {
+            match line {
+                Line::From => {
+                    self.from = text.trim().to_string();
+                    self.plan = None;
+                }
+                Line::Conflict(i) => self.resolve(i, "value", Some(text)),
+                _ => {}
+            }
+            return true;
+        }
+        match line {
+            Line::From => self.editing = Some(self.from.clone()),
+            Line::Show => match &self.plan {
+                Some(Ok(_)) if self.choice == 0 => self.install(),
+                Some(Ok(_)) => self.plan = None,
+                _ => self.show(),
+            },
+            Line::Ext(i) => self.ext(i),
+            Line::Conflict(i) => match self.choice {
+                0 => self.resolve(i, "ours", None),
+                1 => self.resolve(i, "theirs", None),
+                _ => self.editing = Some(self.conflicts.get(i).and_then(|c| c.ours.clone()).unwrap_or_default()),
+            },
+        }
+        true
+    }
+
+    /// Esc / B: out of the text field or the open list (true), else nothing of the page's.
+    pub fn back(&mut self) -> bool {
+        if self.editing.take().is_some() {
+            return true;
+        }
+        if self.plan.take().is_some() {
+            return true;
+        }
+        self.confirm_remove.take().is_some()
+    }
+
+    /// The install dialog for `from`, as if it was typed and shown (a `--shot`).
+    pub fn show_install(&mut self, from: &str) {
+        self.from = from.to_string();
+        self.show();
+    }
+
+    fn show(&mut self) {
+        if self.from.trim().is_empty() {
+            self.note = Some((Mark::Error, words::t(words::SAY_WHAT_TO_INSTALL).into()));
+            return;
+        }
+        let plan = extensions::plan(&self.root, Path::new(self.from.trim()));
+        if let Err(e) = &plan {
+            self.note = Some((Mark::Error, e.clone()));
+        } else {
+            self.note = None;
+        }
+        self.plan = Some(plan);
+        self.choice = 0;
+    }
+
+    fn install(&mut self) {
+        let Some(Ok(plan)) = self.plan.take() else { return };
+        self.note = Some(match extensions::install(&self.root, &plan) {
+            Ok(i) => {
+                self.from.clear();
+                (Mark::Ok, format!("{}: {} {}", words::t(words::INSTALLED), i.name, plan.manifest.version))
+            }
+            Err(e) => (Mark::Error, e),
+        });
+        self.installed = extensions::list(&self.root);
+    }
+
+    fn ext(&mut self, i: usize) {
+        let Some(e) = self.installed.get(i).cloned() else { return };
+        if self.choice == 0 {
+            let on = !e.enabled;
+            self.note = Some(match extensions::set_enabled(&self.root, &e.name, on) {
+                Ok(()) => (Mark::Ok, format!("{} {}", e.name, if on { words::t(words::IN_GAME_ON_SHORT) } else { words::t(words::OFF) })),
+                Err(err) => (Mark::Error, err),
+            });
+        } else if self.confirm_remove == Some(i) {
+            self.confirm_remove = None;
+            self.note = Some(match extensions::remove(&self.root, &e.name) {
+                Ok(()) => (Mark::Ok, format!("{}: {}", words::t(words::REMOVED), e.name)),
+                Err(err) => (Mark::Error, err),
+            });
+            self.focus = self.focus.saturating_sub(1);
+        } else {
+            self.confirm_remove = Some(i);
+            self.note = Some((Mark::Warn, format!("{} {}", words::t(words::ENTER_AGAIN_TO_REMOVE), e.name)));
+        }
+        self.installed = extensions::list(&self.root);
+        self.clamp();
+    }
+
+    /// Decide conflict `i` (`vcs resolve`) on a thread of its own: the step may go through Studio's inbox.
+    fn resolve(&mut self, i: usize, pick: &str, value: Option<String>) {
+        let (Some(c), Some(dir)) = (self.conflicts.get(i).cloned(), self.mod_dir()) else { return };
+        if self.running.is_some() {
+            return;
+        }
+        let pick = pick.to_string();
+        let (tx, rx) = channel();
+        std::thread::spawn(move || {
+            let d = dir.to_string_lossy().to_string();
+            let mut argv = vec!["vcs", "resolve", "--mod", &d, "--doc", &c.doc, "--item", &c.item, "--pick", &pick];
+            if !c.field.is_empty() {
+                argv.extend(["--field", &c.field]);
+            }
+            let v = value.unwrap_or_default();
+            if pick == "value" {
+                argv.extend(["--value", &v]);
+            }
+            let (code, lines) = ob_studio::cli::run_for_window(&argv);
+            let first = lines.first().map(|l| l.trim_start_matches("error: ").to_string()).unwrap_or_default();
+            let _ = tx.send(if code == ob_studio::cli::OK { (Mark::Ok, first, true) } else { (Mark::Error, first, false) });
+        });
+        self.note = Some((Mark::Info, words::t(words::MAKING_THE_EDIT).into()));
+        self.running = Some(rx);
+    }
+
+    /// Take in the answer of a conflict being decided, if it has come.
+    pub fn poll(&mut self) {
+        let Some(rx) = &self.running else { return };
+        let (mark, text, ok) = match rx.try_recv() {
+            Ok(d) => d,
+            Err(TryRecvError::Empty) => return,
+            Err(TryRecvError::Disconnected) => (Mark::Error, "the step did not finish".into(), false),
+        };
+        self.running = None;
+        self.changed |= ok;
+        self.note = Some((mark, text));
+        self.last_read = f32::NEG_INFINITY;
+    }
+
+    /// Draw the page into the slab's `inner` rect.
+    pub fn draw(&mut self, ui: &mut egui::Ui, inner: Rect, focused: bool, time: f32) -> bool {
+        self.poll();
+        if time - self.last_read >= REREAD || time < self.last_read {
+            self.last_read = time;
+            if self.editing.is_none() {
+                let f = self.folder.clone();
+                self.load(f.as_deref());
+            }
+        }
+        let mut drawn = Drawn::default();
+        let clicked = self.draw_page(ui, inner, focused, time, &mut drawn);
+        self.last = drawn;
+        clicked
+    }
+
+    fn draw_page(&mut self, ui: &mut egui::Ui, inner: Rect, focused: bool, time: f32, drawn: &mut Drawn) -> bool {
+        enum Item {
+            Head(String),
+            Row { line: Option<Line>, mark: Mark, name: String, value: String },
+            Text { text: String, dim: bool, mark: Option<Mark> },
+            Chips(Line),
+        }
+        let t = tokens();
+        let p = ui.painter().clone();
+        let title = match self.which {
+            Which::Conflicts => words::t(words::CONFLICTS),
+            Which::Extensions => words::t(words::EXTENSIONS),
+        };
+        let mut clip = p.clone();
+        clip.set_clip_rect(inner);
+        clip.text(inner.left_top(), Align2::LEFT_TOP, title, font(TITLE, 34.0), rgb(t.lime));
+        let body = Rect::from_min_max(pos2(inner.left(), inner.top() + 56.0), inner.max);
+        let w = body.width().min(COLUMN_W);
+        let left = body.left();
+        let row_h = if inner.height() < 560.0 { 32.0 } else { 36.0 };
+        let label_w = (w * 0.26).clamp(120.0, 220.0);
+        let wrap_w = w - 40.0;
+        let mut items: Vec<Item> = Vec::new();
+        match self.which {
+            Which::Conflicts => {
+                if self.folder.is_none() {
+                    items.push(Item::Text { text: words::t(words::CONFLICTS_SHOW_A_MOD_OPEN_ONE).into(), dim: true, mark: None });
+                } else {
+                    items.push(Item::Text { text: words::t(words::CONFLICTS_NOTE).into(), dim: true, mark: None });
+                    if self.conflicts.is_empty() {
+                        items.push(Item::Text { text: words::t(words::NO_CONFLICTS).into(), dim: false, mark: Some(Mark::Ok) });
+                    }
+                }
+                for (i, c) in self.conflicts.iter().enumerate() {
+                    let l = Line::Conflict(i);
+                    let editing_here = self.editing.is_some() && self.line() == Some(l);
+                    items.push(Item::Row { line: Some(l), mark: Mark::Warn, name: c.name(), value: String::new() });
+                    for (label, v) in [(words::BASE, &c.base), (words::OURS, &c.ours), (words::THEIRS, &c.theirs)] {
+                        let shown = v.as_deref().unwrap_or(words::t(words::NOT_THERE));
+                        items.push(Item::Text { text: format!("{}: {shown}", words::t(label)), dim: true, mark: None });
+                    }
+                    if !editing_here {
+                        items.push(Item::Chips(l));
+                    }
+                }
+            }
+            Which::Extensions => {
+                items.push(Item::Head(words::t(words::INSTALL_AN_EXTENSION).into()));
+                items.push(Item::Text { text: words::t(words::EXTENSIONS_NOTE).into(), dim: true, mark: None });
+                let from = if self.from.is_empty() { words::t(words::INSTALL_FROM_HINT).to_string() } else { self.from.clone() };
+                items.push(Item::Row { line: Some(Line::From), mark: Mark::Info, name: words::t(words::INSTALL_FROM).into(), value: from });
+                match &self.plan {
+                    Some(Ok(plan)) => {
+                        items.push(Item::Row { line: Some(Line::Show), mark: Mark::Warn, name: words::t(words::INSTALL_THIS).into(), value: String::new() });
+                        items.push(Item::Chips(Line::Show));
+                        for l in plan.lines() {
+                            items.push(Item::Text { text: l, dim: true, mark: None });
+                        }
+                    }
+                    _ => items.push(Item::Row {
+                        line: Some(Line::Show),
+                        mark: Mark::Info,
+                        name: words::t(words::SHOW_WHAT_IT_ADDS).into(),
+                        value: String::new(),
+                    }),
+                }
+                items.push(Item::Head(words::t(words::INSTALLED).into()));
+                if self.installed.is_empty() {
+                    items.push(Item::Text { text: words::t(words::NO_EXTENSIONS).into(), dim: true, mark: None });
+                }
+                for (i, e) in self.installed.iter().enumerate() {
+                    let (mark, value) = match &e.manifest {
+                        Ok(m) => (
+                            if e.enabled { Mark::Ok } else { Mark::Info },
+                            format!(
+                                "{} · {} · {}",
+                                m.version,
+                                Plan::adds(m),
+                                if e.enabled { words::t(words::IN_GAME_ON_SHORT) } else { words::t(words::OFF) }
+                            ),
+                        ),
+                        Err(err) => (Mark::Error, err.clone()),
+                    };
+                    let name = e.manifest.as_ref().map_or_else(|_| e.name.clone(), |m| m.shown().to_string());
+                    items.push(Item::Row { line: Some(Line::Ext(i)), mark, name, value });
+                    items.push(Item::Chips(Line::Ext(i)));
+                }
+            }
+        }
+        if let Some((mark, note)) = &self.note {
+            items.push(Item::Text { text: note.clone(), dim: false, mark: Some(*mark) });
+        }
+
+        // Heights, then the scroll that keeps the focused row in view.
+        let mut y = 0.0;
+        let mut placed: Vec<(f32, f32)> = Vec::new();
+        for it in &items {
+            let h = match it {
+                Item::Head(_) => 38.0,
+                Item::Row { .. } => row_h,
+                Item::Text { text, mark, .. } => {
+                    let ww = if mark.is_some() { wrap_w - 22.0 } else { wrap_w };
+                    p.layout(text.clone(), font("body", 13.0), rgb(t.dim), ww).size().y.max(20.0) + 4.0
+                }
+                Item::Chips(_) => 34.0,
+            };
+            placed.push((y, h));
+            y += h;
+        }
+        let content = y;
+        let focus_line = self.line();
+        if ui.rect_contains_pointer(body) {
+            self.scroll -= ui.input(|i| i.smooth_scroll_delta.y);
+        }
+        let focus_at = items.iter().position(|it| matches!(it, Item::Row { line: Some(l), .. } if Some(*l) == focus_line));
+        if let Some(i) = focus_at {
+            let (a, h) = placed[i];
+            // The row's own lines and chips stay with it.
+            let tail: f32 = items[i + 1..]
+                .iter()
+                .zip(&placed[i + 1..])
+                .take_while(|(it, _)| !matches!(it, Item::Row { .. } | Item::Head(_)))
+                .map(|(_, (_, h))| *h)
+                .sum();
+            if a + h + tail - self.scroll > body.height() {
+                self.scroll = (a + h + tail - body.height()).min(a);
+            }
+            if a - self.scroll < 0.0 {
+                self.scroll = a;
+            }
+        }
+        self.scroll = self.scroll.clamp(0.0, (content - body.height()).max(0.0));
+
+        let mut clicked: Option<(Line, Option<usize>)> = None;
+        let mut clipper = p.clone();
+        clipper.set_clip_rect(body);
+        for (it, (a, h)) in items.iter().zip(&placed) {
+            let r = Rect::from_min_size(pos2(left, body.top() + a - self.scroll), vec2(w, *h));
+            if r.bottom() < body.top() || r.top() > body.bottom() {
+                continue;
+            }
+            let whole = r.top() >= body.top() - 0.5 && r.bottom() <= body.bottom() + 0.5;
+            match it {
+                Item::Head(name) => {
+                    clipper.text(pos2(r.left(), r.bottom() - 8.0), Align2::LEFT_BOTTOM, name, font("body", 12.0), rgb(t.dim));
+                }
+                Item::Text { text, dim, mark } => {
+                    if let Some(m) = mark {
+                        draw::lamp(&clipper, pos2(r.left() + 14.0, r.top() + 12.0), 11.0, *m, time);
+                    }
+                    let col = if *dim { rgb(t.dim) } else { rgb(t.ink) };
+                    let g = p.layout(text.clone(), font("body", 13.0), col, wrap_w - if mark.is_some() { 22.0 } else { 0.0 });
+                    clipper.galley(pos2(r.left() + 32.0, r.top() + 2.0), g, col);
+                }
+                Item::Chips(l) => {
+                    let here = focus_line == Some(*l);
+                    let mut x = r.left() + 32.0;
+                    for (k, name) in self.chips(*l).into_iter().enumerate() {
+                        let width = (p.layout_no_wrap(name.to_string(), font("body", 14.0), rgb(t.ink)).size().x + 28.0).max(104.0);
+                        let b = Rect::from_min_size(pos2(x, r.top() + 2.0), vec2(width, 30.0));
+                        x += width + 8.0;
+                        let hit = ui.interact(b, egui::Id::new(("lists-chip", self.which as u8, format!("{l:?}"), k)), egui::Sense::click());
+                        let main = k == 0 && !matches!(l, Line::Ext(_));
+                        clipper.rect_filled(b, 6.0, if main { rgb(t.play) } else { theme::over(t.button_fill, t.slab.over(t.page)) });
+                        clipper.text(b.center(), Align2::CENTER_CENTER, name, font("body", 14.0), if main { rgb(t.on_play) } else { rgb(t.ink) });
+                        if here && focused && self.choice == k {
+                            clipper.rect_stroke(b.expand(3.0), 8.0, Stroke::new(2.0, rgb(t.lime)), StrokeKind::Outside);
+                            drawn.focus = Some(b);
+                        }
+                        if hit.clicked() {
+                            clicked = Some((*l, Some(k)));
+                        }
+                    }
+                    if whole {
+                        drawn.rows.push(r);
+                    }
+                }
+                Item::Row { line, mark, name, value } => {
+                    if whole {
+                        drawn.rows.push(r);
+                    }
+                    let is_focus = *line == focus_line && line.is_some();
+                    draw::row_head(&clipper, r, *mark, name, 15.0, time);
+                    let name_w = p.layout_no_wrap(name.clone(), font("body", 15.0), rgb(t.dim)).size().x;
+                    let cell_x = r.left() + (label_w + 40.0).max(32.0 + name_w + 16.0).min(w * 0.6);
+                    let cell = Rect::from_min_max(pos2(cell_x, r.top() + 3.0), r.max - vec2(6.0, 3.0));
+                    if is_focus && let Some(text) = self.editing.clone() {
+                        let mut text = text;
+                        let resp = ui.put(cell, egui::TextEdit::singleline(&mut text).font(font("body", 15.0)));
+                        resp.request_focus();
+                        self.editing = Some(text);
+                    } else {
+                        let mut c = clipper.clone();
+                        c.set_clip_rect(cell.intersect(body));
+                        let shown = draw::elide(&p, value, font("body", 15.0), (r.right() - cell_x - 6.0).max(20.0), true);
+                        c.text(pos2(cell.left(), r.center().y), Align2::LEFT_CENTER, shown, font("body", 15.0), rgb(t.ink));
+                    }
+                    clipper.line_segment([r.left_bottom(), r.right_bottom()], Stroke::new(1.0, draw::rule()));
+                    if is_focus && focused && self.chips(line.unwrap_or(Line::From)).is_empty() {
+                        clipper.rect_stroke(r.expand2(vec2(2.0, 0.0)), 6.0, Stroke::new(2.0, rgb(t.lime)), StrokeKind::Inside);
+                        drawn.focus = Some(r);
+                    } else if is_focus && focused {
+                        clipper.rect_stroke(r.expand2(vec2(2.0, 0.0)), 6.0, Stroke::new(1.0, rgb(t.lime)), StrokeKind::Inside);
+                    }
+                    if let Some(l) = line
+                        && ui.interact(r.intersect(body), egui::Id::new(("lists-row", self.which as u8, format!("{l:?}"))), egui::Sense::click()).clicked()
+                    {
+                        clicked = Some((*l, None));
+                    }
+                }
+            }
+        }
+        let mut acted = false;
+        if let Some((l, chip)) = clicked
+            && self.editing.is_none()
+        {
+            self.focus = self.lines().iter().position(|x| *x == l).unwrap_or(0);
+            if let Some(k) = chip {
+                self.choice = k;
+            }
+            // A row with chips only moves the focus when its row (not a chip) is clicked.
+            if chip.is_some() || self.chips(l).is_empty() {
+                acted = self.activate();
+            }
+        }
+        acted
+    }
+}

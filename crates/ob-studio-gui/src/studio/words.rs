@@ -310,7 +310,6 @@ pub const ONLY_EDITED: &str = "Only edited";
 pub const RESET: &str = "Reset";
 pub const REMOVE: &str = "Remove";
 pub const SHOW_IN_CLASHES: &str = "Show in Clashes";
-pub const TAKE_THEIRS: &str = "Take theirs";
 pub const KEEP_YOURS: &str = "Keep yours";
 pub const NOTHING_OF_YOURS_LOSES_EVERY_VALUE: &str = "Nothing of yours loses: every value you give is used in your game";
 pub const NOTHING_CHANGED_YET_THE_ORIGINAL_EVERYWHERE: &str = "Nothing changed yet: the original everywhere";
@@ -824,6 +823,37 @@ pub const VERSION_CONTROL_NO_REPO: &str = "Files in place · run git init in the
 pub const VERSION_CONTROL_DONE: &str = "Ready for git: run git init in the mod's folder if you have not yet";
 pub const MAKING_THE_EDIT: &str = "Making the edit…";
 pub const STEP: &str = "Step";
+pub const CONFLICTS: &str = "Conflicts";
+pub const EXTENSIONS: &str = "Extensions";
+pub const CTRL_H: &str = "Ctrl+H";
+pub const CTRL_M: &str = "Ctrl+M";
+pub const CONFLICTS_WHAT: &str = "What a git merge of your mod could not decide: keep ours, take theirs or type a value";
+pub const EXTENSIONS_WHAT: &str = "Install, turn off and remove what others made for Studio";
+pub const CONFLICTS_SHOW_A_MOD_OPEN_ONE: &str = "Conflicts belong to a mod: open one on Home";
+pub const CONFLICTS_NOTE: &str = "A git merge found a field both sides changed. The file keeps ours so it still reads; decide each one. Every decision is a step of the history.";
+pub const NO_CONFLICTS: &str = "No conflicts: the last merge settled every field";
+pub const KEEP_OURS: &str = "Keep ours";
+pub const TAKE_THEIRS: &str = "Take theirs";
+pub const BASE: &str = "Base";
+pub const OURS: &str = "Ours";
+pub const THEIRS: &str = "Theirs";
+pub const NOT_THERE: &str = "(not there)";
+pub const INSTALL_AN_EXTENSION: &str = "INSTALL AN EXTENSION";
+pub const EXTENSIONS_NOTE: &str = "An extension is a folder or .zip made by someone else. It holds data and command lines, never code that runs in Studio; nothing runs when it is installed, and a command starts only when you start it.";
+pub const INSTALL_FROM: &str = "Install from";
+pub const INSTALL_FROM_HINT: &str = "A folder or .zip: type its path";
+pub const SHOW_WHAT_IT_ADDS: &str = "Show what it adds";
+pub const INSTALL_THIS: &str = "Install this extension?";
+pub const INSTALL: &str = "Install";
+pub const INSTALLED: &str = "Installed";
+pub const NO_EXTENSIONS: &str = "No extensions installed";
+pub const TURN_ON: &str = "Turn on";
+pub const TURN_OFF: &str = "Turn off";
+pub const REMOVED: &str = "Removed";
+pub const ENTER_AGAIN_TO_REMOVE: &str = "Press Enter again to remove";
+pub const SAY_WHAT_TO_INSTALL: &str = "Type the extension's folder or .zip first";
+pub const DECIDE_THEM_CTRL_M: &str = "Decide them in Conflicts (Ctrl+M)";
+pub const VERSION_CONTROL_NO_DRIVER: &str = "Files in place, merge driver not set · Use version control";
 pub const AGENTS_ROW_VALUE: &str = "Connect an agent · what it did · suggestions";
 /// The Automation page (docs/modding/studio-automation.md): tools, templates, forms, check rules, script lines.
 pub const AUTOMATION: &str = "Automation";
@@ -1580,6 +1610,36 @@ pub fn dyno_was(v: &str) -> String {
     VERSION_CONTROL_NEEDS,
     VERSION_CONTROL_NO_REPO,
     VERSION_CONTROL_DONE,
+    CONFLICTS,
+    EXTENSIONS,
+    CTRL_H,
+    CTRL_M,
+    CONFLICTS_WHAT,
+    EXTENSIONS_WHAT,
+    CONFLICTS_SHOW_A_MOD_OPEN_ONE,
+    CONFLICTS_NOTE,
+    NO_CONFLICTS,
+    KEEP_OURS,
+    BASE,
+    OURS,
+    THEIRS,
+    NOT_THERE,
+    INSTALL_AN_EXTENSION,
+    EXTENSIONS_NOTE,
+    INSTALL_FROM,
+    INSTALL_FROM_HINT,
+    SHOW_WHAT_IT_ADDS,
+    INSTALL_THIS,
+    INSTALL,
+    INSTALLED,
+    NO_EXTENSIONS,
+    TURN_ON,
+    TURN_OFF,
+    REMOVED,
+    ENTER_AGAIN_TO_REMOVE,
+    SAY_WHAT_TO_INSTALL,
+    DECIDE_THEM_CTRL_M,
+    VERSION_CONTROL_NO_DRIVER,
     AGENTS_ROW_VALUE,
     AUTOMATION,
     AUTOMATION_WHAT,

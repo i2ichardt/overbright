@@ -37,7 +37,13 @@ pub enum Line {
     Stop,
     /// A suggestion: Accept or Reject (← →), Enter does it.
     Suggestion(usize),
+    /// A call or decision that made a history step (`i`: its place in the list shown): Enter shows what the step
+    /// changed, on the Changes page.
+    Call(usize),
 }
+
+/// How many of the latest connection's calls the page lists.
+const SHOWN: usize = 40;
 
 /// What the shell does for the page.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -50,6 +56,8 @@ pub enum Act {
     Stop(bool),
     Accept(String),
     Reject(String),
+    /// Go to this address (the Changes page at the step: the highlight of what an agent's call changed).
+    Go(String),
 }
 
 /// What the page shows of a mod, read from its editor folder.
@@ -86,6 +94,8 @@ pub struct Page {
     pub changed: bool,
     last_read: f32,
     scroll: f32,
+    /// Drawn in a dock's tab: no page title, the column fills the body (set by the shell for the call).
+    pub dock: bool,
     pub last: Drawn,
 }
 
@@ -102,6 +112,7 @@ impl Page {
             changed: false,
             last_read: f32::NEG_INFINITY,
             scroll: 0.0,
+            dock: false,
             last: Drawn::default(),
         }
     }
@@ -142,6 +153,9 @@ impl Page {
         let n = self.data.as_ref().map_or(0, |d| d.suggestions.len());
         let mut v = vec![Line::May, Line::CopyCommand, Line::CopyJson, Line::Stop];
         v.extend((0..n).map(Line::Suggestion));
+        if let Some(d) = &self.data {
+            v.extend(d.latest.lines.iter().rev().take(SHOWN).enumerate().filter(|(_, e)| made_step(e).is_some()).map(|(i, _)| Line::Call(i)));
+        }
         v
     }
 
@@ -194,6 +208,10 @@ impl Page {
             Line::CopyCommand => self.connection().map(|c| Act::Copy(c.command())),
             Line::CopyJson => self.connection().map(|c| Act::Copy(c.config())),
             Line::Stop => Some(Act::Stop(!data.control.stopped)),
+            Line::Call(i) => {
+                let step = made_step(data.latest.lines.iter().rev().take(SHOWN).nth(i)?)?;
+                Some(Act::Go(format!("ob://{}/@changes?step={step}", data.folder)))
+            }
             Line::Suggestion(i) => {
                 let id = data.suggestions.get(i)?.id.clone();
                 Some(if self.choice == 0 { Act::Accept(id) } else { Act::Reject(id) })
@@ -235,7 +253,7 @@ impl Page {
                 });
             }
             Act::Accept(id) => self.accept(id),
-            Act::Copy(_) => {}
+            Act::Copy(_) | Act::Go(_) => {}
         }
         self.last_read = f32::NEG_INFINITY;
     }
@@ -295,13 +313,16 @@ impl Page {
         let p = ui.painter().clone();
         let mut clip = p.clone();
         clip.set_clip_rect(inner);
-        clip.text(inner.left_top(), Align2::LEFT_TOP, words::t(words::AGENTS), font(TITLE, 34.0), rgb(t.lime));
+        let head = if self.dock { 0.0 } else { 56.0 };
+        if !self.dock {
+            clip.text(inner.left_top(), Align2::LEFT_TOP, words::t(words::AGENTS), font(TITLE, 34.0), rgb(t.lime));
+        }
         let Some(d) = self.data.clone() else {
             let g = p.layout(words::t(words::AGENTS_SHOW_A_MOD_OPEN_ONE).to_string(), font("body", 16.0), rgb(t.dim), inner.width());
-            p.galley(inner.left_top() + vec2(0.0, 58.0), g, rgb(t.dim));
+            p.galley(inner.left_top() + vec2(0.0, if self.dock { 4.0 } else { 58.0 }), g, rgb(t.dim));
             return None;
         };
-        let body = Rect::from_min_max(pos2(inner.left(), inner.top() + 56.0), inner.max);
+        let body = Rect::from_min_max(pos2(inner.left(), inner.top() + head), inner.max);
         let w = body.width().min(COLUMN_W);
         let left = body.left();
         let row_h = if inner.height() < 560.0 { 32.0 } else { 36.0 };
@@ -316,7 +337,7 @@ impl Page {
             Row { line: Option<Line>, mark: Mark, name: String, value: String },
             Text { text: String, size: f32, dim: bool, mark: Option<Mark> },
             Panel(String),
-            Call { mark: Mark, text: String, step: Option<u64> },
+            Call { line: Option<Line>, mark: Mark, text: String, step: Option<u64> },
             Chips(usize),
         }
         let mut items: Vec<Item> = Vec::new();
@@ -386,8 +407,8 @@ impl Page {
                 items.push(Item::Text { text: line, size: 14.0, dim: false, mark: Some(Mark::Info) });
             }
         }
-        for e in d.latest.lines.iter().rev().take(40) {
-            items.push(Item::Call { mark: if e.ok { Mark::Ok } else { Mark::Error }, text: call_line(e), step: e.step });
+        for (i, e) in d.latest.lines.iter().rev().take(SHOWN).enumerate() {
+            items.push(Item::Call { line: made_step(e).map(|_| Line::Call(i)), mark: if e.ok { Mark::Ok } else { Mark::Error }, text: call_line(e), step: e.step });
         }
 
         // Heights.
@@ -411,7 +432,7 @@ impl Page {
         }
         let content = y;
         // Keep the focused row in view; the wheel scrolls.
-        let focus_at = items.iter().position(|it| matches!(it, Item::Row { line: Some(l), .. } if *l == focus_line));
+        let focus_at = items.iter().position(|it| matches!(it, Item::Row { line: Some(l), .. } | Item::Call { line: Some(l), .. } if *l == focus_line));
         if ui.rect_contains_pointer(body) {
             self.scroll -= ui.input(|i| i.smooth_scroll_delta.y);
         }
@@ -460,17 +481,31 @@ impl Page {
                     let g = p.layout(text.clone(), font("body", 13.0), rgb(t.ink), card.width() - 24.0);
                     clipper.galley(card.left_top() + vec2(12.0, 10.0), g, rgb(t.ink));
                 }
-                Item::Call { mark, text, step } => {
+                Item::Call { line, mark, text, step } => {
                     draw::lamp(&clipper, pos2(r.left() + 14.0, r.center().y), 9.0, *mark, time);
                     let mut c = clipper.clone();
-                    c.set_clip_rect(Rect::from_min_max(pos2(r.left() + 32.0, r.top()), pos2(r.right() - 90.0, r.bottom())).intersect(body));
-                    let shown = draw::elide(&p, text, font("body", 13.0), w - 140.0, false);
+                    c.set_clip_rect(Rect::from_min_max(pos2(r.left() + 32.0, r.top()), pos2(r.right() - 150.0, r.bottom())).intersect(body));
+                    let shown = draw::elide(&p, text, font("body", 13.0), w - 200.0, false);
                     c.text(pos2(r.left() + 32.0, r.center().y), Align2::LEFT_CENTER, shown, font("body", 13.0), rgb(t.ink));
                     if let Some(n) = step {
-                        clipper.text(pos2(r.right() - 6.0, r.center().y), Align2::RIGHT_CENTER, format!("{} {n}", words::t(words::STEP)), font("body", 13.0), rgb(t.dim));
+                        let label = if line.is_some() {
+                            format!("{} · {} {n}", words::t(words::SHOW), words::t(words::STEP))
+                        } else {
+                            format!("{} {n}", words::t(words::STEP))
+                        };
+                        clipper.text(pos2(r.right() - 6.0, r.center().y), Align2::RIGHT_CENTER, label, font("body", 13.0), rgb(t.dim));
                     }
                     if whole {
                         drawn.rows.push(r);
+                    }
+                    if let Some(l) = line {
+                        if *l == focus_line && focused {
+                            clipper.rect_stroke(r.expand2(vec2(2.0, 0.0)), 6.0, Stroke::new(2.0, rgb(t.lime)), StrokeKind::Inside);
+                            drawn.focus = Some(r);
+                        }
+                        if ui.interact(r.intersect(body), egui::Id::new(("agents-call", call_id(*l))), egui::Sense::click()).clicked() {
+                            clicked = Some(*l);
+                        }
                     }
                 }
                 Item::Chips(i) => {
@@ -528,6 +563,19 @@ impl Page {
         }
         act
     }
+}
+
+/// The history step a journal line made: an edit's, or an accepted suggestion's (a read also carries the step the
+/// history was at, but changed nothing).
+fn made_step(e: &Entry) -> Option<u64> {
+    use ob_studio::registry::CommandKind;
+    let edit = e.kind == "decision"
+        || ob_studio::mcp::tools::command_of_tool(&e.tool).is_some_and(|c| c.kind == CommandKind::Edit);
+    if edit { e.step } else { None }
+}
+
+fn call_id(l: Line) -> usize {
+    if let Line::Call(i) = l { i } else { usize::MAX }
 }
 
 /// What the Agents may row said, as the note under it.
