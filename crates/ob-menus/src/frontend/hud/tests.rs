@@ -585,7 +585,6 @@ fn a_mod_layout_moves_hides_and_scales_an_element() {
 #[test]
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn a_mod_anchor_sets_the_elements_place_only() {
-    let _lock = ob_assets::mod_packs::test_lock();
     let assets = Assets::load(&crate::testkit::game_root()).unwrap();
     let native = layout_run(&assets);
     let package = assets.package("HUD_SingleRace").unwrap();
@@ -607,4 +606,31 @@ fn a_mod_anchor_sets_the_elements_place_only() {
         }
     }
     assert!(moved > 0, "some element was not already bottom right");
+}
+
+/// No test of this crate writes the process-wide HUD state (the mod packs' HUD layout, `hud_layout::set` / `mount`):
+/// libtest runs the HUD tests side by side, and one test's layout in force for the process moved the quads of the
+/// tests beside it. Layout tests put theirs in force on their own thread (`with_hud_layout`).
+#[test]
+fn no_test_writes_the_process_wide_hud_layout() {
+    let needles = [["hud_layout::", "set("].concat(), ["hud_layout::", "mount("].concat()];
+    let mut found = Vec::new();
+    let mut dirs = vec![std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/src"))];
+    while let Some(d) = dirs.pop() {
+        for e in std::fs::read_dir(&d).unwrap().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                dirs.push(p);
+            } else if p.extension().is_some_and(|x| x == "rs") {
+                let text = std::fs::read_to_string(&p).unwrap();
+                for (n, line) in text.lines().enumerate() {
+                    if needles.iter().any(|w| line.contains(w.as_str())) {
+                        found.push(format!("{}:{}", p.display(), n + 1));
+                    }
+                }
+            }
+        }
+    }
+    assert!(found.is_empty(), "process-wide HUD layout written (use feng::layout::with_hud_layout): {found:?}");
+    crate::frontend::feng::layout::assert_hud_globals_native();
 }
