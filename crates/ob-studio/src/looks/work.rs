@@ -82,13 +82,15 @@ pub struct Workbench {
     seen: HashMap<TextureId, (Stamp, Stamp)>,
     /// Per work file: the image of the last file handled, and the image of a racy look that waits for a second.
     content: HashMap<TextureId, (Option<String>, Option<String>)>,
+    /// How recent a file time counts as too close to now to tell saves apart.
+    racy_window: Duration,
 }
 
 /// A file time too close to now to tell two saves apart: file systems stamp with a coarse clock (a few
 /// milliseconds, whole seconds on some), so a save of the same size right after another can carry the same stamp.
-fn racy(s: Stamp) -> bool {
+fn racy(s: Stamp, window: Duration) -> bool {
     let Some((_, Some(t))) = s else { return false };
-    SystemTime::now().duration_since(t).map_or(true, |d| d < Duration::from_secs(3))
+    SystemTime::now().duration_since(t).map_or(true, |d| d < window)
 }
 
 /// A file name for a texture's name (`ROAD_MAIN`), else its hash.
@@ -107,7 +109,7 @@ impl Workbench {
             .ok()
             .and_then(|t| toml::from_str(&t).ok())
             .unwrap_or_default();
-        let mut w = Workbench { dir: dir.to_path_buf(), edir: edir.to_path_buf(), list, seen: HashMap::new(), content: HashMap::new() };
+        let mut w = Workbench { dir: dir.to_path_buf(), edir: edir.to_path_buf(), list, seen: HashMap::new(), content: HashMap::new(), racy_window: Duration::from_secs(3) };
         // What is on disk now counts as handled: only a later save is taken in.
         for f in &w.list.files {
             let s = stamp(&w.dir.join(&f.file));
@@ -211,6 +213,12 @@ impl Workbench {
         Ok(self.list.files.len() != before)
     }
 
+    /// Widen the recent-file window (tests: a stalled machine must not move the clock past it).
+    #[cfg(test)]
+    pub(crate) fn set_racy_window(&mut self, d: Duration) {
+        self.racy_window = d;
+    }
+
     /// The saves since the last look: work files that changed, stayed the same over one look, and hold another
     /// image than the one last taken in. A file that does not read as PNG is left until it changes again.
     pub fn poll(&mut self) -> Vec<Result<Saved, (TextureId, String)>> {
@@ -226,7 +234,7 @@ impl Workbench {
             if now == handled {
                 // The same stamp as the save handled: a save of the same size within the clock's grain looks
                 // like this, so a recent file is told apart by its content (over two looks, as a save is).
-                if !racy(now) {
+                if !racy(now, self.racy_window) {
                     continue;
                 }
                 let Ok(png) = std::fs::read(&path) else { continue };

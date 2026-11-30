@@ -176,6 +176,8 @@ mod tests {
     /// rounding); the Wine poll read 0, 2, 4, 6.
     #[test]
     fn a_flash_draws_three_scene_frames() {
+        // multiplier() reads the Reduced Flashing global that another test sets.
+        let _g = crate::qol::test_globals();
         let mut f = ScreenFlash::default();
         let flashes = [36.0];
         let mut seen = Vec::new();

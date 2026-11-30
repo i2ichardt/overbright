@@ -333,6 +333,7 @@ fn a_save_with_the_same_size_and_file_time_as_the_one_before_is_still_taken_in()
     let dir = mod_dir("same-stamp");
     let edir = dir.join(".editor");
     let mut w = Workbench::open(&dir, &edir);
+    w.set_racy_window(std::time::Duration::from_secs(10 * 365 * 86_400));
     let f = w.start(&Looks::default(), ROAD, &fake(), false).unwrap();
     let work = w.path(&f);
     let before = std::fs::metadata(&work).unwrap().modified().unwrap();
