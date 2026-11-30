@@ -17,12 +17,12 @@ use crate::testkit::Scratch;
 use crate::tools::map::{CustomRace, RaceKind};
 use crate::world::World;
 
-fn editor(s: &Studio, sc: &Scratch) -> App {
+pub(super) fn editor(s: &Studio, sc: &Scratch) -> App {
     App::new_in(s.ctx.clone(), sc.path().join("game"), sc.path().join("maps"), Box::new(|_, _| Ok(World::default())))
 }
 
 /// A mods folder with "Harbour edits" holding one race, and Studio on it with the editor attached.
-fn studio(sc: &Scratch) -> Studio {
+pub(super) fn studio(sc: &Scratch) -> Studio {
     let maps = sc.path().join("maps");
     std::fs::create_dir_all(&maps).unwrap();
     {

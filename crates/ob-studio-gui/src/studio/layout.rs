@@ -59,6 +59,8 @@ pub const MENUS_SHORT_BELOW_W: f32 = 1100.0;
 /// A page's slab: its margin and its widest.
 pub const PAGE_MARGIN: f32 = 24.0;
 pub const PAGE_MAX_W: f32 = 1320.0;
+/// The narrowest slab a page keeps beside its open right dock.
+pub const PAGE_DOCK_SLAB_MIN: f32 = 760.0;
 /// Gaps between the menu bar's parts.
 const GAP: f32 = 8.0;
 
@@ -118,6 +120,9 @@ pub struct Want {
     /// The left panel (a list) and the bottom dock (graphs) are the workspace's main controls (Runs): open at any
     /// size the view leaves room for, the bottom taller, unless the player folded or dragged them.
     pub reading: bool,
+    /// A page with the right dock beside its slab (the Mod page's Browser tab): open at 1400 and wider, a drawer
+    /// under that, as a tool workspace's right dock is.
+    pub page_dock: bool,
 }
 
 impl Want {
@@ -130,6 +135,7 @@ impl Want {
             menus_w: 340.0,
             mod_name_w: 140.0,
             reading: false,
+            page_dock: false,
         }
     }
 }
@@ -211,12 +217,28 @@ pub fn layout(w: f32, h: f32, want: &Want) -> Layout {
     };
     match want.kind {
         Kind::Page => {
-            let slab_w = (content.width() - 2.0 * PAGE_MARGIN).min(PAGE_MAX_W);
+            let mut area = content;
+            if want.page_dock {
+                // The right dock at its width where the slab keeps room for the page (as wide as the page needs to
+                // draw its two columns), else a drawer over the slab.
+                let dock = if w >= WIDE { RIGHT_W } else { RIGHT_W_NARROW };
+                let open = w >= WIDE && content.width() - dock >= PAGE_DOCK_SLAB_MIN;
+                let right = if open { Dock::Open(dock) } else { Dock::Drawer { open: want.drawer_open } };
+                let rw = if open { dock } else { STRIP };
+                area = Rect::from_min_max(content.min, pos2(content.right() - rw, content.bottom()));
+                out.right = Some(r(content.right() - rw, content.top(), rw, content.height()));
+                out.right_dock = right;
+                if right == (Dock::Drawer { open: true }) {
+                    let dw = DRAWER_W.min(area.width());
+                    out.drawer = Some(r(area.right() - dw, content.top(), dw, content.height()));
+                }
+            }
+            let slab_w = (area.width() - 2.0 * PAGE_MARGIN).min(PAGE_MAX_W);
             out.view = r(
-                content.left() + PAGE_MARGIN,
-                content.top() + PAGE_MARGIN,
+                area.left() + PAGE_MARGIN,
+                area.top() + PAGE_MARGIN,
                 slab_w,
-                content.height() - 2.0 * PAGE_MARGIN,
+                area.height() - 2.0 * PAGE_MARGIN,
             );
         }
         Kind::Tool => tool(&mut out, want),
@@ -431,8 +453,8 @@ mod tests {
             let (lw, lh) = logical(w, h);
             for ws in Workspace::ALL {
                 for legend in [false, true] {
-                    for drawer_open in [false, true] {
-                        let want = Want { legend, drawer_open, ..Want::new(ws.kind()) };
+                    for (drawer_open, page_dock) in [(false, false), (true, false), (false, true), (true, true)] {
+                        let want = Want { legend, drawer_open, page_dock, ..Want::new(ws.kind()) };
                         let l = layout(lw, lh, &want);
                         let small = w < 960 || h < 600;
                         assert_eq!(l.too_small, small, "{w}x{h}");

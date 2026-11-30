@@ -162,6 +162,23 @@ pub fn run(argv: &[String], env: &Env, out: &mut dyn Write, err: &mut dyn Write)
     d.code
 }
 
+/// What `modpack convert` adds when textures come from the original game's pixels (the window says its own yes).
+pub const CONVERT_DERIVED_HINT: &str = " Give --derived-ok to convert them.";
+
+/// Run one command line for the window's buttons (Repair, Convert, Edit report): the window calls the same code the
+/// command line does and shows its words. The exit code and the lines a person reads (results, then errors).
+pub fn run_for_window(argv: &[&str]) -> (i32, Vec<String>) {
+    let argv: Vec<String> = argv.iter().map(|a| a.to_string()).collect();
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = run(&argv, &Env::system(), &mut out, &mut err);
+    let lines = String::from_utf8_lossy(&out)
+        .lines()
+        .chain(String::from_utf8_lossy(&err).lines())
+        .map(str::to_string)
+        .collect();
+    (code, lines)
+}
+
 fn dispatch(line: &args::Line, env: &Env) -> Done {
     if let Some(words) = &line.help_for {
         return help(args::command_of_words(words), words);
@@ -189,7 +206,7 @@ fn dispatch(line: &args::Line, env: &Env) -> Done {
         "history.show" => with_mod(line, history_show),
         "pack.export" => with_mod(line, |m| export(line, m)),
         "modpack.export" => with_mod(line, |m| export_pack(line, m)),
-        "modpack.convert" => convert_pack(line),
+        "modpack.convert" => convert_pack(line, env),
         "modpack.report" => report_pack(line),
         "props.solids" | "race.tracks" | "looks.find" | "game.find" => find::run(cmd.name, line, env),
         "runs.list" | "runs.show" | "runs.findings" | "runs.telemetry" | "runs.compare" | "runs.check" | "runs.rename" | "runs.delete" => {
@@ -647,8 +664,19 @@ fn export_pack(line: &args::Line, m: &Mod) -> Done {
     }
 }
 
-fn convert_pack(line: &args::Line) -> Done {
+fn convert_pack(line: &args::Line, env: &Env) -> Done {
     let text = |k: &str| line.args.get(k).and_then(Value::as_str).unwrap_or_default();
+    // Never into the game's own folder, and never the game folder itself as the old mod.
+    let game = line.flag("game").filter(|g| !g.is_empty()).map(PathBuf::from).or_else(|| env.game.clone());
+    if let Some(root) = game.as_deref() {
+        if let Err(e) = crate::browser::gltf::check_target(Path::new(text("to")), Some(root)) {
+            return fail(FAILED, e.to_string());
+        }
+        let same = |a: &Path, b: &Path| matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b);
+        if same(Path::new(text("from")), root) {
+            return fail(FAILED, "that is the game's own folder: choose an old map mod or texture pack");
+        }
+    }
     let o = match pack_opts(line) {
         Ok(o) => o,
         Err(d) => return d,
@@ -666,7 +694,7 @@ fn convert_pack(line: &args::Line) -> Done {
             )
         }
         Err(e) if e.contains("original game's pixels") => {
-            fail(FAILED, format!("{e} Give --derived-ok to convert them."))
+            fail(FAILED, format!("{e}{CONVERT_DERIVED_HINT}"))
         }
         Err(e) => fail(FAILED, e),
     }

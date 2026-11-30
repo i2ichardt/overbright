@@ -5,7 +5,7 @@
 use ob_look::legends::InputKind;
 
 use super::address::{Address, CRUMB, STUDIO, Target};
-use super::focus::Spot;
+use super::focus::{RightTab, Spot};
 use super::nav::{Area, Command, KEYS, Level};
 use super::shell::{BottomTab, Studio};
 use super::workspace::{Kind, Workspace};
@@ -65,6 +65,7 @@ impl Studio {
             && !self.places_menu
             && self.new_mod.is_none()
             && self.nav.level != Level::Menu
+            && !self.in_browser_dock()
             && !(self.nav.area == Area::View && self.nav.workspace.kind() == Kind::Page)
             && !(self.editing() && matches!(self.nav.area, Area::View | Area::Left | Area::Bottom))
     }
@@ -118,6 +119,11 @@ impl Studio {
             Spot::Address => self.command(Command::EditAddress, pad),
             Spot::Find => self.command(Command::Find, pad),
             Spot::Test => self.command(Command::Test, pad),
+            Spot::RightTab(RightTab::Browser) if self.dock_tab() == RightTab::Browser => {
+                // Enter on the Browser tab goes into it: its search and results have the keys.
+                self.browser_dock_in = true;
+                self.nav.level = Level::Row;
+            }
             Spot::RightTab(t) => self.right_tab = t,
             Spot::BottomTab(i) => self.pick_bottom_tab(i),
             Spot::Tree(_) | Spot::RightRow(_) | Spot::BottomRow(_) => {}
@@ -197,6 +203,7 @@ impl Studio {
                 self.mod_page.focus != before
             }
             Workspace::Browser => self.browser.step_focus(d),
+            _ if self.in_browser_dock() => self.browser.step_focus(d),
             Workspace::Looks => self.looks.step_focus(d),
             Workspace::Changes => {
                 let before = self.changes.focus;

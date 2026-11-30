@@ -38,12 +38,27 @@ pub enum Line {
     Description,
     Files,
     Clashes,
+    /// Bring in an old map mod or texture pack (`modpack convert`): where from, then the button.
+    ConvertFrom,
+    Convert,
+    /// The edit report of the open mod (`modpack report`).
+    Report,
     ExportTo,
     Export,
 }
 
-pub const LINES: [Line; 7] =
-    [Line::Name, Line::Author, Line::Description, Line::Files, Line::Clashes, Line::ExportTo, Line::Export];
+pub const LINES: [Line; 10] = [
+    Line::Name,
+    Line::Author,
+    Line::Description,
+    Line::Files,
+    Line::Clashes,
+    Line::ConvertFrom,
+    Line::Convert,
+    Line::Report,
+    Line::ExportTo,
+    Line::Export,
+];
 
 impl Line {
     pub fn label(self) -> &'static str {
@@ -53,6 +68,9 @@ impl Line {
             Line::Description => words::DESCRIPTION,
             Line::Files => words::FILES,
             Line::Clashes => words::CLASHES,
+            Line::ConvertFrom => words::CONVERT_FROM,
+            Line::Convert => words::CONVERT_A_PACK,
+            Line::Report => words::EDIT_REPORT,
             Line::ExportTo => words::EXPORT_TO,
             Line::Export => words::EXPORT,
         }
@@ -60,7 +78,7 @@ impl Line {
 
     /// A text the page edits.
     pub fn text(self) -> bool {
-        matches!(self, Line::Name | Line::Author | Line::Description | Line::ExportTo)
+        matches!(self, Line::Name | Line::Author | Line::Description | Line::ConvertFrom | Line::ExportTo)
     }
 }
 
@@ -93,6 +111,13 @@ fn read_map(maps: &Path, folder: &str) -> Result<MapMod> {
         History::open_read(&dir, &store::editor_dir(maps, folder), ob_studio::MOD_DOCS, Arc::new(history::disk::Real))
             .with_context(|| format!("reading the history of {folder}"))?;
     MapMod::parse(h.doc(store::FILE).unwrap_or_default()).map_err(|e| anyhow::anyhow!("{e}"))
+}
+
+/// The mod's map file does not read and has a safe repair (`pack repair`).
+fn can_repair(maps: &Path, folder: &str) -> bool {
+    let dir = maps.join(folder);
+    History::open_read(&dir, &store::editor_dir(maps, folder), ob_studio::MOD_DOCS, Arc::new(history::disk::Real))
+        .is_ok_and(|h| !ob_studio::cli::repairs(h.doc(store::FILE).unwrap_or_default()).is_empty())
 }
 
 /// The race tracks the map checks read in place of the game's (tests).
@@ -220,6 +245,8 @@ pub struct Page {
     game: Option<Option<PathBuf>>,
     pub data: Option<Data>,
     pub error: Option<String>,
+    /// The mod's map file does not read and has a safe repair (the page then offers Repair).
+    pub repairable: bool,
     pub focus: usize,
     /// The detail row's text while it is being edited.
     pub editing: Option<String>,
@@ -228,6 +255,15 @@ pub struct Page {
     pub confirm: bool,
     /// Where Export writes (the `.zip`, or a folder).
     pub export_to: String,
+    /// What Convert reads: an old map mod or texture pack (a folder or `.zip`).
+    pub convert_from: String,
+    /// Where Convert writes the pack (Overbright's exports folder).
+    pub convert_into: PathBuf,
+    /// The last Convert was refused for textures from the original game's pixels: the next one says yes.
+    pub convert_derived_ok: bool,
+    /// The edit report's lines, once made, and whether the page shows them.
+    pub report: Option<Vec<String>>,
+    pub report_open: bool,
     /// What the last action did.
     pub note: Option<(Mark, String)>,
     /// Exports written from this page so far (the tutorial's Share it step ticks on it).
@@ -244,11 +280,17 @@ impl Page {
             game: None,
             data: None,
             error: None,
+            repairable: false,
             focus: 0,
             editing: None,
             files_open: false,
             confirm: false,
             export_to: String::new(),
+            convert_from: String::new(),
+            convert_into: crate::platform::dirs::exports(),
+            convert_derived_ok: false,
+            report: None,
+            report_open: false,
             note: None,
             exports: 0,
             given_tracks: None,
@@ -266,6 +308,7 @@ impl Page {
         let Some(folder) = folder else {
             self.data = None;
             self.error = None;
+            self.repairable = false;
             return;
         };
         if self.game.is_none() {
@@ -277,10 +320,12 @@ impl Page {
             Ok(d) => {
                 self.data = Some(d);
                 self.error = None;
+                self.repairable = false;
             }
             Err(e) => {
                 self.data = None;
                 self.error = Some(format!("{e:#}"));
+                self.repairable = can_repair(&self.maps, folder);
             }
         }
         if other {
@@ -288,6 +333,9 @@ impl Page {
             self.editing = None;
             self.confirm = false;
             self.note = None;
+            self.report = None;
+            self.report_open = false;
+            self.convert_derived_ok = false;
             // Overbright's exports folder (made by the export), never the home folder itself.
             self.export_to = share::default_zip(&crate::platform::dirs::exports(), folder).display().to_string();
         }
@@ -319,6 +367,7 @@ impl Page {
             Line::Author => d.map.author.clone(),
             Line::Description => d.map.description.clone(),
             Line::ExportTo => self.export_to.clone(),
+            Line::ConvertFrom => self.convert_from.clone(),
             _ => String::new(),
         }
     }
@@ -326,7 +375,7 @@ impl Page {
     /// Enter / A on the focused row: what the shell must do (go to an address, export, keep a detail).
     pub fn activate(&mut self) -> Option<Act> {
         if self.data.is_none() {
-            return None;
+            return self.repairable.then_some(Act::Repair);
         }
         if self.confirm {
             self.confirm = false;
@@ -336,6 +385,11 @@ impl Page {
             return match self.line() {
                 Line::ExportTo => {
                     self.export_to = text.trim().to_string();
+                    None
+                }
+                Line::ConvertFrom => {
+                    self.convert_from = text.trim().to_string();
+                    self.convert_derived_ok = false;
                     None
                 }
                 l => Some(Act::Detail(l, text)),
@@ -354,6 +408,11 @@ impl Page {
                 let d = self.data.as_ref()?;
                 Some(Act::Go(format!("ob://{}/@changes?mode=clashes", d.folder)))
             }
+            Line::Convert => Some(Act::Convert),
+            Line::Report => {
+                self.report_open = !self.report_open;
+                self.report_open.then_some(Act::Report)
+            }
             _ => Some(Act::Export { derived_ok: false }),
         }
     }
@@ -369,6 +428,54 @@ impl Page {
             return true;
         }
         false
+    }
+
+    /// Convert the old map mod or texture pack in [`Self::convert_from`] to a mod pack in Overbright's exports
+    /// folder: the command line's `modpack convert`, which refuses the game's own folder.
+    pub fn convert(&mut self) {
+        let from = self.convert_from.trim().to_string();
+        if from.is_empty() {
+            self.note = Some((Mark::Error, words::CONVERT_NEEDS_FROM.into()));
+            return;
+        }
+        let to = self.convert_into.display().to_string();
+        let mut argv = vec!["modpack", "convert", "--from", &from, "--to", &to];
+        if self.convert_derived_ok {
+            argv.push("--derived-ok");
+        }
+        let (code, lines) = ob_studio::cli::run_for_window(&argv);
+        let first = lines.first().map(|l| l.trim_start_matches("error: ").to_string()).unwrap_or_default();
+        self.note = Some(if code == ob_studio::cli::OK {
+            self.convert_derived_ok = false;
+            (Mark::Ok, first)
+        } else if let Some(said) = first.strip_suffix(ob_studio::cli::CONVERT_DERIVED_HINT) {
+            self.convert_derived_ok = true;
+            (Mark::Warn, format!("{said} {}", words::CONVERT_AGAIN))
+        } else {
+            (Mark::Error, first)
+        });
+    }
+
+    /// Make the open mod's edit report: the mod as a pack in a scratch folder of its own `.editor`, read by the
+    /// command line's `modpack report`; the scratch is removed after.
+    pub fn make_report(&mut self) {
+        let Some(d) = &self.data else { return };
+        let dir = self.maps.join(&d.folder);
+        let scratch = dir.join(store::EDITOR_DIR).join("report");
+        let _ = std::fs::remove_dir_all(&scratch);
+        let opts = share::PackOpts { derived_ok: true, ..Default::default() };
+        let made = share::export_pack(&dir, &d.folder, &scratch, &opts).map_err(|e| e.to_string()).and_then(|e| {
+            let (code, lines) = ob_studio::cli::run_for_window(&["modpack", "report", "--pack", &e.to.to_string_lossy()]);
+            if code == ob_studio::cli::OK { Ok(lines) } else { Err(lines.join(" ")) }
+        });
+        let _ = std::fs::remove_dir_all(&scratch);
+        match made {
+            Ok(lines) => self.report = Some(lines),
+            Err(e) => {
+                self.report_open = false;
+                self.note = Some((Mark::Error, format!("{}: {e}", words::EDIT_REPORT_NOT_MADE)));
+            }
+        }
     }
 
     /// Export the mod to [`Self::export_to`]; the warning first when textures come from the original game's
@@ -421,7 +528,27 @@ impl Page {
         let Some(d) = self.data.clone() else {
             p.text(inner.left_top(), Align2::LEFT_TOP, words::MOD, font(TITLE, 34.0), rgb(t.lime));
             let line = self.error.clone().unwrap_or_else(|| words::MOD_PAGE_NO_MOD.to_string());
-            p.text(inner.left_top() + vec2(0.0, 58.0), Align2::LEFT_TOP, line, font("body", 16.0), rgb(t.dim));
+            let g = p.layout(line, font("body", 16.0), rgb(t.dim), inner.width());
+            let h = g.size().y;
+            p.galley(inner.left_top() + vec2(0.0, 58.0), g, rgb(t.dim));
+            if self.repairable {
+                // The damaged mod and its safe repair, in the window (the command line's `pack repair`).
+                let b = Rect::from_min_size(inner.left_top() + vec2(0.0, 58.0 + h + 16.0), vec2(inner.width().min(320.0), 38.0));
+                let resp = ui
+                    .scope_builder(UiBuilder::new().max_rect(b), |ui| {
+                        ui.spacing_mut().button_padding = vec2(18.0, 8.0);
+                        ui.add(theme::main_action(words::REPAIR).min_size(vec2(0.0, 36.0)))
+                    })
+                    .inner;
+                drawn.rows.push(b);
+                if focused {
+                    p.rect_stroke(resp.rect.expand(3.0), 8.0, Stroke::new(2.0, rgb(t.lime)), StrokeKind::Outside);
+                    drawn.focus = Some(resp.rect);
+                }
+                if resp.clicked() {
+                    return Some(Act::Repair);
+                }
+            }
             return None;
         };
         let mut act = None;
@@ -566,6 +693,30 @@ impl Page {
             y += 26.0;
         }
 
+        // Bring in an old map mod or texture pack, and the open mod's edit report.
+        let from = if self.convert_from.is_empty() { words::CONVERT_FROM_HINT.to_string() } else { self.convert_from.clone() };
+        if row(ui, &mut y, left, Some(Line::ConvertFrom), Mark::Info, Line::ConvertFrom.label(), &from, self, drawn) {
+            clicked = Some(Line::ConvertFrom);
+        }
+        if row(ui, &mut y, left, Some(Line::Convert), Mark::Info, Line::Convert.label(), words::CONVERT_OLD_MOD, self, drawn) {
+            clicked = Some(Line::Convert);
+        }
+        let shown = if self.report_open { words::HIDE } else { words::SHOW };
+        if row(ui, &mut y, left, Some(Line::Report), Mark::Info, Line::Report.label(), shown, self, drawn) {
+            clicked = Some(Line::Report);
+        }
+        if self.report_open {
+            for l in self.report.clone().unwrap_or_default().iter().filter(|l| !l.trim().is_empty()).take(14) {
+                if y + 22.0 > inner.bottom() {
+                    break;
+                }
+                let mut c = p.clone();
+                c.set_clip_rect(Rect::from_min_max(pos2(left.left(), y), pos2(left.right(), y + 22.0)));
+                c.text(pos2(left.left() + label_w, y + 11.0), Align2::LEFT_CENTER, l, font("body", 13.0), rgb(t.ink));
+                y += 22.0;
+            }
+        }
+
         // Ready to share, Export.
         let mut ry = if wide { right.top() } else { y + 16.0 };
         if ry + 22.0 <= inner.bottom() {
@@ -665,6 +816,11 @@ impl Page {
 /// What the shell does for the page.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Act {
+    /// Convert the old mod named in the Convert from row, and make the edit report.
+    Convert,
+    Report,
+    /// Repair the mod's map file (as the command line's `pack repair` does).
+    Repair,
     Go(String),
     Detail(Line, String),
     Export { derived_ok: bool },

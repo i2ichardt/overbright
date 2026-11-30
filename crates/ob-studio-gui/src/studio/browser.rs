@@ -108,6 +108,8 @@ pub struct Page {
     pub language: String,
     /// How many sounds and lines the words find, kept with the results.
     media_counts: (usize, usize),
+    /// Drawn as a dock tab (the right dock of World, Races and Runs): no title line, the search field at the top.
+    pub compact: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -145,6 +147,7 @@ impl Page {
             media_error: None,
             language: String::new(),
             media_counts: (0, 0),
+            compact: false,
         }
     }
 
@@ -442,18 +445,20 @@ impl Page {
             }
             _ => String::new(),
         };
-        let tg = clip.layout_no_wrap(words::BROWSER.into(), font(TITLE, 24.0), rgb(t.lime));
-        let tw = tg.size().x;
-        clip.galley(pos2(inner.left(), inner.top() + 14.0 - tg.size().y / 2.0), tg, rgb(t.lime));
-        clip.text(
-            pos2(inner.left() + tw + 16.0, inner.top() + 14.0),
-            Align2::LEFT_CENTER,
-            sub,
-            font("body", 14.0),
-            rgb(t.dim),
-        );
+        if !self.compact {
+            let tg = clip.layout_no_wrap(words::BROWSER.into(), font(TITLE, 24.0), rgb(t.lime));
+            let tw = tg.size().x;
+            clip.galley(pos2(inner.left(), inner.top() + 14.0 - tg.size().y / 2.0), tg, rgb(t.lime));
+            clip.text(
+                pos2(inner.left() + tw + 16.0, inner.top() + 14.0),
+                Align2::LEFT_CENTER,
+                sub,
+                font("body", 14.0),
+                rgb(t.dim),
+            );
+        }
         // The area around the camera, as one glTF reference (Ctrl+Shift+E; X on the pad's kind line).
-        if src.is_some() {
+        if src.is_some() && !self.compact {
             let w = 110.0;
             let br = Rect::from_min_size(pos2(inner.right() - w, inner.top() + 2.0), vec2(w, 24.0));
             if ui.put(br, small_button(words::EXPORT_AREA, false)).clicked() {
@@ -462,20 +467,22 @@ impl Page {
             drawn.area_button = Some(br);
         }
         let Some(mut src) = src.take() else {
-            clip.text(
-                pos2(inner.left(), inner.top() + 60.0),
-                Align2::LEFT_TOP,
-                words::NO_MOD_OPEN_OPEN_ONE_ON,
+            let g = clip.layout(
+                words::NO_MOD_OPEN_OPEN_ONE_ON.to_string(),
                 font("body", 15.0),
                 rgb(t.dim),
+                inner.width(),
             );
+            clip.galley(pos2(inner.left(), inner.top() + if self.compact { 8.0 } else { 60.0 }), g, rgb(t.dim));
             self.last = drawn;
             return None;
         };
 
         // The search field.
         let narrow = inner.width() < WIDE_FROM;
-        let search = Rect::from_min_size(pos2(inner.left(), inner.top() + 36.0), vec2(inner.width().min(520.0), 28.0));
+        let search_y = if self.compact { 2.0 } else { 36.0 };
+        let search =
+            Rect::from_min_size(pos2(inner.left(), inner.top() + search_y), vec2(inner.width().min(520.0), 28.0));
         let field = ui.put(
             search,
             egui::TextEdit::singleline(&mut self.query.text)
@@ -514,7 +521,8 @@ impl Page {
                     Kind::Strings => lines_read,
                     _ => true,
                 };
-                let label = if counted { format!("{} {n}", k.name()) } else { k.name().to_string() };
+                let label =
+                    if counted && !self.compact { format!("{} {n}", k.name()) } else { k.name().to_string() };
                 (label, self.query.kind == k, k)
             })
             .collect();
@@ -631,8 +639,10 @@ impl Page {
         ring: bool,
     ) -> (Rect, bool) {
         let t = tokens();
-        let g = clip.layout_no_wrap(label.to_string(), draw::label_font(15.0), rgb(t.ink));
-        let r = Rect::from_min_size(pos2(*x, line.top()), vec2(g.size().x + 20.0, line.height()));
+        // In the dock the chips are snugger, so a line of them fits the dock's width.
+        let (size, pad, gap) = if self.compact { (13.0, 10.0, 4.0) } else { (15.0, 20.0, 6.0) };
+        let g = clip.layout_no_wrap(label.to_string(), draw::label_font(size), rgb(t.ink));
+        let r = Rect::from_min_size(pos2(*x, line.top()), vec2(g.size().x + pad, line.height()));
         if cur {
             clip.rect_filled(r, 4.0, if ring { rgb(t.lime) } else { theme::over(t.pressed, t.slab.over(t.page)) });
         }
@@ -643,10 +653,10 @@ impl Page {
         } else {
             rgb(t.ink)
         };
-        clip.text(r.center(), Align2::CENTER_CENTER, label, draw::label_font(15.0), col);
+        clip.text(r.center(), Align2::CENTER_CENTER, label, draw::label_font(size), col);
         let clicked =
             ui.interact(r, egui::Id::new(("brw-chip", label, line.top() as i32)), egui::Sense::click()).clicked();
-        *x = r.right() + 6.0;
+        *x = r.right() + gap;
         (r, clicked)
     }
 

@@ -9,7 +9,7 @@
 //!                   [--workspace home|world|races|looks|browser|runs|mod|settings|changes|data] [--input mouse|keyboard|xbox|playstation|deck]
 //!                   [--focus rail|address|toolbar|left|view|right|bottom] [--drawer] [--files] [--warning] [--find] [--address]
 //!                   [--run NAME] [--compare NAME] [--car ID] [--at SECONDS]
-//!                   [--select N] [--collision off|invisible|all] [--search WORDS] [--kind models|textures|sounds|strings] [--row N] [--places] [--job WORDS] [--right-tab inspector|history|help] [--new-mod NAME]
+//!                   [--select N] [--collision off|invisible|all] [--search WORDS] [--kind models|textures|sounds|strings] [--row N] [--places] [--job WORDS] [--right-tab inspector|history|help|browser] [--new-mod NAME]
 //!                                   the whole window drawn off-screen into a PNG (no window)
 //! ```
 //! A `--shot` prints one line "studio layout: fits …" or "studio layout: clipped: …" (the clip and overlap check).
@@ -34,7 +34,7 @@ use winit::event::WindowEvent;
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::window::{Window, WindowId};
 
-const USAGE: &str = "usage: overbright-studio [--mod <folder>] [--maps <dir>]\n       overbright-studio --shot out.png [--size WxH] [--scale F] [--mod <folder>] [--maps <dir>] [--workspace home|world|races|looks|browser|runs|mod|settings|changes|data] [--input mouse|keyboard|xbox|playstation|deck] [--focus rail|address|toolbar|left|view|right|bottom] [--drawer] [--files] [--warning] [--find] [--address] [--select N] [--row N] [--places] [--job WORDS] [--right-tab inspector|history|help] [--new-mod NAME] [--tutorial 1-6] [--race-tutorial 1-7]";
+const USAGE: &str = "usage: overbright-studio [--mod <folder>] [--maps <dir>]\n       overbright-studio --shot out.png [--size WxH] [--scale F] [--mod <folder>] [--maps <dir>] [--workspace home|world|races|looks|browser|runs|mod|settings|changes|data] [--input mouse|keyboard|xbox|playstation|deck] [--focus rail|address|toolbar|left|view|right|bottom] [--drawer] [--files] [--warning] [--find] [--address] [--select N] [--row N] [--places] [--job WORDS] [--right-tab inspector|history|help|browser] [--new-mod NAME] [--tutorial 1-6] [--race-tutorial 1-7]";
 
 #[derive(Default)]
 struct Cli {
@@ -76,7 +76,7 @@ struct Cli {
     places: bool,
     /// A running job's words (as a test run says them; a `--shot`).
     job: Option<String>,
-    /// The right dock's tab (`--right-tab inspector|history|help`, a `--shot`).
+    /// The right dock's tab (`--right-tab inspector|history|help|browser`, a `--shot`).
     right_tab: Option<RightTab>,
 }
 
@@ -133,6 +133,7 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Cli> {
                     "inspector" => RightTab::Inspector,
                     "history" => RightTab::History,
                     "help" => RightTab::Help,
+                    "browser" => RightTab::Browser,
                     v => bail!("--right-tab {v}?"),
                 })
             }

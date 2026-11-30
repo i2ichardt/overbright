@@ -105,7 +105,13 @@ impl Studio {
     /// for the workspace, a part's tab request followed.
     pub(super) fn sync_editor(&mut self) {
         let ws = self.nav.workspace;
-        if ws.kind() != Kind::Tool && !matches!(ws, Workspace::Browser | Workspace::Looks) {
+        // The Mod page has the Browser in its dock: the mod is opened in the editor (its world is the Browser's
+        // source) once that dock shows, not before.
+        let readable = self.open_mod().is_some_and(|m| !matches!(m.saved, super::home::Saved::Error(_)));
+        let mod_dock = ws == Workspace::Mod
+            && readable
+            && (self.nav.drawer_open || self.last.as_ref().is_some_and(|l| matches!(l.right_dock, super::layout::Dock::Open(_))));
+        if ws.kind() != Kind::Tool && !matches!(ws, Workspace::Browser | Workspace::Looks) && !mod_dock {
             return;
         }
         let folder = self.open_mod().map(|m| m.folder.clone());
@@ -123,6 +129,7 @@ impl Studio {
         }
         if let Some(s) = h.app.state.as_mut()
             && !matches!(ws, Workspace::Browser | Workspace::Looks)
+            && ws != Workspace::Mod
             && h.tools_for != Some(ws)
         {
             // Leave the last workspace's selection, camera and layers with it; take this one's back.

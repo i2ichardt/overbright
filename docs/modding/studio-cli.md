@@ -204,7 +204,8 @@ The window's commands and the command line's are the same functions: the Runs li
 collision layer the window draws are read from the code the commands call (`ob_studio::runs`, `data`, `browser`,
 `collision_view`). A test (`crates/ob-studio-gui/src/studio/parity_tests.rs`) lists the window's workspaces, menu
 actions, menu commands and key table and fails when one has neither a counterpart here nor a reason to be
-window-only. What stays in the window only: the camera, layout and what is drawn (View, Frame, Reset camera), focus,
+window-only. The window's Repair, Convert and Edit report buttons run `pack repair`, `modpack convert` and
+`modpack report` themselves (`ob_studio::cli::run_for_window`), so their words are the command line's. What stays in the window only: the camera, layout and what is drawn (View, Frame, Reset camera), focus,
 areas, places and dialogs, the Test and Drive here buttons that start the game on the open mod (the tool has no
 game window), Undo and Redo (a command is one step of the same history, `history show`; an edit is taken back by
 the edit that reverses it), Save (a command's step is written at once), opening a mod (a command names `--mod`) and
