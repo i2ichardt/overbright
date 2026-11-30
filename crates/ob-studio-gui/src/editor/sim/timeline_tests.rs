@@ -2,7 +2,8 @@ use glam::Vec3;
 
 use super::super::cams::{self, CamMode, ChaseCars};
 use super::super::record::{Phase, Playback, Recording};
-use super::super::summary::tests::{findings, lines, race};
+use super::super::summary_tests::{findings, race};
+use ob_studio::runs::fixtures::lines;
 use super::*;
 
 fn done(rec: &Recording) -> Playback {

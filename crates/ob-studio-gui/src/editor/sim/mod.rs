@@ -13,7 +13,9 @@ pub use ob_studio::runs::library;
 pub mod panel;
 pub use ob_studio::runs::record;
 pub mod run;
-pub mod summary;
+pub use ob_studio::runs::findings as summary;
+#[cfg(test)]
+pub(crate) mod summary_tests;
 pub use ob_studio::runs::telemetry;
 pub mod timeline;
 

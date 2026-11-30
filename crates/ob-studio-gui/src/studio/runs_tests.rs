@@ -11,7 +11,7 @@ use super::shot::{frames, raw_input};
 use super::workspace::Workspace;
 use crate::editor::app::App;
 use crate::editor::sim::record::Recording;
-use crate::editor::sim::summary::tests::lines;
+use ob_studio::runs::fixtures::lines;
 use crate::editor::sim::{graphs, library, telemetry};
 use crate::testkit::Scratch;
 use crate::tools::map::{CustomRace, RaceKind};

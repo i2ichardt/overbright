@@ -16,6 +16,7 @@ pub(super) fn run(name: &str, line: &args::Line, m: &Mod) -> Done {
         "runs.list" => list(&dir),
         "runs.show" => with_run(line, &dir, "run", |n, rec| show(n, rec)),
         "runs.telemetry" => with_run(line, &dir, "run", |n, rec| telemetry(line, m, n, rec)),
+        "runs.findings" => findings(line, m, &dir),
         "runs.compare" => compare(line, &dir),
         "runs.check" => check(line, &dir),
         "runs.rename" => rename(line, &dir),
@@ -121,6 +122,81 @@ fn show(name: &str, rec: &Recording) -> Done {
         })).collect::<Vec<_>>(),
         "problems": problems.iter().map(|p| json!({
             "kind": kind_word(p.kind), "checkpoint": p.checkpoint, "cars": p.cars, "time": p.time, "text": p.text(),
+        })).collect::<Vec<_>>(),
+    });
+    Done { code: OK, text, doc }
+}
+
+/// `runs findings`: what went wrong over the runs named, with the window's code ([`crate::runs::findings`]).
+fn findings(line: &args::Line, m: &Mod, dir: &std::path::Path) -> Done {
+    use crate::runs::findings::{self as f, Context};
+    use ob_map::tools::map::format::PropEdit;
+    let names: Vec<&str> = arg(line, "runs").split(',').map(str::trim).filter(|n| !n.is_empty()).collect();
+    if names.is_empty() {
+        return fail(USAGE, "--runs: name a run".to_string());
+    }
+    let mut recs = Vec::new();
+    for n in &names {
+        match read(dir, n, "runs") {
+            Ok(r) => recs.push(r),
+            Err(d) => return d,
+        }
+    }
+    let map = crate::history::History::open_read(
+        &m.dir,
+        &m.edir,
+        crate::MOD_DOCS,
+        std::sync::Arc::new(crate::history::disk::Real),
+    )
+    .ok()
+    .and_then(|h| ob_map::tools::map::format::MapMod::parse(h.doc(ob_map::tools::map::store::FILE)?).ok());
+    let props: Vec<(String, glam::Vec3)> = map
+        .iter()
+        .flat_map(|d| d.props.iter())
+        .filter_map(|p| match p {
+            PropEdit::Add { id, solid, position, .. } => Some((format!("{solid} ({id})"), *position)),
+            PropEdit::Move { target, position, .. } => Some((format!("{} (moved)", target.solid), *position)),
+            PropEdit::Delete { .. } => None,
+        })
+        .collect();
+    let race_of = |rec: &Recording| {
+        let id = &rec.header.as_ref()?.race;
+        map.as_ref()?.races.iter().find(|r| &r.id == id)
+    };
+    let runs: Vec<f::RunFindings> = recs
+        .iter()
+        .map(|rec| f::run_findings(rec, &Context { props: &props, road: None, backward: race_of(rec).map(|r| r.backward) }))
+        .collect();
+    let groups = f::summarize(&runs);
+    let fix = |g: &f::Group| {
+        let race = race_of(recs.last()?)?;
+        (g.kind == f::Kind::AgainstRoute).then(|| crate::validate::Fix::Direction(!race.backward).label())
+    };
+    let mut text = Vec::new();
+    for g in &groups {
+        text.push(g.text.clone());
+        if let Some(l) = fix(g) {
+            text.push(format!("  fix: {l}"));
+        }
+        for i in g.items.iter().take(f::SHOWN) {
+            text.push(format!("  {}", f::item_text(i, runs.len())));
+        }
+        if g.items.len() > f::SHOWN {
+            text.push(format!("  and {} more", g.items.len() - f::SHOWN));
+        }
+    }
+    if groups.is_empty() {
+        text.push("Nothing went wrong".into());
+    }
+    let doc = json!({
+        "runs": names, "count": runs.len(),
+        "groups": groups.iter().map(|g| json!({
+            "kind": format!("{:?}", g.kind).split('(').next().unwrap_or_default().to_ascii_lowercase(),
+            "checkpoint": g.checkpoint, "text": g.text, "runs": g.runs, "of": g.of, "fix": fix(g),
+            "items": g.items.iter().map(|i| json!({
+                "seed": i.seed, "car": i.car, "time": i.time, "text": i.text,
+                "at": i.at.map(|p| [p.x, p.y, p.z]),
+            })).collect::<Vec<_>>(),
         })).collect::<Vec<_>>(),
     });
     Done { code: OK, text, doc }
