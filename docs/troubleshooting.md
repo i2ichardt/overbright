@@ -91,6 +91,30 @@ logs folder below. A game that was just closed shows nothing ([the game link](mo
 In portable mode (a `portable.txt` beside the programs) all of these are in the `data` folder beside the
 programs; `NFSU2_DATA_DIR` moves them too (docs/playing/platform-dirs.md).
 
+## No music
+
+The EA Trax songs, the score and the cut scenes' speech come from `SDATA/sdat.viv` in the game folder, or from
+the same files unpacked at the top of the game folder (a `pfdata` folder with `MusicSFx.mpf` and `MusicSFx.mus`,
+a `speech` folder), as some installs have them. Overbright looks where the original does: the archive in the
+game folder, then on Windows on the game disc (a CD drive or mounted disc image with `bin.dat` at its root, else
+the registry's `CD Drive`), then the loose folders; the names are found without regard to case.
+
+When the music stays silent:
+
+- The launcher's game check says "Ready, the music won't play" and its Details name what is missing (see "What
+  the game check says"); `game --check-game <folder>` prints the same.
+- The game's log (see "Where the logs are") has a `music:` line near the start: `music: from the game folder
+  (…)` or `music: from loose files in the game folder's pfdata folder (…)` with the size of `MusicSFx.mus` and its
+  number of streams when the music can play, `music: none will play: …` with the reason when it cannot, and
+  `music: first song started: …` once a song plays. A song or score piece that cannot start or decode has a
+  `music: … cannot play` or `not started` line.
+- The support file's music section lists every place looked at, each music file found with its size, and the
+  verdict.
+
+If the files are missing, copy the `SDATA` folder (or the `pfdata` and `speech` folders) from the game disc or a
+full install into the game folder. If they are there and the log says the music plays, check the menu's music
+volume (Audio options) and the sound device.
+
 ## The game's recent events
 
 The game keeps its last 256 events in memory: the start, the GPU adapters tried and the one chosen, the window
