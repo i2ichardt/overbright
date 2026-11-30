@@ -13,7 +13,7 @@
 use std::collections::{HashMap, HashSet};
 
 use glam::{Vec2, Vec3};
-use nfsu2::studio_api::world::{HIDDEN_FLAG, World, is_panorama};
+use ob_assets::world::{HIDDEN_FLAG, World, is_panorama};
 use ob_formats::formats::visibility::Visibility;
 
 use crate::session::Level;

@@ -12,7 +12,10 @@ build = "build.rs"
 # never depend on it, so egui is not in the game's dependency tree.
 [dependencies]
 # The game library, named only through its interface for Studio (`nfsu2::studio_api`), and its lower layers.
-nfsu2 = { path = "../..", default-features = false }
+ob-assets = { path = "../ob-assets" }
+ob-menus = { path = "../ob-menus" }
+ob-render = { path = "../ob-render" }
+ob-sim = { path = "../ob-sim" }
 ob-core = { path = "../ob-core" }
 ob-formats = { path = "../ob-formats" }
 ob-map = { path = "../ob-map" }
@@ -55,8 +58,8 @@ ab_glyph.workspace = true
 # package names them (a build of the workspace with `--features dev-harness`
 # turns it on here too).
 default = ["mimalloc"]
-mimalloc = ["nfsu2/mimalloc"]
-dev-harness = ["nfsu2/dev-harness", "ob-studio/dev-harness"]
+mimalloc = []
+dev-harness = ["ob-menus/dev-harness", "ob-studio/dev-harness"]
 
 [[bin]]
 name = "overbright-editor"

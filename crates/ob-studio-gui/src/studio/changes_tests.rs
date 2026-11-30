@@ -304,7 +304,7 @@ fn pad_walks_the_rows_and_picks_with_a() {
 #[test]
 fn the_editor_of_this_window_is_not_another_program() {
     use crate::tools::map::session::MapSession;
-    use nfsu2::studio_api::world::World;
+    use ob_assets::world::World;
     let dir = maps("own-lock");
     let folder = "harbour-edits";
     let (mdir, edir) = (dir.join(folder), store::editor_dir(&dir, folder));

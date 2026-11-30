@@ -728,7 +728,7 @@ pub struct OwnPack {
 /// The build a map mod's shared copy names in its provenance
 /// (`Overbright 0.5.0 (build …)`, as Studio writes it).
 pub fn share_build() -> String {
-    format!("Overbright {} (build {:016x})", env!("CARGO_PKG_VERSION"), crate::studio_api::build::BUILD_ID.0)
+    format!("Overbright {} (build {:016x})", env!("CARGO_PKG_VERSION"), crate::BUILD_ID.0)
 }
 
 /// A mod pack as the Mods page shows it.

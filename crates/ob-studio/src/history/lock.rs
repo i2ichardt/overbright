@@ -290,12 +290,12 @@ mod tests {
         assert_eq!(refused, 0, "a lock let go was still held by a program being started");
     }
 
-    /// The launcher's Dev and Mods pages read the lock without taking it (`nfsu2::studio_api::launcher::studio_seen`, which
+    /// The launcher's Dev and Mods pages read the lock without taking it (`ob_assets::studio_seen`, which
     /// cannot name this crate): its file names are these, and it sees a lock another process holds, with the note's
     /// holder, and a free lock once that process lets it go.
     #[test]
     fn the_launcher_sees_a_lock_held_by_another_process() {
-        use nfsu2::studio_api::launcher::studio_seen as seen;
+        use ob_assets::studio_seen as seen;
         assert_eq!((seen::LOCK, seen::OWNER, seen::STUDIO), (LOCK, OWNER, super::super::STUDIO));
         let s = ob_testkit::Scratch::new("studio-lock-launcher");
         let edir = s.path().join("drift-park").join(".editor");

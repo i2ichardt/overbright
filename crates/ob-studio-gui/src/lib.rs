@@ -1,15 +1,15 @@
 //! The desktop map editor (`overbright-editor`, docs/modding/map-editor.md), a
-//! leaf crate on the game library `nfsu2`. The editor keeps its module
-//! folder (`src/editor/`), and the library's modules it uses are imported
+//! leaf crate over the lower crates. The editor keeps its module
+//! folder (`src/editor/`), and the lower crates' modules it uses are imported
 //! here under their own names, so its `crate::…` paths read as before.
 
 pub mod editor;
 pub mod studio;
 
-// The game library through its one interface for Studio (`nfsu2::studio_api`;
-// scripts/checks/crate_layers.sh refuses any other `nfsu2::` path here), and
-// the lower layers through their own crates.
-use nfsu2::studio_api::{fog, render, sky, world};
+// The lower layers through their own crates (no dependency on the game library:
+// scripts/checks/crate_layers.sh refuses it).
+use ob_assets::{fog, world};
+use ob_render::{render, sky};
 use ob_core::{draw, platform};
 use ob_formats::formats;
 use ob_look as launch;
@@ -24,7 +24,8 @@ mod qol {
 /// The map data (ob-map) and the map editor's logic on a world.
 mod tools {
     pub mod map {
-        pub use nfsu2::studio_api::map::*;
+        pub use ob_menus::tools::map::assets;
+        pub use ob_assets::tools::map::edit;
         pub use ob_map::tools::map::format::*;
         pub use ob_map::tools::map::{collision, draw, link, ops, race, share, store};
         pub use ob_map::tools::map::format;
@@ -37,13 +38,17 @@ mod tools {
 #[cfg(test)]
 mod frontend {
     pub mod career {
-        pub use nfsu2::studio_api::career::CareerData;
+        pub use ob_menus::frontend::career::CareerData;
         pub use ob_map::frontend::career::*;
     }
 }
 
-// The test kit (crates/ob-testkit, docs/developing/testing.md), bound to the game
-// library.
+// The test kit (crates/ob-testkit, docs/developing/testing.md), bound to the
+// lower crates (its hooks name the paths `nfsu2::…`, here this crate's own).
+#[cfg(test)]
+extern crate self as nfsu2;
+#[cfg(test)]
+use ob_core::{fingerprint, game_fs};
 #[cfg(test)]
 mod testkit {
     #![allow(dead_code)]

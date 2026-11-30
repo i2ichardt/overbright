@@ -1,14 +1,14 @@
 //! Overbright Studio's operation layer, without a window (ARCHITECTURE.md, "Studio"): what Studio's window
 //! (crates/ob-studio-gui), its command-line tool and its MCP adapter share.
 //!
-//! It uses the game library only through [`nfsu2::studio_api`], its one interface for Studio, so the library can
-//! move its modules without touching Studio (`scripts/checks/crate_layers.sh` refuses any other `nfsu2::` path).
-
-pub use nfsu2::studio_api;
+//! It does not depend on the game library (`nfsu2`): it reads the game through the lower crates (ob-assets,
+//! ob-audio, ob-menus) and talks to a running test game through the programs, not a library link
+//! (`scripts/checks/crate_layers.sh` refuses the dependency).
 
 pub mod browse;
 pub mod browser;
 pub mod changes;
+pub mod chase_view;
 pub mod collision_view;
 pub mod create;
 pub mod data;
@@ -17,6 +17,7 @@ pub mod history;
 pub mod keys;
 pub mod looks;
 pub mod merge;
+pub mod player;
 pub mod registry;
 pub mod runs;
 pub mod session;

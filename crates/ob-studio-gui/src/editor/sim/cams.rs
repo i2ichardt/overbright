@@ -12,8 +12,10 @@ use glam::Vec3;
 use super::format::CarSample;
 use super::record::Recording;
 use crate::draw::camera::Camera;
-use nfsu2::studio_api::car::Car;
-use nfsu2::studio_api::chase::{CarState, ChaseCamera, DEFAULT_KIND, physics_car};
+use ob_assets::car::Car;
+use ob_sim::chase::ChaseCamera;
+use ob_sim::drive::CarState;
+use ob_studio::chase_view::{DEFAULT_KIND, physics_car};
 
 /// How the 3D camera rides with the chosen car.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]

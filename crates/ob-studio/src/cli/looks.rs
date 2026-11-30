@@ -65,7 +65,7 @@ fn open(line: &args::Line, env: &Env, m: &Mod) -> Result<Done, Done> {
     } else {
         None
     };
-    let none = crate::studio_api::world::World::default();
+    let none = ob_assets::world::World::default();
     let f = w.start(&looks, id, world.as_ref().unwrap_or(&none), blank).map_err(|e| fail(FAILED, e))?;
     let path = w.path(&f);
     let mut text =

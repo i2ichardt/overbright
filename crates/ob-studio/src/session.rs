@@ -12,8 +12,8 @@
 
 use glam::Vec3;
 
-use nfsu2::studio_api::map::edit;
-use nfsu2::studio_api::world::{World, face_key};
+use ob_assets::tools::map::edit;
+use ob_assets::world::{World, face_key};
 use ob_map::tools::map::format::{
     CollisionEdit, CustomRace, MAX_COLLISION, MAX_LAPS, MAX_TEXT, MapMod, PropEdit, Spot, check_laps, check_rotation, valid_id, valid_solid,
 };

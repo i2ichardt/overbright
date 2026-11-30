@@ -79,6 +79,8 @@ pub mod hud_mod;
 pub mod upscale;
 pub mod upscale_pack;
 pub mod obpack;
+// What the launcher sees of Studio (the write locks and the recent mod); the library re-exports it at `launcher::studio_seen`.
+pub mod studio_seen;
 pub mod tools {
     pub mod map;
 }

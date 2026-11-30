@@ -34,6 +34,7 @@ pub mod prof {
 
 pub mod platform {
     pub use ob_core::platform::*;
+    pub mod icon;
     pub mod monitor;
 }
 

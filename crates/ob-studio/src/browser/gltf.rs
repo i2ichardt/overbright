@@ -10,7 +10,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use nfsu2::studio_api::world::{HIDDEN_FLAG, Placement};
+use ob_assets::world::{HIDDEN_FLAG, Placement};
 use ob_formats::formats::solid::Solid;
 use ob_formats::formats::texture::Texture;
 use serde_json::{Value, json};

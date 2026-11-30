@@ -134,7 +134,7 @@ fn follow_camera_targets_the_chosen_car() {
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn chase_camera_rides_with_the_chosen_car() {
     let root = crate::testkit::game_root();
-    let car = nfsu2::studio_api::chase::physics_car(&root, "PEUGOT").unwrap();
+    let car = ob_studio::chase_view::physics_car(&root, "PEUGOT").unwrap();
     let rec = race(1, true, false);
     for (id, t) in [(0u32, 20.0f32), (2, 25.1)] {
         let cam = cams::chase(&rec, &car, id, t).unwrap();

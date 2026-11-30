@@ -13,8 +13,8 @@ use std::time::{Duration, Instant};
 use glam::{Vec2, Vec3};
 use serde_json::Value;
 
-use nfsu2::studio_api::map::assets::{GivenAssets, TrackInfo};
-use nfsu2::studio_api::world::World;
+use ob_menus::tools::map::assets::{GivenAssets, TrackInfo};
+use ob_assets::world::World;
 use ob_formats::formats::roads::{RoadNet, Segment};
 use ob_map::tools::map::format::{CustomRace, MapMod, RaceKind, Spot};
 use ob_map::tools::map::store;
@@ -768,7 +768,7 @@ fn lists_env() -> Env {
         world: Box::new(move |root, _| {
             let mut w = (looks_env().world)(root, "L4RA")?;
             w.solids = vec![solid("XC_CONE_01"), solid("XB_BARRIER_03"), solid("XS_SIGN_STOP")];
-            let place = |solid| nfsu2::studio_api::world::Placement {
+            let place = |solid| ob_assets::world::Placement {
                 solid,
                 low_solid: None,
                 mid_solid: None,
@@ -1020,7 +1020,7 @@ fn model_env() -> Env {
         world: Box::new(move |root, _| {
             let mut w = (looks_env().world)(root, "L4RA")?;
             w.solids = vec![solid.clone()];
-            let place = nfsu2::studio_api::world::Placement {
+            let place = ob_assets::world::Placement {
                 solid: 0,
                 low_solid: None,
                 mid_solid: None,

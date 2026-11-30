@@ -10,7 +10,7 @@
 use std::time::Instant;
 
 use egui::{Align2, Rect, Stroke, UiBuilder, pos2, vec2};
-use nfsu2::studio_api::render::Gpu;
+use ob_render::render::Gpu;
 use ob_look::lamp::Mark;
 
 use crate::draw::camera::Camera;

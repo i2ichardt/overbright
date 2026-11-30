@@ -6,12 +6,17 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use glam::Vec3;
-use nfsu2::studio_api::world::{World, parts_of};
+use ob_assets::world::{World, parts_of};
 use ob_asset_format::Rule;
 use ob_formats::formats::bundle::{self, id};
 use ob_formats::formats::scenery::{ScenerySection, parse_scenery_section};
 use ob_map::tools::map::format::{MapMod, PropEdit};
 use ob_studio::keys::{Guard, PlacementKey, base_placement, guard_holds};
+
+// The kit's hooks name the library's paths; here they are the lower crates' (`ob_testkit::bind!`).
+extern crate self as nfsu2;
+use ob_core::{fingerprint, game_fs, platform};
+use ob_formats::formats;
 
 mod testkit {
     #![allow(dead_code)]

@@ -376,13 +376,13 @@ fn walls_are_drawn_picked_and_removed_with_the_mouse() {
     crate::editor::props::delete_selection(&mut s);
     assert_eq!(s.session.undo.undo_label(), Some("Remove wall"));
     assert!(!wall_at(o.layer(&s)), "removed from the layer");
-    let key = nfsu2::studio_api::world::face_key(corners);
+    let key = ob_assets::world::face_key(corners);
     let listed = |s: &EditorState| {
         s.session
             .world
             .ground
             .listed_faces()
-            .any(|f| nfsu2::studio_api::world::face_key(&f.vertices[..f.corners.clamp(3, 4)]) == key)
+            .any(|f| ob_assets::world::face_key(&f.vertices[..f.corners.clamp(3, 4)]) == key)
     };
     assert!(!listed(&s), "removed from the game's collision");
     s.session.undo();

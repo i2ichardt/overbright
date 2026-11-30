@@ -2,7 +2,7 @@
 
 use super::*;
 use glam::Vec2;
-use nfsu2::studio_api::world::{Placement, World};
+use ob_assets::world::{Placement, World};
 use ob_map::tools::map::format::CustomRace;
 
 const PACK: &str = "my-map";
