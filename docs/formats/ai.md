@@ -1917,6 +1917,31 @@ Explore mode's and races' traffic. Verified except where noted.
   a traffic controller (kind 3) is 10 m, not 1.5 m (0x7E8D94, the
   racers'): applied in the clone's path keep (`REPLAN`) since 2026-11-19. The draw
   is on the lane's walk stream (docs/original/rng.md).
+* **Placement lane and the first think** (2026-11-27, #304; verified in the
+  asm 0x42C950..0x42CA9C unless noted): 0x42C950(car, point, 0, lane, cap,
+  speed, 0) takes the point's record ([0x88A334 + 4·(point +0x0C & 0x7FF)]),
+  the lane offset **0x5E2DB0**(ECX = the point, the lane) (a float; its role
+  is **inferred** from this one use), the direction +1.0 for lanes 2–5 and
+  −1.0 (lane − 4) for 6–9, sets the controller's point (vt+0x18) and lane
+  (vt+0x20), +0x10 = forward, +0x799 = 9 / 4 / 0 / −1 by 0x89E7F4,
+  +0x79C = the cap, +0x7A0 / +0x7A4, the action (0x42AA20(7), 8 with a
+  teleporter), then 0x5FBEE0(record, point, speed, 0, direction, 0, 0, lane
+  offset), 0x5ECF30(0, 0) and the TrafficMover (0x5F46B0(2)). So the car is
+  placed on the drawn lane's line and its controller lane is that lane.
+  **Observed** under Wine (drag on Bayview Bridge, the six fixed-1/60 boots of
+  `racer-traffic-217`, `trafh_afterplace.py`): at the drag road's split
+  (record id 1's point 26, (241.3, 591.0), into id 2 with lanes 4–5 and id 3
+  with lanes 2–3), cars re-placed there at about 30 s stand on any of the four
+  lane lines but read controller lane 4 (14 of 16; 5 the rest) from the first
+  sample after the placement (≤ 0.08 s), so the first think already moved
+  them to the walk's lane; one placed on lane 3's line swerves 63° right onto
+  lane 4 and back (heading 143.9 → 80.4 → 174 → 142.6 within 1.7 s) at 20.1
+  m/s without touching the barrier. The clone's walk takes the same record
+  (id 2, lane 4 by 0x415B70) and its cars swerve alike for the first 0.4 s,
+  but hold full lock about 0.3 s longer and run into the right barrier
+  (`docs/notes/parity/traffic-stops-304.md`); why the original's steering
+  unwinds earlier there (the path its first think builds, or the steering
+  ramp on the TrafficMover) is **open**.
 * **Think** (verified): the traffic controller's update (slot +0x0C,
   0x429D90) runs for a traffic car (car +0x14 → +4 = 3) only on world
   updates where the update counter 0x7FB724 (++ in 0x57A170) modulo twice

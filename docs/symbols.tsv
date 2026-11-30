@@ -3950,3 +3950,6 @@ CarDriver_t+0x1D9	struct-field	CarDriver_t.keep_path	0x420D40 keeps the path's f
 0x41A090	function	AIWalk_TurnsFull	0x41EE20 with five turns registered already (not traced)	inferred	formats/ai.md (Corner apex)
 0x784A48	vtable	FuturePoint_vtable	forward FuturePoint class (0x411B50)	verified	formats/ai.md (Corner apex)
 0x784AA0	vtable	FuturePointB_vtable	backward FuturePoint class (0x411B50)	verified	formats/ai.md (Corner apex)
+0x5E2DB0	function	RoutePoint_LaneOffset	ECX = a control point, arg the lane (2–9): a float that 0x42C950 hands 0x5FBEE0 as the placed car's lateral offset (role inferred from that one caller)	inferred	formats/ai.md (Placement lane and the first think)
+0x7839B0	const	k_AILookTime	driver look-ahead seconds per mode 0–6: 0.55, 0.4, 0.35, 0.55, 0.9, 0.4, 0 (0x415F80; mode 3 the TrafficMover, 4 traffic on the MeloMvr)	verified	formats/ai.md (Look-ahead point)
+0x7839CC	const	k_AILookLeast	driver look-ahead least metres per mode 0–6: 15, 15, 15, 5, 9, 15, 0 (0x415F80)	verified	formats/ai.md (Look-ahead point)
