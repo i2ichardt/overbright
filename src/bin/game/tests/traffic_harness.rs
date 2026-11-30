@@ -177,7 +177,25 @@ impl Table {
                     stopped: c.stopped,
                     active: c.active,
                     brake: c.state.brake_lights(false),
-                    note: entries_note(i),
+                    note: if std::env::var("TRAFH_PLAN").is_ok() {
+                        // `TRAFH_PLAN=1`: the driver's steering, the plan's
+                        // target speed and first points, and the walk.
+                        format!(
+                            "st={:.1} v*={:.1} p={} w={}",
+                            c.controls.steer_degrees,
+                            c.plan.as_ref().map_or(f32::NAN, |p| p.1),
+                            c.plan.as_ref().map_or(String::new(), |p| p
+                                .0
+                                .iter()
+                                .take(6)
+                                .map(|q| format!("{:.1},{:.1}", q.x, q.y))
+                                .collect::<Vec<_>>()
+                                .join(";")),
+                            l.map_or(String::new(), |l| l.walk_desc())
+                        )
+                    } else {
+                        entries_note(i)
+                    },
                 },
             );
         }
