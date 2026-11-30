@@ -273,6 +273,63 @@ mod tests {
 
     #[test]
     #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
+    /// The Bayview Bridge drag's split (Routes4201F: record id 1's point 26
+    /// into id 2, lanes 4–5): a car placed on lane 2 there moves to lane 4
+    /// at its first think, which plans afresh (`drop_kept`) from the car's
+    /// offset off lane 4; the first point (id 2's point 1) keeps that offset
+    /// (0x415B70 with an empty path) and 0x40FC80 holds it within lane 4's
+    /// room less 1 m and the car's half width (0x41D530). Under Wine the
+    /// original's cars there show their first path point at (240.0–240.1,
+    /// 595.0–595.2) (#304, `TRAFH_NAT_PLAN`); before the fix the clone's lay
+    /// 2.6 m to the right, at (241.5, 597.1), and its cars ran into the
+    /// barrier.
+    fn split_first_point_holds_the_room() {
+        let path = crate::testkit::game_root().join("TRACKS/ROUTESL4RB/Routes4201F.bin");
+        let f = RouteFile::parse(&std::fs::read(path).expect("reading the game's data file"));
+        let record = f.records.iter().position(|r| r.id == 1).expect("record id 1");
+        let start = Step { record, cp: 26, backward: false, lane: 2 };
+        let mut t = TrafficLane {
+            steps: VecDeque::from([start]),
+            rng: GameRng(5),
+            obey: None,
+            avoid: None,
+            roomed: 0,
+            took_avoid: false,
+            behind: None,
+            kept: Vec::new(),
+            heading: None,
+            walked: 0.0,
+            last_turn: -99_999.0,
+            turned: None,
+            lead: (0, 0.0),
+            xs: VecDeque::new(),
+            drag: true,
+        };
+        t.extend(&f, ENTRY_REACH);
+        t.roomed = t.steps.len();
+        let dir = f.direction(record, 26, false);
+        let p = plan::point(&f, start, 0.0) - (dir * 2.0).extend(0.0);
+        t.update(&f, p, 20.1).expect("a path");
+        t.drop_kept();
+        let own = Other {
+            position: p.truncate(),
+            z: p.z,
+            velocity: dir * 20.1,
+            forward: dir,
+            half: Vec2::new(2.2, 0.9),
+            traffic: Some(0),
+            human: false,
+            id: 0,
+        };
+        let mut x = Crossings::new(&f, 1);
+        let (path, _) = t.think(&f, 0, p, 20.1, &own, &mut x, &[], &mut GameRng(1)).expect("a path");
+        assert_eq!(t.steps[0].lane, 4, "the lane check moves the car to lane 4");
+        let first = path[0].truncate();
+        assert!(first.distance(Vec2::new(240.05, 595.1)) < 0.3, "{first}");
+    }
+
+    #[test]
+    #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
     /// The stage-4 drag S4_H_DRAG_15 (track 4213 backward,
     /// ROUTESL4RB/Routes4213B) has no race-record point the drag fill
     /// 0x42E4A0 can take (0x417C60: a point with flag bit 25 or 26 on a

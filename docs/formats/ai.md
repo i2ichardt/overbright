@@ -1970,10 +1970,29 @@ Explore mode's and races' traffic. Verified except where noted.
   lane 4 and back (heading 143.9 → 80.4 → 174 → 142.6 within 1.7 s) at 20.1
   m/s without touching the barrier. The clone's walk takes the same record
   (id 2, lane 4 by 0x415B70) and its cars swerve alike for the first 0.4 s,
-  but hold full lock about 0.3 s longer and run into the right barrier
-  (`docs/notes/parity/traffic-stops-304.md`); why the original's steering
-  unwinds earlier there (the path its first think builds, or the steering
-  ramp on the TrafficMover) is **open**.
+  but held full lock about 0.3 s longer and ran into the right barrier.
+  **Resolved** (2026-11-28, #304; `docs/notes/parity/traffic-stops-304.md`):
+  the original's driver path there (car +0x30: path +0x10, look-ahead point
+  +0x224, steering +0x1E0; read by `TRAFH_NAT_PLAN=1`) starts at (240.0–240.1,
+  595.0–595.2) in all its re-placed cars, 1.0–1.2 m inside lane 4's left room
+  bound (id 2's point 1: −3.09 m off lane 4), the clone's at (241.5, 597.1),
+  2.6 m to the right, so its look-ahead point lay further right. Three
+  differences, each traced: 0x41D530's margin is 1 m plus the car's own road
+  entry +0x08, its half width (asm 0x41D5EB–0x41D60F; the clone took 1 m);
+  0x415B70 with an empty path moves the lane but keeps the offset (asm
+  0x415CE3–0x415CE7 → 0x415CC7; the clone carried it by the two lanes'
+  offsets at a point that lacks the old lane, which put it on the wrong
+  side), and with points it sets the offset to 0x4123C0(the path's last
+  point, the new lane) plus the old one (0x415CDD–0x415D3E); and the first
+  think plans afresh on the lane its lane check left (observed: the first
+  path every re-placed car shows starts at its offset off lane 4; 0x42C950
+  calls no path builder). The clone's first point now lands on the
+  original's (`split_first_point_holds_the_room`); stops for good at the
+  split 0.28 a race against the original's 0.25 (16 boots), 0.56 before.
+  Still different: the original's cars read lane 4 from their first sample
+  (≤ 0.12 s after the placement), the clone's keep the placement's lane
+  until their first think (up to 0.57 s); what the original's driver steers
+  by before that think is **inferred**.
 * **Think** (verified): the traffic controller's update (slot +0x0C,
   0x429D90) runs for a traffic car (car +0x14 → +4 = 3) only on world
   updates where the update counter 0x7FB724 (++ in 0x57A170) modulo twice
@@ -2106,8 +2125,10 @@ Explore mode's and races' traffic. Verified except where noted.
   towards the record's offset by rate × the point's segment (0x40FC80),
   then held within the point's lane room less the margin (0x40FC80: low
   = room +0x18 (lane 0) / +0x14 + 4·lane (2–5), high = +0x2C / +0x28 +
-  4·lane, 0 for other lanes; margin = 1 m + the walk's +0x10 +
-  0x30·(+0x308), the car's own entry +0x08 (see Road entries), 0; outside the race modes that
+  4·lane, 0 for other lanes; margin = 1 m + the planner's +0x10 +
+  0x30·(+0x308), the car's own entry +0x08 (see Road entries: its half
+  extent across, the car's half width; verified, asm 0x41D5EB–0x41D60F;
+  the clone took 0 until #304), 0; outside the race modes that
   average crossed bounds, low = min(low + margin, 0) and high = max(high
   − margin, 0)). Only 0x41FD50 writes the rooms, from 0x428030, which
   for a traffic car runs only in the placement (0x42C950 has no direct call to 0x42A190 or 0x42A360 in the disassembly; that chain is not traced): the last point's from its slots +0x0C / +0x10 (forward
@@ -2117,7 +2138,11 @@ Explore mode's and races' traffic. Verified except where noted.
   also limits each by the next (decoded as a loop, see Room pass; not
   applied). Points the walk adds later keep the ctor's 0 (0x40AD20), so
   there the offset is held to 0 — the lane's centre. Where 0x415B70
-  changes the lane the offset carries over by the lanes' difference.
+  changes the lane (the point's record lacks it: k = 1..3, the lane above
+  first) the offset becomes 0x4123C0(the path's last point, the new lane)
+  — that point's lateral off the new lane at this walk point — plus the
+  old offset; on the path's first point (count 0) it stays as it is
+  (verified 2026-11-28, asm 0x415CC7–0x415D3E).
   Clone: `TrafficLane::update` (`room`, `LANE_MARGIN`; the steps the
   placement's walk built carry room).
   **Kept front** (2026-11-04): with the driver's +0x1D9 set (observed 1 for every

@@ -12,7 +12,6 @@ ai.route.locate	inferred	docs/formats.md,docs/notes/parity/world-systems-parity.
 ai.route.node_edges	inferred	docs/formats.md,docs/notes/parity/world-systems-parity.md	edges themselves (+0x18 / +0x2C, inferred as the half widths).
 ai.route.node_edges-2	inferred	docs/formats.md,docs/notes/parity/world-systems-parity.md	(inferred; same half widths, as `..last.clone()` keeps them).
 ai.traffic.ENTRY_REACH	inferred	docs/formats.md	the cap of 15 entries are not ported (inferred: the clone's pools
-ai.traffic.LANE_MARGIN	open	docs/formats.md,docs/notes/parity/world-systems-parity.md	float (open, taken as 0).
 ai.traffic.box_ahead-2	inferred	docs/formats.md	box (its body +0xE0 / +0xF0) is taken as its hull's (inferred).
 ai.traffic.entries	inferred	docs/formats.md	free roam, inferred for races).
 ai.traffic.half_box	inferred	docs/formats.md,docs/notes/parity/world-systems-parity.md	its +0x58 taken as 0, inferred — plus the object's distance along

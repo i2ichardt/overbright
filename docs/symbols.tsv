@@ -32,20 +32,20 @@ address	kind	name	description	confidence	doc_ref
 0x4140E0	function	AI_IgnoreCrossing	drops crossing car at intersection	verified	formats.md:7346
 0x4146C0	function	AI_LaneWindow	lane window test	verified	formats.md:7353
 0x415130	function	AIRoute_WalkDistance	the placers' route search by distance (a branching search over a 20-entry ring; argument 6 picks the racing-line test, bit 11 and low nibble)	verified	formats.md (Traffic: Placer search)
-0x415B70	function	AIRoute_LaneAtPoint	lane a path keeps at a control point	verified	formats.md:7387
-0x415F80	function	AIDriver_LookAhead	look-ahead point	verified	formats.md:6701
+0x415B70	function	AIRoute_LaneAtPoint	lane a path keeps at a control point; on a change the offset becomes the last path point's lateral off the new lane plus the old (kept on the first point)	verified	formats/ai.md (Traffic, Path)
+0x415F80	function	AIDriver_LookAhead	look-ahead point (driver +0x224 / +0x228, from 0x415630 on the path at driver +0x10)	verified	formats/ai.md (Look-ahead point)
 0x416BB0	function	PlayerSteering_Update	player steering	verified	formats.md:2312
 0x418110	function	Traffic_SpawnPointOK	refuses placement point near players	verified	formats.md:7760
 0x418240	function	Traffic_Spacing	traffic spacing	verified	formats.md:7704
 0x4198C0	function	AIRoute_NearestNode	nearest route node	verified	formats.md:8027
 0x41AF90	function	GPS_Walk	walk along GPS route	verified	formats.md:8528
 0x41D160	function	AIPath_Reset	path rebuild start	inferred	formats.md:7447
-0x41D530	function	AIPath_Build	builds the AI path from the walk: an empty path starts at the road entry +0x28 (nearest walk point) + 1	verified	formats.md (Traffic, Path)
+0x41D530	function	AIPath_Build	builds the AI path from the walk: an empty path starts at the road entry +0x28 (nearest walk point) + 1; room margin = the argument + the own road entry's +0x08 (half width)	verified	formats.md (Traffic, Path)
 0x41D720	function	AIPath_ShiftLateral	shift path laterally (drag lane change)	verified	formats.md:8411
 0x41EC20	function	AIRoute_NextPoint	next control point	verified	formats.md:6849
 0x41FD50	function	AIRoute_SetLaneRoom	writes lane rooms	verified	formats.md:7457
 0x420D40	function	AIAction_FollowLanePath	AI/traffic lane-path follower kept between frames (from 0x42B340)	inferred	formats.md:7017
-0x421030	function	AIDriver_Update	per-driver update with frame dt	verified	formats.md:6655
+0x421030	function	AIDriver_Update	per-driver update with frame dt; the front-wheel angle to +0x1E0 (i16, degrees × 65536 / 360, 0x42201C)	verified	formats/ai.md (Steering)
 0x422220	function	AIRoute_Walk	route walk per control point	verified	formats.md:6849
 0x423C30	function	AIAction_Ctor500	AI action ctor (priority 500, timeout 5 s)	inferred	formats.md:7028
 0x424CB0	function	AIAction_TrafficAvoid_Update	traffic avoid update	verified	formats.md:7338

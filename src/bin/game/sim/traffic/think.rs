@@ -337,6 +337,11 @@ fn traffic_place_pass(
             let speed = c.mover.map_or(0.0, |m| m.speed);
             let position = c.state.position;
             c.plan = c.lane.as_mut().and_then(|l| l.update(&t.routes, position, speed));
+            // The first think plans afresh, on the lane its lane check
+            // leaves (`TrafficLane::drop_kept`, observed).
+            if let Some(l) = c.lane.as_mut() {
+                l.drop_kept();
+            }
         }
         if failed && let Some((lane, plan, _, _)) = was {
             // 0x42FAAB → 0x4020D0: paused and inactive, mode 0; the walk
