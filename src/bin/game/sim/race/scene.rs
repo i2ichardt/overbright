@@ -11,11 +11,11 @@ use crate::*;
 pub(crate) fn scene_cars(
     d: &mut Drive,
     race: &mut Race,
-    scene: &nfsu2::shop_scene::Scene,
+    scene: &ob_sim::shop_scene::Scene,
     origin: glam::Mat4,
     from: f32,
     frame: f32,
-    phases: &[[nfsu2::drive::WheelState; 4]],
+    phases: &[[ob_sim::drive::WheelState; 4]],
 ) {
     let pose = |n: usize, frame: f32| {
         let (at, rot) = scene.racer(n, frame)?;
@@ -23,7 +23,7 @@ pub(crate) fn scene_cars(
         let forward = origin.transform_vector3(rot * Vec3::X);
         Some((world, forward.y.atan2(forward.x)))
     };
-    let place = |state: &mut CarState, car: &Car, slot: usize, phases: &[nfsu2::drive::WheelState; 4]| {
+    let place = |state: &mut CarState, car: &Car, slot: usize, phases: &[ob_sim::drive::WheelState; 4]| {
         let Some((at, heading)) = pose(slot, frame) else { return false };
         let placed = CarState::placed(&car.car_type, &d.world, Vec3::new(at.x, at.y, d.world.grid_height(at)), heading);
         state.position = placed.position;
@@ -31,7 +31,7 @@ pub(crate) fn scene_cars(
         // Keep the existing scene-pose approximation, but do not reset the
         // car/wheel state on every moving key. The velocity comes from two
         // scene samples, avoiding the initial teleport from the start grid.
-        let dt = (frame - from) / nfsu2::shop_scene::FPS;
+        let dt = (frame - from) / ob_assets::world::SCENE_FPS;
         let old_pose = pose(slot, from).filter(|_| dt > 0.0);
         state.velocity = old_pose.map_or(Vec3::ZERO, |(old, _)| (at - old) / dt);
         let spin = Vec3::Z
@@ -69,7 +69,7 @@ pub(crate) fn scene_cars(
 
 /// The race start scene's cars on their NIS movers (mode 5, verified chain
 /// 0x439240 -> 0x4309D0 -> 0x5A40B0, then 0x5AB3D0 in the world step; see
-/// `nfsu2::drive::nis`): each racer whose grid slot has a `ZPM_Car<n>`
+/// `ob_sim::drive::nis`): each racer whose grid slot has a `ZPM_Car<n>`
 /// gets the channel's x / y through the scene origin and the turned forward
 /// axis' 16-bit heading as its target, and its mover drives the body there
 /// physically (target velocity / impulses, suspension, authored burnout
@@ -78,14 +78,14 @@ pub(crate) fn scene_cars(
 pub(crate) fn scene_movers(
     d: &mut Drive,
     race: &mut Race,
-    scene: &nfsu2::shop_scene::Scene,
+    scene: &ob_sim::shop_scene::Scene,
     origin: glam::Mat4,
     frame: f32,
     dt: f32,
-    kinematics: &[nfsu2::drive::nis::Kinematics],
+    kinematics: &[ob_sim::drive::nis::Kinematics],
 ) {
     let world = &d.world;
-    let drive = |state: &mut CarState, car: &Car, slot: usize, k: &nfsu2::drive::nis::Kinematics| {
+    let drive = |state: &mut CarState, car: &Car, slot: usize, k: &ob_sim::drive::nis::Kinematics| {
         if scene.racer(slot, frame).is_none() {
             return false;
         }
@@ -117,8 +117,8 @@ pub(crate) fn scene_movers(
 pub(crate) fn scene_mover_step(
     state: &mut CarState,
     car: &Car,
-    world: &nfsu2::world::World,
-    scene: &nfsu2::shop_scene::Scene,
+    world: &ob_assets::world::World,
+    scene: &ob_sim::shop_scene::Scene,
     origin: glam::Mat4,
     slot: usize,
     frame: f32,
@@ -130,16 +130,16 @@ pub(crate) fn scene_mover_step(
         // A scene at the display's rate (the shops' drive-in / drive-out):
         // the steps of a 30 fps run on the scene's own schedule
         // (`nis::ScenePace`), however the world's updates slice the time.
-        let mut pace = mover.pace.unwrap_or_else(|| nfsu2::drive::nis::ScenePace::new(frame - dt * nfsu2::shop_scene::FPS, state));
+        let mut pace = mover.pace.unwrap_or_else(|| ob_sim::drive::nis::ScenePace::new(frame - dt * ob_assets::world::SCENE_FPS, state));
         pace.advance(dt);
         while let Some((step, at_frame)) = pace.due() {
             let first = mover.count == 0;
-            pace.before = nfsu2::interpolate::CarPose::of(state);
+            pace.before = ob_sim::interpolate::CarPose::of(state);
             mover_step(state, car, world, scene, origin, slot, at_frame, step, &mut mover);
             // The first step places the car (a teleport): nothing to draw
             // it from.
             if first {
-                pace.before = nfsu2::interpolate::CarPose::of(state);
+                pace.before = ob_sim::interpolate::CarPose::of(state);
             }
         }
         mover.pace = Some(pace);
@@ -149,7 +149,7 @@ pub(crate) fn scene_mover_step(
     // The mover runs on scene frames (`nis::SCENE_FRAME`); in game the
     // limiter already makes every frame one.
     mover.elapsed += dt;
-    if mover.count > 0 && mover.elapsed < nfsu2::drive::nis::SCENE_FRAME * 0.999 {
+    if mover.count > 0 && mover.elapsed < ob_sim::drive::nis::SCENE_FRAME * 0.999 {
         state.nis = Some(mover);
         return true;
     }
@@ -165,21 +165,21 @@ pub(crate) fn scene_mover_step(
 fn mover_step(
     state: &mut CarState,
     car: &Car,
-    world: &nfsu2::world::World,
-    scene: &nfsu2::shop_scene::Scene,
+    world: &ob_assets::world::World,
+    scene: &ob_sim::shop_scene::Scene,
     origin: glam::Mat4,
     slot: usize,
     frame: f32,
     step: f32,
-    mover: &mut nfsu2::drive::nis::NisMover,
+    mover: &mut ob_sim::drive::nis::NisMover,
 ) {
     let (at, rot) = scene.car_at(slot, frame.min(scene.length));
     let at = origin.transform_point3(at).truncate();
     let forward = origin.transform_vector3(rot * Vec3::X);
-    let heading = nfsu2::ai::driver::angle16(forward.x, forward.y);
+    let heading = ob_sim::ai::driver::angle16(forward.x, forward.y);
     mover.set_target(state, car, world, at, heading, step);
-    let controls = nfsu2::shop_scene::wheels::controls(&scene.wheel_events, slot, frame);
-    mover.nitro = nfsu2::shop_scene::wheels::effect(&scene.wheel_events, slot, 10, frame);
+    let controls = ob_sim::shop_scene::wheels::controls(&scene.wheel_events, slot, frame);
+    mover.nitro = ob_sim::shop_scene::wheels::effect(&scene.wheel_events, slot, 10, frame);
     state.step_nis(car, world, mover, controls, step);
     if debug_env().nis_probe {
         let w = |i: usize| {
@@ -210,17 +210,17 @@ fn mover_step(
 pub(crate) fn scene_wheels(
     state: &mut CarState,
     car: &Car,
-    scene: &nfsu2::shop_scene::Scene,
+    scene: &ob_sim::shop_scene::Scene,
     slot: usize,
     from: f32,
     frame: f32,
 ) {
     let speed = state.speed();
-    let dt = ((frame - from) / nfsu2::shop_scene::FPS).max(0.0);
+    let dt = ((frame - from) / ob_assets::world::SCENE_FPS).max(0.0);
     let heading = state.heading();
     let steer = state.steer_angle();
     for (i, (wheel, spec)) in state.wheels.iter_mut().zip(&car.car_type.wheels).enumerate() {
-        let (spin, roll) = nfsu2::shop_scene::wheels::motion(
+        let (spin, roll) = ob_sim::shop_scene::wheels::motion(
             &scene.wheel_events,
             slot,
             from,
@@ -253,12 +253,12 @@ pub(crate) fn scene_wheels(
 
 /// A shop scene playing (`Game::shop_scene_frame`).
 pub(crate) struct ShopRun {
-    pub(crate) audio: nfsu2::shop_scene::audio::Run,
+    pub(crate) audio: ob_sim::shop_scene::audio::Run,
     /// Player channel slot (ending entry +6 on a win, +7 on a loss).
     pub(crate) car_slot: usize,
     /// AI winner bound beside the player; independent of replay ownership.
     pub(crate) companion: Option<SceneCar>,
-    pub(crate) scene: nfsu2::shop_scene::Scene,
+    pub(crate) scene: ob_sim::shop_scene::Scene,
     /// The shop (none for the career's start scene).
     pub(crate) shop: Option<usize>,
     /// The scene's space in the world.
@@ -270,7 +270,7 @@ pub(crate) struct ShopRun {
     /// The shop's world trigger (0x827ED4).
     pub(crate) key: u32,
     /// The scene's camera track (`Scene::camera_track`).
-    pub(crate) camera: Option<nfsu2::formats::camera_tracks::CameraTrack>,
+    pub(crate) camera: Option<ob_formats::formats::camera_tracks::CameraTrack>,
 }
 
 /// A scene-owned snapshot keeps the exact race car's fitted art/handling,
@@ -293,8 +293,8 @@ impl SceneCar {
         Self { car: rival.car.clone(), state, slot: 0, id: CarId::new(), rival: 0 }
     }
 
-    pub(crate) fn frame(&mut self, scene: &nfsu2::shop_scene::Scene, origin: glam::Mat4, from: f32, frame: f32) {
-        let dt = (frame - from) / nfsu2::shop_scene::FPS;
+    pub(crate) fn frame(&mut self, scene: &ob_sim::shop_scene::Scene, origin: glam::Mat4, from: f32, frame: f32) {
+        let dt = (frame - from) / ob_assets::world::SCENE_FPS;
         let sample = self.state.begin_world_update(dt);
         let (p, q) = scene.car_at(self.slot, frame.min(scene.length));
         let (_, turn, _) = origin.to_scale_rotation_translation();
@@ -340,7 +340,7 @@ impl ShopRun {
 /// A race start scene's characters playing (`Game::scene_crowd`).
 pub(crate) struct SceneCrowd {
     /// Shared with the skinning job on a render thread.
-    pub(crate) set: std::sync::Arc<nfsu2::character::SceneCharacters>,
+    pub(crate) set: std::sync::Arc<ob_assets::character::SceneCharacters>,
     pub(crate) origin: glam::Mat4,
     /// Scene frames so far (30 a second).
     pub(crate) frame: f32,
@@ -357,10 +357,10 @@ impl SceneCrowd {
     /// A scene's characters from their first frame, each put on the
     /// ground at once (0x437BE0 runs the ground step on its set-up).
     pub(crate) fn new(
-        set: std::sync::Arc<nfsu2::character::SceneCharacters>,
+        set: std::sync::Arc<ob_assets::character::SceneCharacters>,
         origin: glam::Mat4,
         length: f32,
-        world: &nfsu2::world::World,
+        world: &ob_assets::world::World,
     ) -> SceneCrowd {
         let mut c = SceneCrowd { set, origin, frame: 0.0, length, id: DrawId::new(), lifts: Vec::new() };
         c.settle(world, 1.0);
@@ -368,9 +368,9 @@ impl SceneCrowd {
     }
 
     /// Advance `dt` seconds and put each character on the ground again.
-    pub(crate) fn advance(&mut self, dt: f32, world: &nfsu2::world::World) {
-        self.frame += dt * nfsu2::shop_scene::FPS;
-        self.settle(world, dt * nfsu2::shop_scene::FPS);
+    pub(crate) fn advance(&mut self, dt: f32, world: &ob_assets::world::World) {
+        self.frame += dt * ob_assets::world::SCENE_FPS;
+        self.settle(world, dt * ob_assets::world::SCENE_FPS);
     }
 
     /// The character update's ground step (0x436050, a skinned character
@@ -380,12 +380,12 @@ impl SceneCrowd {
     /// first is kept as is and later ones are blended in
     /// (`character::filter_ground`, `frames` scene frames since the last),
     /// and the world matrix's height becomes that ground + 0.05.
-    pub(crate) fn settle(&mut self, world: &nfsu2::world::World, frames: f32) {
-        let t = self.frame / nfsu2::shop_scene::FPS;
+    pub(crate) fn settle(&mut self, world: &ob_assets::world::World, frames: f32) {
+        let t = self.frame / ob_assets::world::SCENE_FPS;
         self.lifts.resize(self.set.instances.len(), None);
         for (i, p) in self.set.ground_probe(t, self.origin, &self.lifts).into_iter().enumerate() {
             if let Some(g) = p.and_then(|p| world.grid_ground(p)) {
-                self.lifts[i] = Some(nfsu2::character::filter_ground(self.lifts[i], g, frames));
+                self.lifts[i] = Some(ob_assets::character::filter_ground(self.lifts[i], g, frames));
             }
         }
     }

@@ -130,15 +130,15 @@ pub(in crate::drive) struct CarPair {
 /// game's generator, 0x5FF557).
 #[derive(Clone, Default)]
 pub struct CarField {
-    pub(in crate::drive) pairs: crate::fxhash::FxHashMap<(usize, usize), CarPair>,
-    pub rng: crate::opponents::GameRng,
+    pub(in crate::drive) pairs: ob_core::fxhash::FxHashMap<(usize, usize), CarPair>,
+    pub rng: ob_core::game_rng::GameRng,
     /// Who sat at each index of the last slice (see [`CarField::bind`]).
     ids: Vec<u64>,
 }
 
 impl CarField {
     pub fn new(seed: u32) -> CarField {
-        CarField { pairs: Default::default(), rng: crate::opponents::GameRng(seed), ids: Vec::new() }
+        CarField { pairs: Default::default(), rng: ob_core::game_rng::GameRng(seed), ids: Vec::new() }
     }
 
     /// Names the cars of the coming slice (`ids`, one per index, each

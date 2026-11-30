@@ -15,11 +15,11 @@ pub(crate) use scene::*;
 /// upgrade presets (0x34A31), the rating bounds (0x34A32) and every car
 /// type's scaled rating.
 pub(crate) struct AiData {
-    pub(crate) tuning: nfsu2::ai::route::AiTuning,
-    pub(crate) presets: nfsu2::ai::route::Presets,
-    pub(crate) bounds: nfsu2::opponents::Bounds,
+    pub(crate) tuning: ob_sim::ai::route::AiTuning,
+    pub(crate) presets: ob_sim::ai::route::Presets,
+    pub(crate) bounds: ob_sim::opponents::Bounds,
     /// The racers' top speed and acceleration by class (0x34A33).
-    pub(crate) curves: Option<nfsu2::ai::route::ClassCurves>,
+    pub(crate) curves: Option<ob_sim::ai::route::ClassCurves>,
 }
 
 /// A race in progress.
@@ -52,7 +52,7 @@ pub(crate) struct Race {
     /// rivals), re-sorted each frame, and the reference lap the gaps are
     /// read through (+0xC34).
     pub(crate) order: Vec<usize>,
-    pub(crate) reference: nfsu2::standings::LapReference,
+    pub(crate) reference: ob_sim::standings::LapReference,
     /// A drag race (its racers drop out when their engine blows).
     pub(crate) drag: bool,
     /// The track's start gap for the race's direction (track +0xF8 +
@@ -84,7 +84,7 @@ pub(crate) struct Race {
     pub(crate) catch_up_difficulty: Option<usize>,
     /// The human's line-speed mean (player +0xA0, 0x579F30(10)) and its
     /// one-second timer (+0xA4), pushed by the player update at 0x602842.
-    pub(crate) human_line: nfsu2::ai::driver::RunningMean,
+    pub(crate) human_line: ob_sim::ai::driver::RunningMean,
     pub(crate) human_line_timer: f32,
     /// Its start scene started it (`Game::race_start_scene`).
     pub(crate) scene_start: bool,
@@ -164,8 +164,8 @@ pub(crate) struct RaceField {
     pub(crate) traffic: Option<Traffic>,
     /// The track's AI routes (Routes<track><F|B>.bin) and the cars' shared
     /// collision state (pairs, the world's random numbers).
-    pub(crate) ai_routes: Option<nfsu2::ai::route::AiRoutes>,
-    pub(crate) cars: nfsu2::drive::CarField,
+    pub(crate) ai_routes: Option<ob_sim::ai::route::AiRoutes>,
+    pub(crate) cars: ob_sim::drive::CarField,
     /// The world update counter the racers' full thinks take turns by
     /// (0x7FB724 mod 8, one per race frame).
     pub(crate) ai_frames: u64,
@@ -177,8 +177,8 @@ pub(crate) struct RaceScoring {
     /// The player's style manager and, in a drift race, drift manager
     /// (racer +0x1D4 / +0x1D8, 0x5F7A10), and the last drift tier
     /// announced with when.
-    pub(crate) style: Option<nfsu2::drift::StyleManager>,
-    pub(crate) drift: Option<nfsu2::drift::DriftManager>,
+    pub(crate) style: Option<ob_sim::drift::StyleManager>,
+    pub(crate) drift: Option<ob_sim::drift::DriftManager>,
     pub(crate) announce: Option<(u32, f32)>,
     /// The drift angle the HUD shows (0x4AB390).
     pub(crate) drift_angle: f32,
@@ -189,10 +189,10 @@ pub(crate) struct RaceScoring {
     /// The style total already turned into nitrous (racer +0x194).
     pub(crate) style_base: f32,
     /// The player's misc style manager (racer +0x1DC, 0x56CE00).
-    pub(crate) misc: nfsu2::style::Misc,
+    pub(crate) misc: ob_sim::style::Misc,
     /// A drift race's standings by points (0x864630; see
-    /// [`nfsu2::drift::BoardEntry`]), highest first; empty outside drift.
-    pub(crate) board: Vec<nfsu2::drift::BoardEntry>,
+    /// [`ob_sim::drift::BoardEntry`]), highest first; empty outside drift.
+    pub(crate) board: Vec<ob_sim::drift::BoardEntry>,
     pub(crate) knockout: bool,
     pub(crate) ko_seen: Vec<i32>,
 }
@@ -220,10 +220,10 @@ pub(crate) struct RaceReplay {
 pub(crate) struct RaceCamera {
     /// The player's camera director's event cameras and the slow motion
     /// (Jump Camera option copied at the start, 0x5F180B).
-    pub(crate) events: nfsu2::event_camera::EventCameras,
+    pub(crate) events: ob_sim::event_camera::EventCameras,
     /// The crash / jump camera's record while event kind 6 / 7 runs (its
     /// mover 0x0F / 0x10 only when `visible`; else the chase camera).
-    pub(crate) shot: Option<nfsu2::event_camera::CrashShot>,
+    pub(crate) shot: Option<ob_sim::event_camera::CrashShot>,
     /// The player's chase camera parked while event kind 6 / 7 runs
     /// (Camera_Factory 0x5F1FE0 cases 0x0F / 0x10 with the keep flag: player
     /// +0x23C), with the race clock it was parked at; `Drive::chase` is the
@@ -236,7 +236,7 @@ impl RaceCamera {
     /// A camera director's event fields at its construction, with the
     /// Jump Camera option copied (0x5F180B).
     pub(crate) fn new(jump_camera: bool) -> RaceCamera {
-        RaceCamera { events: nfsu2::event_camera::EventCameras::new(jump_camera), shot: None, parked_chase: None }
+        RaceCamera { events: ob_sim::event_camera::EventCameras::new(jump_camera), shot: None, parked_chase: None }
     }
 }
 
@@ -254,8 +254,8 @@ impl Race {
         laps: u32,
         mode: RaceMode,
         quick: bool,
-        style: Option<nfsu2::drift::StyleManager>,
-        drift: Option<nfsu2::drift::DriftManager>,
+        style: Option<ob_sim::drift::StyleManager>,
+        drift: Option<ob_sim::drift::DriftManager>,
         jump_camera: bool,
     ) -> Race {
         Race {
@@ -269,7 +269,7 @@ impl Race {
                 rivals: Vec::new(),
                 traffic: None,
                 ai_routes: None,
-                cars: nfsu2::drive::CarField::new(0),
+                cars: ob_sim::drive::CarField::new(0),
                 ai_frames: 0,
             },
             timing: RaceClock {
@@ -302,7 +302,7 @@ impl Race {
                 ko_seen: Vec::new(),
             },
             order: Vec::new(),
-            reference: nfsu2::standings::LapReference::new(1.0, []),
+            reference: ob_sim::standings::LapReference::new(1.0, []),
             drag: mode == RaceMode::Drag,
             start_gap: None,
             start_kind: 0,
@@ -317,7 +317,7 @@ impl Race {
             test: None,
             catch_up: None,
             catch_up_difficulty: None,
-            human_line: nfsu2::ai::driver::RunningMean::new(10),
+            human_line: ob_sim::ai::driver::RunningMean::new(10),
             human_line_timer: 0.0,
             scene_start: false,
             scene_end: f32::NEG_INFINITY,

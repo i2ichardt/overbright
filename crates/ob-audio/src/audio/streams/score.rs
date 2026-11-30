@@ -156,7 +156,7 @@ impl Streams {
             buf.lock().unwrap_or_else(std::sync::PoisonError::into_inner).done = true;
         }
         let id = mixer.play_track(buf.clone(), gain, 3);
-        if crate::env_set!("NFSU2_AUDIO_DEBUG") {
+        if ob_core::env_set!("NFSU2_AUDIO_DEBUG") {
             eprintln!("audio: score context {zone:#x} event {event} stream {sample} gain {gain:.3}");
         }
         self.score = Some((zone, event, id, buf));

@@ -115,7 +115,7 @@ impl Profile {
         data: &CareerData,
         triggers: &RouteTriggers,
         speech: bool,
-        rng: &mut crate::opponents::GameRng,
+        rng: &mut ob_core::game_rng::GameRng,
     ) -> Option<Vec<u32>> {
         let always = |h: &u32| data.events.iter().find(|e| e.unlock == *h).is_some_and(|e| e.always);
         let count = self.open.iter().filter(|h| always(h)).count();
@@ -132,9 +132,9 @@ impl Profile {
         }
         let bit = NEIGHBOURHOODS
             .iter()
-            .find(|n| crate::formats::hash::bin_hash(&format!("NEIGHBOURHOOD_{}", n.0)) == hash)?
+            .find(|n| ob_formats::formats::hash::bin_hash(&format!("NEIGHBOURHOOD_{}", n.0)) == hash)?
             .1;
-        let line = speech.then(|| crate::audio::speech::lines::intro_events(bit, [8, 0x10][rng.below(2) as usize]));
+        let line = speech.then(|| ob_audio::audio::speech::lines::intro_events(bit, [8, 0x10][rng.below(2) as usize]));
         self.hints.zone_time = self.hints.drive_sum;
         line
     }
@@ -201,7 +201,7 @@ impl Profile {
     }
 
     /// The photo shoot of an offered milestone is done (0x533690).
-    pub fn shoot(&mut self, data: &CareerData, milestone: u32, rng: &mut crate::opponents::GameRng) {
+    pub fn shoot(&mut self, data: &CareerData, milestone: u32, rng: &mut ob_core::game_rng::GameRng) {
         // 0x541940 → 0x541220 → 0x5410A0: filed in the stage record's
         // covers (+0xC4, see `to_native`), then the stage end check
         // 0x532C70 on the current stage record — before 0x533690 marks

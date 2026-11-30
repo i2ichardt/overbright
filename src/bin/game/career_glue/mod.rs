@@ -23,7 +23,7 @@ pub(crate) struct CareerWorld {
     /// (a pause left, a dialog closed) does not play it again.
     pub(crate) career_scene_played: bool,
     /// The D-Day script (0x861E7C, 0x5342A0), Rachel's hint queue
-    /// (0x8635BC) and the GPS (0x838590); see `nfsu2::frontend::dday`.
+    /// (0x8635BC) and the GPS (0x838590); see `ob_menus::frontend::dday`.
     pub(crate) dday: dday::Script,
     pub(crate) gps: Option<dday::Gps>,
     /// When the script's prompt (kind 0x14) began flashing (clock_ms).

@@ -1985,6 +1985,7 @@ dependencies = [
  "ob-assets",
  "ob-core",
  "ob-formats",
+ "ob-settings",
  "ob-sim",
  "ob-testkit",
 ]
@@ -2112,6 +2113,7 @@ dependencies = [
  "ob-assets",
  "ob-core",
  "ob-formats",
+ "ob-map",
  "ob-settings",
  "ob-sim",
  "ob-testkit",

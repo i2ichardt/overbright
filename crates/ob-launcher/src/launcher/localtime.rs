@@ -186,7 +186,7 @@ mod tests {
     #[test]
     fn stamps_and_the_fixed_form() {
         let t = from_stamp("20261117-101500").unwrap();
-        assert_eq!(crate::qol::saves::timestamp(t), "20261117-101500");
+        assert_eq!(ob_core::log_file::timestamp(t), "20261117-101500");
         assert_eq!(fixed_date(t), "17 Nov 2026");
         assert_eq!(from_stamp("19700101-000000"), Some(SystemTime::UNIX_EPOCH));
         assert!(from_stamp("bad").is_none());

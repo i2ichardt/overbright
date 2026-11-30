@@ -6,7 +6,7 @@ use std::path::Path;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
-pub use crate::launch::probe::*;
+pub use ob_menus::launch::probe::*;
 
 /// How long the launcher waits for the probe (a driver's first start can
 /// compile its caches).

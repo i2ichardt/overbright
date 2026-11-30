@@ -3,8 +3,8 @@
 
 use std::collections::HashMap;
 
-use crate::formats::solid::Vertex;
-use crate::formats::texture::Blend;
+use ob_formats::formats::solid::Vertex;
+use ob_formats::formats::texture::Blend;
 use crate::render::{
     ANIM_MASK_FORMAT, DEPTH_FORMAT, Effect, PipelineKey, TextureImmediates, WET_MASK_FORMAT, WET_MASK_TINT_FORMAT,
     array_layout, bound_arrays, debug_env, frame_layout, make_texture_layout, modern_light, modern_light_bold,
@@ -252,7 +252,7 @@ pub(crate) const DROP_PROBE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::R
 /// [`DROP_BLOCKS`] a row, K above S (rain_lit.wgsl).
 pub(crate) const DROP_BLOCKS: u32 = 128;
 pub(crate) const DROP_PROBE_SIZE: (u32, u32) = (2 * DROP_BLOCKS, 32);
-const _: () = assert!(DROP_BLOCKS * (DROP_PROBE_SIZE.1 / 4) >= crate::particles::MAX_PARTICLES as u32);
+const _: () = assert!(DROP_BLOCKS * (DROP_PROBE_SIZE.1 / 4) >= ob_assets::particles::MAX_PARTICLES as u32);
 
 /// The key the falling rain's drops take the corner-lit path for
 /// (RAINDROP's: world.efx, alpha-blended).
@@ -1508,7 +1508,7 @@ mod scene_mode_tests {
 #[cfg(test)]
 mod blend_factor_tests {
     use super::native_blend_factors;
-    use crate::formats::texture::Blend;
+    use ob_formats::formats::texture::Blend;
     use wgpu::BlendFactor as F;
 
     /// 0x5BCC40's factors per blend byte 0–6 (jump table 0x5BCF90; bytes

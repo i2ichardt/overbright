@@ -6,8 +6,8 @@ impl Profile {
     /// The clone's profile from a native save (the fields the original's
     /// loader 0x5344E0 restores and the clone models; see docs/formats.md
     /// "Native profile save").
-    pub fn from_native(s: &crate::formats::native_save::NativeSave, ctx: &NativeContext) -> Profile {
-        use crate::formats::native_save::*;
+    pub fn from_native(s: &ob_formats::formats::native_save::NativeSave, ctx: &NativeContext) -> Profile {
+        use ob_formats::formats::native_save::*;
         let mut p = Profile::new(&s.name());
         p.cash = s.u32(CASH);
         p.stage = s.u32(STAGE).min(255) as u8;

@@ -1,4 +1,4 @@
-use crate::formats::hash::bin_hash;
+use ob_formats::formats::hash::bin_hash;
 use crate::frontend::Assets;
 use crate::frontend::career::{CareerData, Category, Event, EventKind, Opponent, Track};
 use crate::frontend::options::{Kind, OFF, ON, Row, RowId, Value};
@@ -381,11 +381,11 @@ pub fn change(id: RowId, race_type: usize, r: &mut QrRecord, right: bool) {
 
 /// The names Quick Race opponents get (0x4FE970: for each, up to 100
 /// draws of Rand_Int(53) until an unused one of the table 0x7F6CD0).
-pub static NAMES: crate::exe_tables::Table<[&str; 53]> = crate::exe_tables::Table::new(|t| &t.opponent_names);
+pub static NAMES: ob_formats::exe_tables::Table<[&str; 53]> = ob_formats::exe_tables::Table::new(|t| &t.opponent_names);
 
 /// 0x4FE970(names, n): `n` distinct names (a slot whose 100 draws all hit
 /// used names stays empty).
-pub fn draw_names(rng: &mut crate::opponents::GameRng, n: usize) -> Vec<String> {
+pub fn draw_names(rng: &mut ob_core::game_rng::GameRng, n: usize) -> Vec<String> {
     let mut used = [false; 53];
     (0..n)
         .map(|_| {

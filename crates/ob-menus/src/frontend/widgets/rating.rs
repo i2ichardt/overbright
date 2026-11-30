@@ -1,5 +1,5 @@
 use crate::frontend::fe_ids;
-use crate::formats::hash::fe_hash;
+use ob_formats::formats::hash::fe_hash;
 use crate::frontend::{Assets, Quad, ScreenState, layout};
 
 /// A slider (0x540C20 with 0–1 and the 46-pixel margin; drawn by

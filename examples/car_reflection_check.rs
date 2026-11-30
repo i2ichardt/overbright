@@ -2,15 +2,20 @@
 //! returning to native restores identical pixels in the same renderer.
 use anyhow::{Result, ensure};
 use glam::{Mat4, Vec3};
-use nfsu2::{car::{Car, WheelPose}, qol::Enhancements, render::{self, Gpu, Camera, car::{CarRenderer, static_envmap}, lighting::{CarLighting, DEFAULT_RIG}}};
+use ob_assets::car::{Car, WheelPose};
+use ob_settings::qol::Enhancements;
+use ob_render::render;
+use ob_render::render::{Gpu, Camera};
+use ob_render::render::car::{CarRenderer, static_envmap};
+use ob_render::render::lighting::{CarLighting, DEFAULT_RIG};
 fn main() -> Result<()> {
     // A developer tool: the developer cache, never the player's (docs/developing/asset-cache.md).
-    nfsu2::platform::dirs::developer_program();
+    ob_core::platform::dirs::developer_program();
     let gpu = pollster::block_on(Gpu::new(None, wgpu::Instance::default()))?;
-    let root = nfsu2::game_root();
+    let root = ob_core::game_root();
     let car = Car::load(&root,"PEUGOT")?;
-    let mut renderer = CarRenderer::new(&gpu,&car,wgpu::TextureFormat::Rgba8Unorm,&nfsu2::render::RenderOptions::in_force());
-    let platform = nfsu2::garage::Platform::load(&root,"SHOWROOM")?;
+    let mut renderer = CarRenderer::new(&gpu,&car,wgpu::TextureFormat::Rgba8Unorm,&ob_render::render::RenderOptions::in_force());
+    let platform = ob_sim::garage::Platform::load(&root,"SHOWROOM")?;
     if let Some(faces) = &platform.envmap {
         if let Some(cube) = static_envmap(&gpu,faces) { renderer.set_environment(&gpu,&cube); }
     }
@@ -34,7 +39,7 @@ fn main() -> Result<()> {
                 depth_stencil_attachment:Some(wgpu::RenderPassDepthStencilAttachment { view:&depth,depth_ops:Some(wgpu::Operations { load:wgpu::LoadOp::Clear(1.0),store:wgpu::StoreOp::Store }),stencil_ops:None }),timestamp_writes:None,occlusion_query_set:None,multiview_mask:None,
             });
         }
-        renderer.render(&gpu,&mut encoder,&view,&depth,camera.view_projection(size.0 as f32 / size.1 as f32),camera.view(),&lighting,Mat4::IDENTITY,&[WheelPose::default();4], &nfsu2::render::RenderOptions::in_force());
+        renderer.render(&gpu,&mut encoder,&view,&depth,camera.view_projection(size.0 as f32 / size.1 as f32),camera.view(),&lighting,Mat4::IDENTITY,&[WheelPose::default();4], &ob_render::render::RenderOptions::in_force());
         gpu.queue.submit([encoder.finish()]);
         frames.push(render::read_back(&gpu,&color,size.0,size.1));
     }

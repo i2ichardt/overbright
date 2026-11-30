@@ -4,14 +4,14 @@ use anyhow::{Context, Result};
 
 use super::current::*;
 use super::sanitize;
-use crate::formats::native_save::NativeSave;
+use ob_formats::formats::native_save::NativeSave;
 
-pub use crate::platform::dirs::PROFILES_FOLDER as FOLDER;
+use ob_core::platform::dirs::PROFILES_FOLDER as FOLDER;
 
 /// The clone's %LOCALAPPDATA%: `platform::dirs::data_home` (Linux: the
 /// XDG data directory; a test thread's sandbox when it is in one).
 pub fn data_home() -> PathBuf {
-    crate::platform::dirs::data_home()
+    ob_core::platform::dirs::data_home()
 }
 
 pub fn root() -> PathBuf {
@@ -125,7 +125,7 @@ pub fn list_in(root: &Path) -> Vec<String> {
     let picture = |d: &String| {
         file_in_dir(root, d)
             .and_then(|f| std::fs::metadata(f).ok())
-            .is_some_and(|m| m.len() == crate::formats::native_save::PICTURE_FILE_LEN as u64)
+            .is_some_and(|m| m.len() == ob_formats::formats::native_save::PICTURE_FILE_LEN as u64)
     };
     let mut v: Vec<String> =
         keys.iter().map(|k| resolve_in(root, k)).filter(|d| file_in_dir(root, d).is_some() && !picture(d)).collect();
@@ -151,7 +151,7 @@ pub fn cover_name(profile: &str, dvd: bool, n: usize) -> String {
 /// temporary file renamed).
 pub fn write_cover(name: &str, file: &[u8]) -> Result<PathBuf> {
     let path = root().join(name).join(name);
-    crate::qol::saves::write_atomic(&path, file, crate::qol::durable_saves())?;
+    ob_core::platform::fs::write_atomic(&path, file, ob_settings::qol::durable_saves())?;
     Ok(path)
 }
 
@@ -161,7 +161,7 @@ pub fn write_cover(name: &str, file: &[u8]) -> Result<PathBuf> {
 pub fn read_cover(name: &str) -> Result<Vec<u8>> {
     let path = find(name);
     let bytes = std::fs::read(&path).with_context(|| format!("{}", path.display()))?;
-    crate::formats::native_save::read_picture(&bytes)
+    ob_formats::formats::native_save::read_picture(&bytes)
 }
 
 pub fn read(name: &str) -> Result<NativeSave> {
@@ -176,7 +176,7 @@ pub fn write(name: &str, save: &NativeSave) -> Result<()> {
     let path = find(name);
     write_to(&path, save)?;
     // Overbright's own record of the packs on, in its own folder (never in the profile).
-    crate::mod_packs::sidecar::record(&resolve(name));
+    ob_assets::mod_packs::sidecar::record(&resolve(name));
     Ok(())
 }
 
@@ -187,14 +187,14 @@ pub fn write(name: &str, save: &NativeSave) -> Result<()> {
 /// folder), and Durable Saves, the file and folder flushed to the disk.
 /// The bytes written are the native format either way.
 pub fn write_to(path: &Path, save: &NativeSave) -> Result<()> {
-    let keep = crate::qol::save_backups();
+    let keep = ob_settings::qol::save_backups();
     if keep > 0
         && let Some(name) = path.file_name().and_then(|n| n.to_str())
-        && let Err(e) = crate::qol::saves::backup(path, &crate::qol::saves::backup_root().join(name), keep)
+        && let Err(e) = ob_settings::qol::saves::backup(path, &ob_settings::qol::saves::backup_root().join(name), keep)
     {
         log::warn!("profile backup of {} failed: {e}", path.display());
     }
-    crate::qol::saves::write_atomic(path, &save.to_bytes(), crate::qol::durable_saves())?;
+    ob_core::platform::fs::write_atomic(path, &save.to_bytes(), ob_settings::qol::durable_saves())?;
     Ok(())
 }
 

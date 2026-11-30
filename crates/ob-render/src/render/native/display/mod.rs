@@ -15,12 +15,13 @@ pub use options::*;
 pub use present::*;
 pub use sampler::*;
 pub use surface::*;
-pub use crate::draw::ui_frame::*;
+pub use ob_core::draw::ui_frame::*;
 
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ob_core::frame_clock::{sleep_margin, wait_until};
 
     #[test]
     fn modes_and_aspect() {

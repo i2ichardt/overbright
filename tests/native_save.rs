@@ -12,9 +12,11 @@
 
 mod common;
 
-use nfsu2::formats::hash::bin_hash;
-use nfsu2::formats::native_save::{self, NativeSave};
-use nfsu2::frontend::career::{self, CareerData, NativeContext, Profile};
+use ob_formats::formats::hash::bin_hash;
+use ob_formats::formats::native_save;
+use ob_formats::formats::native_save::NativeSave;
+use ob_menus::frontend::career;
+use ob_menus::frontend::career::{CareerData, NativeContext, Profile};
 
 /// The original's saves (the private set), read once per call and kept for
 /// the test's run.
@@ -175,7 +177,7 @@ fn cash_pickups_pay_once_and_save_their_flag() {
 #[test]
 #[cfg_attr(not(ob_private), ignore = "needs OB_PRIVATE (private captures and saves)")]
 fn options_round_trip_and_reach_the_file() {
-    use nfsu2::frontend::options::Settings;
+    use ob_menus::frontend::options::Settings;
     for (name, bytes) in fixtures() {
         let s = NativeSave::parse(bytes).unwrap();
         let mut o = Settings::default();
@@ -681,7 +683,7 @@ fn community_saves_rewrite_as_the_original_resaves_them() {
         // maps kept only for attached controllers: none here, as under
         // Wine where the original resaved them with the keyboard alone).
         let mut out = Profile::from_native(&s, &ctx).to_native(&s, &ctx);
-        let mut opts = nfsu2::frontend::options::Settings::default();
+        let mut opts = ob_menus::frontend::options::Settings::default();
         opts.apply_native(&s);
         opts.pad_blocks.clear();
         opts.write_native(&mut out);
@@ -715,7 +717,7 @@ fn completed_stage_records_are_kept() {
 /// crib's 0x5243E0(0x11) and the car lot's 0x5243E0(4) when asked, then
 /// `secs` of driving with Rachel always free. Returns the kinds' lines and
 /// what they do, in order.
-fn resume_lines(p: &mut Profile, crib: bool, car_lot: bool, secs: u32) -> Vec<(Option<nfsu2::frontend::dday::Fire>, Vec<u32>)> {
+fn resume_lines(p: &mut Profile, crib: bool, car_lot: bool, secs: u32) -> Vec<(Option<ob_menus::frontend::dday::Fire>, Vec<u32>)> {
     let mut out = Vec::new();
     if p.intro == Some(career::DDAY_EVENT_A) {
         p.hints.dday_a();
@@ -756,7 +758,7 @@ fn resume_lines(p: &mut Profile, crib: bool, car_lot: bool, secs: u32) -> Vec<(O
 #[test]
 #[cfg_attr(not(all(ob_game, ob_private)), ignore = "needs NFSU2_ROOT (the player's own game files) and OB_PRIVATE (private captures and saves)")]
 fn a_finished_career_says_no_first_career_hints() {
-    use nfsu2::frontend::dday::{Fire, SMS_LOC_EVENTS_OUT_THERE, SMS_LOC_GO_TO_GARAGE};
+    use ob_menus::frontend::dday::{Fire, SMS_LOC_EVENTS_OUT_THERE, SMS_LOC_GO_TO_GARAGE};
     let (_, ctx) = context();
     let load = |b: &[u8]| Profile::from_native(&NativeSave::parse(b).unwrap(), &ctx);
     // The finished career, the original's file and its own resave.
@@ -808,13 +810,13 @@ fn new_profiles_after_bonus_codes_match_the_originals() {
         ("NAME", &common::private("tests/fixtures/native_saves/cheats_boot_create.sav"), 200),
         ("TWO", &common::private("tests/fixtures/native_saves/cheats_manager_create.sav"), 1200),
     ];
-    let t = nfsu2::frontend::cheats::Active::default();
+    let t = ob_menus::frontend::cheats::Active::default();
     t.set(1 << 17 | 1 << 19);
     for (name, bytes, bank) in saves {
         let s = NativeSave::parse(bytes).unwrap();
         assert_eq!(s.u32(native_save::CASH), bank, "{name}");
         let mut p = Profile::new(name);
-        p.cash = t.creation_cash(name == "TWO", nfsu2::frontend::cheats::pay_now(200, false, 0));
+        p.cash = t.creation_cash(name == "TWO", ob_menus::frontend::cheats::pay_now(200, false, 0));
         let ours = p.to_native(&career::fresh_save(name), &ctx);
         let diff: Vec<usize> = (0..native_save::PAYLOAD_LEN).filter(|&i| ours.payload[i] != s.payload[i]).collect();
         assert!(diff.is_empty(), "{name}: {} bytes differ, first at {:#x}", diff.len(), diff[0]);
@@ -919,7 +921,7 @@ fn trigger_counters_survive_resume() {
     p.stage = 2;
     p.fire_triggers(&data, 0, 4);
     assert_eq!(p.trigger_counters.magazine, 1);
-    nfsu2::frontend::profiles::set_current("NAME", s);
+    ob_menus::frontend::profiles::set_current("NAME", s);
     let resumed = Profile::load().unwrap();
     assert_eq!(resumed.trigger_counters, p.trigger_counters);
 }
@@ -978,17 +980,17 @@ fn settings_20_is_the_constructors_127_5() {
 #[test]
 #[cfg_attr(not(all(ob_game, ob_private)), ignore = "needs NFSU2_ROOT (the player's own game files) and OB_PRIVATE (private captures and saves)")]
 fn a_renamed_copy_loads_under_its_new_name() {
-    use nfsu2::launcher::saves::store::{FileCopy, Files};
+    use ob_launcher::launcher::saves::store::{FileCopy, Files};
     let (_, ctx) = context();
-    let root = std::env::temp_dir().join(format!("ob-renamed-{}", nfsu2::unique_tag()));
+    let root = std::env::temp_dir().join(format!("ob-renamed-{}", ob_core::unique_tag()));
     for f in ["career_complete_resaved.sav", "garage.sav", "stage4_win1.sav"] {
         let b = common::private(&format!("tests/fixtures/native_saves/{f}"));
         let files = Files { profile: FileCopy { name: "NAME".into(), bytes: b.clone(), mtime: None }, covers: Vec::new() };
         let renamed = files.renamed("MIKE2").unwrap();
         let _ = std::fs::remove_dir_all(&root);
         renamed.write_all(&root).unwrap();
-        assert_eq!(nfsu2::frontend::profiles::list_in(&root), ["MIKE2"], "{f}");
-        let file = nfsu2::frontend::profiles::find_in(&root, "mike2");
+        assert_eq!(ob_menus::frontend::profiles::list_in(&root), ["MIKE2"], "{f}");
+        let file = ob_menus::frontend::profiles::find_in(&root, "mike2");
         let bytes = std::fs::read(&file).unwrap();
         let s = NativeSave::parse(&bytes).unwrap();
         let p = Profile::from_native(&s, &ctx);
@@ -1002,7 +1004,7 @@ fn a_renamed_copy_loads_under_its_new_name() {
             // ("Load complete.", the help bar showing MIKE2;
             // docs/formats/saves-options.md).
             assert_eq!(
-                nfsu2::launcher::saves::store::sha256(&bytes),
+                ob_launcher::launcher::saves::store::sha256(&bytes),
                 "9ab470c0d3d7168b3543b41b7c65358f0def33df74810eecaadfc1f4fc36375e"
             );
         }

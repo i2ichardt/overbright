@@ -15,8 +15,8 @@ use std::collections::VecDeque;
 
 use glam::{Vec2, Vec3};
 
-use crate::formats::ai_routes::{RouteFile, lane, lane_offset};
-use crate::opponents::GameRng;
+use ob_formats::formats::ai_routes::{RouteFile, lane, lane_offset};
+use ob_core::game_rng::GameRng;
 
 mod avoid;
 mod crossings;
@@ -1240,7 +1240,7 @@ mod tests {
     #[test]
     fn crossings_take_turns() {
         let f = RouteFile {
-            intersections: vec![crate::formats::ai_routes::Intersection { kind: 1, roads: [1, 2], points: [0, 0] }],
+            intersections: vec![ob_formats::formats::ai_routes::Intersection { kind: 1, roads: [1, 2], points: [0, 0] }],
             ..Default::default()
         };
         let mut x = Crossings::new(&f, 4);

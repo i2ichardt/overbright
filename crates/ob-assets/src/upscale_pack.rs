@@ -17,7 +17,7 @@ use std::time::Instant;
 
 use anyhow::{Context, Result, bail};
 
-use crate::formats::texture::Texture;
+use ob_formats::formats::texture::Texture;
 use crate::upscale::{self as up, Category, Verdict};
 
 pub const ALL_TRACKS: &[&str] = &["L4RA", "L4RB", "L4RC", "L4RD", "L4RF", "L4RG", "L4RH", "L4RR"];
@@ -146,13 +146,13 @@ pub fn collect_world(root: &Path, tracks: &[String], progress: &Progress) -> Res
 /// are never in the pack, whatever a file holds under those names.
 pub fn collect_cars(root: &Path) -> Result<Vec<Source>> {
     let files = crate::car::car_texture_sources(root)?;
-    let globalb = crate::game_fs::read(root, "GLOBAL/GLOBALB.BUN").context("reading GLOBALB.BUN")?;
+    let globalb = ob_core::game_fs::read(root, "GLOBAL/GLOBALB.BUN").context("reading GLOBALB.BUN")?;
     let types = crate::car::parse_car_types(&globalb)?;
     let traffic: Vec<String> = types.iter().filter(|t| !t.composited_skin).map(|t| t.name.to_ascii_uppercase()).collect();
     let mut composited: HashSet<u32> = HashSet::new();
     for t in types.iter().filter(|t| t.composited_skin) {
         for suffix in ["_SKIN1", "_WHEEL1", "_SPINNER1"] {
-            composited.insert(crate::formats::hash::bin_hash(&format!("{}{suffix}", t.name)));
+            composited.insert(ob_formats::formats::hash::bin_hash(&format!("{}{suffix}", t.name)));
         }
     }
     let (wheel_sources, wheel_masks) = crate::car::wheel_composite_hashes(root)?;
@@ -287,7 +287,7 @@ pub fn generate(sources: &[Source], out: &Path, label: &str, force: bool, thread
     // The `.dds` files are synced in batches (one sync per batch, not per
     // texture); a cancelled or failed run still puts its finished ones in
     // place.
-    let files = crate::cache::ReplaceBatch::default();
+    let files = ob_core::cache::ReplaceBatch::default();
     let rows = pool.install(|| {
         sources
             .par_iter()
@@ -325,7 +325,7 @@ fn lower_priority() {
 /// cores while a pack is generated.
 #[cfg(windows)]
 fn lower_priority() {
-    crate::platform::win::lower_thread_priority();
+    ob_core::platform::win::lower_thread_priority();
 }
 
 #[cfg(not(any(unix, windows)))]
@@ -336,7 +336,7 @@ fn one(
     out: &Path,
     force: bool,
     previous: &HashMap<u32, String>,
-    files: &crate::cache::ReplaceBatch,
+    files: &ob_core::cache::ReplaceBatch,
 ) -> Result<Row> {
     let t = &s.tex;
     let cat = s.category;
@@ -521,7 +521,7 @@ fn write_png(path: &Path, rgba: &[u8], width: u32, height: u32) -> std::io::Resu
     let mut png = std::io::Cursor::new(Vec::new());
     image::write_buffer_with_format(&mut png, rgba, width, height, image::ColorType::Rgba8, image::ImageFormat::Png)
         .map_err(std::io::Error::other)?;
-    crate::cache::replace_file(path, &png.into_inner())
+    ob_core::cache::replace_file(path, &png.into_inner())
 }
 
 /// `text` as [`MANIFEST`] in `out`, whole or not at all: written to a
@@ -530,7 +530,7 @@ fn write_png(path: &Path, rgba: &[u8], width: u32, height: u32) -> std::io::Resu
 /// share a temporary file (each leaves its own whole manifest; the last
 /// rename wins).
 fn write_manifest(out: &Path, text: &str) -> std::io::Result<()> {
-    crate::cache::replace_file(&out.join(MANIFEST), text.as_bytes())
+    ob_core::cache::replace_file(&out.join(MANIFEST), text.as_bytes())
 }
 
 // ------------------------------------------------------------ the job
@@ -601,7 +601,7 @@ pub fn toggle_job() {
     let progress = Arc::new(Progress::default());
     let result = Arc::new(Mutex::new(None));
     let (p, r) = (progress.clone(), result.clone());
-    let root = crate::game_root();
+    let root = ob_core::game_root();
     let (world, car) = (world_dir(), car_dir());
     let threads = std::thread::available_parallelism().map_or(2, |n| n.get() / 2).clamp(1, 8);
     let handle = std::thread::Builder::new()
@@ -642,6 +642,7 @@ pub fn stop_job() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ob_settings::qol::pack_choice::{choice, set_choice};
 
     #[test]
     fn a_panicking_job_reports_failed() {
@@ -729,7 +730,7 @@ mod tests {
     }
 
     fn ui_tex(name: &str, hash: u32, w: u32, h: u32, rgba: Vec<u8>) -> Texture {
-        use crate::formats::texture::{Blend, PixelFormat};
+        use ob_formats::formats::texture::{Blend, PixelFormat};
         Texture { name: name.into(), hash, width: w, height: h, format: PixelFormat::Rgba8, mip_count: 1, data: rgba.into(), palette: vec![], alpha_test: false, blend: Blend::Alpha, rendering_order: 0, late_buckets: false, scroll: Default::default() }
     }
 

@@ -1,6 +1,8 @@
-use super::{DECELS, ENGINES, Interp, Mean4, Rec80, Rec84};
+use super::{DECELS, ENGINES, Interp, Mean4};
+use ob_formats::exe_tables::records::{Rec80, Rec84};
 use crate::audio::carfx::RunningMean3;
-use crate::audio::transients::{AccelTrans, LAUNCH_INDEX, LAUNCHES, Physics, SHIFT_RECS, Shifting, sin16};
+use crate::audio::transients::{AccelTrans, LAUNCH_INDEX, LAUNCHES, Physics, SHIFT_RECS, Shifting};
+use ob_assets::handling::sin16;
 
 /// x87 `fistp` / `_ftol`: the chain's int conversions are `_ftol`
 /// (truncation, 0x75BED4).

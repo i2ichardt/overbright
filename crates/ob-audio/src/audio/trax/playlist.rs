@@ -5,7 +5,7 @@
 /// career shops'; in game the context is the "Ambience" parameter map's
 /// field 0 at the player car (0x46B330 → 0x5FA550 / 0x5F0B90 on the map
 /// object 0x82C710).
-pub static SCORE_EVENTS: crate::exe_tables::Table<[(i16, i16); 31]> = crate::exe_tables::Table::new(|t| &t.score_events);
+pub static SCORE_EVENTS: ob_formats::exe_tables::Table<[(i16, i16); 31]> = ob_formats::exe_tables::Table::new(|t| &t.score_events);
 
 /// The front end's music context (0x46B330 outside a career shop).
 pub const SCORE_FRONT_END: u8 = 0x1C;
@@ -18,7 +18,7 @@ pub const SCORE_FRONT_END: u8 = 0x1C;
 /// PAINTSHOP01 → 0x1B; AUDIOSHOP01 → 0x16; CRIB01 or no record → 0x1D;
 /// another name keeps 0x1C (the names hashed by 0x486160).
 pub fn front_end_context(career: bool, shop: Option<(&str, u32)>) -> u8 {
-    use crate::formats::hash::bin_hash;
+    use ob_formats::formats::hash::bin_hash;
     if !career {
         return SCORE_FRONT_END;
     }
@@ -130,7 +130,7 @@ impl Playlist {
     /// pool. Random: Rand_Int (0x43C1C0) over the count of songs left,
     /// the n-th of them by song index; the last position is left as it
     /// was. The pick leaves the pool.
-    pub fn next(&mut self, game: bool, rng: &mut crate::opponents::GameRng) -> Option<usize> {
+    pub fn next(&mut self, game: bool, rng: &mut ob_core::game_rng::GameRng) -> Option<usize> {
         let (mask, pool, last) = &mut self.sides[game as usize];
         if *mask == 0 {
             return None;

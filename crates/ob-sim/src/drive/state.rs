@@ -59,7 +59,7 @@ pub struct WheelState {
 
 impl WheelState {
     /// Raw suspension load (0x5A8AA0..5A8B22), before tyre camber.
-    pub(super) fn suspension_load(&self, s: &crate::handling::Suspension, other_compression: f32, preload: f32) -> f32 {
+    pub(super) fn suspension_load(&self, s: &ob_assets::handling::Suspension, other_compression: f32, preload: f32) -> f32 {
         let x = self.compression;
         let rate = self.compression_rate;
         ((x.max(0.0) * s.progression + 1.0) * s.spring * x
@@ -286,13 +286,13 @@ pub struct CarState {
     pub reverse_latched: bool,
     pub reverse_requested: bool,
     /// The car's ground-query state (car +0x4).
-    pub ground: crate::ground::GroundQuery,
+    pub ground: ob_assets::ground::GroundQuery,
     /// Drag factor of the surfaces under the wheels (aero +0x34).
     pub surface_drag: f32,
     /// The distance query's remembered vertices per track polygon the car
     /// is paired with (pair +0x118), kept while the polygon stays a
     /// contact candidate.
-    pub pairs: crate::fxhash::FxHashMap<(usize, usize), Option<narrow::PairCache>>,
+    pub pairs: ob_core::fxhash::FxHashMap<(usize, usize), Option<narrow::PairCache>>,
     /// Seconds left of the drag start's full-gas window (input +0x2CC,
     /// 0.25 s from the green light, 0x407310).
     pub launch_timer: f32,
@@ -317,10 +317,10 @@ pub struct CarState {
     /// mode with a wheel down the yaw inertia is × record +0x270.
     pub ground_inertia: bool,
     /// Contact records with track polygons, by pair (pair +0x244).
-    pub records: crate::fxhash::FxHashMap<(usize, usize), ContactRecord>,
+    pub records: ob_core::fxhash::FxHashMap<(usize, usize), ContactRecord>,
     /// When each track pair was made (its place in the pair list); kept
     /// while the polygon is a candidate or its record lives (0x592E70).
-    pub(super) pair_made: crate::fxhash::FxHashMap<(usize, usize), u64>,
+    pub(super) pair_made: ob_core::fxhash::FxHashMap<(usize, usize), u64>,
     /// The car's live contact records, track and car, in the pair list's
     /// order, as of the end of the last [`step_cars`].
     pub contacts: Vec<ContactNote>,
@@ -381,7 +381,7 @@ pub struct CarState {
     /// (0x6076E0) then ends the run with racer status 9 "Totaled".
     pub totaled: bool,
     /// The nitrous tank (car +0x454; 0x591CE0 at set-up).
-    pub nitrous: Option<crate::nitrous::Tank>,
+    pub nitrous: Option<ob_assets::nitrous::Tank>,
     /// The Nitrous key's last state: the player's events act on a change
     /// (0x602BE0 cases 0xA3 / 0xA4 → 0x6034C6).
     pub nitrous_held: bool,
@@ -455,7 +455,7 @@ impl CarState {
     // prov: inferred drive.placed
     /// **Inferred**: the axes are made orthonormal here (the game keeps B
     /// unorthogonalised).
-    pub fn placed(car: &crate::car::CarType, world: &crate::world::World, at: Vec3, heading: f32) -> CarState {
+    pub fn placed(car: &ob_assets::car::CarType, world: &ob_assets::world::World, at: Vec3, heading: f32) -> CarState {
         let rot = Mat3::from_rotation_z(heading);
         let com = Vec3::from(car.handling.centre_of_mass);
         let mut ground = [Vec3::ZERO; 4];
@@ -580,7 +580,7 @@ impl CarState {
             manual: false,
             stability_off: false,
             aero_down: 0,
-            frame_gear: crate::handling::NEUTRAL,
+            frame_gear: ob_assets::handling::NEUTRAL,
             tyre_speed: 0.0,
             held: false,
             aero_off: false,
@@ -618,7 +618,7 @@ impl CarState {
     /// vt+0x34, 0x407280, which also sets the gear request to the current
     /// gear). The launch window waits for the green light
     /// ([`CarState::release_hold`]).
-    pub fn start_race(&mut self, race: crate::race::RaceMode) {
+    pub fn start_race(&mut self, race: ob_core::race_mode::RaceMode) {
         self.launch_timer = 0.0;
         self.manual = race.drag();
         self.gear_request = None;
@@ -630,7 +630,7 @@ impl CarState {
     /// from the green light in a drag race (**observed** under Wine: −1
     /// while revving at the limiter on the line, 0 on the first frames of
     /// the race; the store that clears it is not traced).
-    pub fn release_hold(&mut self, race: crate::race::RaceMode) {
+    pub fn release_hold(&mut self, race: ob_core::race_mode::RaceMode) {
         self.held = false;
         if race.drag()
             && let Some(t) = self.drivetrain.as_mut()
@@ -646,9 +646,9 @@ impl CarState {
     /// the request becomes first gear (2), and in a drag race (0x89E7D8 /
     /// 0x890108) the launch window +0x2CC opens for 0.25 s (0x783B04 ×
     /// 4000 ticks); with the automatic one the request goes back to −1.
-    pub(super) fn drive_off(&mut self, race: crate::race::RaceMode) {
+    pub(super) fn drive_off(&mut self, race: ob_core::race_mode::RaceMode) {
         if self.manual {
-            self.gear_request = Some(crate::handling::NEUTRAL + 1);
+            self.gear_request = Some(ob_assets::handling::NEUTRAL + 1);
             if race.drag() {
                 self.launch_timer = 0.25;
             }
@@ -656,7 +656,7 @@ impl CarState {
     }
 
     /// A manual shift request (ignored with the automatic gearbox).
-    pub fn shift(&mut self, car: &crate::car::Car, up: bool) {
+    pub fn shift(&mut self, car: &ob_assets::car::Car, up: bool) {
         if !self.manual {
             return;
         }
@@ -684,7 +684,7 @@ impl CarState {
         {
             d.gear = m.gear;
             d.target_gear = m.gear;
-            d.engine_w = m.rpm / crate::handling::RPM_PER_RAD_S;
+            d.engine_w = m.rpm / ob_assets::handling::RPM_PER_RAD_S;
         }
     }
 
@@ -910,7 +910,7 @@ mod force_feedback_feed_tests {
     #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
     fn landing_fills_the_bump_totals() {
         let car = Car::load(&crate::testkit::game_root(), "240SX").unwrap();
-        let world = crate::world::World::flat(2000.0);
+        let world = ob_assets::world::World::flat(2000.0);
         let mut state = CarState::placed(&car.car_type, &world, Vec3::ZERO, 0.0);
         state.position.z += 1.0;
         state.velocity = Vec3::new(0.0, 0.0, -9.0);

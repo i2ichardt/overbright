@@ -222,7 +222,7 @@ impl WorldAnimations {
     }
 }
 
-crate::persist!(WorldAnimations { entities, instances, animations });
-crate::persist!(Entity { hash, parent, solid, tree, animation, rest });
-crate::persist!(Instance { id, tree, flags, keys, transform, speed, delay, range, window, hold });
-crate::persist!(Animation { rotation, translation, scale });
+ob_core::persist!(WorldAnimations { entities, instances, animations });
+ob_core::persist!(Entity { hash, parent, solid, tree, animation, rest });
+ob_core::persist!(Instance { id, tree, flags, keys, transform, speed, delay, range, window, hold });
+ob_core::persist!(Animation { rotation, translation, scale });

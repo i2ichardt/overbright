@@ -28,7 +28,7 @@ impl Profile {
     /// has that shop as a goal (0x4FFDE0) the event is won (0x541430: no
     /// purse, no reputation, not filed in the stage's wins) and A hands on
     /// to B, B ends the intro. Returns whether a goal was reached.
-    pub fn enter_shop(&mut self, data: &CareerData, root: &Path, shop_hash: u32, rng: &mut crate::opponents::GameRng) -> bool {
+    pub fn enter_shop(&mut self, data: &CareerData, root: &Path, shop_hash: u32, rng: &mut ob_core::game_rng::GameRng) -> bool {
         let Some(event) = self.intro.and_then(|h| data.events.iter().find(|e| e.unlock == h)) else {
             return false;
         };
@@ -49,7 +49,7 @@ impl Profile {
     /// Play the D-Day intro through its rules: the car lot's goal, the
     /// stock `car` into the free slot, the garage's goal (tests and
     /// screenshots start from the end of it).
-    pub fn skip_intro(&mut self, data: &CareerData, root: &Path, car: &str, rng: &mut crate::opponents::GameRng) {
+    pub fn skip_intro(&mut self, data: &CareerData, root: &Path, car: &str, rng: &mut ob_core::game_rng::GameRng) {
         self.start_career(data);
         self.intro_played = true;
         while let Some(event) = self.intro.and_then(|h| data.events.iter().find(|e| e.unlock == h)).cloned() {

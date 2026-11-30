@@ -8,8 +8,8 @@ use egui::{RichText, Ui};
 
 use super::props::{colour, delete_selection, reset_selection};
 use super::state::EditorState;
-use crate::launch::theme::THEME_A;
-use crate::tools::map::PropEdit;
+use ob_look::theme::THEME_A;
+use ob_map::tools::map::format::PropEdit;
 
 /// One row of the branch: the edit, the placement it is in the world
 /// (None when it names a placement or solid the region lacks).

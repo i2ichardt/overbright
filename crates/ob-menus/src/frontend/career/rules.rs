@@ -93,7 +93,7 @@ impl Profile {
     /// races whose requirements are met.
     /// The slot picks draw on the game's shared generator `rng` (0x527BC0's
     /// 0x43C1C0 on 0x7EA624; the original has no career generator).
-    pub fn refresh_open(&mut self, data: &CareerData, rng: &mut crate::opponents::GameRng) {
+    pub fn refresh_open(&mut self, data: &CareerData, rng: &mut ob_core::game_rng::GameRng) {
         let previous = std::mem::take(&mut self.open);
         // 0x527D40's gates: stage 0 opens nothing until its races are
         // revealed (+0x873F), nor while DDAY_EVENT_B is current or once
@@ -229,7 +229,7 @@ impl Profile {
     /// Then the open events are rebuilt as the next city start does
     /// (0x60A690 → 0x5412E0 → 0x533320 → 0x527D40; 0x541430 itself does
     /// not): a helper for walking a career outside the game.
-    pub fn win(&mut self, data: &CareerData, root: &Path, event: &Event, time: f32, reward: (u32, u32), rng: &mut crate::opponents::GameRng) {
+    pub fn win(&mut self, data: &CareerData, root: &Path, event: &Event, time: f32, reward: (u32, u32), rng: &mut ob_core::game_rng::GameRng) {
         self.win_paid(data, root, event, time, Some(reward));
         self.refresh_open(data, rng);
     }
@@ -278,9 +278,9 @@ impl Profile {
     /// `hints.outrun_end`), 0x533320 (below) and the HUD's marker rebuild
     /// 0x4F92A0. 0x529BE0 sends each message once (0x514CB0). Returns the
     /// bank the race-over message shows.
-    pub fn outrun_result(&mut self, data: &CareerData, won: bool, rng: &mut crate::opponents::GameRng) -> i16 {
+    pub fn outrun_result(&mut self, data: &CareerData, won: bool, rng: &mut ob_core::game_rng::GameRng) -> i16 {
         let bank = data.stages.get(self.stage as usize).map_or(0, |d| d.outrun_bank);
-        self.cash = crate::outrun::settle(self.cash, won, bank);
+        self.cash = ob_sim::outrun::settle(self.cash, won, bank);
         if won {
             *self.outrun_wins.entry(self.stage).or_insert(0) += 1;
         }
@@ -307,7 +307,7 @@ impl Profile {
     }
 
     /// Whether the career's encounter side may ask for opponents now
-    /// (0x513D30 with [`crate::outrun::offered`]): the stage's outrun wins
+    /// (0x513D30 with [`ob_sim::outrun::offered`]): the stage's outrun wins
     /// against its definition's +0x40.
     pub fn outruns_offered(&self, data: &CareerData, challenge: bool, timer: f32) -> bool {
         // Stage 0: only with no car of the player's own yet (0x86347D,
@@ -315,7 +315,7 @@ impl Profile {
         // (0x86347E); `challenge`: a world challenge runs (career +0xC08 =
         // 0x85B948, set by 0x533BF0).
         let cap = data.stages.get(self.stage as usize).map_or(0, |d| d.required);
-        crate::outrun::offered(
+        ob_sim::outrun::offered(
             self.stage,
             (!self.car.is_empty(), self.intro_closed),
             challenge,

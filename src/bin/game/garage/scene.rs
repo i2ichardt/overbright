@@ -3,24 +3,24 @@ use crate::*;
 /// The garage scene as loaded: the platform, its renderer and environment
 /// cube, and the shown car.
 pub(crate) struct GarageScene {
-    pub(crate) platform: nfsu2::garage::Platform,
+    pub(crate) platform: ob_sim::garage::Platform,
     pub(crate) renderer: Option<WorldRenderer>,
     pub(crate) car: Option<(String, std::collections::BTreeMap<u8, u32>, Car, Option<CarRenderer>)>,
     /// The performance parts the FE car was loaded with.
     pub(crate) car_perf: std::collections::BTreeSet<u8>,
     /// The FE car's part animation channels and the open flags last
     /// applied to them.
-    pub(crate) channels: nfsu2::part_anim::Channels,
+    pub(crate) channels: ob_assets::part_anim::Channels,
     pub(crate) applied: [bool; 4],
     /// The channels' poses at the tick's request time (settled on
     /// the tick, `garage_car_tick`; drawn by `garage_car_animate`).
-    pub(crate) car_poses: Option<[[Option<nfsu2::part_anim::ChannelPose>; 2]; 4]>,
+    pub(crate) car_poses: Option<[[Option<ob_assets::part_anim::ChannelPose>; 2]; 4]>,
     /// The scene's particles (GarageMain's update 0x4D82D0 → 0x492E10):
     /// the system, the placed emitters and the front-end time last run.
-    pub(crate) fx: Option<(nfsu2::particles::System, Vec<nfsu2::particles::Emitter>, f32)>,
+    pub(crate) fx: Option<(ob_assets::particles::System, Vec<ob_assets::particles::Emitter>, f32)>,
     /// The FE car's hydraulics (0x4A6030) and the front-end time last run;
     /// the FE sounds its corners asked for since the game last took them.
-    pub(crate) hydro: Option<(nfsu2::hydraulics::Garage, f32)>,
+    pub(crate) hydro: Option<(ob_sim::hydraulics::Garage, f32)>,
     pub(crate) hydro_sounds: Vec<u8>,
     /// The FE car's purge smoke emitters (0x61FBB0's kinds 13 / 14) and
     /// its transform as the last tick placed it.
@@ -40,7 +40,7 @@ pub(crate) struct GarageScene {
     pub(crate) asked_last: Option<GarageCarKey>,
     /// The FE car keys whose load failed this visit (shown, part change or
     /// built ahead): not built again until the next visit.
-    pub(crate) car_failed: nfsu2::failed_load::FailedLoads<GarageCarKey>,
+    pub(crate) car_failed: ob_core::failed_load::FailedLoads<GarageCarKey>,
     /// GarageMain state 1 (0x4D85F8): the car a held request asks for
     /// (`GarageRequest::hold`), built but not shown yet, and the front-end
     /// time it was in; the game starts the platform's turn from then on.
@@ -64,14 +64,14 @@ pub(crate) struct OutgoingCar {
     pub(crate) renderer: Option<CarRenderer>,
     pub(crate) corner: [f32; 4],
     pub(crate) drops: [f32; 4],
-    pub(crate) poses: [[Option<nfsu2::part_anim::ChannelPose>; 2]; 4],
+    pub(crate) poses: [[Option<ob_assets::part_anim::ChannelPose>; 2]; 4],
     pub(crate) camber: f32,
 }
 
 impl GarageScene {
     /// A visit's scene on `platform`, before its first tick: no renderer,
     /// no car yet.
-    pub(crate) fn new(platform: nfsu2::garage::Platform) -> GarageScene {
+    pub(crate) fn new(platform: ob_sim::garage::Platform) -> GarageScene {
         GarageScene {
             platform,
             renderer: None,
@@ -90,7 +90,7 @@ impl GarageScene {
             prefetch: Vec::new(),
             asked: None,
             asked_last: None,
-            car_failed: nfsu2::failed_load::FailedLoads::new(GARAGE_CARS_FAILED),
+            car_failed: ob_core::failed_load::FailedLoads::new(GARAGE_CARS_FAILED),
             incoming: None,
             outgoing: None,
             #[cfg(any(test, feature = "dev-harness"))]
@@ -125,11 +125,11 @@ pub(crate) const GARAGE_READY: usize = 3;
 pub(crate) fn garage_car_job(
     key: GarageCarKey,
     root: &std::path::Path,
-    packages: &[nfsu2::performance::Package],
+    packages: &[ob_assets::performance::Package],
     gpu: &Gpu,
     format: wgpu::TextureFormat,
     env_rate: u8,
-    envmap: Option<Vec<nfsu2::formats::texture::Texture>>,
+    envmap: Option<Vec<ob_formats::formats::texture::Texture>>,
     thread: &str,
 ) -> GarageCarJob {
     let (root, packages, worker) = (root.to_path_buf(), packages.to_vec(), gpu.car_worker());
@@ -137,7 +137,7 @@ pub(crate) fn garage_car_job(
     let handle = std::thread::Builder::new()
         .name(thread.into())
         .spawn(move || {
-            let _t = nfsu2::prof::span("garage: car (thread)");
+            let _t = ob_core::prof::span("garage: car (thread)");
             #[cfg(any(test, feature = "dev-harness"))]
             if let Some(ms) = dev_build_delay_ms() {
                 std::thread::sleep(std::time::Duration::from_millis(ms));
@@ -165,13 +165,13 @@ pub(crate) fn garage_car_renderer(
     car: &Car,
     format: wgpu::TextureFormat,
     env_rate: u8,
-    envmap: Option<&[nfsu2::formats::texture::Texture]>,
+    envmap: Option<&[ob_formats::formats::texture::Texture]>,
 ) -> CarRenderer {
-    let mut r = CarRenderer::new(gpu, car, format, &nfsu2::render::RenderOptions::in_force());
+    let mut r = CarRenderer::new(gpu, car, format, &ob_render::render::RenderOptions::in_force());
     if env_rate == 0 {
-        r.set_environment(gpu, &nfsu2::render::car::black_envmap(gpu));
+        r.set_environment(gpu, &ob_render::render::car::black_envmap(gpu));
     } else if let Some((size, data)) = fe_cube_texels(envmap) {
-        r.set_environment(gpu, &nfsu2::render::car::cube_from_texels(gpu, size, &data));
+        r.set_environment(gpu, &ob_render::render::car::cube_from_texels(gpu, size, &data));
     }
     r
 }
@@ -185,8 +185,8 @@ static FE_CUBE: std::sync::Mutex<Option<(u32, Vec<u8>)>> = std::sync::Mutex::new
 /// faces; without them the previous platform's cube with each face's first
 /// 1024 bytes zeroed (`envmap_without_faces`); None while no platform ever
 /// supplied faces (the renderer's start cube, black, stays).
-pub(crate) fn fe_cube_texels(faces: Option<&[nfsu2::formats::texture::Texture]>) -> Option<(u32, Vec<u8>)> {
-    fe_cube_copy(&mut FE_CUBE.lock().unwrap_or_else(|e| e.into_inner()), faces.and_then(nfsu2::render::car::envmap_texels))
+pub(crate) fn fe_cube_texels(faces: Option<&[ob_formats::formats::texture::Texture]>) -> Option<(u32, Vec<u8>)> {
+    fe_cube_copy(&mut FE_CUBE.lock().unwrap_or_else(|e| e.into_inner()), faces.and_then(ob_render::render::car::envmap_texels))
 }
 
 /// [`fe_cube_texels`] on a given cube, with the platform's faces decoded.
@@ -195,7 +195,7 @@ pub(crate) fn fe_cube_copy(cube: &mut Option<(u32, Vec<u8>)>, faces: Option<(u32
         Some(t) => t,
         None => {
             let (size, data) = cube.take()?;
-            nfsu2::render::car::envmap_without_faces(size, data)
+            ob_render::render::car::envmap_without_faces(size, data)
         }
     };
     *cube = Some(next.clone());
@@ -210,10 +210,10 @@ pub(crate) const GARAGE_CARS_FAILED: usize = GARAGE_PREFETCH + 2;
 /// until the name changes or the garage closes (`draw_garage`). Outside
 /// [`GarageScene`]: a failed platform leaves no scene. Per thread: the
 /// garage is drawn on the main thread, and each test thread has its own.
-pub(crate) fn garage_platform_failed<T>(f: impl FnOnce(&mut nfsu2::failed_load::FailedLoads<String>) -> T) -> T {
+pub(crate) fn garage_platform_failed<T>(f: impl FnOnce(&mut ob_core::failed_load::FailedLoads<String>) -> T) -> T {
     thread_local! {
-        static FAILED: std::cell::RefCell<nfsu2::failed_load::FailedLoads<String>> =
-            const { std::cell::RefCell::new(nfsu2::failed_load::FailedLoads::new(1)) };
+        static FAILED: std::cell::RefCell<ob_core::failed_load::FailedLoads<String>> =
+            const { std::cell::RefCell::new(ob_core::failed_load::FailedLoads::new(1)) };
     }
     FAILED.with_borrow_mut(f)
 }
@@ -222,8 +222,8 @@ pub(crate) fn garage_platform_failed<T>(f: impl FnOnce(&mut nfsu2::failed_load::
 /// nothing without it), unless the same name failed this visit: the frame
 /// asks every frame, so a missing or broken platform is read and logged
 /// once.
-pub(crate) fn garage_platform(root: &std::path::Path, name: &str) -> Option<nfsu2::garage::Platform> {
-    garage_platform_failed(|f| f.load(name.to_string(), "garage", || nfsu2::garage::Platform::load(root, name)))
+pub(crate) fn garage_platform(root: &std::path::Path, name: &str) -> Option<ob_sim::garage::Platform> {
+    garage_platform_failed(|f| f.load(name.to_string(), "garage", || ob_sim::garage::Platform::load(root, name)))
 }
 
 /// NFSU2_DEV_CAR_BUILD_DELAY_MS=n (developer harness only): every FE car
@@ -273,9 +273,9 @@ pub(crate) fn dev_build_delay(
 /// The FE car built in the frame (no thread), unless its key failed this
 /// visit; a failure is kept and logged once.
 pub(crate) fn load_garage_car(
-    failed: &mut nfsu2::failed_load::FailedLoads<GarageCarKey>,
+    failed: &mut ob_core::failed_load::FailedLoads<GarageCarKey>,
     root: &std::path::Path,
-    packages: &[nfsu2::performance::Package],
+    packages: &[ob_assets::performance::Package],
     key: GarageCarKey,
 ) -> Option<Car> {
     let k = key.clone();
@@ -291,7 +291,7 @@ mod failed_garage_tests {
     #[test]
     fn a_missing_garage_car_is_loaded_once_per_key_and_visit() {
         let root = std::path::Path::new("/nonexistent/ob-failed-garage");
-        let mut failed = nfsu2::failed_load::FailedLoads::new(GARAGE_CARS_FAILED);
+        let mut failed = ob_core::failed_load::FailedLoads::new(GARAGE_CARS_FAILED);
         let key = |n: &str| -> GarageCarKey { (n.to_string(), Default::default(), Default::default()) };
         for _ in 0..120 {
             if !failed.remembers(&key("NOCAR")) {

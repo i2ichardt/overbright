@@ -114,7 +114,7 @@ impl Game {
                 else {
                     return Ok(None);
                 };
-                let shown = self.label(nfsu2::formats::hash::bin_hash(&format!("SPONSOR_{name}")), &name);
+                let shown = self.label(ob_formats::formats::hash::bin_hash(&format!("SPONSOR_{name}")), &name);
                 let text = self.label(0x39DF_9562, "Want to sign on with %s?").replace("%s", &shown);
                 let buttons = [self.label(0x8857_9775, "Yes"), self.label(0xBE50_3981, "No")];
                 let mut d = Dialog::new("GenericDialog_SMALL", &text, &[&buttons[0], &buttons[1]], now);

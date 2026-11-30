@@ -1,13 +1,13 @@
 //! Diagnostic: drive at a wall (default: a 35° glancing one; `square`: head
 //! on; `street`: down a street), hold the brake to reverse, then drive off.
 use glam::Vec3;
-use nfsu2::drive::{CarState, Controls, STEP};
+use ob_sim::drive::{CarState, Controls, STEP};
 fn main() -> anyhow::Result<()> {
     // A developer tool: the developer cache, never the player's (docs/developing/asset-cache.md).
-    nfsu2::platform::dirs::developer_program();
-    let root = nfsu2::game_root();
-    let world = nfsu2::world::World::load(&root, "L4RA")?;
-    let car = nfsu2::car::Car::load(&root, "240SX")?;
+    ob_core::platform::dirs::developer_program();
+    let root = ob_core::game_root();
+    let world = ob_assets::world::World::load(&root, "L4RA")?;
+    let car = ob_assets::car::Car::load(&root, "240SX")?;
     let arg = std::env::args().nth(1).unwrap_or_default();
     let wall = arg != "street";
     let square = arg == "square";

@@ -38,7 +38,7 @@ fn list_shared_owned_bits() {
 #[test]
 #[ignore = "diagnostic: decodes the owned-bit difference of two saves"]
 fn diff_owned_bits() {
-    use nfsu2::formats::native_save::{NativeSave, SLOT_EXTRA, SLOT_LEN};
+    use ob_formats::formats::native_save::{NativeSave, SLOT_EXTRA, SLOT_LEN};
     testkit::game();
     let game = Game::new().unwrap();
     let ctx = career::NativeContext::get().unwrap();
@@ -90,7 +90,7 @@ fn diff_owned_bits() {
 #[test]
 #[cfg_attr(not(all(ob_game, ob_private)), ignore = "needs NFSU2_ROOT (the player's own game files) and OB_PRIVATE (private captures and saves)")]
 fn a_bought_spoiler_owns_its_whole_bit() {
-    use nfsu2::formats::native_save::{NativeSave, OWNED_REMAP, SLOT_EXTRA};
+    use ob_formats::formats::native_save::{NativeSave, OWNED_REMAP, SLOT_EXTRA};
     testkit::game();
     let mut game = Game::new().unwrap();
     let ctx = career::NativeContext::get().unwrap();
@@ -333,7 +333,7 @@ fn a_new_cars_part_map_is_made_ahead() {
     assert!(!wait(&mut game), "every map made: no thread");
     // What a car's map costs the thread that makes it (the save's main
     // thread before, at a race's end).
-    let t = nfsu2::prof::thread_cpu_ns();
+    let t = ob_core::prof::thread_cpu_ns();
     let _ = ctx.owned_bits_fresh(&fresh[0]);
-    eprintln!("part map of {}: {:.2} ms of one thread", fresh[0], (nfsu2::prof::thread_cpu_ns() - t) as f64 / 1e6);
+    eprintln!("part map of {}: {:.2} ms of one thread", fresh[0], (ob_core::prof::thread_cpu_ns() - t) as f64 / 1e6);
 }

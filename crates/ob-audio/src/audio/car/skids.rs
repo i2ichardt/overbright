@@ -5,10 +5,10 @@
 //! docs/formats.md).
 
 // The record type sits with the engine's tables (`exe_tables::records`).
-pub use crate::exe_tables::records::SkidRecord;
+use ob_formats::exe_tables::records::SkidRecord;
 
 
-pub static RECORDS: crate::exe_tables::Table<[SkidRecord; 4]> = crate::exe_tables::Table::new(|t| &t.skid_records);
+pub static RECORDS: ob_formats::exe_tables::Table<[SkidRecord; 4]> = ob_formats::exe_tables::Table::new(|t| &t.skid_records);
 
 /// The record (0x45BD10 / table at 0x45BD81): the drift flag, or 2 +
 /// drift for sound indices 9, 13, 14, 20 and 21.
@@ -18,7 +18,7 @@ pub fn record_index(sound_index: usize, drift: bool) -> usize {
 
 /// The skid class 0x458F00 of a sound index (1..32).
 pub fn class(sound_index: usize) -> u8 {
-    static C: crate::exe_tables::Table<[u8; 32]> = crate::exe_tables::Table::new(|t| &t.skid_class);
+    static C: ob_formats::exe_tables::Table<[u8; 32]> = ob_formats::exe_tables::Table::new(|t| &t.skid_class);
     if (1..=32).contains(&sound_index) { C[sound_index - 1] } else { 0 }
 }
 

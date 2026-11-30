@@ -42,7 +42,7 @@ impl WorldRenderer {
             *self.core.lamp_main_rt.write().unwrap() = None;
             return (None, Vec::new());
         }
-        let _span = crate::prof::acc::span("world: lamps");
+        let _span = ob_core::prof::acc::span("world: lamps");
         let device = &gpu.device;
         let arrays = self.arrays;
         self.ensure_state(device);
@@ -51,7 +51,7 @@ impl WorldRenderer {
 
         // The cars (the player's first: the headlight's own car).
         let occluders: Vec<GpuOccluder> = params.occluders.iter().take(MAX_OCCLUDERS).map(Occluder::gpu).collect();
-        if crate::env_set!("NFSU2_LAMPS_LOG") {
+        if ob_core::env_set!("NFSU2_LAMPS_LOG") {
             for (o, g) in params.occluders.iter().zip(&occluders) {
                 log::warn!("occluder box {:?}..{:?} gpu {:?}", o.min, o.max, g);
             }
@@ -197,7 +197,7 @@ impl WorldRenderer {
         if surface >= 2
             && let Some(m) = self.surface_maps.as_mut()
         {
-            m.pump(&gpu.queue, &self.core.surface_slots, crate::surface_maps::blocking());
+            m.pump(&gpu.queue, &self.core.surface_slots, ob_assets::surface_maps::blocking());
             let state = self.lamp.as_mut().unwrap();
             if !state.surface_bound {
                 state.bindings.surface = m.view.clone();

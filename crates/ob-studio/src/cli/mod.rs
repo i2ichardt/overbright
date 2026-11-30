@@ -629,8 +629,8 @@ fn export(line: &args::Line, m: &Mod) -> Done {
                 "build": crate::share::build(),
             }),
         },
-        Err(crate::share::Refused::Derived(d)) => {
-            let message = format!("{} Give --derived-ok to export them.", crate::share::derived_warning(d.len()));
+        Err(ob_map::tools::map::share::Refused::Derived(d)) => {
+            let message = format!("{} Give --derived-ok to export them.", ob_map::tools::map::share::derived_warning(d.len()));
             let list: Vec<Value> = d.iter().map(|d| json!({ "texture": d.id.to_string(), "name": d.name })).collect();
             let mut done = fail(FAILED, message);
             done.doc["error"]["reason"] = json!("derived");
@@ -654,7 +654,7 @@ fn pack_opts(line: &args::Line) -> Result<crate::share::PackOpts, Done> {
     })
 }
 
-fn pack_done(verb: &str, id: &str, e: &crate::share::PackExported, extra: Value, notes: Vec<String>) -> Done {
+fn pack_done(verb: &str, id: &str, e: &ob_assets::mod_packs::Exported, extra: Value, notes: Vec<String>) -> Done {
     let mut text = vec![format!("{verb} {id} to {} ({} files)", e.to.display(), e.files)];
     text.extend(notes);
     let mut doc = json!({ "to": e.to.to_string_lossy(), "id": e.id, "files": e.files, "bytes": e.bytes, "build": crate::share::build() });
@@ -672,8 +672,8 @@ fn export_pack(line: &args::Line, m: &Mod) -> Done {
     };
     match crate::share::export_pack(&m.dir, &m.folder, &to, &o) {
         Ok(e) => pack_done("Exported", &m.folder, &e, json!({}), Vec::new()),
-        Err(crate::share::Refused::Derived(d)) => {
-            let message = format!("{} Give --derived-ok to export them.", crate::share::derived_warning(d.len()));
+        Err(ob_map::tools::map::share::Refused::Derived(d)) => {
+            let message = format!("{} Give --derived-ok to export them.", ob_map::tools::map::share::derived_warning(d.len()));
             let list: Vec<Value> = d.iter().map(|d| json!({ "texture": d.id.to_string(), "name": d.name })).collect();
             let mut done = fail(FAILED, message);
             done.doc["error"]["reason"] = json!("derived");

@@ -4,19 +4,19 @@ mod common;
 
 use std::collections::BTreeMap;
 
-use nfsu2::formats::parts::PartDb;
+use ob_formats::formats::parts::PartDb;
 
 struct Data {
     db: PartDb,
-    data: nfsu2::frontend::career::CareerData,
-    types: Vec<nfsu2::car::CarType>,
+    data: ob_menus::frontend::career::CareerData,
+    types: Vec<ob_assets::car::CarType>,
     root: std::path::PathBuf,
 }
 
 fn load() -> Data {
     let root = common::game_root();
     let globalb = std::fs::read(root.join("GLOBAL/GLOBALB.BUN")).unwrap();
-    Data { db: PartDb::load(&globalb).unwrap(), types: nfsu2::car::parse_car_types(&globalb).unwrap(), data: nfsu2::frontend::career::CareerData::load(&root).unwrap(), root }
+    Data { db: PartDb::load(&globalb).unwrap(), types: ob_assets::car::parse_car_types(&globalb).unwrap(), data: ob_menus::frontend::career::CareerData::load(&root).unwrap(), root }
 }
 
 impl Data {
@@ -79,12 +79,12 @@ fn native_rides_rate_as_the_original() {
 #[cfg_attr(not(all(ob_game, ob_private)), ignore = "needs NFSU2_ROOT (the player's own game files) and OB_PRIVATE (private captures and saves)")]
 fn native_saves_rate_as_the_original() {
     let d = load();
-    let ctx = nfsu2::frontend::career::NativeContext::new(&d.root, &d.data);
+    let ctx = ob_menus::frontend::career::NativeContext::new(&d.root, &d.data);
     for (save, car, bits) in SAVES {
-        let s = nfsu2::formats::native_save::NativeSave::parse(&common::private(&format!("tests/fixtures/native_saves/{save}"))).unwrap();
-        let p = nfsu2::frontend::career::Profile::from_native(&s, &ctx);
+        let s = ob_formats::formats::native_save::NativeSave::parse(&common::private(&format!("tests/fixtures/native_saves/{save}"))).unwrap();
+        let p = ob_menus::frontend::career::Profile::from_native(&s, &ctx);
         assert_eq!(p.car, *car, "{save}");
-        let r = nfsu2::car::ride_visual_rating(&d.db, &d.data.costs, &p.car, d.paint(&p.car), &p.installed);
+        let r = ob_assets::car::ride_visual_rating(&d.db, &d.data.costs, &p.car, d.paint(&p.car), &p.installed);
         assert_eq!(r.to_bits(), *bits, "{save}: clone {r}, native {}", f32::from_bits(*bits));
     }
 }

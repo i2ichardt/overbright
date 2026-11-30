@@ -46,7 +46,7 @@ impl Door {
     }
 }
 
-crate::persist!(Door { frame, length, rate, target });
+ob_core::persist!(Door { frame, length, rate, target });
 
 /// A shop door (a "DoorAnim" world-animation instance): its slats are
 /// placements posed by their animations at the door's frame.
@@ -259,7 +259,7 @@ impl World {
     /// per slat with a model, posed shut (frame 0; the instance starts
     /// held, state 0, and the event tracks call frame 0 shut).
     pub fn add_doors(&mut self, track_bun: &[u8]) {
-        use crate::formats::world_anim::{DOOR_TREE, WorldAnimations};
+        use ob_formats::formats::world_anim::{DOOR_TREE, WorldAnimations};
         self.world_anims = WorldAnimations::parse(track_bun);
         let instances: Vec<_> = self.world_anims.instances.iter().filter(|i| i.tree == DOOR_TREE).cloned().collect();
         for inst in instances {
@@ -351,7 +351,7 @@ impl World {
     /// admits it (L4RB's four windowed instances, window 20–29 or 0: its
     /// free roam and drag tracks 4221–4223, not 4201–4213).
     pub fn add_loops(&mut self) {
-        use crate::formats::world_anim::DOOR_TREE;
+        use ob_formats::formats::world_anim::DOOR_TREE;
         let instances: Vec<_> = self
             .world_anims
             .instances

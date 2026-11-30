@@ -9,7 +9,7 @@ pub struct UiRenderer {
     pub(super) layout: wgpu::BindGroupLayout,
     pub(super) sampler: wgpu::Sampler,
     pub(super) white: wgpu::BindGroup,
-    pub(super) textures: crate::fxhash::FxHashMap<u32, wgpu::BindGroup>,
+    pub(super) textures: ob_core::fxhash::FxHashMap<u32, wgpu::BindGroup>,
     pub(super) bc: bool,
     /// The vertex buffer, reused from frame to frame (grown as needed).
     pub(super) vertices: Option<wgpu::Buffer>,
@@ -18,11 +18,11 @@ pub struct UiRenderer {
     /// The textures bound from the HD UI Art pack (a replacement PNG,
     /// `texture_pack::Domain::Ui`), which [`UiRenderer::record`] draws
     /// with ui.wgsl's `sharp` when magnified. Empty with HD UI Art off.
-    pub(super) hd: crate::fxhash::FxHashSet<u32>,
+    pub(super) hd: ob_core::fxhash::FxHashSet<u32>,
     /// docs/modding/pack-hot-reload.md: the pack changes seen, and the
     /// textures bound from the assets (rebound when their file changes).
     pub(super) pack_seen: u64,
-    pub(super) from_assets: crate::fxhash::FxHashSet<u32>,
+    pub(super) from_assets: ob_core::fxhash::FxHashSet<u32>,
 }
 
 impl UiRenderer {
@@ -172,7 +172,7 @@ impl UiRenderer {
 
     /// Notes whether `t` was uploaded from the HD UI Art pack (the same
     /// cached lookup `upload_texture` made).
-    pub(super) fn mark_hd(&mut self, gpu: &Gpu, t: &crate::formats::texture::Texture) {
+    pub(super) fn mark_hd(&mut self, gpu: &Gpu, t: &ob_formats::formats::texture::Texture) {
         use crate::render::texture_pack::{Domain, enabled, replacement};
         if enabled(Domain::Ui) && replacement(Domain::Ui, t, gpu.device.limits().max_texture_dimension_2d).is_some() {
             self.hd.insert(t.hash);
@@ -217,7 +217,7 @@ impl UiRenderer {
 
     /// Uploads `texture` and binds it under its hash (e.g. the magazine
     /// cover's streamed layers), replacing what was there.
-    pub fn add_texture(&mut self, gpu: &Gpu, texture: &crate::formats::texture::Texture) {
+    pub fn add_texture(&mut self, gpu: &Gpu, texture: &ob_formats::formats::texture::Texture) {
         let view = upload_texture(gpu, texture, self.bc);
         self.textures.insert(texture.hash, bind_texture(&gpu.device, &self.layout, &view, &self.sampler));
         self.mark_hd(gpu, texture);
@@ -243,7 +243,7 @@ impl UiRenderer {
     /// Whether `quads` draw a destination-alpha texture, so the frame's
     /// alpha is set to 0 before them (see [`UiRenderer::record`]).
     pub fn masked(assets: &Assets, quads: &[Quad]) -> bool {
-        use crate::formats::texture::Blend;
+        use ob_formats::formats::texture::Blend;
         quads.iter().any(|q| {
             matches!(
                 q.texture.and_then(|h| assets.textures.get(&h)).map(|t| t.blend),

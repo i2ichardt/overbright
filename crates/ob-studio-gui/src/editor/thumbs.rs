@@ -27,9 +27,9 @@ use std::path::{Path, PathBuf};
 
 use glam::{Mat4, Vec3};
 
-use crate::draw::camera::Camera;
-use crate::render::{FrameParams, Gpu, RenderOptions, WorldRenderer, create_depth};
-use crate::world::{HIDDEN_FLAG, Placement, World};
+use ob_core::draw::camera::Camera;
+use ob_render::render::{FrameParams, Gpu, RenderOptions, WorldRenderer, create_depth};
+use ob_assets::world::{HIDDEN_FLAG, Placement, World};
 
 /// The pictures' folder in the asset cache.
 pub const DIR: &str = "prop-thumbs";
@@ -124,7 +124,7 @@ pub fn store(path: &Path, p: &Picture) -> std::io::Result<()> {
         .ok_or_else(|| std::io::Error::other("picture size"))?
         .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
         .map_err(std::io::Error::other)?;
-    crate::qol::saves::write_atomic(path, &png, false)
+    ob_core::platform::fs::write_atomic(path, &png, false)
 }
 
 /// A frame's RGBA8 with its background (the colour of the corners, where
@@ -253,7 +253,7 @@ impl Painter {
     /// each, and read them back.
     fn draw(&mut self, gpu: &Gpu, slots: &[usize]) -> Vec<Picture> {
         let opts = RenderOptions::in_force();
-        let time_of_day = crate::sky::TimeOfDay::default();
+        let time_of_day = ob_render::sky::TimeOfDay::default();
         let bytes = u64::from(PX * PX * 4);
         for (n, &k) in slots.iter().enumerate() {
             let Some(p) = self.world.placements.get(k) else { continue };
@@ -467,7 +467,7 @@ mod tests {
     /// A world with one 1 m box solid (no mesh) placed once.
     fn world(name: &str) -> World {
         let mut w = World::default();
-        w.solids.push(crate::formats::solid::Solid {
+        w.solids.push(ob_formats::formats::solid::Solid {
             name: name.into(),
             hash: 1,
             bbox_min: [-0.5; 3],

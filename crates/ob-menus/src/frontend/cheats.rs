@@ -86,9 +86,9 @@ pub const CODES: [Code; 20] = [
 pub const SPONSOR_CARS: [&str; 8] = ["CHINGY", "CAPONE", "D3", "SHINESTREET", "DAVIDCHOE", "JAPANTUNING", "SNOOP_DOGG", "THE_DOORS"];
 
 /// Entry `i`'s enabled byte (+0x32) in the game's region
-/// ([`crate::region`]): see [`enabled_in`].
+/// ([`ob_core::region`]): see [`enabled_in`].
 pub fn enabled(i: usize) -> bool {
-    enabled_in(crate::region::get(), i)
+    enabled_in(ob_core::region::get(), i)
 }
 
 /// Entry `i`'s enabled byte (+0x32) in `region` (the byte 0x7FA73C):
@@ -152,7 +152,7 @@ impl Active {
 
     /// 0x579DB0: a vinyl (by its part hash) opened by its code.
     pub fn vinyl(&self, hash: u32) -> bool {
-        CODES.iter().position(|c| matches!(c.effect, Effect::Vinyl(n) if crate::formats::hash::bin_hash(n) == hash)).is_some_and(|i| self.get(i))
+        CODES.iter().position(|c| matches!(c.effect, Effect::Vinyl(n) if ob_formats::formats::hash::bin_hash(n) == hash)).is_some_and(|i| self.get(i))
     }
 
     /// The bonus amounts (0x865128, 0x86512C), set when their codes match.
@@ -301,7 +301,7 @@ impl Input {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::formats::hash::bin_hash;
+    use ob_formats::formats::hash::bin_hash;
 
     #[test]
     fn typing() {
@@ -314,7 +314,7 @@ mod tests {
         // needmybestbuy is disabled in region 6, enabled in region 0.
         assert!(typed("needmybestbuy").is_empty());
         let bestbuy = CODES.iter().position(|c| matches!(c.effect, Effect::Vinyl("AD_BESTBUY"))).unwrap();
-        assert!(!enabled_in(crate::region::EUROPE, bestbuy) && enabled_in(crate::region::US, bestbuy));
+        assert!(!enabled_in(ob_core::region::EUROPE, bestbuy) && enabled_in(ob_core::region::US, bestbuy));
         assert!((0..CODES.len()).filter(|&i| i != bestbuy).all(|i| enabled_in(0, i) && enabled_in(6, i)));
         typed("gottaedge");
         let bank: Vec<u32> = typed("regmybankordermebaby").iter().map(|m| m.bonus).collect();

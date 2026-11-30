@@ -9,7 +9,7 @@
 //! (constructor 0x5AA5B0) and the gearbox record +0x2C0 (constructor
 //! 0x5AF9E0). Record offsets are used here.
 
-use crate::formats::bundle::read_f32;
+use ob_formats::formats::bundle::read_f32;
 mod drivetrain;
 mod record;
 
@@ -117,7 +117,7 @@ mod tests {
         let mut h = test_handling();
         h.engine.redline_rpm = 7000.0;
         h.performance_class = 0;
-        h.race = crate::race_mode::RaceMode::Drag;
+        h.race = ob_core::race_mode::RaceMode::Drag;
         let mut d = super::Drivetrain::new(&h);
         d.up_rpm = super::shift_points(&h).0;
         (d.gear, d.target_gear) = (2, 2);
@@ -287,7 +287,7 @@ mod tests {
         let mut h = test_handling();
         h.shift_ranges = [[-500.0, 140.0], [0.0, 0.01], [-650.0, 200.0]];
         let mut d = super::Drivetrain::seeded(&h, 7);
-        let mut world = crate::game_rng::GameRng(0x2468_ACE1);
+        let mut world = ob_core::game_rng::GameRng(0x2468_ACE1);
         let mut expect = world.clone();
         let want: Vec<f32> = h.shift_ranges.iter().map(|[lo, hi]| expect.unit(hi - lo) + lo).collect();
         super::with_world_rng(&mut world, || d.reroll(&h));
@@ -307,7 +307,7 @@ mod tests {
         let mut h = test_handling();
         h.shift_ranges = [[-100.0, 0.0]; 3];
         let mut d = super::Drivetrain::seeded(&h, 7);
-        let mut world = crate::game_rng::GameRng(0x67B5_B54F);
+        let mut world = ob_core::game_rng::GameRng(0x67B5_B54F);
         super::with_world_rng(&mut world, || d.reroll(&h));
         let o = d.offsets();
         for (got, want) in o.iter().zip([-18.9767_f32, -9.51665, -19.1812]) {
@@ -444,8 +444,8 @@ pub fn acceleration(h: &Handling) -> impl Fn(f32) -> f32 + use<> {
 /// The 0-60 mph and 0-100 mph time factors by car type (0x7FC120 /
 /// 0x7FC1D8, indexed by the set-up object's type index +0, the car type's
 /// place in the 0x8A1CCC table): 46 floats each, the first 31 set.
-static ZERO_60_FACTOR: crate::exe_tables::Table<[f32; 31]> = crate::exe_tables::Table::new(|t| &t.zero_60_factor);
-static ZERO_100_FACTOR: crate::exe_tables::Table<[f32; 31]> = crate::exe_tables::Table::new(|t| &t.zero_100_factor);
+static ZERO_60_FACTOR: ob_formats::exe_tables::Table<[f32; 31]> = ob_formats::exe_tables::Table::new(|t| &t.zero_60_factor);
+static ZERO_100_FACTOR: ob_formats::exe_tables::Table<[f32; 31]> = ob_formats::exe_tables::Table::new(|t| &t.zero_100_factor);
 
 /// The set-up's launch figures (0x5B06B0, set-up object +0x14..+0x20):
 /// seconds to 60 and to 100 mph (each × its car type's factor), seconds
@@ -557,7 +557,7 @@ const CLASS_AREA: [f32; 4] = [0.0, 273.0, 401.0, 500.0];
 /// 401, 2 above 273, else 3 — then the race's tune ([`crate::race`]) and,
 /// from the curve again, the top speed (0x5B5940): the first 3 mph step at
 /// which the drag exceeds the curve, capped at record +0x3A0 mph.
-pub fn setup_performance(h: &mut Handling, race: crate::race_mode::RaceMode) {
+pub fn setup_performance(h: &mut Handling, race: ob_core::race_mode::RaceMode) {
     h.race = race;
     let (curve, span) = acceleration_curve(h);
     if h.fixed_class {

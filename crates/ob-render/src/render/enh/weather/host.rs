@@ -129,7 +129,7 @@ impl WorldRenderer {
     /// Detail's debris and volume steps, the sky's panorama rows. Nothing
     /// here touches the GPU.
     pub fn enh_tick(&mut self, t: EnhTick) {
-        let _span = crate::prof::acc::span("tick: weather and ambient");
+        let _span = ob_core::prof::acc::span("tick: weather and ambient");
         let extras = std::mem::replace(&mut self.fx_sim.next_extras, t.extras);
         self.fx_sim.extras = extras;
         self.fx_sim.cars = t.cars;
@@ -144,7 +144,7 @@ impl WorldRenderer {
         // Wet Road Interaction's trail map: one commit a tick on a wet road.
         match scene {
             Some(sc) if interaction != 0 && sc.road_wet > 1.0e-3 => {
-                let _span = crate::prof::acc::span("tick:   trail commit");
+                let _span = ob_core::prof::acc::span("tick:   trail commit");
                 s.trail.commit(interaction, eye, &sc, &s.cars, &s.extras)
             }
             _ => s.trail.reset(),
@@ -185,7 +185,7 @@ impl WorldRenderer {
             };
             s.spray.tier = interaction;
             if o.spray || interaction != 0 {
-                let _span = crate::prof::acc::span("tick:   spray step");
+                let _span = ob_core::prof::acc::span("tick:   spray step");
                 // One wetness: the spray follows the film the rain left.
                 s.spray.advance(&s.cars, sc.wetness().film, sc.clock);
             } else {
@@ -196,21 +196,21 @@ impl WorldRenderer {
             let hit = if interaction == 0 || s.spray.clouds() == 0 && s.spray.is_empty() {
                 0.0
             } else {
-                let _span = crate::prof::acc::span("tick:   spray hit");
+                let _span = ob_core::prof::acc::span("tick:   spray hit");
                 s.spray.hit(&s.cars, eye)
             };
             weather_fx::set_spray_hit(hit);
         }
         // Lens Drops (stepped by the world clock, with the eye's spray).
         if let Some(sc) = scene {
-            let _span = crate::prof::acc::span("tick:   lens drops");
+            let _span = ob_core::prof::acc::span("tick:   lens drops");
             weather_fx::lens_tick(sc.rain, sc.covered, sc.clock, t.speed, o.lens_drops, o.rain_detail >= crate::render::RenderOptions::RAIN_NEXT_GEN);
         }
         // Ambient Detail: the debris, grit and the volume's steps.
         if let (Some(a), Some(wet)) = (self.ambient.as_mut(), t.road_wet)
             && o.ambient_detail != 0
         {
-            let _span = crate::prof::acc::span("tick:   ambient detail");
+            let _span = ob_core::prof::acc::span("tick:   ambient detail");
             a.tick(&ambient_detail::AmbientTick {
                 tier: o.ambient_detail,
                 cars: t.ambient,
@@ -249,7 +249,7 @@ impl WorldRenderer {
     /// game, a weather row on, the weather published); otherwise none
     /// drawn.
     pub(in crate::render) fn prepare_weather_fx(&mut self, gpu: &Gpu, opts: &RenderOptions) {
-        let _span = crate::prof::acc::span("    weather fx prepare");
+        let _span = ob_core::prof::acc::span("    weather fx prepare");
         let cars = self.fx_sim.cars.clone();
         let extras = self.fx_sim.extras.clone();
         // Wet Road Interaction: the trail map and the road's values.
@@ -281,10 +281,10 @@ impl WorldRenderer {
             }
             return;
         }
-        let vp = crate::prof::acc::span("    spray volume particles");
+        let vp = ob_core::prof::acc::span("    spray volume particles");
         let particles = spray.volume_particles(view.camera.position, &cars);
         drop(vp);
-        if crate::env_set!("NFSU2_WEATHER_DEBUG") {
+        if ob_core::env_set!("NFSU2_WEATHER_DEBUG") {
             eprintln!(
                 "wet spray: volume particles {} (clouds {}), hit {:.2}",
                 particles.len(),

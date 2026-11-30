@@ -294,7 +294,7 @@ fn put(game: &mut Game, at: Vec3) {
 /// A profile's visual rating with its car (as `Game::visual_rating`).
 fn rating_of(game: &Game, p: &Profile) -> f32 {
     let stock_paint = game.game_data.car_types.iter().find(|t| t.name == p.car).map_or(0, |t| t.stock_paint);
-    nfsu2::car::ride_visual_rating(&game.game_data.parts, &game.game_data.career.costs, &p.car, stock_paint, &p.installed)
+    ob_assets::car::ride_visual_rating(&game.game_data.parts, &game.game_data.career.costs, &p.car, stock_paint, &p.installed)
 }
 
 /// The visual points a part gives in a slot (0x5234D0's terms; none for
@@ -442,7 +442,7 @@ pub(crate) fn playthrough(game: &mut Game) -> Result<()> {
     game.pacing.clock = Some(0.0);
     if bot.style.seed != 0 {
         // A bot setting: the game's draws (events, rivals) from the seed.
-        game.rng = nfsu2::opponents::GameRng(bot.style.seed as u32 | 1);
+        game.rng = ob_core::game_rng::GameRng(bot.style.seed as u32 | 1);
         let mut on: Vec<_> = bot.style.on.iter().copied().collect();
         on.sort();
         bot.say(game, &format!("variants: seed {} with {}", bot.style.seed, on.join(",")));
@@ -1609,7 +1609,7 @@ fn pause_restart(game: &mut Game, bot: &mut Bot) -> Result<()> {
 fn drift_points(r: &mut Race) {
     let best = r.scoring.board.iter().filter(|e| e.racer != Some(0)).map(|e| e.score).fold(0.0f32, f32::max);
     // The drift trick's banked points (the board's and the total's).
-    if let Some(t) = r.scoring.style.as_mut().and_then(|st| st.tricks.get_mut(nfsu2::drift::DRIFT)).and_then(Option::as_mut) {
+    if let Some(t) = r.scoring.style.as_mut().and_then(|st| st.tricks.get_mut(ob_sim::drift::DRIFT)).and_then(Option::as_mut) {
         let want = best * 1.5 + 2000.0;
         if t.banked < want {
             t.banked = want;
@@ -2094,7 +2094,7 @@ fn shop_step(game: &mut Game, bot: &mut Bot) -> Result<()> {
         let cost = if p.owned.contains(&(c.slot, fit)) {
             0
         } else {
-            game.game_data.career.costs.price(nfsu2::formats::parts::SLOT_CATEGORIES[c.slot as usize], level)
+            game.game_data.career.costs.price(ob_formats::formats::parts::SLOT_CATEGORIES[c.slot as usize], level)
         };
         if gain > 1e-4 && cost <= cash && best.is_none_or(|(_, _, g, _)| gain > g + 1e-4) {
             best = Some((ci, usize::MAX, gain, cost));
@@ -2240,7 +2240,7 @@ pub(crate) fn playthrough_all(seeds: Option<&str>) -> Result<()> {
     anyhow::ensure!(!seeds.is_empty(), "--playthrough-all: no seeds");
     let dir = std::env::var_os("NFSU2_PLAYTHROUGH_DIR")
         .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| std::env::temp_dir().join(format!("nfsu2-playthrough-all-{}", nfsu2::unique_tag())));
+        .unwrap_or_else(|| std::env::temp_dir().join(format!("nfsu2-playthrough-all-{}", ob_core::unique_tag())));
     std::fs::create_dir_all(&dir)?;
     let jobs = std::env::var("NFSU2_PLAYTHROUGH_JOBS").ok().and_then(|j| j.parse::<usize>().ok()).unwrap_or(4).max(1);
     let exe = std::env::current_exe()?;

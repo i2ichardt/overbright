@@ -7,28 +7,28 @@ use crate::*;
 /// change state.
 #[derive(Clone)]
 pub(crate) struct DragSteer {
-    pub(crate) route: Option<nfsu2::ai::route::RacerRoute>,
-    pub(crate) driver: nfsu2::ai::driver::AiDriver,
-    pub(crate) lane: nfsu2::ai::drag::DragLane,
+    pub(crate) route: Option<ob_sim::ai::route::RacerRoute>,
+    pub(crate) driver: ob_sim::ai::driver::AiDriver,
+    pub(crate) lane: ob_sim::ai::drag::DragLane,
     pub(crate) accel: std::rc::Rc<dyn Fn(f32) -> f32>,
 }
 
 impl DragSteer {
-    pub(crate) fn new(car: &Car, state: &CarState, routes: &nfsu2::ai::route::AiRoutes) -> DragSteer {
+    pub(crate) fn new(car: &Car, state: &CarState, routes: &ob_sim::ai::route::AiRoutes) -> DragSteer {
         let h = &car.car_type.handling;
         let heading = state.heading();
         DragSteer {
             // The player's car (number 0): no start hold (0x5EF000); the
             // route's clock is never set here, so a 12 s hold blocked every
             // branch for good.
-            route: nfsu2::ai::route::RacerRoute::start_in(routes, state.position, Vec2::new(heading.cos(), heading.sin()), true)
+            route: ob_sim::ai::route::RacerRoute::start_in(routes, state.position, Vec2::new(heading.cos(), heading.sin()), true)
                 .map(|mut r| {
-                    r.branch_hold = nfsu2::ai::route::start_hold(0);
+                    r.branch_hold = ob_sim::ai::route::start_hold(0);
                     r
                 }),
-            driver: nfsu2::ai::driver::AiDriver::new(h, car.car_type.suv, 1.0),
+            driver: ob_sim::ai::driver::AiDriver::new(h, car.car_type.suv, 1.0),
             lane: Default::default(),
-            accel: std::rc::Rc::new(nfsu2::handling::acceleration(h)),
+            accel: std::rc::Rc::new(ob_assets::handling::acceleration(h)),
         }
     }
 
@@ -39,12 +39,12 @@ impl DragSteer {
         &mut self,
         car: &Car,
         state: &CarState,
-        routes: &nfsu2::ai::route::AiRoutes,
+        routes: &ob_sim::ai::route::AiRoutes,
         player: Controls,
         clock: f32,
         dt: f32,
     ) -> Option<f32> {
-        use nfsu2::ai::driver::DriverInputs;
+        use ob_sim::ai::driver::DriverInputs;
         let h = &car.car_type.handling;
         self.lane.input(player.steer < -0.5, player.steer > 0.5);
         let route = self.route.as_mut()?;
@@ -52,12 +52,12 @@ impl DragSteer {
             routes,
             state.position,
             state.speed(),
-            nfsu2::ai::route::travel(state.speed(), state.velocity, state.forward()),
+            ob_sim::ai::route::travel(state.speed(), state.velocity, state.forward()),
             h.performance_class,
             car.car_type.suv,
             &*self.accel,
         );
-        let path = self.lane.player_path(route, routes, state.position, state.velocity.length(), nfsu2::ai::traffic::Other::half_box(&car.hull).y);
+        let path = self.lane.player_path(route, routes, state.position, state.velocity.length(), ob_sim::ai::traffic::Other::half_box(&car.hull).y);
         // `NFSU2_DRAG_LANE_LOG=1` (a harness knob, not the game's, the
         // parity harness's lane plans): the player's lane, the lanes its
         // point's record has and where each ends along the list, per frame.

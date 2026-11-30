@@ -155,7 +155,7 @@ pub fn export_dir(dir: &Path, folder: &str, to: &Path, derived_ok: bool) -> Resu
 
 // ---- mod packs ----------------------------------------------------------------------------------------------------
 
-pub use ob_assets::mod_packs::{Converted, Exported as PackExported};
+use ob_assets::mod_packs::{Converted, Exported as PackExported};
 
 /// What the author chooses for a pack file.
 #[derive(Clone, Debug)]

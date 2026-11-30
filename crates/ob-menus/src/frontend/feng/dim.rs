@@ -183,7 +183,7 @@ pub fn script_alpha(template: &feng::Object, script: u32, age_ms: f32) -> Option
         return None;
     }
     let mut a = template.attributes;
-    let t = (age_ms * crate::frontend::feng::script::FE_RATE).clamp(0.0, s.length as f32);
+    let t = (age_ms * ob_core::game_clock::FE_RATE).clamp(0.0, s.length as f32);
     apply(&mut a, s, t as u32);
     Some((a.color()[3] / base).clamp(0.0, 1.0))
 }

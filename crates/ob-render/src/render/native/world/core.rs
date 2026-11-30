@@ -116,7 +116,7 @@ pub struct WorldCore {
     /// the pipeline its entry's blend and alpha test pick (0x5BCC40), if
     /// GLOBALB is loaded.
     pub(in crate::render) pool_texture: Option<(usize, PipelineKey)>,
-    /// The road reflection's flares (0x5CAC9C, [`crate::glow::reflection_sprites`]):
+    /// The road reflection's flares (0x5CAC9C, [`ob_assets::glow::reflection_sprites`]):
     /// `MAX_REFLECTION_GLOWS` quads of vertices, rewritten every frame,
     /// their indices, one identity instance, and HEADLIGHTGLOW's slot and
     /// pipeline (its own blend), if GLOBALB is loaded.

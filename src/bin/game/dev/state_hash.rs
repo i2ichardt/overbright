@@ -96,7 +96,7 @@ fn car(h: &mut Xxh3, s: &CarState) {
     h.u(s.nitrous.map_or(u64::MAX, |t| t.left as u64));
 }
 
-fn ai(h: &mut Xxh3, c: &nfsu2::drive::AiControls) {
+fn ai(h: &mut Xxh3, c: &ob_sim::drive::AiControls) {
     h.f(c.steer_degrees);
     h.f(c.gas);
     h.f(c.brake);
@@ -344,11 +344,11 @@ pub(crate) fn components_v2(game: &Game) -> [u64; 9] {
     let mut ef = Xxh3::new();
     let index = crate::render::snapshot::env_index(game.pacing.clocks.tick);
     ef.u(index);
-    let rate = nfsu2::render::display::Display::from_custom(&game.settings.custom).env_rate;
-    let due = if nfsu2::qol::reflection_every_frame() && rate != 0 {
+    let rate = ob_render::render::display::Display::from_custom(&game.settings.custom).env_rate;
+    let due = if ob_settings::qol::reflection_every_frame() && rate != 0 {
         [true; 6]
     } else {
-        nfsu2::render::display::env_faces_tick(rate, index)
+        ob_render::render::display::env_faces_tick(rate, index)
     };
     ef.u(due.iter().fold(0u64, |b, &f| b << 1 | u64::from(f)));
     if let Some(e) = game.interp.env[(index % 6) as usize].as_ref().filter(|e| e.index == index) {
@@ -391,7 +391,7 @@ pub(crate) fn components_v2(game: &Game) -> [u64; 9] {
 }
 
 /// A front-end screen state, its maps in key order.
-fn screen_state(h: &mut Xxh3, s: &nfsu2::frontend::ScreenState) {
+fn screen_state(h: &mut Xxh3, s: &ob_menus::frontend::ScreenState) {
     fn sorted<K: Ord + Copy, V>(m: impl Iterator<Item = (K, V)>) -> Vec<(K, V)> {
         let mut v: Vec<_> = m.collect();
         v.sort_by_key(|e| e.0);

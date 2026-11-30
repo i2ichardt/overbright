@@ -23,7 +23,8 @@ pub mod summary;
 
 use std::path::{Path, PathBuf};
 
-use crate::formats::native_save::{self as ns, NativeSave};
+use ob_formats::formats::native_save as ns;
+use ob_formats::formats::native_save::NativeSave;
 use store::{FileCopy, Files};
 
 pub fn kb(b: u64) -> String {
@@ -144,7 +145,7 @@ fn plan_for(from: &Path, zip: bool, sets: Vec<Files>, loose: Vec<FileCopy>, skip
         let act = match NativeSave::parse(&f.profile.bytes) {
             Err(e) => Act::Bad(e.to_string()),
             Ok(_) => {
-                let here = crate::frontend::profiles::find_in(to, &f.profile.name);
+                let here = ob_menus::frontend::profiles::find_in(to, &f.profile.name);
                 if !here.is_file() && !taken.iter().any(|t| t.eq_ignore_ascii_case(&f.profile.name)) {
                     Act::New
                 } else if already_here(to, &f) {
@@ -174,8 +175,8 @@ fn plan_for(from: &Path, zip: bool, sets: Vec<Files>, loose: Vec<FileCopy>, skip
 /// The profile is here already: the same bytes under its own name, or
 /// an earlier import's copy of it (the same bytes but the name).
 fn already_here(to: &Path, f: &Files) -> bool {
-    crate::frontend::profiles::list_in(to).iter().any(|d| {
-        let Ok(here) = std::fs::read(crate::frontend::profiles::find_in(to, d)) else { return false };
+    ob_menus::frontend::profiles::list_in(to).iter().any(|d| {
+        let Ok(here) = std::fs::read(ob_menus::frontend::profiles::find_in(to, d)) else { return false };
         if d.eq_ignore_ascii_case(&f.profile.name) {
             return here == f.profile.bytes;
         }
@@ -219,7 +220,7 @@ pub fn plan_folder(from: &Path, to: &Path) -> Result<Plan, String> {
     }
     let mut all = Vec::new();
     for (dir, name) in save_dirs(from) {
-        let file = crate::frontend::profiles::find_in(dir.parent().unwrap_or(&dir), &name);
+        let file = ob_menus::frontend::profiles::find_in(dir.parent().unwrap_or(&dir), &name);
         let bytes = std::fs::read(&file).map_err(|e| format!("{}: {e}", file.display()))?;
         all.push(FileCopy { name, bytes, mtime: store::mtime(&file) });
     }
@@ -237,7 +238,7 @@ pub const ZIP_MAX_ENTRIES: usize = 64;
 /// Anything else, a path with `..`, an absolute or drive path, or a second
 /// entry of the same save is listed and left out.
 pub fn plan_zip(from: &Path, to: &Path) -> Result<Plan, String> {
-    let z = crate::formats::zip::Zip::open(from).map_err(|e| format!("not a zip file the launcher can read: {e}"))?;
+    let z = ob_formats::formats::zip::Zip::open(from).map_err(|e| format!("not a zip file the launcher can read: {e}"))?;
     if z.entries.len() > ZIP_MAX_ENTRIES {
         return Err(format!("it has {} files; a zip of saves has at most {ZIP_MAX_ENTRIES}", z.entries.len()));
     }
@@ -311,13 +312,13 @@ pub mod export {
     /// nothing is overwritten). Returns the file.
     pub fn export(profiles: &Path, name: &str, to: &Path) -> Result<PathBuf, String> {
         let files = super::store::Files::read(profiles, name, true)?;
-        let folder = crate::frontend::profiles::FOLDER;
+        let folder = ob_core::platform::dirs::PROFILES_FOLDER;
         let named: Vec<(String, &[u8])> = std::iter::once(&files.profile)
             .chain(&files.covers)
             .map(|f| (format!("{folder}/{0}/{0}", f.name), f.bytes.as_slice()))
             .collect();
         let entries: Vec<(&str, &[u8], u16)> = named.iter().map(|(n, b)| (n.as_str(), *b, 0u16)).collect();
-        let zip = crate::formats::zip::build(&entries);
+        let zip = ob_formats::formats::zip::build(&entries);
         let base = &files.profile.name;
         for k in 1u32..1000 {
             let p = if k == 1 { to.join(format!("{base}.zip")) } else { to.join(format!("{base} ({k}).zip")) };
@@ -347,7 +348,7 @@ mod tests {
     /// finds everything here.
     #[test]
     fn import_plan_and_copy() {
-        let base = std::env::temp_dir().join(format!("ob-import-{}", crate::unique_tag()));
+        let base = std::env::temp_dir().join(format!("ob-import-{}", ob_core::unique_tag()));
         let (from, to) = (base.join("orig/NFS Underground 2"), base.join("ob/NFS Underground 2"));
         let night = profile("NIGHTOWL", 3000);
         put(&from, "NIGHTOWL", &night);
@@ -411,7 +412,7 @@ mod tests {
     /// Export, then import the zip elsewhere: the same bytes.
     #[test]
     fn export_round_trip_and_bad_zips() {
-        let base = std::env::temp_dir().join(format!("ob-zip-{}", crate::unique_tag()));
+        let base = std::env::temp_dir().join(format!("ob-zip-{}", ob_core::unique_tag()));
         let (a, b, out) = (base.join("a"), base.join("b"), base.join("out"));
         let kimmy = profile("KIMMY", 77);
         let cover = ns::picture(&[3, 3, 3, 255], 1, 1);
@@ -428,7 +429,7 @@ mod tests {
         assert_eq!(std::fs::read(b.join("KIMMY DVD 1/KIMMY DVD 1")).unwrap(), cover);
         // Bad zips: a path out of the archive, a wrong size, a second copy,
         // a stray file; too many entries.
-        let bad = crate::formats::zip::build(&[
+        let bad = ob_formats::formats::zip::build(&[
             ("../KIMMY/KIMMY", &kimmy, 0),
             ("x/RAY/RAY", &kimmy[..100], 0),
             ("KIMMY/KIMMY", &kimmy, 0),
@@ -443,7 +444,7 @@ mod tests {
         assert_eq!(p.skipped.len(), 3, "{:?}", p.skipped);
         let many: Vec<(String, Vec<u8>)> = (0..65).map(|i| (format!("N{i}/N{i}"), vec![0u8; 4])).collect();
         let entries: Vec<(&str, &[u8], u16)> = many.iter().map(|(n, b)| (n.as_str(), b.as_slice(), 0)).collect();
-        std::fs::write(base.join("many.zip"), crate::formats::zip::build(&entries)).unwrap();
+        std::fs::write(base.join("many.zip"), ob_formats::formats::zip::build(&entries)).unwrap();
         assert!(plan_zip(&base.join("many.zip"), &base.join("c")).is_err());
         std::fs::write(base.join("not.zip"), b"hello").unwrap();
         assert!(plan_zip(&base.join("not.zip"), &base.join("c")).is_err());

@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 
-use crate::formats::native_save::NativeSave;
+use ob_formats::formats::native_save::NativeSave;
 
 mod current;
 mod memcard_text;
@@ -33,7 +33,7 @@ pub use store::*;
 /// Load profile `name` from disk and make it current.
 pub fn load(name: &str) -> Result<NativeSave> {
     let s = read(name)?;
-    crate::mod_packs::sidecar::check(&resolve(name));
+    ob_assets::mod_packs::sidecar::check(&resolve(name));
     set_current(&resolve(name), s.clone());
     Ok(s)
 }
@@ -64,6 +64,7 @@ pub fn boot() -> Boot {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ob_core::platform::dirs::PROFILES_FOLDER as FOLDER;
 
     /// Test isolation (docs/developing/test-determinism.md): two test threads in
     /// sandboxes have their own data folders and current profiles; a
@@ -188,6 +189,7 @@ mod case_tests {
 #[cfg(test)]
 mod failure_tests {
     use super::*;
+    use ob_core::platform::dirs::PROFILES_FOLDER as FOLDER;
 
     fn sandboxed(tag: &str) -> PathBuf {
         sandbox::enter(&std::env::temp_dir().join(format!("nfsu2-profiles-fail-{tag}-{}", std::process::id())))
@@ -233,7 +235,7 @@ mod failure_tests {
             // under it (read-only in effect, for any user).
             std::fs::write(home.join(FOLDER), b"in the way").unwrap();
             assert!(write("BLOCKED", &crate::frontend::career::fresh_save("BLOCKED")).is_err());
-            assert!(write_cover("BLOCKED DVD 1", &crate::formats::native_save::picture(&[0; 4], 1, 1)).is_err());
+            assert!(write_cover("BLOCKED DVD 1", &ob_formats::formats::native_save::picture(&[0; 4], 1, 1)).is_err());
             assert!(delete("BLOCKED").is_err());
             assert!(list().is_empty());
             assert_eq!(std::fs::read(home.join(FOLDER)).unwrap(), b"in the way", "left as it was");

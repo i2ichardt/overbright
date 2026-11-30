@@ -12,8 +12,8 @@ use std::path::Path;
 
 use anyhow::Result;
 
-use crate::formats::texture::{PixelFormat, Texture};
-use crate::formats::texwizard::Pack;
+use ob_formats::formats::texture::{PixelFormat, Texture};
+use ob_formats::formats::texwizard::Pack;
 use crate::tpf_import::{Image, ImportOptions, ImportSummary, Source};
 
 /// A texture of a chunk file as an image to convert: DXT levels as stored,
@@ -107,8 +107,8 @@ pub fn import_pack(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::formats::hash::bin_hash;
-    use crate::formats::texwizard::{read_pack, tpk_bytes};
+    use ob_formats::formats::hash::bin_hash;
+    use ob_formats::formats::texwizard::{read_pack, tpk_bytes};
     use crate::tpf_import::Domain;
 
     fn bgra(name: &str, w: u32, h: u32, px: [u8; 4]) -> Texture {

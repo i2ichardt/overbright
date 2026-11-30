@@ -18,7 +18,7 @@ impl WorldRenderer {
         encoder: &mut wgpu::CommandEncoder,
         color: &wgpu::TextureView,
         depth: &wgpu::TextureView,
-        quads: &[crate::particles::Quad],
+        quads: &[ob_assets::particles::Quad],
         opts: &RenderOptions,
     ) {
         self.upload_particles(gpu, quads, opts);
@@ -27,7 +27,7 @@ impl WorldRenderer {
 
     /// [`WorldRenderer::render_particles`]' upload alone (the temporal pass
     /// draws them later, [`WorldRenderer::draw_particles`]).
-    pub fn upload_particles(&mut self, gpu: &Gpu, quads: &[crate::particles::Quad], opts: &RenderOptions) {
+    pub fn upload_particles(&mut self, gpu: &Gpu, quads: &[ob_assets::particles::Quad], opts: &RenderOptions) {
         self.prepare_weather_fx(gpu, opts);
         let mut vertices = Vec::with_capacity(quads.len() * 4);
         self.particle_runs.clear();
@@ -56,7 +56,7 @@ impl WorldRenderer {
     /// far from its centre (positions and UVs; the other quads' as they
     /// are, never drawn by the probe).
     fn upload_drop_probe(&mut self, gpu: &Gpu, vertices: &[Vertex]) {
-        let rain = crate::formats::hash::bin_hash("RAINDROP");
+        let rain = ob_formats::formats::hash::bin_hash("RAINDROP");
         let scene = self.scene_pipelines();
         self.drops_lit = scene.drops.as_ref().is_some_and(|d| {
             self.particle_textures.get(&rain).is_some_and(|&(_, key)| key == d.key)
@@ -142,7 +142,7 @@ impl WorldRenderer {
         }
         let mut bound = usize::MAX;
         let scene = self.scene_pipelines();
-        let rain = crate::formats::hash::bin_hash("RAINDROP");
+        let rain = ob_formats::formats::hash::bin_hash("RAINDROP");
         let lit = scene.drops.as_ref().zip(self.drop_probe.as_ref()).filter(|_| self.drops_lit);
         let mut drop_group = false;
         for &(texture, first, count) in &self.particle_runs {
@@ -182,7 +182,7 @@ impl WorldRenderer {
         if !self.drops_lit {
             return false;
         }
-        let rain = crate::formats::hash::bin_hash("RAINDROP");
+        let rain = ob_formats::formats::hash::bin_hash("RAINDROP");
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("rain drop probe"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -215,7 +215,7 @@ impl WorldRenderer {
         true
     }
 
-    /// Upload this frame's glow sprites (`crate::glow`): one quad each, the
+    /// Upload this frame's glow sprites (`ob_assets::glow`): one quad each, the
     /// vertex colour the sprite's RGBA as it is (worldnodepth's pixel
     /// shader is world.efx's, `2·tex·v0`, alpha `tex.a·v0.a`), in texture
     /// runs.
@@ -223,7 +223,7 @@ impl WorldRenderer {
     /// With the clone's depth of field drawn this frame (Enhanced, scenes and photo mode only),
     /// each sprite takes the blur of its depth (`blur_dof::defocus_quads`); without
     /// it the quads are as given.
-    pub fn upload_glows(&mut self, gpu: &Gpu, quads: &[crate::particles::Quad]) {
+    pub fn upload_glows(&mut self, gpu: &Gpu, quads: &[ob_assets::particles::Quad]) {
         let defocused;
         let quads = match crate::render::blur_dof::take_sprite_dof() {
             Some(d) => {
@@ -434,7 +434,7 @@ mod tests {
         assert!(text.contains(&format!("const DROP_BLOCKS: u32 = {DROP_BLOCKS}u;")));
         assert!(text.contains(&format!("const DROP_WIDTH: f32 = {}.0;", DROP_PROBE_SIZE.0)));
         assert!(text.contains(&format!("const DROP_HALF: f32 = {}.0;", DROP_PROBE_SIZE.1 / 2)));
-        assert_eq!(DROP_KEY.blend, crate::formats::texture::Blend::Alpha);
+        assert_eq!(DROP_KEY.blend, ob_formats::formats::texture::Blend::Alpha);
     }
 
     /// The alpha-0 entries: only alpha-blended keys without the alpha
@@ -442,7 +442,7 @@ mod tests {
     /// the native modules.
     #[test]
     fn clear_skip_takes_only_alpha_blended_keys_with_the_lamps() {
-        use crate::formats::texture::Blend;
+        use ob_formats::formats::texture::Blend;
         use crate::render::native::world::draws::Effect;
         let lamps = SceneMode { lamps: true, ..SceneMode::NATIVE };
         let key = |blend, alpha_test| PipelineKey { effect: Effect::World, blend, alpha_test };

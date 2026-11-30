@@ -1,9 +1,10 @@
 //! Ctrl+F8 in the game (docs/troubleshooting.md): the recent events into
-//! the log, then a support file (`nfsu2::diag::support`) written on a
+//! the log, then a support file (`ob_menus::diag::support`) written on a
 //! thread of its own, its path in the log. Nothing the game draws, hears
 //! or simulates changes; the key still reaches the game.
 
-use nfsu2::diag::{events, support};
+use ob_menus::diag::support;
+use ob_core::diag::events;
 use std::sync::atomic::{AtomicU8, Ordering};
 use winit::keyboard::KeyCode;
 
@@ -52,16 +53,16 @@ fn support_hotkey() {
     events::dump_to_log("Ctrl+F8");
     let spawned = std::thread::Builder::new().name("support-file".into()).spawn(|| {
         // The lines just sent are in the file before it is copied.
-        nfsu2::qol::log_file::flush(std::time::Duration::from_millis(500));
+        ob_core::log_file::flush(std::time::Duration::from_millis(500));
         let req = support::SupportRequest {
             origin: support::Origin::Game,
             reason: Some("Ctrl+F8 pressed in the game".into()),
             ..Default::default()
         };
         match support::write_support_file(&req) {
-            Ok(p) => nfsu2::qol::log_file::fact(&format!(
+            Ok(p) => ob_core::log_file::fact(&format!(
                 "support file written: {}",
-                nfsu2::qol::crash::scrub(&p.display().to_string())
+                ob_core::log_file::scrub(&p.display().to_string())
             )),
             Err(e) => log::warn!("support file not written: {e}"),
         }

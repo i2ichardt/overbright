@@ -49,7 +49,7 @@ pub(crate) struct Playback {
     /// drawn (the ring 0x828774: route or typed) and the car's velocity at
     /// the last played frame (the Corner weight's curvature, **inferred**).
     pub(crate) typed: std::sync::Arc<Vec<CameraGroup>>,
-    pub(crate) typed_shot: Option<nfsu2::track_camera::TypedShot>,
+    pub(crate) typed_shot: Option<ob_sim::track_camera::TypedShot>,
     pub(crate) recent: Vec<(usize, usize)>,
     pub(crate) last_velocity: Option<Vec3>,
     /// [car +0x10] +0x20 for the Speed weight (0x441C22): the racer info's
@@ -60,8 +60,8 @@ pub(crate) struct Playback {
     /// extra cameras' state, and the drawn poses and camera before the last
     /// recorded frame played (the slow frames are drawn between them).
     pub(crate) smooth: f32,
-    pub(crate) extra: nfsu2::replay_cams::State,
-    pub(crate) slow_prev: Option<(Vec<nfsu2::interpolate::CarPose>, Option<nfsu2::render::camera::Camera>)>,
+    pub(crate) extra: ob_sim::replay_cams::State,
+    pub(crate) slow_prev: Option<(Vec<ob_sim::interpolate::CarPose>, Option<ob_render::render::camera::Camera>)>,
 }
 
 /// A skip waits this long (s, 0x78E000 at 0x4C112A) and for the track

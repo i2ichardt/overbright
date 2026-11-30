@@ -2,6 +2,7 @@
 //! front end's settings page (the store itself is `ob_settings::qol`).
 
 use super::*;
+use ob_assets::qol::setup;
 
 fn scratch(name: &str) -> std::path::PathBuf {
     let d = std::env::temp_dir().join(format!("nfsu2-qol-test-{}-{name}", std::process::id()));

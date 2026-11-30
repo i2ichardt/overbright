@@ -101,7 +101,7 @@ pub(super) fn storage(game: &mut Game, cx: &ShotCtx) -> Result<Mode> {
         "storage_perf" => game.act(Action::CustomizeCategory(1), MenuKind::CustomizeCategory)?,
         "storage_pkg" => {
             game.act(Action::CustomizeCategory(1), MenuKind::CustomizeCategory)?;
-            game.act(Action::PerfCategory(nfsu2::performance::CATEGORIES[0].0), MenuKind::PerfCategory)?;
+            game.act(Action::PerfCategory(ob_assets::performance::CATEGORIES[0].0), MenuKind::PerfCategory)?;
         }
         "storage_spec" => game.act(Action::CustomizeCategory(3), MenuKind::CustomizeCategory)?,
         _ => {}
@@ -121,7 +121,7 @@ pub(super) fn spinners(game: &mut Game, _cx: &ShotCtx) -> Result<Mode> {
         let mut owned = Vec::new();
         while let Some(x) = game.game_data.parts.find_after(&car, 0x1D, after) {
             after = Some(x);
-            if game.game_data.parts.attribute(x, 0xEBB0_3E66) == Some(nfsu2::formats::hash::bin_hash("SPINNER")) {
+            if game.game_data.parts.attribute(x, 0xEBB0_3E66) == Some(ob_formats::formats::hash::bin_hash("SPINNER")) {
                 owned.push(x.hash);
             }
         }
@@ -177,7 +177,7 @@ pub(super) fn graphics_setup(game: &mut Game, cx: &ShotCtx) -> Result<Mode> {
         // a18), so the shot stands on the vinyl's view, settled.
         "vinyl_colours" | "vinyl_colour_ask" => {
             let group = game.car_part(0x40, vinyl).map(|p| p.kind);
-            let mut view = nfsu2::garage::View::new(0);
+            let mut view = ob_sim::garage::View::new(0);
             view.set_slot(0x40, false, false, group, -60.0, 1.0 / 60.0);
             game.garage_fe.view = Some((game.frontend_scene(), Some(GarageViewRequest::Slot(0x40, group)), view));
             let m = game.vinyl_colours(0);
@@ -558,7 +558,7 @@ pub(super) fn carlot_next(game: &mut Game, _cx: &ShotCtx) -> Result<Mode> {
     // load (the tick builds it), and the swing from then (the shot's
     // clock stays there).
     game.garage_tick();
-    let mut t = f64::from(game.now()) / 1000.0 + f64::from(nfsu2::audio::fe_rules::CRIB_SWING_DELAY);
+    let mut t = f64::from(game.now()) / 1000.0 + f64::from(ob_audio::audio::fe_rules::CRIB_SWING_DELAY);
     // Ticks at 60 a second until the turn starts (at once, or once the car
     // is built: NFSU2_DEV_CAR_BUILD_DELAY_MS), at most 10 s; the shot's
     // NFSU2_SHOT_MS counts from that tick.

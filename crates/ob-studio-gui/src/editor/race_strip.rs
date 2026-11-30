@@ -11,8 +11,8 @@ use super::state::{EditorState, Level, Mode, RacePoint};
 use super::theme::{rgb, tokens};
 use super::undo;
 use super::validate::{self, Check};
-use crate::tools::map::edit::RacePart;
-use crate::tools::map::CustomRace;
+use ob_assets::tools::map::edit::RacePart;
+use ob_map::tools::map::format::CustomRace;
 
 /// The bottom tab's key.
 pub const TAB: &str = "race";

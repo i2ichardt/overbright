@@ -5,7 +5,7 @@ use crate::*;
 /// and the player's times.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Field {
-    pub(crate) lineup: Vec<nfsu2::opponents::Entrant>,
+    pub(crate) lineup: Vec<ob_sim::opponents::Entrant>,
     pub(crate) points: Vec<i32>,
     pub(crate) times: Vec<f32>,
     /// The rivals' cars as the line-up's set-up fitted them (their looks
@@ -27,17 +27,17 @@ pub(crate) struct Field {
 /// place on the AI route (FuturePoints), target speed, low-level driver
 /// (0x425AB0), GetUnstuck action and drag lane.
 pub(crate) struct RacerAi<'a> {
-    pub(crate) route: &'a mut Option<nfsu2::ai::route::RacerRoute>,
-    pub(crate) speed: &'a mut nfsu2::ai::route::SpeedTarget,
-    pub(crate) driver: &'a mut nfsu2::ai::driver::AiDriver,
-    pub(crate) unstuck: &'a mut nfsu2::ai::driver::Unstuck,
+    pub(crate) route: &'a mut Option<ob_sim::ai::route::RacerRoute>,
+    pub(crate) speed: &'a mut ob_sim::ai::route::SpeedTarget,
+    pub(crate) driver: &'a mut ob_sim::ai::driver::AiDriver,
+    pub(crate) unstuck: &'a mut ob_sim::ai::driver::Unstuck,
     /// The racer's actions and the cars its road entries see; None drives
     /// the plain line (the player's car past the finish).
     pub(crate) actions: Option<RacerActions<'a>>,
-    pub(crate) lane: &'a mut nfsu2::ai::drag::DragLane,
+    pub(crate) lane: &'a mut ob_sim::ai::drag::DragLane,
     /// The DriftDriver (0x425E40) in place of `driver`: every AI racer in
     /// a drift race, and the player's car past a drift race's finish.
-    pub(crate) drift: Option<&'a mut nfsu2::ai::driver::DriftDriver>,
+    pub(crate) drift: Option<&'a mut ob_sim::ai::driver::DriftDriver>,
     /// Where the think's path and target speed go (the driver's +0x10
     /// path and +0x230, which the BeltMover reads), when asked.
     pub(crate) plan: Option<&'a mut (Vec<Vec3>, f32)>,
@@ -48,9 +48,9 @@ pub(crate) struct RacerAi<'a> {
 /// (bind identities, see `CarField::partners`) and whether it touches any
 /// car.
 pub(crate) struct RacerActions<'a> {
-    pub(crate) actions: &'a mut nfsu2::ai::actions::Actions,
-    pub(crate) cars: &'a [nfsu2::ai::actions::RoadCar],
-    pub(crate) me: nfsu2::ai::actions::RoadCar,
+    pub(crate) actions: &'a mut ob_sim::ai::actions::Actions,
+    pub(crate) cars: &'a [ob_sim::ai::actions::RoadCar],
+    pub(crate) me: ob_sim::ai::actions::RoadCar,
     pub(crate) block_row: usize,
     pub(crate) hits: Vec<usize>,
     /// The racers among `hits` whose record's summed pushes reach the drag
@@ -62,7 +62,7 @@ pub(crate) struct RacerActions<'a> {
     /// This frame is the controller's full think (0x42AE2F); between them
     /// the action's last output is kept (only Block updates, 0x42ADA4).
     pub(crate) full: bool,
-    pub(crate) retained: &'a mut Option<nfsu2::ai::actions::Steer>,
+    pub(crate) retained: &'a mut Option<ob_sim::ai::actions::Steer>,
 }
 
 /// A car as the racers' road entries see it (`ai::actions::RoadCar`):
@@ -89,12 +89,12 @@ pub(crate) fn road_car(
     racer: bool,
     human: bool,
     _dt: f32,
-) -> nfsu2::ai::actions::RoadCar {
+) -> ob_sim::ai::actions::RoadCar {
     let dims = car.car_type.handling.dimensions;
     let v = state.velocity;
     let accel = state.velocity_acceleration();
     let f = state.forward();
-    nfsu2::ai::actions::RoadCar {
+    ob_sim::ai::actions::RoadCar {
         id,
         position: state.position,
         velocity: v,
@@ -104,7 +104,7 @@ pub(crate) fn road_car(
         half: if car.hull.is_empty() {
             Vec2::new(dims[0], dims[1]) * 0.5
         } else {
-            nfsu2::ai::traffic::Other::half_box(&car.hull)
+            ob_sim::ai::traffic::Other::half_box(&car.hull)
         },
         racer,
         human,
@@ -114,7 +114,7 @@ pub(crate) fn road_car(
         // The human's path is its controller's per-frame build (0x42CAA0;
         // `ai::actions::human_path`); the racers' are set by the caller.
         path: if human {
-            nfsu2::ai::actions::human_path(
+            ob_sim::ai::actions::human_path(
                 state.position,
                 v,
                 Vec2::new(f.x, f.y).normalize_or(Vec2::X),
@@ -123,7 +123,7 @@ pub(crate) fn road_car(
             )
             .unwrap_or_default()
         } else {
-            nfsu2::ai::actions::CarPath::default()
+            ob_sim::ai::actions::CarPath::default()
         },
     }
 }
@@ -134,17 +134,17 @@ pub(crate) fn road_car(
 /// at its route point) at most −0.25; else none, and the sweep takes the
 /// prediction 0x425A40 (`road_car`'s default).
 pub(crate) fn traffic_road_path(
-    c: &mut nfsu2::ai::actions::RoadCar,
+    c: &mut ob_sim::ai::actions::RoadCar,
     t: &crate::sim::traffic::TrafficCar,
-    routes: &nfsu2::formats::ai_routes::RouteFile,
+    routes: &ob_formats::formats::ai_routes::RouteFile,
 ) {
     let on_road = t
         .lane
         .as_ref()
         .and_then(|l| l.edge(routes))
-        .is_some_and(|e| nfsu2::ai::driver::past_edge(&t.state, &e) <= nfsu2::ai::actions::TRAFFIC_OWN_PATH_EDGE);
+        .is_some_and(|e| ob_sim::ai::driver::past_edge(&t.state, &e) <= ob_sim::ai::actions::TRAFFIC_OWN_PATH_EDGE);
     if on_road && let Some((path, _)) = &t.plan {
-        c.path = nfsu2::ai::actions::CarPath::from_points(path);
+        c.path = ob_sim::ai::actions::CarPath::from_points(path);
     }
 }
 
@@ -153,18 +153,18 @@ pub(crate) fn traffic_road_path(
 /// `road_car`'s line form, from the car's +0x60 (its centre of mass, as
 /// the walk's update takes it); without a walk the line form stays.
 pub(crate) fn human_road_path(
-    c: &mut nfsu2::ai::actions::RoadCar,
-    road: &nfsu2::ai::route::HumanRoad,
-    routes: &nfsu2::ai::route::AiRoutes,
+    c: &mut ob_sim::ai::actions::RoadCar,
+    road: &ob_sim::ai::route::HumanRoad,
+    routes: &ob_sim::ai::route::AiRoutes,
     car: &Car,
     state: &CarState,
 ) {
-    if state.exported_forward_speed() < nfsu2::ai::route::ROAD_PATH_SPEED {
+    if state.exported_forward_speed() < ob_sim::ai::route::ROAD_PATH_SPEED {
         return;
     }
     let at = crate::sim::encounters::ai::belt_car_position(car, state);
     if let Some(p) = road.road_path(routes, at, state.velocity, state.forward(), state.speed()) {
-        c.path = nfsu2::ai::actions::CarPath::from_points(&p);
+        c.path = ob_sim::ai::actions::CarPath::from_points(&p);
     }
 }
 
@@ -176,8 +176,8 @@ pub(crate) fn human_road_path(
 /// update's seconds.
 pub(crate) struct ThinkCtx<'a> {
     pub(crate) ai: &'a AiData,
-    pub(crate) routes: &'a nfsu2::ai::route::AiRoutes,
-    pub(crate) field_rng: &'a mut nfsu2::opponents::GameRng,
+    pub(crate) routes: &'a ob_sim::ai::route::AiRoutes,
+    pub(crate) field_rng: &'a mut ob_core::game_rng::GameRng,
     pub(crate) clock: f32,
     pub(crate) dt: f32,
 }
@@ -187,12 +187,12 @@ pub(crate) struct ThinkCtx<'a> {
 /// racer races, its status record +0x10 ≠ 0 (`finished`), the Park goal
 /// (`parked`) and the catch-up's inputs.
 pub(crate) struct RacerThinkIn {
-    pub(crate) race_type: nfsu2::race::RaceMode,
+    pub(crate) race_type: ob_core::race_mode::RaceMode,
     pub(crate) scene_camera: bool,
     pub(crate) progress: Option<(f32, f32)>,
     pub(crate) finished: bool,
     pub(crate) parked: bool,
-    pub(crate) catch_up: Option<nfsu2::ai::route::CatchUp>,
+    pub(crate) catch_up: Option<ob_sim::ai::route::CatchUp>,
 }
 
 /// One AI racer's think (the controller's 0x42ABD0, then its driver's
@@ -207,11 +207,11 @@ pub(crate) fn racer_think(
     car: &Car,
     state: &CarState,
     r: &mut RacerAi,
-    _own_rng: &mut nfsu2::opponents::GameRng,
+    _own_rng: &mut ob_core::game_rng::GameRng,
     accel: &dyn Fn(f32) -> f32,
     mut ctx: ThinkCtx,
     input: RacerThinkIn,
-) -> nfsu2::drive::AiControls {
+) -> ob_sim::drive::AiControls {
     let (clock, dt) = (ctx.clock, ctx.dt);
     let RacerThinkIn { race_type, scene_camera, progress, finished, parked, catch_up } = input;
     let h = &car.car_type.handling;
@@ -265,8 +265,8 @@ fn racer_route_step(
     r: &mut RacerAi,
     accel: &dyn Fn(f32) -> f32,
     ctx: &mut ThinkCtx,
-    race_type: nfsu2::race::RaceMode,
-    catch_up: Option<nfsu2::ai::route::CatchUp>,
+    race_type: ob_core::race_mode::RaceMode,
+    catch_up: Option<ob_sim::ai::route::CatchUp>,
 ) -> (Vec<Vec3>, f32, bool) {
     let (ai, routes, clock, dt) = (ctx.ai, ctx.routes, ctx.clock, ctx.dt);
     let field_rng = &mut *ctx.field_rng;
@@ -285,7 +285,7 @@ fn racer_route_step(
         // are the world's random numbers (+0xF8), shared by every racer
         // in turn, not a generator of the racer's own.
         std::mem::swap(&mut route.rng, field_rng);
-        let travel = nfsu2::ai::route::travel(state.speed(), state.velocity, state.forward());
+        let travel = ob_sim::ai::route::travel(state.speed(), state.velocity, state.forward());
         route.update(routes, state.position, state.speed(), travel, h.performance_class, suv, accel);
         std::mem::swap(&mut route.rng, field_rng);
         // The catch-up option (0x89E7F8): every race type's defaults
@@ -329,10 +329,10 @@ fn racer_route_step(
 /// The parts of a racer's controller its path choice reads besides the
 /// route (which it borrows from the controller).
 struct ActionsParts<'p, 'a> {
-    speed: &'p nfsu2::ai::route::SpeedTarget,
-    unstuck: &'p mut nfsu2::ai::driver::Unstuck,
+    speed: &'p ob_sim::ai::route::SpeedTarget,
+    unstuck: &'p mut ob_sim::ai::driver::Unstuck,
     actions: Option<&'p mut RacerActions<'a>>,
-    lane: &'p mut nfsu2::ai::drag::DragLane,
+    lane: &'p mut ob_sim::ai::drag::DragLane,
 }
 
 /// A drag racer's path: the drag lane, or AvoidAvoidable's lane change.
@@ -340,11 +340,11 @@ struct ActionsParts<'p, 'a> {
 fn racer_drag_actions_step(
     car: &Car,
     state: &CarState,
-    route: &mut nfsu2::ai::route::RacerRoute,
+    route: &mut ob_sim::ai::route::RacerRoute,
     mut r: ActionsParts,
     ai: &AiData,
-    routes: &nfsu2::ai::route::AiRoutes,
-    field_rng: &mut nfsu2::opponents::GameRng,
+    routes: &ob_sim::ai::route::AiRoutes,
+    field_rng: &mut ob_core::game_rng::GameRng,
     clock: f32,
     target: &mut f32,
 ) -> Vec<Vec3> {
@@ -352,7 +352,7 @@ fn racer_drag_actions_step(
     // (0x784550), as target (+0x230, observed from the first think
     // in every drag run), not the line speed.
     *target = DRAG_TARGET_SPEED;
-    let lane_path = r.lane.ai_path(route, routes, state.position, nfsu2::ai::traffic::Other::half_box(&car.hull).y, field_rng);
+    let lane_path = r.lane.ai_path(route, routes, state.position, ob_sim::ai::traffic::Other::half_box(&car.hull).y, field_rng);
     // `NFSU2_DRAG_LANE_LOG=1` (harness knob): an AI racer's lane as the player's.
     if debug_env().drag_lane_log.is_some() {
         let has: Vec<usize> = (2..=5).filter(|&l| route.has_lane(routes, l)).collect();
@@ -378,12 +378,12 @@ fn racer_drag_actions_step(
         Some(a) if r.unstuck.since.is_none() => {
             let held = route.clock <= route.branch_hold;
             let up_z = (glam::Mat3::from_quat(state.orientation) * Vec3::Z).z;
-            let scene = nfsu2::ai::actions::Scene {
+            let scene = ob_sim::ai::actions::Scene {
                 routes,
                 me: a.me,
                 others: a.cars,
                 clock,
-                rate: nfsu2::ai::drag::AI_RATE,
+                rate: ob_sim::ai::drag::AI_RATE,
                 street_x: false,
                 drift: false,
                 drag: true,
@@ -416,7 +416,7 @@ fn racer_drag_actions_step(
             }
             let driven = std::mem::take(&mut a.actions.last_path);
             let driven = if driven.is_empty() { lane_path.clone() } else { driven };
-            let touch = nfsu2::ai::actions::DragTouch { wall: a.wall, hard: &a.hard };
+            let touch = ob_sim::ai::actions::DragTouch { wall: a.wall, hard: &a.hard };
             if !a.full && a.retained.is_some() {
                 // Between full thinks with the lane action running (its
             // retained steer has no path).
@@ -434,7 +434,7 @@ fn racer_drag_actions_step(
                 }
                 None => {
                     a.actions.last_path = lane_path.clone();
-                    *a.retained = Some(nfsu2::ai::actions::Steer { path: Vec::new(), cap: None, pedals: true, reset: false });
+                    *a.retained = Some(ob_sim::ai::actions::Steer { path: Vec::new(), cap: None, pedals: true, reset: false });
                     lane_path
                 }
             }
@@ -457,12 +457,12 @@ fn racer_drag_actions_step(
 fn racer_line_actions_step(
     car: &Car,
     state: &CarState,
-    route: &mut nfsu2::ai::route::RacerRoute,
+    route: &mut ob_sim::ai::route::RacerRoute,
     r: ActionsParts,
     ai: &AiData,
-    routes: &nfsu2::ai::route::AiRoutes,
-    field_rng: &mut nfsu2::opponents::GameRng,
-    race_type: nfsu2::race::RaceMode,
+    routes: &ob_sim::ai::route::AiRoutes,
+    field_rng: &mut ob_core::game_rng::GameRng,
+    race_type: ob_core::race_mode::RaceMode,
     (clock, dt): (f32, f32),
     target: &mut f32,
     pedals: &mut bool,
@@ -491,7 +491,7 @@ fn racer_line_actions_step(
             let first = r.unstuck.first_path();
             let path = route.line_path(
                 routes,
-                nfsu2::ai::driver::UNSTUCK_LANE_RATE,
+                ob_sim::ai::driver::UNSTUCK_LANE_RATE,
                 state.position,
                 state.forward(),
                 state.velocity.length(),
@@ -501,7 +501,7 @@ fn racer_line_actions_step(
             );
             if let Some(a) = a {
                 a.actions.get_unstuck(&path);
-                *a.retained = Some(nfsu2::ai::actions::Steer {
+                *a.retained = Some(ob_sim::ai::actions::Steer {
                     path: path.clone(),
                     cap: None,
                     pedals: true,
@@ -514,7 +514,7 @@ fn racer_line_actions_step(
             // 0x5EF000: the start hold (the route's branch hold).
             let held = route.clock <= route.branch_hold;
             let up_z = (glam::Mat3::from_quat(state.orientation) * Vec3::Z).z;
-            let scene = nfsu2::ai::actions::Scene {
+            let scene = ob_sim::ai::actions::Scene {
                 routes,
                 me: a.me,
                 others: a.cars,
@@ -549,7 +549,7 @@ fn racer_line_actions_step(
             } else {
                 a.retained.clone().unwrap()
             };
-            *a.retained = Some(nfsu2::ai::actions::Steer { reset: false, ..steer.clone() });
+            *a.retained = Some(ob_sim::ai::actions::Steer { reset: false, ..steer.clone() });
             // The action's speed (goal slot +0x34, 0x41C8B1: the
             // least of the line speed and +0x1F0 unless +0x1FC),
             // its pedals (+0x1FD → driver +0x23C, 0x421F1A) and its
@@ -598,10 +598,10 @@ mod placement_tests {
 #[allow(clippy::too_many_arguments)]
 fn racer_unstuck_step(
     state: &CarState,
-    h: &nfsu2::handling::Handling,
+    h: &ob_assets::handling::Handling,
     r: &mut RacerAi,
-    routes: &nfsu2::ai::route::AiRoutes,
-    race_type: nfsu2::race::RaceMode,
+    routes: &ob_sim::ai::route::AiRoutes,
+    race_type: ob_core::race_mode::RaceMode,
     clock: f32,
     progress: Option<(f32, f32)>,
     parked: bool,
@@ -654,8 +654,8 @@ fn racer_driver_step(
     scene_camera: bool,
     finished: bool,
     dt: f32,
-) -> nfsu2::drive::AiControls {
-    use nfsu2::ai::driver::DriverInputs;
+) -> ob_sim::drive::AiControls {
+    use ob_sim::ai::driver::DriverInputs;
     let h = &car.car_type.handling;
     let suv = car.car_type.suv;
     if let Some(drift) = r.drift.as_deref_mut() {

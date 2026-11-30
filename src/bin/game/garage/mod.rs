@@ -14,7 +14,7 @@ pub(crate) struct GarageFe {
     // is `RenderState.garage`.
     /// GarageMain's view while it is up: its platform scene, the last
     /// view request applied (see `garage_view_request`) and the view.
-    pub(crate) view: Option<(String, Option<GarageViewRequest>, nfsu2::garage::View)>,
+    pub(crate) view: Option<(String, Option<GarageViewRequest>, ob_sim::garage::View)>,
     /// The last scene a front-end screen showed, kept under the dialogs
     /// it opens (`garage_request`).
     pub(crate) last: Option<GarageRequest>,

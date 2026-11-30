@@ -15,7 +15,8 @@ use crate::*;
 /// first-win save opens the garage and Return to Explore Mode stands the
 /// car at the race's engage place (462.42, −46.16).
 pub(crate) fn selftest_resume_points(game: &mut Game) -> Result<()> {
-    use nfsu2::formats::native_save::{self as ns, NativeSave};
+    use ob_formats::formats::native_save as ns;
+    use ob_formats::formats::native_save::NativeSave;
     fn press(game: &mut Game, code: KeyCode) -> Result<()> {
         game.key(code, &mut || {})?;
         game.advance_for(1.0 / 60.0)

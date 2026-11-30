@@ -18,7 +18,7 @@ use super::changes::{small_button, thumb_image_at};
 use super::draw;
 use crate::editor::theme::{self, LABEL, TITLE, font, rgb, tokens};
 use crate::editor::thumbs::Thumbs;
-use crate::world::World;
+use ob_assets::world::World;
 use super::words;
 
 /// A result row's height (points).

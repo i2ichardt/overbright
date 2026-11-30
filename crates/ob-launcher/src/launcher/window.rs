@@ -100,7 +100,7 @@ const FADE: Duration = Duration::from_millis(300);
 /// What the import worker reports.
 enum ImportMsg {
     Progress(String),
-    Done(Vec<crate::texture_mods::Outcome>),
+    Done(Vec<ob_assets::texture_mods::Outcome>),
 }
 
 /// A widget's texts as the trace has them: what is drawn, and after a
@@ -471,7 +471,7 @@ impl Run<'_> {
                     m.choices.fullscreen = f.fullscreen;
                     m.saved = m.choices.clone();
                 }
-                let fitted = crate::render::display::fit_mode(&m.modes(), m.choices.resolution);
+                let fitted = ob_render::render::display::fit_mode(&m.modes(), m.choices.resolution);
                 if fitted != m.choices.resolution {
                     log::info!(
                         "resolution {}x{} is not offered on this monitor; {}x{} shown",
@@ -1007,7 +1007,7 @@ impl ApplicationHandler for Run<'_> {
         // The monitor read through `platform::monitor` (an unknown size:
         // 960 × 720, never a panic).
         let primary = el.primary_monitor().map(|m| {
-            let f = crate::platform::monitor::facts(&m);
+            let f = ob_render::platform::monitor::facts(&m);
             (m, f)
         });
         // Under gamescope (Deck Game Mode) the whole screen instead.
@@ -1023,7 +1023,7 @@ impl ApplicationHandler for Run<'_> {
         };
         let attrs = Window::default_attributes()
             .with_title(super::screens::NAME)
-            .with_window_icon(crate::platform::icon::window_icon());
+            .with_window_icon(ob_render::platform::icon::window_icon());
         let attrs = match size {
             deck::WindowSize::Screen(w, h) => {
                 log::info!("window: gamescope, the whole screen {w}x{h}");
@@ -1069,7 +1069,7 @@ impl ApplicationHandler for Run<'_> {
                     && self.app.model.monitor.is_none()
                 {
                     self.app.model.monitor =
-                        Some(crate::render::display::MonitorInfo::from_winit(&mon, is_wayland(el)));
+                        Some(ob_render::render::display::MonitorInfo::from_winit(&mon, is_wayland(el)));
                 }
                 let size = w.inner_size();
                 self.app.resize((size.width.max(1), size.height.max(1)), w.scale_factor() as f32, &self.fonts);
@@ -1366,7 +1366,7 @@ pub fn run_with_root(env: &dyn Env, start: Start) -> Result<Outcome, String> {
     }
     // Found on this computer at this start (nothing kept from before): the
     // main screen says where, and Play keeps it.
-    model.just_found = model.root.is_some() && crate::qol::setup::saved_root().is_none();
+    model.just_found = model.root.is_some() && ob_assets::qol::setup::saved_root().is_none();
     let model_root = model.root.clone();
     let mut app = App::new(env, model, start.screen, (960, 720), 1.0, &fonts);
     // A start without the own copy (and no "Not now" before): the copy is offered first, Make copy chosen.

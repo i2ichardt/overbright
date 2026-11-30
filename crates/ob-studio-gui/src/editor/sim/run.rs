@@ -52,7 +52,7 @@ pub struct SimChild {
     /// couple of seconds later).
     quit_at: Option<std::time::Instant>,
     /// The run's place among the few (`link::Slot`), when Studio started it.
-    slot: Option<crate::tools::map::link::Slot>,
+    slot: Option<ob_map::tools::map::link::Slot>,
     /// The link folder (`--studio-link`): asked to stop there too, and read
     /// for the game's health.
     link: Option<std::path::PathBuf>,
@@ -70,11 +70,11 @@ impl SimChild {
     /// run (refused when they are all taken) and linked
     /// (`--studio-link <link>`, `tools::map::link`).
     pub fn launch(exe: &Path, args: &[String], root: &Path, link: &Path, maps: &Path) -> Result<SimChild, String> {
-        let slot = crate::tools::map::link::Slot::take(maps)?;
-        crate::tools::map::link::clear(link);
+        let slot = ob_map::tools::map::link::Slot::take(maps)?;
+        ob_map::tools::map::link::clear(link);
         let mut a = args.to_vec();
         a.extend(["--studio-link".to_string(), link.display().to_string()]);
-        a.extend(crate::tools::map::link::mem_cap_args());
+        a.extend(ob_map::tools::map::link::mem_cap_args());
         SimChild::start_in(exe, &a, root, Some(slot), Some(link.to_path_buf()))
     }
 
@@ -82,7 +82,7 @@ impl SimChild {
         exe: &Path,
         args: &[String],
         root: &Path,
-        slot: Option<crate::tools::map::link::Slot>,
+        slot: Option<ob_map::tools::map::link::Slot>,
         link: Option<std::path::PathBuf>,
     ) -> Result<SimChild, String> {
         let mut child = Command::new(exe)
@@ -143,18 +143,18 @@ impl SimChild {
 
     /// What the game says of itself over the link (None: not linked, or
     /// nothing said yet).
-    pub fn health(&self) -> Option<crate::tools::map::link::GameState> {
-        crate::tools::map::link::read_state(self.link.as_ref()?)
+    pub fn health(&self) -> Option<ob_map::tools::map::link::GameState> {
+        ob_map::tools::map::link::read_state(self.link.as_ref()?)
     }
 
     /// Ask the game to stop (`quit`); killed if it has not a few seconds later.
     pub fn stop(&mut self) {
         if let Some(l) = self.link.as_ref().filter(|_| self.quit_at.is_none()) {
             // The link's stop too (the game answers either).
-            let seq = crate::tools::map::link::read_state(l).map_or(0, |g| g.seq) + 1;
-            let _ = crate::tools::map::link::write_command(
+            let seq = ob_map::tools::map::link::read_state(l).map_or(0, |g| g.seq) + 1;
+            let _ = ob_map::tools::map::link::write_command(
                 l,
-                &crate::tools::map::link::Command { seq, op: crate::tools::map::link::Op::Stop, aim: None, focus: None },
+                &ob_map::tools::map::link::Command { seq, op: ob_map::tools::map::link::Op::Stop, aim: None, focus: None },
             );
         }
         if let Some(mut i) = self.stdin.take() {

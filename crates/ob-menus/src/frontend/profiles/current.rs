@@ -1,6 +1,6 @@
 use std::sync::Mutex;
 
-use crate::formats::native_save::NativeSave;
+use ob_formats::formats::native_save::NativeSave;
 
 /// The current profile: its name and the payload it was loaded from or
 /// last saved as (the bytes the clone does not model go back unchanged).
@@ -89,7 +89,7 @@ pub mod sandbox {
                 let dir = parent.join(format!("thread-{}-{n}", std::process::id()));
                 let _ = std::fs::remove_dir_all(&dir);
                 let _ = std::fs::create_dir_all(&dir);
-                crate::platform::dirs::set_thread_data_home(dir.clone());
+                ob_core::platform::dirs::set_thread_data_home(dir.clone());
                 *s = Some(Sandbox { dir, current: None });
             }
             s.as_ref().unwrap().dir.clone()

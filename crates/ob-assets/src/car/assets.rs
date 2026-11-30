@@ -10,13 +10,13 @@ pub fn shared_file(path: &Path) -> std::io::Result<std::sync::Arc<Vec<u8>>> {
     let read = || {
         #[cfg(test)]
         shared_file_reads::count(path);
-        crate::game_fs::read_file(path).ok().map(std::sync::Arc::new)
+        ob_core::game_fs::read_file(path).ok().map(std::sync::Arc::new)
     };
     match FILES.get(path, read) {
         Some(d) => Ok(d),
         None => {
             FILES.forget(path);
-            Ok(std::sync::Arc::new(crate::game_fs::read_file(path)?))
+            Ok(std::sync::Arc::new(ob_core::game_fs::read_file(path)?))
         }
     }
 }
@@ -79,21 +79,21 @@ pub fn texture_packs(data: &[u8]) -> Result<Vec<Texture>> {
 /// shared CARS/TEXTURES.BIN and CARS/WHEELS/TEXTURES.BIN, and GLOBALB's
 /// window glass. Returns (file label, car type if any, textures).
 pub fn car_texture_sources(game_root: &Path) -> Result<Vec<(String, Option<CarType>, Vec<Texture>)>> {
-    let globalb_path = crate::game_fs::path(game_root, "GLOBAL/GLOBALB.BUN");
+    let globalb_path = ob_core::game_fs::path(game_root, "GLOBAL/GLOBALB.BUN");
     let globalb = shared_file(&globalb_path).context("reading GLOBALB.BUN")?;
     let types = parse_car_types(&globalb)?;
     let mut out = Vec::new();
     for t in types {
-        let file = crate::game_fs::path(game_root, &format!("CARS/{}/TEXTURES.BIN", t.name));
+        let file = ob_core::game_fs::path(game_root, &format!("CARS/{}/TEXTURES.BIN", t.name));
         if !file.is_file() {
             continue;
         }
-        let data = crate::cache::SourceBytes::open(&file).with_context(|| format!("reading {}", file.display()))?;
+        let data = ob_core::cache::SourceBytes::open(&file).with_context(|| format!("reading {}", file.display()))?;
         let textures = texture_packs(&data)?;
         out.push((format!("CARS/{}", t.name), Some(t), textures));
     }
     for rel in ["CARS/TEXTURES.BIN", "CARS/WHEELS/TEXTURES.BIN"] {
-        out.push((rel.to_string(), None, shared_textures(&crate::game_fs::path(game_root, rel))?.to_vec()));
+        out.push((rel.to_string(), None, shared_textures(&ob_core::game_fs::path(game_root, rel))?.to_vec()));
     }
     let windows: Vec<Texture> = shared_textures(&globalb_path)?
         .iter()
@@ -111,7 +111,7 @@ pub fn car_texture_sources(game_root: &Path) -> Result<Vec<(String, Option<CarTy
 pub fn wheel_composite_hashes(
     game_root: &Path,
 ) -> Result<(std::collections::HashSet<u32>, std::collections::HashSet<u32>)> {
-    let globalb = shared_file(&crate::game_fs::path(game_root, "GLOBAL/GLOBALB.BUN")).context("reading GLOBALB.BUN")?;
+    let globalb = shared_file(&ob_core::game_fs::path(game_root, "GLOBAL/GLOBALB.BUN")).context("reading GLOBALB.BUN")?;
     let db = PartDb::load(&globalb)?;
     let (mut sources, mut masks) = (std::collections::HashSet::new(), std::collections::HashSet::new());
     for p in &db.parts {
@@ -136,16 +136,16 @@ pub fn wheel_composite_hashes(
 /// the path the load opens it by. The rims' and body kits' shared part
 /// files are left out: a load reads only the pieces its parts use.
 pub fn read_ahead_files(game_root: &Path, name: &str) -> Vec<std::path::PathBuf> {
-    let car_dir = crate::game_fs::path(game_root, &format!("CARS/{name}"));
-    let geometry = crate::game_fs::path(&car_dir, "GEOMETRY.BIN");
-    let textures = crate::game_fs::path(&car_dir, "TEXTURES.BIN");
+    let car_dir = ob_core::game_fs::path(game_root, &format!("CARS/{name}"));
+    let geometry = ob_core::game_fs::path(&car_dir, "GEOMETRY.BIN");
+    let textures = ob_core::game_fs::path(&car_dir, "TEXTURES.BIN");
     let mut files = vec![geometry.clone()];
-    files.extend(crate::cache::file_cached_entry(crate::BUILD_ID, &geometry, "solids"));
-    files.push(crate::cache::file_cached_entry(crate::BUILD_ID, &textures, "textures").unwrap_or(textures));
-    files.push(crate::game_fs::path(&car_dir, "PARTS_ANIMATIONS.BIN"));
+    files.extend(ob_core::cache::file_cached_entry(crate::BUILD_ID, &geometry, "solids"));
+    files.push(ob_core::cache::file_cached_entry(crate::BUILD_ID, &textures, "textures").unwrap_or(textures));
+    files.push(ob_core::game_fs::path(&car_dir, "PARTS_ANIMATIONS.BIN"));
     for shared in ["CARS/TEXTURES.BIN", "CARS/WHEELS/TEXTURES.BIN", "GLOBAL/GLOBALB.BUN"] {
-        let p = crate::game_fs::path(game_root, shared);
-        files.push(crate::cache::file_cached_entry(crate::BUILD_ID, &p, "textures").unwrap_or(p));
+        let p = ob_core::game_fs::path(game_root, shared);
+        files.push(ob_core::cache::file_cached_entry(crate::BUILD_ID, &p, "textures").unwrap_or(p));
     }
     files
 }
@@ -157,9 +157,9 @@ pub fn shared_textures(path: &Path) -> Result<std::sync::Arc<Vec<Texture>>> {
     static PACKS: SingleFlight<Parsed> = SingleFlight::new();
     let parsed = PACKS.get(path, || {
         let parse = || -> Result<std::sync::Arc<Vec<Texture>>> {
-            let packs = crate::cache::file_cached(crate::BUILD_ID, path, "textures", || {
+            let packs = ob_core::cache::file_cached(crate::BUILD_ID, path, "textures", || {
                 let data =
-                    crate::cache::SourceBytes::open(path).with_context(|| format!("reading {}", path.display()))?;
+                    ob_core::cache::SourceBytes::open(path).with_context(|| format!("reading {}", path.display()))?;
                 texture_packs(&data)
             })?;
             Ok(std::sync::Arc::new(packs))
@@ -209,8 +209,8 @@ pub fn add_shared_part_solids(
     // loads wait for the one read). A file that cannot be read has none.
     static INDEX: SingleFlight<std::sync::Arc<Vec<Vec<u32>>>> = SingleFlight::new();
     let lists = INDEX.get(file, || {
-        let Ok(d) = crate::cache::SourceBytes::open(file) else { return std::sync::Arc::new(Vec::new()) };
-        let lists = crate::cache::file_cached(crate::BUILD_ID, file, "solid-index", || {
+        let Ok(d) = ob_core::cache::SourceBytes::open(file) else { return std::sync::Arc::new(Vec::new()) };
+        let lists = ob_core::cache::file_cached(crate::BUILD_ID, file, "solid-index", || {
             Ok(part_file_lists(&d).iter().map(|l| l.iter().map(|e| e.0).collect()).collect())
         });
         std::sync::Arc::new(lists.unwrap_or_default())
@@ -218,13 +218,13 @@ pub fn add_shared_part_solids(
     if !lists.iter().flatten().any(|h| wanted.contains(h)) {
         return Ok(());
     }
-    let data = crate::cache::SourceBytes::open(file).with_context(|| format!("reading {}", file.display()))?;
+    let data = ob_core::cache::SourceBytes::open(file).with_context(|| format!("reading {}", file.display()))?;
     for (li, list) in part_file_lists(&data).into_iter().enumerate() {
         let have: std::collections::HashSet<u32> = solids.iter().map(|s| s.hash).collect();
         let pick: Vec<bundle::Chunk<'_>> =
             list.iter().filter(|(h, _)| wanted.contains(h) && !have.contains(h)).map(|e| e.1).collect();
         debug_assert_eq!(list.len(), lists[li].len());
-        solids.extend(crate::formats::solid::parse_in_order(pick)?);
+        solids.extend(ob_formats::formats::solid::parse_in_order(pick)?);
     }
     Ok(())
 }
@@ -253,24 +253,24 @@ pub fn shared_part_files(game_root: &Path, db: &PartDb) -> Vec<std::path::PathBu
         "PLATES",
     ]
     .iter()
-    .map(|d| crate::game_fs::path(game_root, &format!("CARS/{d}/GEOMETRY.BIN")))
+    .map(|d| ob_core::game_fs::path(game_root, &format!("CARS/{d}/GEOMETRY.BIN")))
     .collect();
     if let Some(group) = db.groups.iter().position(|&g| g == 0xA6E1_B733) {
         for p in db.parts.iter().filter(|p| p.group as usize == group && p.slot == 0x43) {
             if let Some(brand) = db.string(p.name as u32).filter(|b| b.len() < 0x1E3) {
-                files.push(crate::game_fs::path(game_root, &format!("CARS/WHEELS/GEOMETRY_{brand}.BIN")));
+                files.push(ob_core::game_fs::path(game_root, &format!("CARS/WHEELS/GEOMETRY_{brand}.BIN")));
             }
         }
     }
     files
 }
 
-/// What [`crate::cache::file_cached`] would store for `what` of the game
+/// What [`ob_core::cache::file_cached`] would store for `what` of the game
 /// file `path`, parsed now (`--verify-cache`); None for an unknown kind.
 pub fn reparse_for_cache(what: &str, path: &Path) -> Option<Result<Vec<u8>>> {
-    use crate::cache::{Persist, Writer};
+    use ob_core::cache::{Persist, Writer};
     let parse = || -> Result<Writer> {
-        let data = crate::cache::SourceBytes::open(path).with_context(|| format!("reading {}", path.display()))?;
+        let data = ob_core::cache::SourceBytes::open(path).with_context(|| format!("reading {}", path.display()))?;
         let mut w = Writer::default();
         match what {
             "textures" => texture_packs(&data)?.put(&mut w),

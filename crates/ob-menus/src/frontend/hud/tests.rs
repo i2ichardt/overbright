@@ -1,6 +1,6 @@
 use super::*;
 use crate::frontend::feng::layout::with_hud_layout;
-use crate::hud_layout;
+use ob_assets::hud_layout;
 
 /// 0x4C6B80 → 0x4AA160: 104° at no boost, −14° (written 374°) at −1,
 /// 222° at 1; the drag range runs backwards.
@@ -69,7 +69,7 @@ fn nitrous_gauge_only_with_a_tank_outside_drift_and_street_x() {
     assert_eq!(features(&race).1 & 0x4_0000, 0);
     let nos = Input { nitrous: Some(0.5), ..race };
     assert_eq!(features(&nos).1 & 0x4_0000, 0x4_0000);
-    for mode in [crate::race::RaceMode::Drift, crate::race::RaceMode::StreetX] {
+    for mode in [ob_core::race_mode::RaceMode::Drift, ob_core::race_mode::RaceMode::StreetX] {
         let i = Input { nitrous: Some(0.5), race: mode, racing: true, ..Default::default() };
         assert_eq!(features(&i).1 & 0x4_0000, 0);
     }
@@ -177,7 +177,8 @@ fn drag_needle_sweeps_the_records_angles() {
 /// after 4 s and flashes again from rest on the next message.
 #[test]
 fn engage_prompt_queue() {
-    use crate::audio::fe::{control as c, event::FOCUS};
+    use ob_audio::audio::fe::control as c;
+    use ob_audio::audio::fe::event::FOCUS;
     let mut p = Prompts::default();
     let mut s = ScreenState::default();
     let mut step = |p: &mut Prompts, now: f32| {
@@ -236,7 +237,7 @@ fn engage_prompt_queue() {
 /// fade on its second showing); one built on a never-used block with None.
 #[test]
 fn a_new_popup_inherits_the_freed_blocks_state() {
-    use crate::drift::{TrickReport, TrickState};
+    use ob_sim::drift::{TrickReport, TrickState};
     let trick = |index| TrickReport {
         index,
         name: 0x1234,
@@ -338,7 +339,7 @@ fn drift_angle_backing_follows_the_turbo() {
     let (b1, b3) = (fe_hash("Drift_Angle_Backing1"), fe_hash("Drift_Angle_Backing3"));
     for turbo in [false, true] {
         let mut hud = Hud::default();
-        let race = crate::race::RaceMode::Drift;
+        let race = ob_core::race_mode::RaceMode::Drift;
         let mut input = Input { race, racing: true, racers: 4, turbo, ..Default::default() };
         input.options.gauges = true;
         hud.quads(&assets, &input, 0.0);
@@ -368,16 +369,16 @@ fn drift_angle_backing_follows_the_turbo() {
         let tach = package.objects.iter().find(|o| Some(o.guid) == needle.parent).unwrap();
         let place = crate::frontend::enh::widescreen::element_place(package, tach, &hud.state, glam::Vec2::ZERO);
         assert_eq!(plate.place, place, "the plate moves with the tachometer");
-        let hub = tach.attributes.position().truncate() + crate::frontend::feng::state::CANVAS * 0.5;
-        let gap = |f: &crate::render::display::UiFrame| {
+        let hub = tach.attributes.position().truncate() + ob_core::draw::quad::CANVAS * 0.5;
+        let gap = |f: &ob_render::render::display::UiFrame| {
             let end = f.to_pixels(plate.rect[0], plate.place).x.max(f.to_pixels(plate.rect[1], plate.place).x);
             f.to_pixels(hub, place).x - end
         };
-        let canvas = gap(&crate::render::display::UiFrame::with_hud((640, 480), false)) / 480.0;
+        let canvas = gap(&ob_render::render::display::UiFrame::with_hud((640, 480), false)) / 480.0;
         let sizes = [(1024, 768), (1280, 960), (1920, 1080), (1366, 768), (1920, 1200), (2560, 1080), (3440, 1440)];
         for size in sizes.into_iter().chain([(3840, 2160)]) {
             for full in [false, true] {
-                let g = gap(&crate::render::display::UiFrame::with_hud(size, full)) / size.1 as f32;
+                let g = gap(&ob_render::render::display::UiFrame::with_hud(size, full)) / size.1 as f32;
                 assert!((g - canvas).abs() < 0.01, "turbo {turbo} {size:?} full {full}: gap {g} vs {canvas}");
             }
         }
@@ -489,11 +490,11 @@ fn layout_run(assets: &Assets) -> Vec<Vec<Quad>> {
     let mut hud = Hud::default();
     let mut count = 0;
     for mode in [
-        crate::race::RaceMode::FreeRoam,
-        crate::race::RaceMode::Drag,
-        crate::race::RaceMode::Drift,
-        crate::race::RaceMode::StreetX,
-        crate::race::RaceMode::Url,
+        ob_core::race_mode::RaceMode::FreeRoam,
+        ob_core::race_mode::RaceMode::Drag,
+        ob_core::race_mode::RaceMode::Drift,
+        ob_core::race_mode::RaceMode::StreetX,
+        ob_core::race_mode::RaceMode::Url,
     ] {
         for step in 0..12 {
             let mut input = Input {
@@ -507,7 +508,7 @@ fn layout_run(assets: &Assets) -> Vec<Vec<Quad>> {
                 turbo: step % 2 == 0,
                 ..Default::default()
             };
-            input.drag = (mode == crate::race::RaceMode::Drag && step % 2 == 0).then(DragHud::default);
+            input.drag = (mode == ob_core::race_mode::RaceMode::Drag && step % 2 == 0).then(DragHud::default);
             out.push(hud.quads(assets, &input, count as f32 * 16.0));
             count += 1;
         }
@@ -584,9 +585,8 @@ fn a_mod_layout_moves_hides_and_scales_an_element() {
 #[test]
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn a_mod_anchor_sets_the_elements_place_only() {
-    let _lock = crate::mod_packs::test_lock();
+    let _lock = ob_assets::mod_packs::test_lock();
     let assets = Assets::load(&crate::testkit::game_root()).unwrap();
-    hud_layout::set(Default::default());
     let native = layout_run(&assets);
     let package = assets.package("HUD_SingleRace").unwrap();
     let mut l = hud_layout::HudLayout::default();
@@ -594,9 +594,8 @@ fn a_mod_anchor_sets_the_elements_place_only() {
     for o in &package.objects {
         entries.insert(o.guid, hud_layout::Adjust { anchor: Some((1, 1)), ..Default::default() });
     }
-    hud_layout::set(l);
-    let anchored = layout_run(&assets);
-    hud_layout::set(Default::default());
+    // On this thread only: a process-wide layout would show in the HUD tests that run beside this one.
+    let anchored = with_hud_layout(l, || layout_run(&assets));
     let mut moved = 0;
     for (a, b) in anchored.iter().zip(&native).take(12) {
         assert_eq!(a.len(), b.len());

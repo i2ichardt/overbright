@@ -5,7 +5,7 @@ impl Game {
     /// unread (0x514D30(0)) UI_EngageMessageDialog on it (0x514CF0), else
     /// UI_SMS_Mailbox on the Inbox (0x7F4434 = 1).
     pub(crate) fn sms_open(&mut self) -> Option<Mode> {
-        use nfsu2::frontend::sms::{Mailbox, Viewer};
+        use ob_menus::frontend::sms::{Mailbox, Viewer};
         let now = self.now();
         let p = self.profile.as_mut()?;
         let messages = &self.game_data.career.messages;
@@ -66,7 +66,7 @@ impl Game {
 
     /// The SMS screens' keys (0x4CCC10, 0x497B00).
     pub(crate) fn sms_key(&mut self, key: Key) {
-        use nfsu2::frontend::sms::{Mailbox, SmsKey, Viewer, find};
+        use ob_menus::frontend::sms::{Mailbox, SmsKey, Viewer, find};
         let now = self.now();
         let Some(p) = self.profile.as_mut() else { return };
         let messages = &self.game_data.career.messages;

@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 use glam::{Mat3, Vec2, Vec3};
 use ob_map::tools::map::format::{CustomRace, MapMod, PropEdit, PropRef, RaceKind, Spot};
 
-use crate::tools::map::store;
+use ob_map::tools::map::store;
 
 pub const PLACEMENTS_SCHEMA: &str = "ob.placements/1.0";
 pub const RACE_SCHEMA: &str = "ob.race/1.0";

@@ -7,17 +7,17 @@
 //! place of the tick's own; at α ≥ 1 (every 60 Hz frame of the harness) it
 //! draws the tick's state exactly as before.
 use crate::*;
-use nfsu2::render::native::fx::tick::{lerp, lerp_n};
+use ob_render::render::native::fx::tick::{lerp, lerp_n};
 
 /// The FE car's part poses (`GarageScene::car_poses`).
-type PartPoses = [[Option<nfsu2::part_anim::ChannelPose>; 2]; 4];
+type PartPoses = [[Option<ob_assets::part_anim::ChannelPose>; 2]; 4];
 
 /// What `render_garage` takes from one tick's garage.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct GarageSnapshot {
     /// The view as drawn at the tick (`GarageRequest::view` at its `now`);
     /// None: no garage up (or its platform not loaded).
-    pub(crate) view: Option<nfsu2::garage::View>,
+    pub(crate) view: Option<ob_sim::garage::View>,
     /// The platform and the FE car shown (name, parts, performance
     /// parts), hashed: frames blend only within one of each.
     pub(crate) key: u64,
@@ -35,22 +35,22 @@ pub(crate) struct GarageSnapshot {
     pub(crate) camber: f32,
     pub(crate) headlights: bool,
     /// The scene's particles (`GarageScene::fx`).
-    pub(crate) particles: Vec<nfsu2::particles::Particle>,
+    pub(crate) particles: Vec<ob_assets::particles::Particle>,
 }
 
 /// One drawn frame's garage values between two ticks.
 #[derive(Clone, Debug)]
 pub(crate) struct GarageDrawn {
     /// The view: camera, car angle and steer, platform angle and disc.
-    pub(crate) view: nfsu2::garage::View,
+    pub(crate) view: ob_sim::garage::View,
     pub(crate) car_world: Option<glam::Mat4>,
     /// The wheels' drops (`Garage::wheel_drop`).
     pub(crate) drops: Option<[f32; 4]>,
     pub(crate) poses: Option<PartPoses>,
     pub(crate) camber: f32,
     pub(crate) headlights: bool,
-    /// The particles and their size factors (`nfsu2::particles::between`).
-    pub(crate) particles: Vec<nfsu2::particles::Particle>,
+    /// The particles and their size factors (`ob_assets::particles::between`).
+    pub(crate) particles: Vec<ob_assets::particles::Particle>,
     pub(crate) scale: Vec<f32>,
 }
 
@@ -70,7 +70,7 @@ fn garage_key(g: &GarageScene, request: &GarageRequest) -> u64 {
 fn poses_between(a: &PartPoses, b: &PartPoses, alpha: f32) -> PartPoses {
     std::array::from_fn(|c| {
         std::array::from_fn(|k| match (a[c][k], b[c][k]) {
-            (Some(p), Some(q)) => Some(nfsu2::part_anim::ChannelPose {
+            (Some(p), Some(q)) => Some(ob_assets::part_anim::ChannelPose {
                 rotation: if p.rotation == q.rotation { p.rotation } else { p.rotation.slerp(q.rotation, alpha) },
                 moved: lerp3(p.moved, q.moved, alpha),
                 rest: lerp3(p.rest, q.rest, alpha),
@@ -88,7 +88,7 @@ fn lerp3(a: Vec3, b: Vec3, alpha: f32) -> Vec3 {
 /// The view `alpha` of the way from `a` to `b` (same disc): the camera's
 /// field of view, target and eye, the car's angle and steer and the
 /// platform's angle blended.
-fn view_between(a: &nfsu2::garage::View, b: &nfsu2::garage::View, alpha: f32) -> nfsu2::garage::View {
+fn view_between(a: &ob_sim::garage::View, b: &ob_sim::garage::View, alpha: f32) -> ob_sim::garage::View {
     let mut v = *b;
     v.camera.fov = lerp(a.camera.fov, b.camera.fov, alpha);
     v.camera.target = lerp3(a.camera.target, b.camera.target, alpha);
@@ -175,7 +175,7 @@ impl Game {
             (p, _) => p,
         };
         let (mut particles, mut scale) = (Vec::new(), Vec::new());
-        nfsu2::particles::between(&prev.particles, &cur.particles, alpha, |_, _| None, &mut particles, &mut scale);
+        ob_assets::particles::between(&prev.particles, &cur.particles, alpha, |_, _| None, &mut particles, &mut scale);
         Some(GarageDrawn {
             view: if alpha == 0.0 { a } else { view },
             car_world,

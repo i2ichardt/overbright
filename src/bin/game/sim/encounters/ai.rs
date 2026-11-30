@@ -28,24 +28,24 @@ pub(crate) struct EncounterCar {
     /// The racer's route, target speed, driver and GetUnstuck, as the race
     /// rivals' (the clone's stand-in for the encounter goals, see
     /// `Encounters`).
-    pub(crate) route: Option<nfsu2::ai::route::RacerRoute>,
-    pub(crate) speed: nfsu2::ai::route::SpeedTarget,
-    pub(crate) driver: nfsu2::ai::driver::AiDriver,
-    pub(crate) controls: nfsu2::drive::AiControls,
+    pub(crate) route: Option<ob_sim::ai::route::RacerRoute>,
+    pub(crate) speed: ob_sim::ai::route::SpeedTarget,
+    pub(crate) driver: ob_sim::ai::driver::AiDriver,
+    pub(crate) controls: ob_sim::drive::AiControls,
     /// The racer's own generator state (0: the set-up draws no seed for
     /// it). No think draws from it: the speed offset draws the world's
     /// generator (0x41C71E: 0x5EA510 with ECX = [0x890080]).
     #[allow(dead_code)]
-    pub(crate) rng: nfsu2::opponents::GameRng,
+    pub(crate) rng: ob_core::game_rng::GameRng,
     pub(crate) accel: Box<dyn Fn(f32) -> f32>,
-    pub(crate) unstuck: nfsu2::ai::driver::Unstuck,
+    pub(crate) unstuck: ob_sim::ai::driver::Unstuck,
     /// The driver's throttle cap (+0x22C: the difficulty's 0x783A28 entry
     /// for a racer).
-    pub(crate) controller: nfsu2::ai::encounter_controller::Controller,
+    pub(crate) controller: ob_sim::ai::encounter_controller::Controller,
     pub(crate) cap: f32,
     /// The manager's side state of the car's slot (+0x1B14 + 0x10·k,
     /// 0x42A860; 1 from the placement, 0x42A840).
-    pub(crate) side: nfsu2::ai::actions::PursuitSide,
+    pub(crate) side: ob_sim::ai::actions::PursuitSide,
 }
 
 /// Full car+60 and cached human world+80 are COM positions (609D65,
@@ -72,7 +72,7 @@ pub(crate) fn encounter_leave_belt(r: &mut EncounterCar) {
     if r.belt_hold > 0 {
         r.state.leave_melo();
     } else {
-        r.state.melo = Some(nfsu2::melo::Melo::new(&r.car, &r.state, r.belt_rating));
+        r.state.melo = Some(ob_sim::melo::Melo::new(&r.car, &r.state, r.belt_rating));
     }
 }
 
@@ -102,7 +102,7 @@ pub(crate) fn encounter_mover_timers(r: &mut EncounterCar, loaded: bool, dt: f32
             } else if loaded {
                 //42C2BC: BL is the cached loaded flag from42C0D7.
                 r.belt.belt = None;
-                r.state.melo = Some(nfsu2::melo::Melo::new(&r.car, &r.state, r.belt_rating));
+                r.state.melo = Some(ob_sim::melo::Melo::new(&r.car, &r.state, r.belt_rating));
             }
         } else if loaded {
             //42C2CF..DE enforces physics even when mode4 was retained while
@@ -128,14 +128,14 @@ pub(crate) fn encounter_mover_timers(r: &mut EncounterCar, loaded: bool, dt: f32
 /// loaded.
 #[derive(Clone, Copy)]
 pub(crate) struct EncounterThinkIn<'a> {
-    pub(crate) others: &'a [nfsu2::ai::actions::RoadCar],
-    pub(crate) me: nfsu2::ai::actions::RoadCar,
+    pub(crate) others: &'a [ob_sim::ai::actions::RoadCar],
+    pub(crate) me: ob_sim::ai::actions::RoadCar,
     pub(crate) hits: &'a [usize],
     pub(crate) touching: bool,
     pub(crate) slot: i32,
     pub(crate) count: i32,
-    pub(crate) world_clock: &'a nfsu2::ai::encounter_controller::WorldClock,
-    pub(crate) goal: nfsu2::ai::encounter_controller::EncounterGoal,
+    pub(crate) world_clock: &'a ob_sim::ai::encounter_controller::WorldClock,
+    pub(crate) goal: ob_sim::ai::encounter_controller::EncounterGoal,
     pub(crate) target_position: Vec3,
     pub(crate) player: Vec2,
     pub(crate) race_clock: f32,
@@ -156,15 +156,15 @@ pub(crate) struct EncounterThinkIn<'a> {
 /// action 0 then 6, `ai_catch` 0.75, target 43 / 31 / 39 m/s after the
 /// outrun's 62 / 45 / 58.
 fn goal_speed(
-    speed: &mut nfsu2::ai::route::SpeedTarget,
+    speed: &mut ob_sim::ai::route::SpeedTarget,
     ai: &AiData,
-    route: &nfsu2::ai::route::RacerRoute,
-    rng: &mut nfsu2::opponents::GameRng,
+    route: &ob_sim::ai::route::RacerRoute,
+    rng: &mut ob_core::game_rng::GameRng,
     clock: f32,
-    goal: nfsu2::ai::encounter_controller::EncounterGoal,
+    goal: ob_sim::ai::encounter_controller::EncounterGoal,
     dt: f32,
 ) -> f32 {
-    use nfsu2::ai::encounter_controller::EncounterGoal;
+    use ob_sim::ai::encounter_controller::EncounterGoal;
     match goal {
         EncounterGoal::RoadRace => speed.update(&ai.tuning, route, rng, f64::from(clock), None, dt) * 0.75,
         EncounterGoal::Chase => speed.update_outrun(&ai.tuning, route, rng, f64::from(clock), false, dt),
@@ -175,10 +175,11 @@ fn goal_speed(
 /// Active goal 5 / 6 / 1 controller (goal 9 is `goal9_think`'s); native race
 /// actions are reused with retained output between thinks.
 pub(crate) fn encounter_racer_think(r: &mut EncounterCar, ctx: ThinkCtx, input: EncounterThinkIn) {
-    use nfsu2::ai::{actions::Actions, encounter_controller::ThinkInput};
+    use ob_sim::ai::actions::Actions;
+    use ob_sim::ai::encounter_controller::ThinkInput;
     let ThinkCtx { ai, routes, field_rng: rng, clock, dt } = ctx;
     let EncounterThinkIn { slot, count, world_clock, goal, target_position, player, race_clock, loaded, .. } = input;
-    let chase = goal == nfsu2::ai::encounter_controller::EncounterGoal::Chase;
+    let chase = goal == ob_sim::ai::encounter_controller::EncounterGoal::Chase;
     r.belt_rating = ai.bounds.scale(r.car.car_type.handling.performance_rating);
     encounter_mover_timers(r, loaded, dt);
     r.driver.mover = encounter_mover_kind(r);
@@ -224,7 +225,7 @@ pub(crate) fn encounter_racer_think(r: &mut EncounterCar, ctx: ThinkCtx, input: 
         // Goal 6's junctions (slot +0x28, 0x41BD00 → 0x413F50) weigh the
         // second car's distance; goal 1's (0x41BCF0 → 0x413CC0) are the
         // ordinary racer's.
-        route.outrun_leader_positions = (goal == nfsu2::ai::encounter_controller::EncounterGoal::Lead)
+        route.outrun_leader_positions = (goal == ob_sim::ai::encounter_controller::EncounterGoal::Lead)
             .then_some((r.state.position.truncate(), player));
         if !r.controller.suspended {
             // Fallback speed runs even when action virtual+10 is false.
@@ -246,7 +247,7 @@ pub(crate) fn encounter_racer_think(r: &mut EncounterCar, ctx: ThinkCtx, input: 
                     }
                 }
                 std::mem::swap(&mut route.rng, rng);
-                let travel = nfsu2::ai::route::travel(r.state.speed(), r.state.velocity, r.state.forward());
+                let travel = ob_sim::ai::route::travel(r.state.speed(), r.state.velocity, r.state.forward());
                 route.update(routes, r.state.position, r.state.speed(), travel, h.performance_class, suv, &*r.accel);
                 std::mem::swap(&mut route.rng, rng);
                 if route.node().is_none() || route.past_end() {
@@ -289,11 +290,11 @@ pub(crate) fn encounter_racer_think(r: &mut EncounterCar, ctx: ThinkCtx, input: 
 struct EncounterParts<'p> {
     state: &'p mut CarState,
     belt: &'p BeltState,
-    controller: &'p mut nfsu2::ai::encounter_controller::Controller,
-    speed: &'p mut nfsu2::ai::route::SpeedTarget,
-    unstuck: &'p mut nfsu2::ai::driver::Unstuck,
+    controller: &'p mut ob_sim::ai::encounter_controller::Controller,
+    speed: &'p mut ob_sim::ai::route::SpeedTarget,
+    unstuck: &'p mut ob_sim::ai::driver::Unstuck,
     placed: Option<f32>,
-    driver: &'p nfsu2::ai::driver::AiDriver,
+    driver: &'p ob_sim::ai::driver::AiDriver,
 }
 
 /// What the think's start worked out for the action step: the full
@@ -312,14 +313,14 @@ struct EncounterThinkStart {
 /// refresh (the ready fallback), the second speed callback and the
 /// action's nitrous request. Returns the target speed.
 fn encounter_actions_step(
-    route: &mut nfsu2::ai::route::RacerRoute,
+    route: &mut ob_sim::ai::route::RacerRoute,
     r: EncounterParts,
-    h: &nfsu2::handling::Handling,
+    h: &ob_assets::handling::Handling,
     ctx: ThinkCtx,
     input: &EncounterThinkIn,
     think: EncounterThinkStart,
 ) -> f32 {
-    use nfsu2::ai::actions::{Actions, Scene, Steer};
+    use ob_sim::ai::actions::{Actions, Scene, Steer};
     let ThinkCtx { ai, routes, field_rng: rng, clock, dt } = ctx;
     let EncounterThinkIn {
         others, me, hits, touching, slot, world_clock, goal, race_clock, race_start_tick, sample_dt, ..
@@ -341,7 +342,7 @@ fn encounter_actions_step(
         }
     }
     let held = f64::from(world_clock.tick.wrapping_sub(race_start_tick) as i32) * f64::from(0.00025f32)
-        <= f64::from(nfsu2::ai::route::start_hold(100 + slot));
+        <= f64::from(ob_sim::ai::route::start_hold(100 + slot));
     let scene = Scene {
         routes,
         me,
@@ -387,7 +388,7 @@ fn encounter_actions_step(
             Steer {
                 path: route.line_path(
                     routes,
-                    nfsu2::ai::driver::UNSTUCK_LANE_RATE,
+                    ob_sim::ai::driver::UNSTUCK_LANE_RATE,
                     r.state.position,
                     r.state.forward(),
                     r.state.velocity.length(),
@@ -439,7 +440,7 @@ fn encounter_actions_step(
 /// stop, the retained or new path, then the driver's frame (0x421030).
 /// Returns the target speed the driver was given.
 fn encounter_driver_step(r: &mut EncounterCar, mut target: f32, race_clock: f32, clock: f32, dt: f32) -> f32 {
-    use nfsu2::ai::driver::DriverInputs;
+    use ob_sim::ai::driver::DriverInputs;
     let h = &r.car.car_type.handling;
     let suv = r.car.car_type.suv;
     // Keep legacy other-car velocity history per world update. Own-action
@@ -493,7 +494,7 @@ fn encounter_driver_step(r: &mut EncounterCar, mut target: f32, race_clock: f32,
 fn encounter_belt_gate(r: &mut EncounterCar, full: bool, input: &EncounterThinkIn, target: f32) {
     let EncounterThinkIn { race_clock, human_position, loaded, .. } = *input;
     if full && loaded {
-        let gate = nfsu2::ai::encounter_controller::BeltGate {
+        let gate = ob_sim::ai::encounter_controller::BeltGate {
             special_track: false,
             drag: false,
             drift: false,
@@ -508,7 +509,7 @@ fn encounter_belt_gate(r: &mut EncounterCar, full: bool, input: &EncounterThinkI
                 r.controller.actions.as_ref().map(|a| a.kind.type_id() as u8)
             },
             skill: r.speed.skill() as i32,
-            human_distance: nfsu2::ai::encounter_controller::belt_human_distance(
+            human_distance: ob_sim::ai::encounter_controller::belt_human_distance(
                 belt_car_position(&r.car, &r.state),
                 human_position,
             ),
@@ -552,14 +553,14 @@ pub(crate) fn encounter_world_notice(r: &mut EncounterCar, loaded: bool, target:
 pub(crate) struct EncounterReset<'a> {
     pub(crate) belt: &'a mut BeltState,
     pub(crate) driver_plan: &'a mut (Vec<Vec3>, f32),
-    pub(crate) route: &'a mut Option<nfsu2::ai::route::RacerRoute>,
-    pub(crate) driver: &'a mut nfsu2::ai::driver::AiDriver,
-    pub(crate) controller: &'a mut nfsu2::ai::encounter_controller::Controller,
-    pub(crate) controls: &'a mut nfsu2::drive::AiControls,
+    pub(crate) route: &'a mut Option<ob_sim::ai::route::RacerRoute>,
+    pub(crate) driver: &'a mut ob_sim::ai::driver::AiDriver,
+    pub(crate) controller: &'a mut ob_sim::ai::encounter_controller::Controller,
+    pub(crate) controls: &'a mut ob_sim::drive::AiControls,
     pub(crate) pending: &'a mut bool,
     pub(crate) cap: f32,
     pub(crate) world_id: i16,
-    pub(crate) routes: &'a nfsu2::ai::route::AiRoutes,
+    pub(crate) routes: &'a ob_sim::ai::route::AiRoutes,
 }
 
 impl EncounterReset<'_> {
@@ -588,8 +589,8 @@ impl EncounterReset<'_> {
         state.ground.barriers = barriers;
         self.belt.belt = None;
         *self.driver_plan = Default::default();
-        *self.route = nfsu2::ai::route::RacerRoute::start(self.routes, state.position, dir);
-        *self.driver = nfsu2::ai::driver::AiDriver::new(&car.car_type.handling, car.car_type.suv, self.cap);
+        *self.route = ob_sim::ai::route::RacerRoute::start(self.routes, state.position, dir);
+        *self.driver = ob_sim::ai::driver::AiDriver::new(&car.car_type.handling, car.car_type.suv, self.cap);
         self.controller.output = None;
         self.controller.target_speed = 0.0;
         self.controller.reset_placement(self.world_id);
@@ -605,7 +606,7 @@ impl EncounterReset<'_> {
 pub(crate) fn reset_encounter(
     world: &World,
     r: &mut EncounterCar,
-    routes: &nfsu2::ai::route::AiRoutes,
+    routes: &ob_sim::ai::route::AiRoutes,
     world_id: i16,
 ) -> bool {
     EncounterReset {
@@ -629,9 +630,9 @@ pub(crate) fn encounter_car(car: Car, row: usize, seed: u32, throttle: usize) ->
     // CarDriver +0x22C (0x425B52): 0x783A28[0x89E804], the throttle
     // level as the last set-up left it (the city starts do not set
     // it, `Game::race_globals`).
-    let cap = nfsu2::ai::driver::THROTTLE_CAP[throttle.min(3)];
-    let driver = nfsu2::ai::driver::AiDriver::new(h, car.car_type.suv, cap);
-    let accel: Box<dyn Fn(f32) -> f32> = Box::new(nfsu2::handling::acceleration(h));
+    let cap = ob_sim::ai::driver::THROTTLE_CAP[throttle.min(3)];
+    let driver = ob_sim::ai::driver::AiDriver::new(h, car.car_type.suv, cap);
+    let accel: Box<dyn Fn(f32) -> f32> = Box::new(ob_assets::handling::acceleration(h));
     EncounterCar {
         car: std::sync::Arc::new(car),
         belt: Default::default(),
@@ -647,10 +648,10 @@ pub(crate) fn encounter_car(car: Car, row: usize, seed: u32, throttle: usize) ->
         held: false,
         done: None,
         route: None,
-        speed: nfsu2::ai::route::SpeedTarget::new(row),
+        speed: ob_sim::ai::route::SpeedTarget::new(row),
         driver,
         controls: Default::default(),
-        rng: nfsu2::opponents::GameRng(seed),
+        rng: ob_core::game_rng::GameRng(seed),
         accel,
         unstuck: Default::default(),
         controller: Default::default(),

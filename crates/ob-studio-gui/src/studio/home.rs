@@ -7,8 +7,10 @@ use std::sync::Arc;
 
 use anyhow::{Context as _, Result};
 
-use crate::tools::map::history::{self, History};
-use crate::tools::map::{MapMod, PropEdit, store};
+use ob_studio::history;
+use ob_studio::history::History;
+use ob_map::tools::map::format::{MapMod, PropEdit};
+use ob_map::tools::map::store;
 use super::words;
 
 /// How the mod's work stands on the disk.
@@ -154,14 +156,14 @@ pub fn summary(maps: &Path, folder: &str) -> Result<ModSummary> {
 /// holding `map.obmap`) anywhere. The mods folder to show (a path's own parent folder when it is not `maps`) and the
 /// mod's folder name in it; neither is an error that says what was looked for.
 pub fn find_mod(maps: &Path, arg: &str) -> Result<(PathBuf, String), String> {
-    if crate::tools::map::valid_id(arg) && maps.join(arg).join(store::FILE).is_file() {
+    if ob_map::tools::map::format::valid_id(arg) && maps.join(arg).join(store::FILE).is_file() {
         return Ok((maps.to_path_buf(), arg.to_string()));
     }
     let given = Path::new(arg);
     if given.join(store::FILE).is_file() {
         let dir = std::fs::canonicalize(given).unwrap_or_else(|_| given.to_path_buf());
         let name = dir.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_string();
-        let Some(parent) = dir.parent().filter(|_| crate::tools::map::valid_id(&name)) else {
+        let Some(parent) = dir.parent().filter(|_| ob_map::tools::map::format::valid_id(&name)) else {
             return Err(format!(
                 "{}: a mod's folder name may use only a-z, 0-9, - and _ (rename the folder)",
                 given.display()

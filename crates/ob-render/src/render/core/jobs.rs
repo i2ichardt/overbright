@@ -114,7 +114,7 @@ pub struct Submitted(std::sync::mpsc::Receiver<Option<(wgpu::Queue, Vec<wgpu::Co
 impl Submitted {
     pub fn start(queue: wgpu::Queue, encoded: Vec<Finishing>, last: wgpu::CommandEncoder) -> Submitted {
         let (tx, rx) = std::sync::mpsc::channel();
-        let keep = crate::env_set!("NFSU2_ONE_SUBMIT");
+        let keep = ob_core::env_set!("NFSU2_ONE_SUBMIT");
         jobs::spawn(move || {
             let last = last.finish();
             let mut buffers: Vec<wgpu::CommandBuffer> = encoded.into_iter().map(Finishing::wait).collect();

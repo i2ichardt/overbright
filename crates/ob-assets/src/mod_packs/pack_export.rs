@@ -8,7 +8,7 @@ use ob_asset_format::manifest::{Container, Manifest};
 use ob_asset_format::modpack::{self, BaseId};
 
 use super::content;
-use crate::tools::map::{share, store};
+use ob_map::tools::map::{share, store};
 
 /// What the author chose for an export.
 pub struct ExportOpts<'a> {
@@ -105,7 +105,7 @@ pub fn write_pack(b: Build, to: &Path, base: Option<&BaseId>, o: &ExportOpts) ->
     if let Some(p) = out.parent() {
         std::fs::create_dir_all(p).map_err(|e| format!("{}: {e}", p.display()))?;
     }
-    crate::platform::fs::write_atomic(&out, &bytes, true).map_err(|e| format!("{}: {e}", out.display()))?;
+    ob_core::platform::fs::write_atomic(&out, &bytes, true).map_err(|e| format!("{}: {e}", out.display()))?;
     Ok(Exported { to: out, id: b.id.to_string(), files: files.len(), bytes: bytes.len() as u64 })
 }
 

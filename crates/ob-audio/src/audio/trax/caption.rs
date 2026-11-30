@@ -65,7 +65,7 @@ impl Chyron {
     /// The tick at `real` (0x8651A8) and `now` (ms): false once the caption
     /// is done.
     pub fn step(&mut self, real: u64, now: f32) -> bool {
-        if !crate::game_clock::real_over(real, self.real, chyron::GO_S) {
+        if !ob_core::game_clock::real_over(real, self.real, chyron::GO_S) {
             return true;
         }
         if self.go.is_none() {
@@ -74,7 +74,7 @@ impl Chyron {
         }
         // x87: 1.0 + 7.2 (f32) in extended precision, 8.19999981.
         let out = f64::from(chyron::GO_S) + f64::from(chyron::OUT_S);
-        crate::game_clock::real_secs(real.saturating_sub(self.real)) <= out
+        ob_core::game_clock::real_secs(real.saturating_sub(self.real)) <= out
     }
 }
 

@@ -76,9 +76,9 @@ impl Game {
         // 0x4AB4B0), whatever the finishing order.
         let board = (!race.scoring.board.is_empty()).then(|| race.scoring.board.clone());
         if let Some(b) = &board {
-            order.sort_by_key(|&i| nfsu2::drift::board_place(b, i).unwrap_or(usize::MAX));
+            order.sort_by_key(|&i| ob_sim::drift::board_place(b, i).unwrap_or(usize::MAX));
         }
-        let place_of = |i: usize| match board.as_ref().and_then(|b| nfsu2::drift::board_place(b, i)) {
+        let place_of = |i: usize| match board.as_ref().and_then(|b| ob_sim::drift::board_place(b, i)) {
             Some(p) => p,
             None => order.iter().position(|&o| o == i).unwrap_or(0) + 1,
         };
@@ -207,7 +207,7 @@ pub(crate) type Run<'a> = (String, String, &'a Progress);
 struct RaceEnding {
     at: Option<(u16, Vec3, f32)>,
     winner: usize,
-    handling: Option<nfsu2::handling::Handling>,
+    handling: Option<ob_assets::handling::Handling>,
     companion: Option<SceneCar>,
 }
 
@@ -265,7 +265,7 @@ fn post_race_stats(race: &Race, runs: &[Run<'_>], order: &[usize], drift_race: b
     let lap_place = lap_places(&runs.iter().map(|r| r.2).collect::<Vec<_>>(), race.laps);
     // A drift race's records take each racer's drift trick
     // (style manager slot 0, 0x516036).
-    let styles: Vec<Option<&nfsu2::drift::StyleManager>> =
+    let styles: Vec<Option<&ob_sim::drift::StyleManager>> =
         std::iter::once(race.scoring.style.as_ref()).chain(race.racers.rivals.iter().map(|r| r.style.as_ref())).collect();
     // The page opens on the first local player's (0x4FBBC0
     // pages to the results entry whose racer is 0).
@@ -289,7 +289,7 @@ fn post_race_stats(race: &Race, runs: &[Run<'_>], order: &[usize], drift_race: b
                     shifts: (run.shifts, run.perfect_shifts),
                     drift: drift_race.then(|| {
                         styles[i]
-                            .and_then(|s| s.trick(nfsu2::drift::DRIFT))
+                            .and_then(|s| s.trick(ob_sim::drift::DRIFT))
                             .map_or((0.0, 0.0, 0.0), |t| (t.banked, t.best, t.longest))
                     }),
                 }
@@ -310,7 +310,7 @@ fn result_rows(
     race: &Race,
     runs: &[Run<'_>],
     order: &[usize],
-    board: &Option<Vec<nfsu2::drift::BoardEntry>>,
+    board: &Option<Vec<ob_sim::drift::BoardEntry>>,
     place_of: impl Fn(usize) -> usize,
     name: &str,
     scores: Option<i32>,
@@ -399,14 +399,14 @@ fn track_record(
 /// The winning margin (0x513FE0), in percent.
 fn winning_margin(
     tournament: bool,
-    board: &Option<Vec<nfsu2::drift::BoardEntry>>,
+    board: &Option<Vec<ob_sim::drift::BoardEntry>>,
     points: &[i32],
     by_points: &[usize],
     runs: &[Run<'_>],
     order: &[usize],
 ) -> f32 {
     if let (false, Some(b)) = (tournament, &board) {
-        nfsu2::drift::board_margin(b)
+        ob_sim::drift::board_margin(b)
     } else if tournament {
         let best = points[by_points[0]] as f32;
         let next = by_points.get(1).map_or(0.0, |&i| points[i] as f32);

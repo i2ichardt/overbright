@@ -98,7 +98,7 @@ mod tests {
     #[test]
     #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
     fn names_are_distinct() {
-        let mut rng = crate::opponents::GameRng::default();
+        let mut rng = ob_core::game_rng::GameRng::default();
         let names = draw_names(&mut rng, 5);
         let set: std::collections::HashSet<_> = names.iter().collect();
         assert_eq!(set.len(), 5);

@@ -8,10 +8,10 @@ impl Profile {
     /// byte stays as the original wrote it.
     pub fn to_native(
         &self,
-        base: &crate::formats::native_save::NativeSave,
+        base: &ob_formats::formats::native_save::NativeSave,
         ctx: &NativeContext,
-    ) -> crate::formats::native_save::NativeSave {
-        use crate::formats::native_save::*;
+    ) -> ob_formats::formats::native_save::NativeSave {
+        use ob_formats::formats::native_save::*;
         let mut s = base.clone();
         s.set_name(&self.name);
         s.set_u32(CASH, self.cash);

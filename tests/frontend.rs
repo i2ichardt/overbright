@@ -2,9 +2,10 @@
 
 mod common;
 
-use nfsu2::frontend::Assets;
-use nfsu2::frontend::career::{self, CareerData, Category, EventKind, Profile};
-use nfsu2::frontend::feng::Kind;
+use ob_menus::frontend::Assets;
+use ob_menus::frontend::career;
+use ob_menus::frontend::career::{CareerData, Category, EventKind, Profile};
+use ob_menus::frontend::feng::Kind;
 
 #[test]
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
@@ -27,7 +28,7 @@ fn packages_fonts_and_strings_load() {
         let f = assets.font_for(font).unwrap();
         assert!(f.glyphs.contains_key(&('a' as u32)), "{font}");
     }
-    assert_eq!(assets.strings.get(nfsu2::formats::hash::bin_hash("CAR_NAME_PEUGOT")), Some("206"));
+    assert_eq!(assets.strings.get(ob_formats::formats::hash::bin_hash("CAR_NAME_PEUGOT")), Some("206"));
 }
 
 #[test]
@@ -67,8 +68,8 @@ fn open_events_follow_the_stage_rules() {
     let root = std::path::Path::new(&root);
     let data = CareerData::load(root).unwrap();
     let mut p = Profile::new("Test");
-    p.skip_intro(&data, root, "PEUGOT", &mut nfsu2::opponents::GameRng::default());
-    p.refresh_open(&data, &mut nfsu2::opponents::GameRng::default());
+    p.skip_intro(&data, root, "PEUGOT", &mut ob_core::game_rng::GameRng::default());
+    p.refresh_open(&data, &mut ob_core::game_rng::GameRng::default());
     // Stage 1 opens one race of each type (stage def caps 1).
     let slots: Vec<_> = p.open_events(&data).iter().map(|e| e.slot()).collect();
     assert_eq!(slots.len(), 5);
@@ -77,14 +78,14 @@ fn open_events_follow_the_stage_rules() {
     }
     while p.stage == 1 {
         let e = p.open_events(&data)[0].clone();
-        p.win(&data, root, &e, 60.0, (0, 0), &mut nfsu2::opponents::GameRng::default());
+        p.win(&data, root, &e, 60.0, (0, 0), &mut ob_core::game_rng::GameRng::default());
     }
     assert_eq!(p.stage, 2);
     // No sponsor races before signing; the sponsor's three after.
     assert!(p.open_events(&data).iter().all(|e| e.category != Category::Sponsor));
     let streetglow = data.sponsors.values().find(|s| s.name == "STREETGLOW").unwrap();
     p.sign(streetglow);
-    p.refresh_open(&data, &mut nfsu2::opponents::GameRng::default());
+    p.refresh_open(&data, &mut ob_core::game_rng::GameRng::default());
     let sponsor: Vec<_> = p.open_events(&data).iter().filter(|e| e.category == Category::Sponsor).map(|e| e.name.clone()).collect();
     assert_eq!(sponsor.len(), 3, "{sponsor:?}");
     assert!(sponsor.iter().all(|n| n.starts_with("S2_SPON_CIRCUIT")));
@@ -96,22 +97,22 @@ fn open_events_follow_the_stage_rules() {
     // city start rebuilds the list (0x5412E0 → 0x527D40).
     p.win_paid(&data, root, &normal, 60.0, None);
     assert!(p.open.contains(&normal.unlock) && url(&p).is_empty());
-    p.refresh_open(&data, &mut nfsu2::opponents::GameRng::default());
+    p.refresh_open(&data, &mut ob_core::game_rng::GameRng::default());
     assert!(!p.open.contains(&normal.unlock));
     assert_eq!(url(&p).len(), 1);
     // Win everything open: the last URL race stays shut without the DVD.
     for _ in 0..60 {
         let Some(e) = p.open_events(&data).first().map(|e| (*e).clone()) else { break };
-        p.win(&data, root, &e, 60.0, (0, 0), &mut nfsu2::opponents::GameRng::default());
+        p.win(&data, root, &e, 60.0, (0, 0), &mut ob_core::game_rng::GameRng::default());
     }
     assert_eq!(p.stage, 2);
     assert!(p.open.is_empty());
     let dvd = data.milestones.iter().find(|m| m.name == "STAGE_2_DVD_1").unwrap();
     p.milestones.insert(dvd.hash);
-    p.refresh_open(&data, &mut nfsu2::opponents::GameRng::default());
+    p.refresh_open(&data, &mut ob_core::game_rng::GameRng::default());
     assert_eq!(url(&p), ["S2_URL_3"]);
     let last = p.open_events(&data)[0].clone();
-    p.win(&data, root, &last, 60.0, (0, 0), &mut nfsu2::opponents::GameRng::default());
+    p.win(&data, root, &last, 60.0, (0, 0), &mut ob_core::game_rng::GameRng::default());
     assert_eq!(p.stage, 3);
 }
 
@@ -127,21 +128,21 @@ fn career_audit_rules() {
     let root = std::path::Path::new(&root);
     let data = CareerData::load(root).unwrap();
     let mut p = Profile::new("Test");
-    p.skip_intro(&data, root, "PEUGOT", &mut nfsu2::opponents::GameRng::default());
+    p.skip_intro(&data, root, "PEUGOT", &mut ob_core::game_rng::GameRng::default());
     assert_eq!(p.stage, 1);
     let stage0: Vec<_> = data.events.iter().filter(|e| e.stage == 0 && e.category == Category::Normal).cloned().collect();
     let stage1: Vec<_> = data.events.iter().filter(|e| e.stage == 1).cloned().collect();
     assert_eq!((stage0.len(), stage1.len()), (3, 5));
     for e in &stage0 {
-        p.win(&data, root, e, 60.0, (100, 0), &mut nfsu2::opponents::GameRng::default());
+        p.win(&data, root, e, 60.0, (100, 0), &mut ob_core::game_rng::GameRng::default());
     }
     for e in &stage1[..4] {
-        p.win(&data, root, e, 60.0, (300, 250), &mut nfsu2::opponents::GameRng::default());
+        p.win(&data, root, e, 60.0, (300, 250), &mut ob_core::game_rng::GameRng::default());
     }
     assert_eq!(p.stage, 1, "seven wins, one stage-1 event left");
     assert_eq!(p.stage_rep.get(&0), Some(&(300.0, 3)));
     assert_eq!(p.stage_rep.get(&1), Some(&(1200.0, 4)));
-    p.win(&data, root, &stage1[4], 60.0, (0, 0), &mut nfsu2::opponents::GameRng::default());
+    p.win(&data, root, &stage1[4], 60.0, (0, 0), &mut ob_core::game_rng::GameRng::default());
     assert_eq!(p.stage, 2);
     let spon = data.events.iter().find(|e| e.name == "S2_SPON_CIRCUIT_1").unwrap();
     assert_eq!(p.race_bank(&data, spon), 1000);
@@ -150,9 +151,9 @@ fn career_audit_rules() {
     assert_eq!(p.race_bank(&data, spon), 900);
     let plain = data.events.iter().find(|e| e.name == "S2_CIRCUIT_2").unwrap();
     assert_eq!(p.race_bank(&data, plain), 300);
-    assert_eq!(nfsu2::frontend::career::race_reward(plain, 66.0, 300), (300, 300));
-    let dday = data.events.iter().find(|e| e.unlock == nfsu2::frontend::career::DDAY_EVENT_A).unwrap();
-    assert_eq!(nfsu2::frontend::career::reputation_points(dday, 66.0), 0);
+    assert_eq!(ob_menus::frontend::career::race_reward(plain, 66.0, 300), (300, 300));
+    let dday = data.events.iter().find(|e| e.unlock == ob_menus::frontend::career::DDAY_EVENT_A).unwrap();
+    assert_eq!(ob_menus::frontend::career::reputation_points(dday, 66.0), 0);
 }
 
 #[test]
@@ -162,8 +163,8 @@ fn visual_rating_from_parts() {
     let root = std::path::Path::new(&root);
     let data = CareerData::load(root).unwrap();
     let globalb = std::fs::read(root.join("GLOBAL/GLOBALB.BUN")).unwrap();
-    let db = nfsu2::formats::parts::PartDb::load(&globalb).unwrap();
-    let types = nfsu2::car::parse_car_types(&globalb).unwrap();
+    let db = ob_formats::formats::parts::PartDb::load(&globalb).unwrap();
+    let types = ob_assets::car::parse_car_types(&globalb).unwrap();
     let paint = types.iter().find(|t| t.name == "240SX").unwrap().stock_paint;
     let stock = |slot: usize| if slot == 0x3F { db.find("240SX", slot, Some(paint), None).copied() } else { db.stock("240SX", slot).copied() };
     // A stock car rates 0 (stock parts are level 0; the stock paint is free).
@@ -174,8 +175,8 @@ fn visual_rating_from_parts() {
     let points = data.costs.points(0x12, 1);
     assert!(points > 0, "{points}");
     let with = |slot: usize| if slot == 1 { Some(bumper) } else { stock(slot) };
-    assert_eq!(db.visual_rating(&data.costs, paint, &with), nfsu2::formats::parts::rating_from_points(points));
-    assert!((nfsu2::formats::parts::rating_from_points(points) - points as f32 / 500.0).abs() < 1e-6);
+    assert_eq!(db.visual_rating(&data.costs, paint, &with), ob_formats::formats::parts::rating_from_points(points));
+    assert!((ob_formats::formats::parts::rating_from_points(points) - points as f32 / 500.0).abs() < 1e-6);
 }
 
 #[test]
@@ -185,8 +186,8 @@ fn parts_reach_the_dvd_cover() {
     let root = std::path::Path::new(&root);
     let data = CareerData::load(root).unwrap();
     let globalb = std::fs::read(root.join("GLOBAL/GLOBALB.BUN")).unwrap();
-    let db = nfsu2::formats::parts::PartDb::load(&globalb).unwrap();
-    let paint = nfsu2::car::parse_car_types(&globalb).unwrap().into_iter().find(|t| t.name == "240SX").unwrap().stock_paint;
+    let db = ob_formats::formats::parts::PartDb::load(&globalb).unwrap();
+    let paint = ob_assets::car::parse_car_types(&globalb).unwrap().into_iter().find(|t| t.name == "240SX").unwrap().stock_paint;
     let mut p = Profile::new("Test");
     p.car = "240SX".into();
     p.stage = 2;
@@ -196,7 +197,7 @@ fn parts_reach_the_dvd_cover() {
         p.visit_shop(s);
     }
     // The best part of each body category the shop sells.
-    for &(slot, _, _) in nfsu2::frontend::screens::BODY_SHOP_CATEGORIES.iter() {
+    for &(slot, _, _) in ob_menus::frontend::screens::BODY_SHOP_CATEGORIES.iter() {
         let best = p.shop_parts(&data, &db, slot as usize, false).into_iter().max_by_key(|part| part.level).copied();
         if let Some(best) = best.filter(|b| b.level > 0) {
             p.installed.insert(slot, best.hash);
@@ -215,7 +216,7 @@ fn parts_reach_the_dvd_cover() {
     // Its photo shoot waits at a route trigger in Bayview.
     let spot = career::trigger_spot(root, dvd.spot).expect("photo spot");
     assert!((spot.x - -301.0).abs() < 1.0 && (spot.y - -554.0).abs() < 1.0, "{spot:?}");
-    p.shoot(&data, dvd.hash, &mut nfsu2::opponents::GameRng::default());
+    p.shoot(&data, dvd.hash, &mut ob_core::game_rng::GameRng::default());
     assert!(p.milestones.contains(&dvd.hash) && p.offered.is_empty());
 }
 
@@ -226,7 +227,7 @@ fn customize_lists_parts_by_the_quick_race_rule() {
     let root = std::path::Path::new(&root);
     let data = CareerData::load(root).unwrap();
     let globalb = std::fs::read(root.join("GLOBAL/GLOBALB.BUN")).unwrap();
-    let db = nfsu2::formats::parts::PartDb::load(&globalb).unwrap();
+    let db = ob_formats::formats::parts::PartDb::load(&globalb).unwrap();
     // Stage record 5 (0x86262C) is the last stage, with a final event.
     let last = data.stages.get(5).expect("stage 5");
     assert!(last.final_event != 0);
@@ -269,7 +270,7 @@ fn triggers_stand_for_shops_and_events() {
     assert!(r.contains(glam::Vec2::new(-385.9, 38.7)) && !r.contains(glam::Vec2::new(-381.1, 53.3)), "{r:?}");
     // Events: route triggers named by their markers.
     let route = career::RouteTriggers::load(root);
-    let ev = route.find(nfsu2::formats::hash::bin_hash("EV_01")).expect("EV_01");
+    let ev = route.find(ob_formats::formats::hash::bin_hash("EV_01")).expect("EV_01");
     assert!(ev.contains(glam::Vec2::new(374.0, 1167.0)) && !ev.contains(glam::Vec2::new(390.0, 1167.0)));
     assert_eq!((ev.points, ev.position.z.round()), (4, 35.0));
     // The shops' names are route triggers too (kind 14, what 0x533320
@@ -294,7 +295,7 @@ fn sponsors_are_offered_by_wins_and_average_points() {
     // record, 0x5005E0 on 0x861F14 + 0x104 × stage) and one stage-2 win:
     // the sponsors asking 0 and 75 a win.
     p.stage_rep.insert(1, (500.0, 5));
-    p.win(&data, root, &race, 60.0, (300, 300), &mut nfsu2::opponents::GameRng::default());
+    p.win(&data, root, &race, 60.0, (300, 300), &mut ob_core::game_rng::GameRng::default());
     let offered: Vec<i16> = p.sponsor_offers(&data).iter().map(|s| s.reputation).collect();
     assert_eq!(offered, [0, 75]);
     assert!(p.needs_sponsor(&data));
@@ -329,7 +330,7 @@ fn events_list_their_opponents() {
     let e = data.events.iter().find(|e| e.name == "S3_SPRINT_6").unwrap();
     let names: Vec<&str> = e.opponents.iter().map(|o| o.name.as_str()).collect();
     assert_eq!(names, ["Wayne", "Darren", "Liz"]);
-    assert!(e.opponents.iter().all(|o| o.car == nfsu2::formats::hash::bin_hash("RANDOM")));
+    assert!(e.opponents.iter().all(|o| o.car == ob_formats::formats::hash::bin_hash("RANDOM")));
 }
 
 /// TIME BEHIND's signed times (0x577250 flag 2 → 0x576D40): the sign takes
@@ -337,7 +338,7 @@ fn events_list_their_opponents() {
 /// character drops.
 #[test]
 fn signed_times_keep_their_width() {
-    use nfsu2::frontend::screens::signed_time;
+    use ob_menus::frontend::screens::signed_time;
     assert_eq!(signed_time(20920), "+5.23");
     assert_eq!(signed_time(49360), "+12.3");
     assert_eq!(signed_time(-260000), "-1:05.00");
@@ -357,21 +358,21 @@ fn performance_ratings_follow_the_upgrades() {
     assert!((r[4] - 0.129_925_39).abs() < 1e-6 && (r[5] - 0.72).abs() < 1e-6, "torque range {:?}", &r[4..6]);
     assert!((r[6] - 83.612_18).abs() < 1e-3 && (r[7] - 411.401_06).abs() < 1e-3, "power range {:?}", &r[6..8]);
     let globalb = std::fs::read(root.join("GLOBAL/GLOBALB.BUN")).unwrap();
-    let records = nfsu2::car::car_type_records(&globalb).unwrap();
+    let records = ob_assets::car::car_type_records(&globalb).unwrap();
     let full: std::collections::BTreeSet<u8> = data.packages.iter().filter(|p| p.level == 3).flat_map(|p| p.parts.iter().map(|x| x.id)).collect();
     for name in ["PEUGOT", "240SX", "SKYLINE", "GTO"] {
         let (_, stock) = records.iter().find(|(n, _)| n == name).unwrap();
         let mut stock = stock.clone();
         let mut upgraded = stock.clone();
-        nfsu2::performance::upgrade(&mut stock, &data.packages, &|_| false);
-        nfsu2::performance::upgrade(&mut upgraded, &data.packages, &|id| full.contains(&id));
-        let (a, b) = (nfsu2::performance::ratings(&stock, r), nfsu2::performance::ratings(&upgraded, r));
+        ob_assets::performance::upgrade(&mut stock, &data.packages, &|_| false);
+        ob_assets::performance::upgrade(&mut upgraded, &data.packages, &|id| full.contains(&id));
+        let (a, b) = (ob_assets::performance::ratings(&stock, r), ob_assets::performance::ratings(&upgraded, r));
         for v in [a.acceleration, a.top_speed, a.handling, b.acceleration, b.top_speed, b.handling] {
             assert!((0.03..=1.0).contains(&v), "{name}: {a:?} {b:?}");
         }
         assert!(b.acceleration > a.acceleration && b.top_speed > a.top_speed, "{name}: {a:?} → {b:?}");
-        let (t0, p0) = nfsu2::performance::peaks(&stock);
-        let (t1, p1) = nfsu2::performance::peaks(&upgraded);
+        let (t0, p0) = ob_assets::performance::peaks(&stock);
+        let (t1, p1) = ob_assets::performance::peaks(&upgraded);
         assert!(t1 > t0 && p1 > p0, "{name}: torque {t0} → {t1}, power {p0} → {p1}");
     }
 }
@@ -387,18 +388,18 @@ fn performance_parts_replace_their_stand_ins() {
     let (street, pro, extreme) = (kit(1), kit(2), kit(3));
     assert!(data.packages.iter().flat_map(|p| &p.parts).all(|x| x.requires.is_empty()), "no part needs another fitted");
     let mut fitted = std::collections::BTreeSet::new();
-    assert!(nfsu2::performance::install(&mut fitted, &data.packages, street));
-    assert!(!nfsu2::performance::install(&mut fitted, &data.packages, street), "already fitted");
-    assert!(nfsu2::performance::install(&mut fitted, &data.packages, extreme));
+    assert!(ob_assets::performance::install(&mut fitted, &data.packages, street));
+    assert!(!ob_assets::performance::install(&mut fitted, &data.packages, street), "already fitted");
+    assert!(ob_assets::performance::install(&mut fitted, &data.packages, extreme));
     assert_eq!(fitted.iter().copied().collect::<Vec<_>>(), [extreme]);
-    assert!(nfsu2::performance::install(&mut fitted, &data.packages, pro));
+    assert!(ob_assets::performance::install(&mut fitted, &data.packages, pro));
     assert_eq!(fitted.iter().copied().collect::<Vec<_>>(), [pro]);
 }
 
 /// `%$2.2f` (UI_BuyPerformanceParts' torque and power gains).
 #[test]
 fn fixed_point_gains_group_thousands() {
-    use nfsu2::frontend::screens::fixed2;
+    use ob_menus::frontend::screens::fixed2;
     assert_eq!(fixed2(2.834), "2.83");
     assert_eq!(fixed2(-0.5), "-0.50");
     assert_eq!(fixed2(1234.5), "1,234.50");
@@ -416,7 +417,7 @@ fn the_dday_intro_leads_to_the_first_car() {
     let root = std::path::Path::new(&root);
     let data = CareerData::load(root).unwrap();
     let globalb = std::fs::read(root.join("GLOBAL/GLOBALB.BUN")).unwrap();
-    let types = nfsu2::car::parse_car_types(&globalb).unwrap();
+    let types = ob_assets::car::parse_car_types(&globalb).unwrap();
     let mut p = Profile::new("Test");
     assert_eq!(p.stage, 0);
     p.start_career(&data);
@@ -424,19 +425,19 @@ fn the_dday_intro_leads_to_the_first_car() {
     let lot: Vec<&str> = p.lot_cars(&data, &types).iter().map(|&i| types[i].name.as_str()).collect();
     assert_eq!(lot, ["PEUGOT", "FOCUS", "COROLLA", "240SX", "PEUGOT106", "CORSA"]);
     // Rachel's car: the DDAY_PLAYER_CAR preset, a 350Z at performance level 2.
-    let preset = nfsu2::car::parse_presets(&globalb).into_iter().find(|x| x.name == career::DDAY_PLAYER_CAR).unwrap();
+    let preset = ob_assets::car::parse_presets(&globalb).into_iter().find(|x| x.name == career::DDAY_PLAYER_CAR).unwrap();
     assert_eq!((preset.car.as_str(), preset.perf_level), ("350Z", 2));
     // The garage is closed until the lot's goal is reached.
     let crib = data.shops.iter().find(|s| s.name == "CRIB_1").unwrap();
     assert!(!p.shop_open(&data, crib));
-    assert!(!p.enter_shop(&data, root, crib.hash, &mut nfsu2::opponents::GameRng::default()));
+    assert!(!p.enter_shop(&data, root, crib.hash, &mut ob_core::game_rng::GameRng::default()));
     let lot_shop = data.shops.iter().find(|s| s.name == "CC_CAR_LOT_1").unwrap();
-    assert!(p.enter_shop(&data, root, lot_shop.hash, &mut nfsu2::opponents::GameRng::default()));
+    assert!(p.enter_shop(&data, root, lot_shop.hash, &mut ob_core::game_rng::GameRng::default()));
     assert_eq!(p.intro, Some(career::DDAY_EVENT_B));
     assert_eq!(p.free_slot(), Some(0));
     p.take_stock_car(0, "FOCUS");
     assert!(p.shop_open(&data, crib));
-    assert!(p.enter_shop(&data, root, crib.hash, &mut nfsu2::opponents::GameRng::default()));
+    assert!(p.enter_shop(&data, root, crib.hash, &mut ob_core::game_rng::GameRng::default()));
     assert_eq!((p.intro, p.stage, p.car.as_str()), (None, 1, "FOCUS"));
     // No free slot until a sponsor is signed; then a second car.
     assert_eq!(p.free_slot(), None);
@@ -453,8 +454,8 @@ fn the_dday_intro_leads_to_the_first_car() {
 #[test]
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn hud_position_sits_above_the_lap_row() {
-    use nfsu2::formats::hash::fe_hash;
-    use nfsu2::frontend::{ScreenState, layout};
+    use ob_formats::formats::hash::fe_hash;
+    use ob_menus::frontend::{ScreenState, layout};
     let root = common::game_root();
     let assets = Assets::load(std::path::Path::new(&root)).unwrap();
     let hud = assets.package("HUD_SingleRace").unwrap();
@@ -487,9 +488,9 @@ fn hud_position_sits_above_the_lap_row() {
 fn launch_times_for_every_car_type() {
     let root = common::game_root();
     let globalb = std::fs::read(std::path::Path::new(&root).join("GLOBAL/GLOBALB.BUN")).unwrap();
-    let types = nfsu2::car::parse_car_types(&globalb).unwrap();
+    let types = ob_assets::car::parse_car_types(&globalb).unwrap();
     for t in types.iter().filter(|t| t.handling.type_index < 31) {
-        let l = nfsu2::handling::launch_times(&t.handling, t.handling.type_index);
+        let l = ob_assets::handling::launch_times(&t.handling, t.handling.type_index);
         println!("{} #{}: 0-60 {:.2} 0-100 {:.2} quarter {:.2} s at {:.1} m/s", t.name, t.handling.type_index, l.zero_60, l.zero_100, l.quarter, l.quarter_speed);
         if t.traffic {
             continue;
@@ -507,13 +508,13 @@ fn launch_times_for_every_car_type() {
 #[test]
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn launch_times_early_stop_is_exact() {
-    fn reference(h: &nfsu2::handling::Handling, type_index: usize, f60: f32, f100: f32) -> [u32; 4] {
+    fn reference(h: &ob_assets::handling::Handling, type_index: usize, f60: f32, f100: f32) -> [u32; 4] {
         const H: f32 = 1.0 / 60.0;
         let g = &h.gearbox;
         let split = g.rear_split;
         let final_drive = split * g.final_drive_rear + (1.0 - split) * g.final_drive_front;
         let radius = (1.0 - split) * h.wheel_radii[0] + split * h.wheel_radii[1];
-        let (up, _) = nfsu2::handling::shift_points(h);
+        let (up, _) = ob_assets::handling::shift_points(h);
         let _ = type_index;
         let mut out = [0.0f32; 4];
         let (mut v, mut t, mut x) = (0.0f32, 0.0f32, 0.0f32);
@@ -564,7 +565,7 @@ fn launch_times_early_stop_is_exact() {
     }
     let root = common::game_root();
     let globalb = std::fs::read(std::path::Path::new(&root).join("GLOBAL/GLOBALB.BUN")).unwrap();
-    let types = nfsu2::car::parse_car_types(&globalb).unwrap();
+    let types = ob_assets::car::parse_car_types(&globalb).unwrap();
     // A type index the tables hold: the stop is the game's own (both
     // factors non-zero), the quarter figures do not depend on the factors.
     // Past the tables (31, 45, and the traffic's own): both factors 0.
@@ -572,7 +573,7 @@ fn launch_times_early_stop_is_exact() {
     for t in &types {
         let h = &t.handling;
         for index in [h.type_index, 31, 45] {
-            let got = nfsu2::handling::launch_times(h, index);
+            let got = ob_assets::handling::launch_times(h, index);
             let got = [got.zero_60, got.zero_100, got.quarter, got.quarter_speed].map(f32::to_bits);
             if index < 31 {
                 let want = reference(h, index, 1.0, 1.0);
@@ -593,13 +594,13 @@ fn launch_times_early_stop_is_exact() {
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn dyno_pull_runs_in_third_gear() {
     let root = common::game_root();
-    let car = nfsu2::car::Car::load_physics(std::path::Path::new(&root), "240SX", &[], &|_| false, None).unwrap();
+    let car = ob_assets::car::Car::load_physics(std::path::Path::new(&root), "240SX", &[], &|_| false, None).unwrap();
     let max = car.car_type.handling.engine.max_rpm;
-    let mut pull = nfsu2::dyno::DynoPull::new(car);
+    let mut pull = ob_sim::dyno::DynoPull::new(car);
     let (mut t, mut pulled_at) = (0.0f32, None);
     while t < 60.0 && pull.progress() < 1.0 {
-        pull.step(nfsu2::dyno::FRAME);
-        t += nfsu2::dyno::FRAME;
+        pull.step(ob_sim::dyno::FRAME);
+        t += ob_sim::dyno::FRAME;
         if std::env::var_os("DYNO_TRACE").is_some() && ((t * 60.0) as i32) % 10 == 0 {
             println!("{t:.2} stage {} gear {} rpm {:.0} mean {:.0} p {:.3}", pull.stage(), pull.gear(), pull.rpm(), pull.mean_rpm(), pull.progress());
         }
@@ -625,14 +626,14 @@ fn dyno_pull_runs_in_third_gear() {
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn dyno_pull_moves_the_car_and_rollers() {
     let root = common::game_root();
-    let load = || nfsu2::car::Car::load_physics(std::path::Path::new(&root), "LANCEREVO8", &[], &|_| false, None).unwrap();
+    let load = || ob_assets::car::Car::load_physics(std::path::Path::new(&root), "LANCEREVO8", &[], &|_| false, None).unwrap();
     let car = load();
-    let mut pull = nfsu2::dyno::DynoPull::new(load());
+    let mut pull = ob_sim::dyno::DynoPull::new(load());
     let p0 = pull.pose();
     assert!(p0.rise.abs() < 1e-4 && p0.tilt.angle_between(glam::Quat::IDENTITY) < 1e-4, "{p0:?}");
     assert!(p0.spin.iter().all(|s| s.abs() < 1e-3), "{p0:?}");
     let com = glam::Vec3::new(10.0, 20.0, 1.0);
-    let mut rollers = nfsu2::dyno::Rollers::place(&car.car_type, com, glam::Quat::IDENTITY, |_| Some(0.5));
+    let mut rollers = ob_sim::dyno::Rollers::place(&car.car_type, com, glam::Quat::IDENTITY, |_| Some(0.5));
     // Two rollers under each axle, 0.52 m apart, on the centre line, 0.175
     // below the floor (0x56D1B0).
     let c = rollers.centres;
@@ -640,10 +641,10 @@ fn dyno_pull_moves_the_car_and_rollers() {
     assert!(c.iter().all(|p| (p.y - 20.0).abs() < 1e-4 && (p.z - 0.325).abs() < 1e-4), "{c:?}");
     let (mut top, mut pitch_up, mut t) = (0.0f32, 0.0f32, 0.0f32);
     while t < 30.0 && pull.progress() < 1.0 {
-        pull.step(nfsu2::dyno::FRAME);
-        t += nfsu2::dyno::FRAME;
+        pull.step(ob_sim::dyno::FRAME);
+        t += ob_sim::dyno::FRAME;
         let p = pull.pose();
-        rollers.turn_by(p.spin, nfsu2::dyno::FRAME);
+        rollers.turn_by(p.spin, ob_sim::dyno::FRAME);
         top = top.max(p.spin[2]);
         pitch_up = pitch_up.max((p.tilt * glam::Vec3::X).z.asin().to_degrees());
         assert!(p.rise.abs() < 0.05, "{t}: {p:?}");
@@ -658,9 +659,9 @@ fn dyno_pull_moves_the_car_and_rollers() {
 #[ignore = "manual dump: prints the shop movie triggers"]
 fn dump_shop_movies() {
     let root = common::game_root();
-    let data = nfsu2::frontend::career::CareerData::load(&root).unwrap();
+    let data = ob_menus::frontend::career::CareerData::load(&root).unwrap();
     for s in &data.shops {
-        let t = nfsu2::frontend::career::RouteTriggers::load(&root);
+        let t = ob_menus::frontend::career::RouteTriggers::load(&root);
         let b = t.find(s.trigger).map(|t| (t.min, t.max, t.position));
         eprintln!("{:24} kind {} movie {:?} scene {:?} hash {:08X} trig {:?}", s.name, s.kind, s.movie, s.scene_file, s.hash, b);
     }
@@ -675,7 +676,7 @@ fn career_round5_rules() {
     let root = std::path::Path::new(&root);
     let data = CareerData::load(root).unwrap();
     let mut p = Profile::new("Test");
-    p.skip_intro(&data, root, "PEUGOT", &mut nfsu2::opponents::GameRng::default());
+    p.skip_intro(&data, root, "PEUGOT", &mut ob_core::game_rng::GameRng::default());
     p.stage = 2;
     let drag = data.events.iter().find(|e| e.name == "S2_SPON_DRAG_3").unwrap().clone();
     assert_eq!(p.race_bank(&data, &drag), drag.reward);
@@ -687,7 +688,7 @@ fn career_round5_rules() {
     p.stage = 5;
     let first = data.stages.iter().find(|d| d.stage == 5).and_then(|d| d.sponsors.first()).and_then(|h| data.sponsors.get(h)).unwrap().clone();
     p.sign(&first);
-    p.refresh_open(&data, &mut nfsu2::opponents::GameRng::default());
+    p.refresh_open(&data, &mut ob_core::game_rng::GameRng::default());
     for _ in 0..200 {
         if p.stage != 5 {
             break;
@@ -696,13 +697,13 @@ fn career_round5_rules() {
             let need: Vec<u32> = data.milestones.iter().filter(|m| m.stage == 5 && m.required && !p.milestones.contains(&m.hash)).map(|m| m.hash).collect();
             assert!(!need.is_empty(), "stuck in stage 5");
             for m in need {
-                p.shoot(&data, m, &mut nfsu2::opponents::GameRng::default());
+                p.shoot(&data, m, &mut ob_core::game_rng::GameRng::default());
             }
             continue;
         };
-        p.win(&data, root, &e, 60.0, (0, 0), &mut nfsu2::opponents::GameRng::default());
+        p.win(&data, root, &e, 60.0, (0, 0), &mut ob_core::game_rng::GameRng::default());
     }
     assert_eq!(p.stage, 6);
-    p.refresh_open(&data, &mut nfsu2::opponents::GameRng::default());
+    p.refresh_open(&data, &mut ob_core::game_rng::GameRng::default());
     assert!(p.open_events(&data).is_empty());
 }

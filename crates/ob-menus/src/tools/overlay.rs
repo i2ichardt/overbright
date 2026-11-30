@@ -14,7 +14,8 @@
 //! panel and draws nothing.
 
 use crate::frontend::font::Font;
-use crate::frontend::{Assets, Place, Quad, text_quads};
+use crate::frontend::{Assets, Quad, text_quads};
+use ob_render::render::display::Place;
 use glam::Vec2;
 
 /// Where the panels are placed: the canvas's left edge, top.

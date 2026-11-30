@@ -198,8 +198,8 @@ impl Graph {
     /// case-insensitively, as Windows opens them).
     pub fn load(root: &Path, index: usize, rate: u32) -> Option<Graph> {
         let want = format!("{}.fx", PRESETS.get(index)?).to_ascii_lowercase();
-        let path = crate::game_fs::find_in(root, "SOUND/FXEDIT", &want)?;
-        Graph::parse(&crate::game_fs::read_file(&path).ok()?, rate)
+        let path = ob_core::game_fs::find_in(root, "SOUND/FXEDIT", &want)?;
+        Graph::parse(&ob_core::game_fs::read_file(&path).ok()?, rate)
     }
 
     /// Whether the hook would run now (the idle count is under 3000).

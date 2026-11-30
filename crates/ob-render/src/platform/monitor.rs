@@ -6,7 +6,7 @@
 //! (Wine on a virtual X display lists one that does not; a display driver
 //! could do the same), and its name and size unwrap GetMonitorInfoW. The
 //! game and the launcher read monitors only through here: on Windows the
-//! modes come from the system directly ([`crate::platform::win::monitor_modes`]),
+//! modes come from the system directly ([`ob_core::platform::win::monitor_modes`]),
 //! the modes without a size left out; winit's own mode list (needed for
 //! exclusive full screen) is asked for only when every mode is complete.
 //! Every winit call is also guarded ([`guarded`]): a panic there is caught
@@ -15,7 +15,7 @@
 
 use winit::monitor::{MonitorHandle, VideoModeHandle};
 
-pub use ob_core::platform::guard::in_guard;
+use ob_core::platform::guard::in_guard;
 
 /// The panic hook in force, wrapped once so that a panic inside
 /// [`guarded`] prints nothing (a hook installed later, the crash
@@ -75,7 +75,7 @@ pub fn facts(m: &MonitorHandle) -> Facts {
 #[cfg(windows)]
 fn platform_facts(m: &MonitorHandle) -> Facts {
     use winit::platform::windows::MonitorHandleExtWindows;
-    match crate::platform::win::monitor_modes(m.hmonitor()) {
+    match ob_core::platform::win::monitor_modes(m.hmonitor()) {
         Some(w) => {
             // One warning per process (the monitor is read again whenever
             // the window moves or is resized).

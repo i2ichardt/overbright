@@ -108,16 +108,16 @@ fn tilt(q: Quat) -> (f32, f32, f32) {
 
 /// Which kind of thing a contact point touches: the nearest car body
 /// within 3 m of it (player, rival, traffic), else a wall / the track.
-fn contact_kind(race: &Race, me: Vec3, own: usize, note: &nfsu2::drive::ContactNote) -> usize {
+fn contact_kind(race: &Race, me: Vec3, own: usize, note: &ob_sim::drive::ContactNote) -> usize {
     match note.touching {
-        nfsu2::drive::Touching::Track { .. } => {
+        ob_sim::drive::Touching::Track { .. } => {
             if note.wall {
                 3
             } else {
                 4
             }
         }
-        nfsu2::drive::Touching::Car { .. } => {
+        ob_sim::drive::Touching::Car { .. } => {
             let p = note.point;
             let mut best = (f32::MAX, 2usize);
             best = best.min_by_dist(me.distance(p), 0);
@@ -159,7 +159,7 @@ fn fresh_first_drag(game: &mut Game, car: &str, seed: u32) -> Result<String> {
         .context("an open drag at the city start")?;
     game.profile = Some(p);
     game.explore(None)?;
-    game.rng = nfsu2::opponents::GameRng(seed);
+    game.rng = ob_core::game_rng::GameRng(seed);
     // Flow aid: the cadence's real-time remainder and the frame
     // clock's 1/4000 s carry (0x865144) start each run from zero, so a run
     // does not depend on the rate of the run before it (else "a flow
@@ -302,7 +302,7 @@ pub(super) fn drive_drag(game: &mut Game, label: &str, hz: f32, until: f32, log:
             use std::hash::Hasher;
             use std::io::Write;
             let mut h = std::collections::hash_map::DefaultHasher::new();
-            let mut put = |s: &nfsu2::drive::CarState| {
+            let mut put = |s: &ob_sim::drive::CarState| {
                 for v in [s.position.to_array(), s.velocity.to_array(), s.angular_momentum.to_array()]
                     .concat()
                     .into_iter()

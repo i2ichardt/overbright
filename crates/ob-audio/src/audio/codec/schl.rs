@@ -145,7 +145,7 @@ fn eaxa_block(d: &[u8], samples: usize, hist: &mut (f32, f32), out: &mut Vec<f32
 }
 
 /// The most one decoded stream may take (half of `Limits::max_alloc`: a growing Vec doubles).
-const MAX_STREAM_BYTES: usize = crate::formats::reader::Limits::DEFAULT.max_alloc / 2;
+const MAX_STREAM_BYTES: usize = ob_formats::formats::reader::Limits::DEFAULT.max_alloc / 2;
 
 /// Decode a whole stream (EA-XA or MicroTalk; EALayer3 in [`super::ealayer3`]).
 pub fn decode(d: &[u8]) -> Option<Pcm> {

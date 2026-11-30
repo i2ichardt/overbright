@@ -37,7 +37,7 @@ pub(super) fn minimap(s: &mut ScreenState, package: &super::super::feng::Package
     s.position.insert(player, glam::Vec2::new(at.x, at.y));
     s.angle.insert(player, (90.0 - m.heading.to_degrees()).to_radians() - a);
     let (sin, cos) = a.sin_cos();
-    let mut used: crate::fxhash::FxHashMap<&str, u32> = Default::default();
+    let mut used: ob_core::fxhash::FxHashMap<&str, u32> = Default::default();
     for (base, world, heading, sponsor) in &m.icons {
         let n = used.entry(base).or_insert(0);
         let h = fe_hash(&format!("{base}{n}"));

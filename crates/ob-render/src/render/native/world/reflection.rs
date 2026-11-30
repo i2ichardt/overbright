@@ -27,7 +27,7 @@ impl WorldRenderer {
 
     /// Upload this frame's road reflection flares (vertex colour as the
     /// glow sprites', [`WorldRenderer::upload_glows`]).
-    pub(in crate::render) fn upload_reflection_glows(&mut self, gpu: &Gpu, quads: &[crate::particles::Quad]) {
+    pub(in crate::render) fn upload_reflection_glows(&mut self, gpu: &Gpu, quads: &[ob_assets::particles::Quad]) {
         let mut vertices = Vec::new();
         for q in quads.iter().take(MAX_REFLECTION_GLOWS) {
             let [r, g, b, a] = q.rgba;

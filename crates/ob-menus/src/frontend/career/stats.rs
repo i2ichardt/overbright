@@ -250,5 +250,5 @@ pub fn career_rows(s: &CareerStats, label: &dyn Fn(u32) -> String, spent: u32) -
 
 /// A language label's hash (`bin_hash`, as 0x50B990 hashes the name).
 fn fe_hash_label(name: &str) -> u32 {
-    crate::formats::hash::bin_hash(name)
+    ob_formats::formats::hash::bin_hash(name)
 }

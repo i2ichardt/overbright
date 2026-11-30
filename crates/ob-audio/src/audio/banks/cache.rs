@@ -26,9 +26,9 @@ pub fn shared_bank(root: &Path, path: &str) -> Option<Arc<Bank>> {
     // Read and parsed outside the lock (another thread's bank is not held
     // up by this one's file).
     let t = std::time::Instant::now();
-    let bank = Arc::new(Bank::parse(crate::game_fs::read(root, path).ok()?)?);
+    let bank = Arc::new(Bank::parse(ob_core::game_fs::read(root, path).ok()?)?);
     // NFSU2_BANK_LOG (measuring aid): each bank read, its time.
-    if crate::env_set!("NFSU2_BANK_LOG") {
+    if ob_core::env_set!("NFSU2_BANK_LOG") {
         eprintln!("bank read: {path} {:.2} ms", t.elapsed().as_secs_f64() * 1000.0);
     }
     let mut all = BANKS.lock().unwrap();
@@ -113,7 +113,7 @@ impl CarFxSounds {
         let mut out: Players = Vec::new();
         for &p in &m.players {
             let at = m.code.1 + p;
-            let idx = crate::formats::bundle::read_u32(&b.data, at + 0x14) as i32;
+            let idx = ob_formats::formats::bundle::read_u32(&b.data, at + 0x14) as i32;
             let idx = idx.clamp(0, list.len().saturating_sub(1) as i32) as usize;
             let looped = list
                 .get(idx)
@@ -180,7 +180,7 @@ pub fn shared_stitches(root: &Path) -> Option<Arc<[Vec<Stitch>; 2]>> {
     if let Some((_, s)) = all.iter().find(|(r, _)| r == root) {
         return Some(s.clone());
     }
-    let s = Arc::new(parse_stitches(&crate::game_fs::read(root, "GLOBAL/InGameCommon.bun").ok()?));
+    let s = Arc::new(parse_stitches(&ob_core::game_fs::read(root, "GLOBAL/InGameCommon.bun").ok()?));
     all.push((root.to_path_buf(), s.clone()));
     Some(s)
 }
@@ -224,18 +224,18 @@ mod read_once_tests {
     #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
     fn stitch_banks_and_collision_read_each_file_once() {
         let root = crate::testkit::game_root();
-        crate::game_fs::record_reads();
+        ob_core::game_fs::record_reads();
         let held: Vec<StitchBanks> = (0..4).map(|_| StitchBanks::load(&root).expect("stitch banks")).collect();
         let collision = crate::audio::collision::CollisionSounds::load(&root).expect("collision sounds");
-        let reads = crate::game_fs::recorded_reads();
+        let reads = ob_core::game_fs::recorded_reads();
         for f in ["SOUND/IG_GLOBAL/MB_Stich_Collision.abk", "SOUND/IG_GLOBAL/MB_Stitch_Whoosh.abk", "GLOBAL/InGameCommon.bun"] {
             assert!(reads.iter().filter(|r| r.as_str() == f).count() <= 1, "{f} read again: {reads:?}");
         }
         assert!(held.iter().all(|b| Arc::ptr_eq(b.banks[0].as_ref().unwrap(), held[0].banks[0].as_ref().unwrap())));
         // The shared parse is the file's.
-        let fresh = parse_stitches(&crate::game_fs::read(&root, "GLOBAL/InGameCommon.bun").unwrap());
+        let fresh = parse_stitches(&ob_core::game_fs::read(&root, "GLOBAL/InGameCommon.bun").unwrap());
         assert_eq!(format!("{:?}", *held[0].stitches), format!("{fresh:?}"));
-        let bank = Bank::parse(crate::game_fs::read(&root, "SOUND/IG_GLOBAL/MB_Stitch_Whoosh.abk").unwrap()).unwrap();
+        let bank = Bank::parse(ob_core::game_fs::read(&root, "SOUND/IG_GLOBAL/MB_Stitch_Whoosh.abk").unwrap()).unwrap();
         assert_eq!(format!("{:?}", held[1].banks[1].as_deref().unwrap()), format!("{bank:?}"));
         drop(collision);
     }
@@ -253,15 +253,15 @@ mod read_once_tests {
         let root = crate::testkit::game_root().join("SOUND").join("..");
         const P: &str = "SOUND/IG_GLOBAL/FX_Misc_MB.abk";
         let warm = prewarm_banks(&root, &[P]);
-        crate::game_fs::record_reads();
+        ob_core::game_fs::record_reads();
         let mut a = CarFxSounds::new(&root);
         let mut b = CarFxSounds::new(&root);
         let (pa, pb) = (a.players(P, "x"), b.players(P, "x"));
         assert_eq!(pa, pb);
         assert!(a.bank(P).is_some() && b.bank(P).is_some());
-        assert_eq!(crate::game_fs::recorded_reads().iter().filter(|r| r.as_str() == P).count(), 0);
+        assert_eq!(ob_core::game_fs::recorded_reads().iter().filter(|r| r.as_str() == P).count(), 0);
         drop((warm, a, b));
         let _c = shared_bank(&root, P).unwrap();
-        assert_eq!(crate::game_fs::recorded_reads().iter().filter(|r| r.as_str() == P).count(), 1);
+        assert_eq!(ob_core::game_fs::recorded_reads().iter().filter(|r| r.as_str() == P).count(), 1);
     }
 }

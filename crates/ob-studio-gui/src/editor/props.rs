@@ -13,11 +13,12 @@ use glam::{Mat3, Mat4, Vec3, Vec4};
 
 use super::state::{EditorState, Panel, SnapMode, project};
 use super::undo::run;
-use crate::draw::camera::Camera;
-use crate::launch::theme::{Rgb, THEME_A};
-use crate::tools::map::edit::{self, PropState, Refused};
-use crate::tools::map::ops::{Change, Op, PropKey};
-use crate::world::World;
+use ob_core::draw::camera::Camera;
+use ob_look::theme::{Rgb, THEME_A};
+use ob_assets::tools::map::edit;
+use ob_assets::tools::map::edit::{PropState, Refused};
+use ob_map::tools::map::ops::{Change, Op, PropKey};
+use ob_assets::world::World;
 
 /// Default snap steps.
 pub const SNAP_METRES: f32 = 0.25;
@@ -439,7 +440,7 @@ pub fn revert_look_selection(s: &mut EditorState) {
 }
 
 /// The look the mod gives placement `i`.
-fn look_of(s: &EditorState, i: usize) -> Option<&crate::tools::map::PropLook> {
+fn look_of(s: &EditorState, i: usize) -> Option<&ob_map::tools::map::format::PropLook> {
     let key = s.session.key_of(i)?;
     s.session.map.looks.iter().find(|l| l.key == key && l.region.eq_ignore_ascii_case(&s.session.region))
 }
@@ -513,9 +514,9 @@ impl Live {
     /// Each placement to `f(position, rotation)` of its start.
     fn set(&self, s: &mut EditorState, f: impl Fn(Vec3, Mat3) -> (Vec3, Mat3)) {
         for (i, _, t) in &self.starts {
-            let (p, r) = crate::world::parts_of(*t);
+            let (p, r) = ob_assets::world::parts_of(*t);
             let (p, r) = f(p, r);
-            s.session.world.set_placement_transform(*i, crate::world::transform_of(p, r));
+            s.session.world.set_placement_transform(*i, ob_assets::world::transform_of(p, r));
         }
         s.session.world_changed = true;
     }
@@ -525,13 +526,13 @@ impl Live {
         let zs: Vec<f32> = self
             .starts
             .iter()
-            .map(|(_, _, t)| super::validate::ground(s, (crate::world::parts_of(*t).0 + delta).truncate()))
+            .map(|(_, _, t)| super::validate::ground(s, (ob_assets::world::parts_of(*t).0 + delta).truncate()))
             .collect();
         for ((i, _, t), z) in self.starts.iter().zip(zs) {
-            let (p, r) = crate::world::parts_of(*t);
+            let (p, r) = ob_assets::world::parts_of(*t);
             let mut at = p + delta;
             at.z = z;
-            s.session.world.set_placement_transform(*i, crate::world::transform_of(at, r));
+            s.session.world.set_placement_transform(*i, ob_assets::world::transform_of(at, r));
         }
         s.session.world_changed = true;
     }
@@ -541,7 +542,7 @@ impl Live {
         for (i, ..) in &self.starts {
             let Some((p, r)) = edit::placement_parts(&s.session.world, *i) else { continue };
             let (p, r) = f(p, r);
-            s.session.world.set_placement_transform(*i, crate::world::transform_of(p, r));
+            s.session.world.set_placement_transform(*i, ob_assets::world::transform_of(p, r));
         }
         s.session.world_changed = true;
     }
@@ -553,7 +554,7 @@ impl Live {
         for (i, key, t) in self.starts {
             let Some(now) = s.session.world.placements.get(i).map(|p| p.transform) else { continue };
             if now != t {
-                let (p, r) = crate::world::parts_of(now);
+                let (p, r) = ob_assets::world::parts_of(now);
                 out.push((i, key, p, r));
                 s.session.world.set_placement_transform(i, t);
                 s.session.world_changed = true;
@@ -1101,7 +1102,7 @@ impl Props {
                 ui.label(words::t(words::TINT)).on_hover_text(words::t(words::TINT_HINT));
                 for (k, axis) in ["R", "G", "B"].into_iter().enumerate() {
                     let r = ui.add(
-                        egui::DragValue::new(&mut t[k]).speed(0.01).range(0.0..=crate::tools::map::format::MAX_TINT).fixed_decimals(2).prefix(format!("{axis} ")),
+                        egui::DragValue::new(&mut t[k]).speed(0.01).range(0.0..=ob_map::tools::map::format::MAX_TINT).fixed_decimals(2).prefix(format!("{axis} ")),
                     );
                     done |= finished(&r);
                 }
@@ -1173,7 +1174,7 @@ impl Panel for Props {
                     if state == PropState::Deleted
                         && let Some(stack) = crate::studio::stack::published(ui.ctx())
                         && let Some(r) = s.session.world.placement_ref(&s.session.region, first)
-                        && let key = ob_studio::changes::map::placement_key(&r)
+                        && let key = ob_assets::mod_packs::placement_key(&r)
                         && let Some(n) = stack.count(ob_studio::changes::map::PLACEMENT, &key, "disabled")
                         && crate::studio::stack::chip(ui, n).clicked()
                     {
@@ -1225,7 +1226,7 @@ impl Panel for Props {
 
         // The Stack chips: this prop's values that other enabled mods change too (Studio publishes the stack).
         let stack = crate::studio::stack::published(ui.ctx());
-        let pkey = s.session.world.placement_ref(&s.session.region, first).map(|r| ob_studio::changes::map::placement_key(&r));
+        let pkey = s.session.world.placement_ref(&s.session.region, first).map(|r| ob_assets::mod_packs::placement_key(&r));
         let stacked = |field| stack.as_deref().zip(pkey.as_deref()).map(|(i, k)| (i, k, field));
         heading_stacked(ui, "Position (m)", stacked("position"));
         let pivot = pivot(s).unwrap_or_default();
@@ -1353,16 +1354,16 @@ impl Panel for Props {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::draw::camera::Camera;
-    use crate::tools::map::{MapMod, PropEdit};
+    use ob_core::draw::camera::Camera;
+    use ob_map::tools::map::format::{MapMod, PropEdit};
 
     /// A flat floor at z = 0 with two cones standing on it and a barrier
     /// 2 m above it (the library's `tools::map::edit` tests use the same).
-    fn world() -> crate::world::World {
+    fn world() -> ob_assets::world::World {
         use glam::Mat4;
-        let solid = |name: &str| crate::formats::solid::Solid {
+        let solid = |name: &str| ob_formats::formats::solid::Solid {
             name: name.into(),
-            hash: crate::formats::hash::bin_hash(name),
+            hash: ob_formats::formats::hash::bin_hash(name),
             bbox_min: [-0.5, -0.5, 0.0],
             bbox_max: [0.5, 0.5, 1.0],
             textures: Vec::new(),
@@ -1375,9 +1376,9 @@ pub(crate) mod tests {
             markers: Vec::new(),
             light_markers: Vec::new(),
         };
-        let mut w = crate::world::World::flat(200.0);
+        let mut w = ob_assets::world::World::flat(200.0);
         w.solids = vec![solid("XC_CONE_01"), solid("XC_BARRIER_03")];
-        let place = |solid, at: Vec3| crate::world::Placement {
+        let place = |solid, at: Vec3| ob_assets::world::Placement {
             solid,
             low_solid: None,
             mid_solid: None,
@@ -1407,7 +1408,7 @@ pub(crate) mod tests {
         use ob_studio::changes::{Clash, From};
         let mut s = state();
         s.selection = vec![0];
-        let key = ob_studio::changes::map::placement_key(&s.session.world.placement_ref("L4RA", 0).unwrap());
+        let key = ob_assets::mod_packs::placement_key(&s.session.world.placement_ref("L4RA", 0).unwrap());
         let v = |x: f64| Some(toml::Value::Float(x));
         let clash = Clash {
             kind: ob_studio::changes::map::PLACEMENT,
@@ -1487,7 +1488,7 @@ pub(crate) mod tests {
         // Undo takes back the delete only.
         assert!(crate::editor::undo::undo(&mut s));
         assert_eq!(s.session.world.placements.len(), n + 2);
-        assert!(s.session.world.placements[0].flags & crate::world::HIDDEN_FLAG == 0);
+        assert!(s.session.world.placements[0].flags & ob_assets::world::HIDDEN_FLAG == 0);
         // Reset the dropped barrier: back 2 m up, its edit gone.
         s.selection = vec![2];
         reset_selection(&mut s);

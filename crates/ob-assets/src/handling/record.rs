@@ -189,7 +189,7 @@ pub struct Handling {
     /// Front and rear wheel radii (record +0x130, +0x190).
     pub wheel_radii: [f32; 2],
     /// The race this car is set up for.
-    pub race: crate::race_mode::RaceMode,
+    pub race: ob_core::race_mode::RaceMode,
     /// The race difficulty (0x89E7F4, copied at race start 0x53231B from the
     /// option 0x83AC30, which boots at 0; career events set their own).
     pub difficulty: usize,
@@ -269,7 +269,7 @@ pub fn parse_handling(r: &[u8]) -> Handling {
         nitrous_power: read_f32(r, 0x3BC),
         upgrade_state: [0.0; 10],
         wheel_radii: [read_f32(r, 0x130), read_f32(r, 0x190)],
-        race: crate::race_mode::RaceMode::FreeRoam,
+        race: ob_core::race_mode::RaceMode::FreeRoam,
         difficulty: 0,
         shift_window_scale: 1.0,
         shift_ranges: [[-100.0, 0.0]; 3],

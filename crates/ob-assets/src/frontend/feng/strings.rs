@@ -17,7 +17,7 @@ use std::collections::HashMap;
 
 use anyhow::{Context, Result};
 
-use crate::formats::bundle::chunks;
+use ob_formats::formats::bundle::chunks;
 
 /// A little-endian u32 of the table, 0 past its end (fuzz: counts and
 /// offsets come from the file).
@@ -59,7 +59,7 @@ impl Strings {
 
     /// The text for a label name, or the name itself.
     pub fn label(&self, name: &str) -> String {
-        self.get(crate::formats::hash::bin_hash(name)).map_or_else(|| name.to_string(), str::to_string)
+        self.get(ob_formats::formats::hash::bin_hash(name)).map_or_else(|| name.to_string(), str::to_string)
     }
 }
 
@@ -129,11 +129,11 @@ mod menu_text_tests {
             (0x2A9B_A6F9, "59bb3c8d661e5a401940d900f563a912f187a15ba8e52f84055101fff1fb17e1"),
         ];
         let root = crate::testkit::game_root();
-        let file = crate::game_fs::read(&root, "LANGUAGES/English.bin").expect("LANGUAGES/English.bin");
+        let file = ob_core::game_fs::read(&root, "LANGUAGES/English.bin").expect("LANGUAGES/English.bin");
         let strings = super::Strings::parse(&file).expect("the English strings");
         for (hash, sha) in TEXTS {
             let text = strings.get(hash).unwrap_or_else(|| panic!("text {hash:#010x} not in English.bin"));
-            assert_eq!(crate::fingerprint::sha256_hex(text.as_bytes()), sha, "text {hash:#010x}");
+            assert_eq!(ob_core::fingerprint::sha256_hex(text.as_bytes()), sha, "text {hash:#010x}");
         }
     }
 }

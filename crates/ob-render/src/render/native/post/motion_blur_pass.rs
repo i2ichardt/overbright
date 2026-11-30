@@ -6,7 +6,7 @@ impl PostFx {
     /// Motion blur (0x5CC470) over the scene as drawn so far: the scene to
     /// screen copy 0, blurred into copy 1 and back with 4× the shift, then
     /// lerped over the scene by the blend factor.
-    pub fn motion_blur(&mut self, gpu: &Gpu, encoder: &mut wgpu::CommandEncoder, blur: crate::motion_blur::Blur) {
+    pub fn motion_blur(&mut self, gpu: &Gpu, encoder: &mut wgpu::CommandEncoder, blur: ob_assets::motion_blur::Blur) {
         if self.targets.is_none() {
             return;
         }
@@ -31,7 +31,7 @@ impl PostFx {
         // The three slots (MOTION1, MOTION2, MOTION_COPY: consecutive) in
         // one write.
         let mut data = vec![0u8; (SLOT * 3) as usize];
-        for (i, u) in [pass(1.0), pass(crate::motion_blur::SECOND_PASS), copy].iter().enumerate() {
+        for (i, u) in [pass(1.0), pass(ob_assets::motion_blur::SECOND_PASS), copy].iter().enumerate() {
             let o = i * SLOT as usize;
             data[o..o + std::mem::size_of::<PassUniform>()].copy_from_slice(bytemuck::bytes_of(u));
         }

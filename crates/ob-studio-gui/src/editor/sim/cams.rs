@@ -11,7 +11,7 @@ use glam::Vec3;
 
 use super::format::CarSample;
 use super::record::Recording;
-use crate::draw::camera::Camera;
+use ob_core::draw::camera::Camera;
 use ob_assets::car::Car;
 use ob_sim::chase::ChaseCamera;
 use ob_sim::drive::CarState;

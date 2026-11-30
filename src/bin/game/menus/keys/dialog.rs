@@ -78,7 +78,7 @@ impl Game {
                     let screen = std::mem::replace(&mut outcomes[u], Mode::Explore);
                     let (at, scripts) = match answered.dim_scripts {
                         Some(scripts) => (answered.opened, scripts),
-                        None => (now, (nfsu2::frontend::DIM_SCRIPT, nfsu2::frontend::UNDIM_SCRIPT)),
+                        None => (now, (ob_menus::frontend::DIM_SCRIPT, ob_menus::frontend::UNDIM_SCRIPT)),
                     };
                     self.fe.save_under = Some((Box::new(screen), package, at, scripts));
                 }

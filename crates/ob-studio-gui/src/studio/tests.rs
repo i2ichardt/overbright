@@ -11,7 +11,7 @@ use super::layout::{self, Dock};
 use super::nav::{Area, Pad};
 use super::shot::{frames, raw_input};
 use super::workspace::Workspace;
-use crate::tools::map::store;
+use ob_map::tools::map::store;
 
 fn maps(name: &str) -> PathBuf {
     let d = std::env::temp_dir().join(format!("ob-studio-shell-{name}-{}", std::process::id()));

@@ -7,7 +7,7 @@ use super::*;
 /// The probes' cubes after a free-roam load's first frame, the burst in
 /// its serial form or not.
 fn field_after_the_first_frame(serial: bool) -> Vec<Option<[Vec3; 6]>> {
-    nfsu2::render::probes::set_burst_serial(serial);
+    ob_render::render::probes::set_burst_serial(serial);
     let mut game = Game::new().unwrap();
     let mut profile = Profile::new("PROBE_BURST_TEST");
     profile.skip_intro(&game.game_data.career, &game.game_data.root, "PEUGOT", &mut game.rng);
@@ -19,7 +19,7 @@ fn field_after_the_first_frame(serial: bool) -> Vec<Option<[Vec3; 6]>> {
     game.explore(None).unwrap();
     game.step_for(1.0 / 60.0).unwrap();
     game.draw().unwrap();
-    nfsu2::render::probes::published_baked().expect("the probe field after a frame with Light Probes")
+    ob_render::render::probes::published_baked().expect("the probe field after a frame with Light Probes")
 }
 
 #[test]

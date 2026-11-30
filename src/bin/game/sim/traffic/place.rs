@@ -17,10 +17,10 @@ use crate::*;
 /// change (0x408820). `from` and `old` are the car's place and heading
 /// before the mover's frame.
 pub(crate) fn place_on_mover(
-    world: &nfsu2::world::World,
+    world: &ob_assets::world::World,
     car: &Car,
     state: &mut CarState,
-    m: &nfsu2::ai::traffic::TrafficMover,
+    m: &ob_sim::ai::traffic::TrafficMover,
     before: (Vec3, f32),
     dt: f32,
 ) {
@@ -36,7 +36,7 @@ pub(crate) fn place_on_mover(
 /// 0x5F5020 for a mover's x / y (`at.0`, with the height to search down
 /// from, `at.1`), heading and speed; see [`place_on_mover`].
 pub(crate) fn place_on_road(
-    world: &nfsu2::world::World,
+    world: &ob_assets::world::World,
     car: &Car,
     state: &mut CarState,
     (position, z_from): (Vec2, f32),
@@ -140,12 +140,12 @@ pub(crate) struct DragPlace {
 pub(crate) fn place_traffic(
     world: &World,
     c: &mut TrafficCar,
-    routes: &nfsu2::formats::ai_routes::RouteFile,
-    lane: nfsu2::ai::traffic::TrafficLane,
+    routes: &ob_formats::formats::ai_routes::RouteFile,
+    lane: ob_sim::ai::traffic::TrafficLane,
     at: Vec3,
     heading: f32,
 ) {
-    use nfsu2::ai::traffic::{TRAFFIC_THROTTLE_CAP, TrafficMover};
+    use ob_sim::ai::traffic::{TRAFFIC_THROTTLE_CAP, TrafficMover};
     /// 0x5F52D0's 0.1 m/s on the velocity.
     const PLACE_SPEED_ADD: f32 = 0.1;
     let w = c.car.car_type.wheels[0];
@@ -166,17 +166,17 @@ pub(crate) fn place_traffic(
     c.plan = None;
     // 0x5FBEE0 → controller slot +0x34 (0x42A050) clears +0x710.
     c.stopped = false;
-    c.driver = nfsu2::ai::driver::AiDriver::new(&c.car.car_type.handling, c.car.car_type.suv, TRAFFIC_THROTTLE_CAP);
+    c.driver = ob_sim::ai::driver::AiDriver::new(&c.car.car_type.handling, c.car.car_type.suv, TRAFFIC_THROTTLE_CAP);
 }
 
 /// The set-up fill's placements, in pool order ([`traffic_fill_plan`]).
-pub(crate) type FillPlan = Vec<Option<(nfsu2::ai::traffic::TrafficLane, Vec3, f32)>>;
+pub(crate) type FillPlan = Vec<Option<(ob_sim::ai::traffic::TrafficLane, Vec3, f32)>>;
 
 /// The drag race set-up's traffic fill (0x6065C0's third loop → 0x42F7A0 →
 /// 0x42E4A0; verified, the disassembly; **observed** under Wine on the
 /// Bayview Bridge drag: ten cars on the control points from 452.5 to
 /// 945, one a point, at race status 0): each pool car in turn
-/// ([`nfsu2::ai::traffic::TrafficLane::fill_drag`]) gated by 0x418110 with
+/// ([`ob_sim::ai::traffic::TrafficLane::fill_drag`]) gated by 0x418110 with
 /// the fill step as the spacing and no car of its own, the cars already
 /// placed and the racers listed (race status 0: no 250 m test). A car the
 /// fill cannot place stays parked; 0x42F7A0 would then try 0x42E0B0, the
@@ -184,7 +184,7 @@ pub(crate) type FillPlan = Vec<Option<(nfsu2::ai::traffic::TrafficLane, Vec3, f3
 /// teleporters (0x883DC8 of them, none in the retail data — **inferred**
 /// from 0x42E790 failing there), so the clone leaves it. Outside drag
 /// races 0x42F7A0 goes to 0x42E0B0 and then 0x42E2C0
-/// ([`nfsu2::ai::traffic::TrafficLane::fill_race`]: random race-record
+/// ([`ob_sim::ai::traffic::TrafficLane::fill_race`]: random race-record
 /// points with bits 25 and 26), with the same gate and spacing.
 ///
 /// Where the set-up's fill puts each of the pool's `n` cars, in pool order
@@ -204,11 +204,11 @@ pub(crate) fn traffic_fill_plan(
     n: usize,
     me: Vec2,
     racers: &[(Vec2, Vec2)],
-    race: Option<(&nfsu2::formats::roads::RoadRoute, DragPlace)>,
+    race: Option<(&ob_formats::formats::roads::RoadRoute, DragPlace)>,
     drag: bool,
-    rng: &mut nfsu2::opponents::GameRng,
+    rng: &mut ob_core::game_rng::GameRng,
 ) -> FillPlan {
-    use nfsu2::ai::traffic::TrafficLane;
+    use ob_sim::ai::traffic::TrafficLane;
     let mut plan: FillPlan = Vec::with_capacity(n);
     for i in 0..n {
         let placed: Vec<Vec2> = plan
@@ -269,7 +269,7 @@ pub(crate) fn traffic_fill_apply(
     t: &mut Traffic,
     plan: FillPlan,
     drop_unplaced: bool,
-    road: Option<&nfsu2::formats::roads::RoadRoute>,
+    road: Option<&ob_formats::formats::roads::RoadRoute>,
 ) {
     t.filled = true;
     for (c, p) in t.cars.iter_mut().zip(plan) {
@@ -312,7 +312,7 @@ pub(crate) fn traffic_fill_apply(
 /// the first +0x14 of the world list is open).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn drag_gate(
-    road: &nfsu2::formats::roads::RoadRoute,
+    road: &ob_formats::formats::roads::RoadRoute,
     p: &DragPlace,
     racing: bool,
     gap: f32,
@@ -323,7 +323,7 @@ pub(crate) fn drag_gate(
     c: f32,
     coordinate: bool,
 ) -> bool {
-    use nfsu2::ai::traffic::DESPAWN;
+    use ob_sim::ai::traffic::DESPAWN;
     if p.clock < 0.0 && p.start_gap.is_some_and(|g| road.difference(c, p.start_line) < g) {
         return false;
     }

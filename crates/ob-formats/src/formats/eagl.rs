@@ -483,4 +483,4 @@ pub fn parse_bank(elf: &[u8]) -> Result<Vec<(String, Channel)>, String> {
         .collect()
 }
 
-crate::persist!(Channel { kinds, slots, frame_count, frames });
+ob_core::persist!(Channel { kinds, slots, frame_count, frames });

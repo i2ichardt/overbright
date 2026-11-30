@@ -405,7 +405,7 @@ mod cost {
         let mut mix = Mix::new(44100);
         let s: Sample = Arc::new((22050, (0..4000).map(|i| ((i as f32) * 0.05).sin() * 8000.0).collect()));
         let ids: Vec<u32> = (0..24).map(|i| mix.play_loop(&s, 0.5, 0x1000 + i * 40)).collect();
-        if let Some(g) = super::super::reverb::Graph::load(&crate::game_root(), 5, 44100) {
+        if let Some(g) = super::super::reverb::Graph::load(&ob_core::game_root(), 5, 44100) {
             mix.set_fx(Some(g));
         }
         let mut out = vec![0f32; 1024];

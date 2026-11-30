@@ -34,7 +34,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use rayon::prelude::*;
 
-use crate::formats::hash::bin_hash;
+use ob_formats::formats::hash::bin_hash;
 
 /// The converted pack's folder name under `<data>/overbright/texture-pack`.
 pub const PACK_DIR: &str = "hud-mod";
@@ -47,7 +47,7 @@ pub const KNOWN_MAP_IMAGES: usize = 115;
 
 /// Where the launcher puts the converted pack.
 pub fn pack_dir() -> PathBuf {
-    crate::platform::dirs::packs().join(PACK_DIR)
+    ob_core::platform::dirs::packs().join(PACK_DIR)
 }
 
 // ------------------------------------------------------------- sources
@@ -58,7 +58,7 @@ pub fn pack_dir() -> PathBuf {
 #[derive(Clone)]
 pub enum Source {
     Dir(PathBuf),
-    Zip { path: PathBuf, zip: Arc<crate::formats::zip::Zip>, prefix: String },
+    Zip { path: PathBuf, zip: Arc<ob_formats::formats::zip::Zip>, prefix: String },
 }
 
 impl std::fmt::Debug for Source {
@@ -244,7 +244,7 @@ pub fn identify(path: &Path) -> Found {
         return Found::Other;
     }
     match ext_of(path).as_str() {
-        "zip" => match crate::formats::zip::Zip::open(path) {
+        "zip" => match ob_formats::formats::zip::Zip::open(path) {
             Ok(zip) => {
                 let zip = Arc::new(zip);
                 // The script at the root, or under one folder.
@@ -617,8 +617,8 @@ fn rgb565_wide(c: u16) -> [u32; 3] {
 /// The top level of a DXT1/3/5 image as RGBA8: the palette in integer
 /// steps (2a+b)/3, (a+b)/2; DXT1's c0 <= c1 has transparent black; the
 /// DXT5 alpha ramp (6a+b)/7 or (4a+b)/5 with 0 and 255.
-pub fn decode_bc(format: crate::formats::texture::PixelFormat, w: u32, h: u32, data: &[u8]) -> Vec<u8> {
-    use crate::formats::texture::PixelFormat;
+pub fn decode_bc(format: ob_formats::formats::texture::PixelFormat, w: u32, h: u32, data: &[u8]) -> Vec<u8> {
+    use ob_formats::formats::texture::PixelFormat;
     let (w, h) = (w as usize, h as usize);
     let mut out = vec![0u8; w * h * 4];
     let size = if format == PixelFormat::Dxt1 { 8 } else { 16 };

@@ -20,8 +20,8 @@ pub(crate) use shop_scene::SceneTick;
 
 use crate::sim::race::{SceneCrowd, ShopRun};
 use crate::{AiData, Controls, Drive, Encounters, Race, Traffic};
-use nfsu2::frontend::career::RouteTriggers;
-use nfsu2::opponents::GameRng;
+use ob_menus::frontend::career::RouteTriggers;
+use ob_core::game_rng::GameRng;
 
 /// Which world the tick runs in (`Mode` as the simulation reads it: it
 /// never names the front end's menus).
@@ -108,7 +108,7 @@ pub(crate) struct TickEvents {
     /// The contact sounds the tick's collision steps posted, in their
     /// order (the glue adds them to the session's queues right after
     /// the step, `SimSession::contact_sounds`).
-    pub(crate) contacts: nfsu2::drive::ContactSounds,
+    pub(crate) contacts: ob_sim::drive::ContactSounds,
 }
 
 /// The state the simulation owns, lent for one tick.
@@ -127,7 +127,7 @@ pub(crate) struct Session<'a> {
     /// Free roam's traffic.
     pub(crate) traffic: &'a mut Option<Traffic>,
     /// The free-roam racer's style manager (`SimSession::roam_style`).
-    pub(crate) roam_style: &'a mut Option<(nfsu2::drift::StyleManager, f32, f32, nfsu2::style::Misc)>,
+    pub(crate) roam_style: &'a mut Option<(ob_sim::drift::StyleManager, f32, f32, ob_sim::style::Misc)>,
     /// Free roam's event cameras (`SimSession::roam_camera`).
     pub(crate) roam_camera: &'a mut Option<crate::RaceCamera>,
     /// The game's shared generator (0x7EA624; generator 1 in docs/original/rng.md).
@@ -176,7 +176,7 @@ impl Session<'_> {
         // A race's ending scene ends with the post-race screens (a replay,
         // a restart, free roam or the front end take over).
         if world != WorldMode::Menus
-            && self.scene.as_ref().is_some_and(|r| matches!(r.scene.kind, nfsu2::shop_scene::SceneKind::Ending(_)))
+            && self.scene.as_ref().is_some_and(|r| matches!(r.scene.kind, ob_sim::shop_scene::SceneKind::Ending(_)))
         {
             *self.scene = None;
             *self.crowd = None;
@@ -205,7 +205,7 @@ impl Session<'_> {
     /// race's ending scene are left out (**open**: not measured; the gate's
     /// mover-type test 2–4 may hold there).
     fn director_draw(&mut self, world: WorldMode) {
-        use nfsu2::shop_scene::SceneKind;
+        use ob_sim::shop_scene::SceneKind;
         if self.drive.is_none() {
             return;
         }
@@ -222,7 +222,7 @@ impl Session<'_> {
             _ => false,
         };
         if playing {
-            nfsu2::rng_sites::director(&mut *self.rng);
+            ob_sim::rng_sites::director(&mut *self.rng);
         }
     }
 

@@ -19,11 +19,15 @@ use egui::{Align2, Rect, Stroke, StrokeKind, UiBuilder, pos2, vec2};
 use ob_look::lamp::Mark;
 use ob_studio::changes::From;
 use ob_studio::session::Level;
-use ob_studio::share::{self, Derived, Point};
+use ob_studio::share;
+use ob_studio::share::Point;
+use ob_map::tools::map::share::Derived;
 
 use crate::editor::theme::{self, TITLE, font, rgb, tokens};
-use crate::tools::map::history::{self, History, Outcome};
-use crate::tools::map::{MapMod, store};
+use ob_studio::history;
+use ob_studio::history::{History, Outcome};
+use ob_map::tools::map::format::MapMod;
+use ob_map::tools::map::store;
 
 use super::changes::{self, field_name};
 use super::draw::{self, Source};
@@ -287,7 +291,7 @@ impl Page {
             confirm: false,
             export_to: String::new(),
             convert_from: String::new(),
-            convert_into: crate::platform::dirs::exports(),
+            convert_into: ob_core::platform::dirs::exports(),
             convert_derived_ok: false,
             report: None,
             report_open: false,
@@ -337,7 +341,7 @@ impl Page {
             self.report_open = false;
             self.convert_derived_ok = false;
             // Overbright's exports folder (made by the export), never the home folder itself.
-            self.export_to = share::default_zip(&crate::platform::dirs::exports(), folder).display().to_string();
+            self.export_to = share::default_zip(&ob_core::platform::dirs::exports(), folder).display().to_string();
         }
     }
 

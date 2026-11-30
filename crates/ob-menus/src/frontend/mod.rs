@@ -29,7 +29,7 @@ pub mod settings_page;
 pub mod sms;
 pub mod status;
 pub mod widgets;
-pub use ob_assets::frontend::assets;
+use ob_assets::frontend::assets;
 pub mod font {
     pub use super::feng::font::*;
 }
@@ -37,7 +37,7 @@ pub mod strings {
     pub use super::feng::strings::*;
 }
 
-pub use crate::render::display::Place;
+use ob_render::render::display::Place;
 pub use assets::{Assets, asset_files, in_game_alias};
 pub use feng::dim::{DIM_SCRIPT, EVENT_HANDLER, MENUFADE_SCRIPT, MENUFADEOUT_SCRIPT, UNDIM_SCRIPT, dim_alpha, dim_alpha_of, dim_script, script_alpha, with_dim, with_dim_scripts, with_dim_undim};
 #[cfg(any(test, feature = "dev-harness"))]

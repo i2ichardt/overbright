@@ -13,7 +13,7 @@ fn quick_circuit() -> Game {
     let event = game.quick_event(mode);
     game.quick.car = Some("350Z".into());
     game.start_race(event, true, false).unwrap();
-    assert!(game.scenes.shop.as_ref().is_some_and(|r| matches!(r.scene.kind, nfsu2::shop_scene::SceneKind::Intro(_))));
+    assert!(game.scenes.shop.as_ref().is_some_and(|r| matches!(r.scene.kind, ob_sim::shop_scene::SceneKind::Intro(_))));
     game
 }
 
@@ -64,7 +64,7 @@ fn run(skip: bool) {
                 let tick = (game.sim.drive.as_ref().unwrap().clock as f64 * 4000.0).round() as i32;
                 let g = *green.get_or_insert(race.timing.green_tick.expect("the green stamp"));
                 assert_eq!(g % 40, 0);
-                assert_eq!(race.timing.status_clock, nfsu2::standings::round_centi(tick - g));
+                assert_eq!(race.timing.status_clock, ob_sim::standings::round_centi(tick - g));
                 assert_eq!(race.timing.status_clock % 40, 0);
                 assert!((secs - race.timing.clock).abs() <= dt + 0.005, "{secs} vs {}", race.timing.clock);
                 if race.timing.clock > 2.0 {

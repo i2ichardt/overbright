@@ -16,7 +16,7 @@ pub(crate) struct MovieScreen {
     pub(crate) current: usize,
     /// 0x838568: what follows the queue (0x54AF90).
     pub(crate) mode: u8,
-    pub(crate) player: Option<nfsu2::movie::Player>,
+    pub(crate) player: Option<ob_assets::movie::Player>,
     /// +0x4C: the time on the screen, for the 0.5 s before a skip.
     pub(crate) timer: f32,
     /// +0x50: the queue has run out.
@@ -111,16 +111,16 @@ impl MovieScreen {
 
     /// Start the current name (0x566250: MOVIES path by 0x51C740; a
     /// missing file ends it at once with 0xC3960EB9). The file is the one
-    /// `nfsu2::movie::path` gives (`game_assets::resolve_movie`).
+    /// `ob_assets::movie::path` gives (`game_assets::resolve_movie`).
     pub(crate) fn open(&mut self, root: &std::path::Path) {
         self.streaming = false;
-        let found = self.queue.get(self.current).map(|n| nfsu2::game_assets::resolve_movie(root, n));
+        let found = self.queue.get(self.current).map(|n| ob_assets::game_assets::resolve_movie(root, n));
         if let Some(r) = found.as_ref().filter(|r| r.file.is_none()) {
             // Skipped as the original skips it; the names tried, for reports.
             log::info!("movie {}: no file (tried {})", r.want, r.tried.join(", "));
         }
         self.player = found.and_then(|r| r.file).and_then(|p| {
-            match nfsu2::movie::Player::open(&p) {
+            match ob_assets::movie::Player::open(&p) {
                 Ok(p) => Some(p),
                 Err(e) => {
                     log::warn!("movie {}: {e}", p.display());
@@ -238,8 +238,8 @@ impl Game {
                         // The movie voice's volume at its first frame
                         // (0x531E00 → 0x525E20): its table byte × master ×
                         // speech ("Speech & Movies").
-                        let byte = m.queue.get(m.current).and_then(|n| nfsu2::movie::volume_byte(&self.game_data.root, n));
-                        a.mixer.set_stream_gain(nfsu2::audio::mixer::movie_volume(
+                        let byte = m.queue.get(m.current).and_then(|n| ob_assets::movie::volume_byte(&self.game_data.root, n));
+                        a.mixer.set_stream_gain(ob_audio::audio::mixer::movie_volume(
                             byte,
                             self.settings.master,
                             self.settings.speech,
@@ -267,7 +267,7 @@ impl Game {
             a.mixer.set_stream(None);
         }
         if let Some(step) = boot {
-            // A boot screen with no movie file (`nfsu2::movie::path`) ends as
+            // A boot screen with no movie file (`ob_assets::movie::path`) ends as
             // it opens (0x566250 sends 0xC3960EB9 at once): the original,
             // missing ealogo_fr, THX_logo_fr and PSA_fr, was on FMVOpening
             // 4 ms after asking for them (Wine's file trace), so such

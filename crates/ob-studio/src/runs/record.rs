@@ -485,7 +485,7 @@ impl Playback {
 mod tests {
     use glam::Quat;
 
-    use crate::runs::format::{CarInfo, SimMode};
+    use ob_map::tools::map::sim::format::{CarInfo, SimMode};
     use super::*;
 
     fn car(id: u32, kind: CarKind, x: f32, place: u32) -> CarSample {

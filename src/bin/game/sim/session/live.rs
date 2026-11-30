@@ -67,9 +67,9 @@ impl Session<'_> {
         let before = d.state.velocity;
         race_frame(d, race, &frame, input.ai, input.route_triggers, input.lap_info, false, &mut self.rng, &mut events.contacts);
         // The crash camera (0x59FB80 → 0x6022F0) and the event
-        // rules of 0x604750 (nfsu2::event_camera).
+        // rules of 0x604750 (ob_sim::event_camera).
         let centre = d.state.position + d.state.orientation * Vec3::from(d.car.car_type.handling.centre_of_mass);
-        let s = nfsu2::event_camera::RaceState {
+        let s = ob_sim::event_camera::RaceState {
             racing: race.timing.clock >= 0.0 && race.racers.me.finished.is_none(),
             drift: race.scoring.drift.is_some(),
             crash_mode: d.state.crash,

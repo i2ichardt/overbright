@@ -94,7 +94,7 @@ fn splash_timers_count_the_real_clock() {
     let ready = ready_at.expect("the prompt");
     assert!(ready - opened > 16_000 && ready - opened <= 16_000 + 69, "prompt at {} ticks", ready - opened);
     let gone = gone_at.expect("the intro again");
-    assert!(nfsu2::game_clock::real_over(gone, opened, 30.0), "intro at {}", gone - opened);
+    assert!(ob_core::game_clock::real_over(gone, opened, 30.0), "intro at {}", gone - opened);
     assert!(gone - opened <= 120_000 + 69, "intro at {} ticks", gone - opened);
 }
 

@@ -65,7 +65,7 @@ fn complete(root: &Path) -> bool {
     // This pack version contains 595 HUD images plus 115 maps.
     names.len() == 710
         && tracks.iter().all(|number| {
-            let hash = crate::formats::hash::bin_hash(&format!("TRACKMAP{number}"));
+            let hash = ob_formats::formats::hash::bin_hash(&format!("TRACKMAP{number}"));
             names.contains(format!("{hash:08X}.png").as_str())
         })
 }
@@ -248,7 +248,7 @@ mod tests {
             if track < 4707 {
                 metadata.push_str(&format!("{track} MenuMapZoomWidth 200\n"));
             }
-            let hash = crate::formats::hash::bin_hash(&format!("TRACKMAP{track}"));
+            let hash = ob_formats::formats::hash::bin_hash(&format!("TRACKMAP{track}"));
             files.push(format!("{hash:08X}.png"));
         }
         assert_eq!(metadata.lines().count(), 88);

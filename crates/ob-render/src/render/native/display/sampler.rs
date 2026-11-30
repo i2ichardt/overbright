@@ -17,7 +17,7 @@ pub fn set_texture_filter(level: u8) {
 /// point, linear, or linear with the anisotropy wgpu allows at most (16,
 /// the usual MaxAnisotropy). **Inferred**: the effects' MipFilter, which
 /// these parameters do not set, stays linear. The Graphics page's Texture
-/// Filtering (2× … 16×, [`crate::qol::anisotropy`]) replaces the level
+/// Filtering (2× … 16×, [`ob_settings::qol::anisotropy`]) replaces the level
 /// when set. Only the world's, the cars' and the shadows' textures take
 /// this sampler (the UI, the reflections, the headlight projector and the
 /// screen passes keep their own clamped / point ones).

@@ -410,7 +410,7 @@ impl CarState {
         // over 0.6 (+0x2D4) below idle + 1000 rpm (H +0x1F0, record
         // +0x300; the car's rpm +0x440 unless 0x7FBED8 overrides it, 100
         // = none) gets at least 0.6 (0x407D57..0x407E17).
-        let limited = race.url() || (race.drag() && gear == crate::handling::NEUTRAL);
+        let limited = race.url() || (race.drag() && gear == ob_assets::handling::NEUTRAL);
         gas = if self.reverse_requested {
             reverse
         } else if limited {
@@ -527,7 +527,7 @@ impl CarState {
 
     /// Two-wheel Ackermann (0x59DF00): the inside wheel takes the steering
     /// angle δ, the outside one Lδ / (L + δW).
-    pub(super) fn front_wheel_angle(&self, table: &[crate::car::Wheel; 4], i: usize) -> f32 {
+    pub(super) fn front_wheel_angle(&self, table: &[ob_assets::car::Wheel; 4], i: usize) -> f32 {
         let delta = self.steer_angle();
         let length = table[0].position.x - table[3].position.x;
         let track = table[0].position.y - table[1].position.y;

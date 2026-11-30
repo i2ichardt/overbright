@@ -20,7 +20,7 @@
 //! * **Wetness** (+0x509C): steps toward 1 while it rains (+0x5098), at
 //!   0.05 a frame, back to 0 at 0.0015 a frame; 1.0 at track load
 //!   (0x61E100). Only 0x490920 reads it (the reflection flares' size,
-//!   `1.2 + 8.8·wet`, 0x7F39A0, `crate::glow::streak_factor`).
+//!   `1.2 + 8.8·wet`, 0x7F39A0, `ob_assets::glow::streak_factor`).
 //! * **Paused** (0x571260: race state 6, no online): nothing steps; the
 //!   tint and the drops are applied with the values as they are.
 //! * The step is skipped on a frame of 9 ms or less (0x7A873C); the drops'
@@ -37,10 +37,10 @@
 
 use glam::{Vec2, Vec3};
 
-use crate::formats::hash::bin_hash;
-use crate::frontend::career::triggers::Trigger;
-use crate::opponents::GameRng;
-use crate::world::World;
+use ob_formats::formats::hash::bin_hash;
+use ob_assets::frontend::career::triggers::Trigger;
+use ob_core::game_rng::GameRng;
+use ob_assets::world::World;
 
 /// 0x613060: the drop pool (+0x4D00).
 pub const DROPS: usize = 400;
@@ -243,7 +243,6 @@ fn sin16(a: i32) -> f32 {
     ((a & 0xFFFF) as f32 * (std::f32::consts::TAU / 65536.0)).sin()
 }
 
-pub use crate::world::WorldClock;
 
 pub fn set_clock(world: &World, clock: f32) {
     world.world_clock.0.store(clock.to_bits(), std::sync::atomic::Ordering::Relaxed);

@@ -3,36 +3,36 @@ use crate::*;
 mod markers;
 pub(crate) use markers::*;
 
-/// The particle effects ([`nfsu2::particles`]): the contact bursts the
+/// The particle effects ([`ob_assets::particles`]): the contact bursts the
 /// physics posts, the cars' ground effects (tyre smoke, spray, bottom-out)
 /// and the free-roam marker effects.
 pub(crate) struct Effects {
-    pub(crate) system: nfsu2::particles::System,
-    pub(crate) rng: nfsu2::particles::Rng,
+    pub(crate) system: ob_assets::particles::System,
+    pub(crate) rng: ob_assets::particles::Rng,
     /// The surface table's emitter lists the ground effects fire (0x5E0630,
     /// the object at 0x883E68: one list per (event, surface), the named
     /// group's templates cloned, each with its own axes), made when first
     /// fired; shared by every car, as natively.
-    pub(crate) ground: std::collections::HashMap<(usize, u8), Vec<(glam::Mat4, nfsu2::particles::Emitter)>>,
+    pub(crate) ground: std::collections::HashMap<(usize, u8), Vec<(glam::Mat4, ob_assets::particles::Emitter)>>,
     /// Per car: the ground effects' skid timers (0x5F5740) and the query
     /// for the surface under the car.
-    pub(crate) ground_cars: std::collections::HashMap<usize, (nfsu2::particles::GroundFx, nfsu2::ground::GroundQuery)>,
+    pub(crate) ground_cars: std::collections::HashMap<usize, (ob_assets::particles::GroundFx, ob_assets::ground::GroundQuery)>,
     /// The nitrous flames' emitters, per (car, description, exhaust).
-    pub(crate) flames: std::collections::HashMap<(usize, usize, usize), nfsu2::particles::Emitter>,
+    pub(crate) flames: std::collections::HashMap<(usize, usize, usize), ob_assets::particles::Emitter>,
     /// The twelve marker effects (0x890130, 0x30 bytes each; see
     /// [`MARKER_EFFECTS`]): where each stands (+0x10) and its emitters
     /// (+0x28), or off.
-    pub(crate) markers: [Option<(Vec3, Vec<nfsu2::particles::Emitter>)>; 12],
+    pub(crate) markers: [Option<(Vec3, Vec<ob_assets::particles::Emitter>)>; 12],
     /// The track's placed emitters (chunk 0x35020), started once the
     /// world is known (0x491C70 → 0x48BC50), with the switch each needs.
-    pub(crate) placed: Option<Vec<(u32, nfsu2::particles::Emitter)>>,
+    pub(crate) placed: Option<Vec<(u32, ob_assets::particles::Emitter)>>,
     /// The flag girl's flare emitters (the props object 0x439780 makes
     /// once, [0x827B28]: one per description of the group
     /// "XECH_FLAG_GIRL_FLARE", 0x48B8B0 — glow, smoke, sparks in GLOBALB).
-    pub(crate) flag_girl: Vec<nfsu2::particles::Emitter>,
+    pub(crate) flag_girl: Vec<ob_assets::particles::Emitter>,
     /// The props' attached effects (info +0x88): per prop index, the
     /// group's emitters, started when it is first knocked loose.
-    pub(crate) attached: std::collections::BTreeMap<usize, Vec<nfsu2::particles::Emitter>>,
+    pub(crate) attached: std::collections::BTreeMap<usize, Vec<ob_assets::particles::Emitter>>,
     /// This update's knocked props and their poses
     /// (`smackable::Props::knocked_poses`), set by the tick before the step.
     pub(crate) knocked: Vec<(usize, glam::Mat4)>,
@@ -40,21 +40,21 @@ pub(crate) struct Effects {
     pub(crate) purges: std::collections::HashMap<usize, PurgeSmoke>,
     /// The turbo's flame pops (0x5EBE10 at a shift, 0x5F5F5F revving in
     /// neutral), per car: what each remembers between updates.
-    pub(crate) pops: std::collections::HashMap<usize, nfsu2::carfx_pops::Pops>,
+    pub(crate) pops: std::collections::HashMap<usize, ob_sim::carfx_pops::Pops>,
     /// Seconds of world updates (the pops' 0.5 s gate reads the game's
     /// clock 0x865188 for this).
     pub(crate) clock: f32,
     /// Particles High / Ultra: the native smoke's births, detailed
     /// on the GPU (`render::gpu_particles`). Original: unused.
-    pub(crate) detail: nfsu2::render::gpu_particles::Detail,
+    pub(crate) detail: ob_render::render::gpu_particles::Detail,
     /// Particles Cinematic (docs/notes/graphics/smoke.md "Particles Cinematic: the simulation and the billboard drawing"): the native
     /// smoke's births as billows and haze at a reduced resolution.
-    pub(crate) cinematic: nfsu2::render::smoke_cinematic::Cinematic,
+    pub(crate) cinematic: ob_render::render::smoke_cinematic::Cinematic,
     /// Animated Water (docs/notes/graphics/water.md): the water's mesh and GPU half.
-    pub(crate) water: nfsu2::render::water::Water,
+    pub(crate) water: ob_render::render::water::Water,
     /// Sparks & Fire (docs/notes/graphics/sparks-fire.md): the native spark births as
     /// thrown fragments, the flames and their lights. Original: unused.
-    pub(crate) sparks_fire: nfsu2::render::sparks_fire::SparksFire,
+    pub(crate) sparks_fire: ob_render::render::sparks_fire::SparksFire,
     /// What the owner hands [`Effects::step`] and the window's draw:
     /// [`EffectsOrder::NATIVE`] but in the nitro comparison tests.
     pub(crate) order: EffectsOrder,
@@ -69,7 +69,7 @@ pub(crate) struct Effects {
 /// a colour slot (0x48B920).
 #[derive(Default)]
 pub(crate) struct PurgeSmoke {
-    pub(crate) emitters: [Vec<nfsu2::particles::Emitter>; 2],
+    pub(crate) emitters: [Vec<ob_assets::particles::Emitter>; 2],
     /// The groups the emitters were made for (a part change remakes them).
     pub(crate) groups: [u32; 2],
 }
@@ -83,13 +83,13 @@ impl PurgeSmoke {
     /// owner key).
     pub(crate) fn burst(
         &mut self,
-        system: &mut nfsu2::particles::System,
-        library: &nfsu2::particles::Library,
-        fx: &nfsu2::car::PurgeFx,
+        system: &mut ob_assets::particles::System,
+        library: &ob_assets::particles::Library,
+        fx: &ob_assets::car::PurgeFx,
         body: glam::Mat4,
         velocity: Vec3,
         key: u32,
-        rng: &mut nfsu2::particles::Rng,
+        rng: &mut ob_assets::particles::Rng,
     ) {
         if self.groups != fx.groups {
             self.groups = fx.groups;
@@ -99,8 +99,8 @@ impl PurgeSmoke {
                     .group_templates(fx.groups[k])
                     .into_iter()
                     .map(|(d, m)| {
-                        let mut e = nfsu2::particles::Emitter::new(d, m, (rng.next() * 4.0e9) as u32);
-                        e.palette = system.palette(nfsu2::particles::recolor(&library.descriptions[d], hue, sat, lum));
+                        let mut e = ob_assets::particles::Emitter::new(d, m, (rng.next() * 4.0e9) as u32);
+                        e.palette = system.palette(ob_assets::particles::recolor(&library.descriptions[d], hue, sat, lum));
                         e
                     })
                     .collect();
@@ -148,7 +148,7 @@ impl Default for Effects {
         // 0x7F3940's seed is the EXE's data (**inferred**: any non-zero).
         Effects {
             system: Default::default(),
-            rng: nfsu2::particles::Rng(0x12345678),
+            rng: ob_assets::particles::Rng(0x12345678),
             ground: Default::default(),
             ground_cars: Default::default(),
             flames: Default::default(),
@@ -175,13 +175,13 @@ impl Effects {
     /// emitter bursts −`amount` at every exhaust marker.
     pub(crate) fn flame_burst(
         &mut self,
-        library: &nfsu2::particles::Library,
+        library: &ob_assets::particles::Library,
         ci: usize,
         car: &Car,
         state: &CarState,
         amount: f32,
     ) {
-        use nfsu2::particles as fx;
+        use ob_assets::particles as fx;
         let body = glam::Mat4::from_rotation_translation(state.orientation, state.position);
         // 0x615CD0 (**verified** 2026-11-04, REA): each of the kind's
         // emitters (the group's templates cloned by 0x48B8B0, render
@@ -195,7 +195,7 @@ impl Effects {
         // marker's own axes play no part (the clone took them before:
         // a marker turned against the template sent the flame into
         // the bodywork).
-        for (d, own) in library.group_templates(nfsu2::formats::hash::bin_hash("CARFX_NITRO")) {
+        for (d, own) in library.group_templates(ob_formats::formats::hash::bin_hash("CARFX_NITRO")) {
             for (mi, &m) in car.exhausts.iter().enumerate() {
                 let transform = body
                     * glam::Mat4::from_cols(
@@ -225,7 +225,7 @@ impl Effects {
     #[cfg(any(test, feature = "dev-harness"))]
     pub(crate) fn step(
         &mut self,
-        world: &nfsu2::world::World,
+        world: &ob_assets::world::World,
         view: Vec3,
         cars: &[Option<(&Car, &CarState)>],
         scene_flames: &[f32],
@@ -241,7 +241,7 @@ impl Effects {
     /// fixes).
     pub(crate) fn step_in_order(
         &mut self,
-        world: &nfsu2::world::World,
+        world: &ob_assets::world::World,
         view: Vec3,
         cars: &[Option<(&Car, &CarState)>],
         scene_flames: &[f32],
@@ -256,12 +256,12 @@ impl Effects {
         // Record this update's births for the detailed smoke (no
         // change to the spawns themselves; None on Original).
         let particle_tier = settings.particles;
-        let cinematic = nfsu2::render::smoke_cinematic::active(particle_tier);
+        let cinematic = ob_render::render::smoke_cinematic::active(particle_tier);
         // Cinematic records into its own feeder (same births).
         let detail = if cinematic {
-            Some(nfsu2::render::smoke_cinematic::feed_params())
+            Some(ob_render::render::smoke_cinematic::feed_params())
         } else {
-            nfsu2::render::gpu_particles::tier_params(particle_tier)
+            ob_render::render::gpu_particles::tier_params(particle_tier)
         };
         // Sparks & Fire records the same births (its spark kinds only).
         let sparks_fire = settings.sparks_fire != 0;
@@ -294,14 +294,14 @@ impl Effects {
     /// The placed emitters: bound to their descriptions by name hash
     /// (0x48BC00) and started in their stored state (0x48BC50; states
     /// other than 0 and 1 never run), once.
-    fn start_placed(&mut self, world: &nfsu2::world::World) {
+    fn start_placed(&mut self, world: &ob_assets::world::World) {
         let library = &world.emitters;
         if self.placed.is_none() {
             let mut placed = Vec::new();
             for p in world.placed_emitters.iter().filter(|p| p.state <= 1) {
                 let Some(d) = library.by_hash(p.description) else { continue };
                 let seed = (self.rng.next() * 4.0e9) as u32;
-                let mut e = nfsu2::particles::Emitter::new(d, p.transform, seed);
+                let mut e = ob_assets::particles::Emitter::new(d, p.transform, seed);
                 e.on = p.state == 1;
                 e.start(library);
                 placed.push((p.switch, e));
@@ -317,7 +317,7 @@ impl Effects {
     /// prop's update (0x5ADB30) sets its matrix to the prop's.
     /// `XES_Barrel_WaterA_SplashA` (the yellow water barrels): 125 a second
     /// for 0.35–0.5 s.
-    fn start_attached(&mut self, world: &nfsu2::world::World) {
+    fn start_attached(&mut self, world: &ob_assets::world::World) {
         let library = &world.emitters;
         // Props put back (a new world or a restart) take their effects
         // with them.
@@ -331,7 +331,7 @@ impl Effects {
                     .group_templates(prop.info.effects)
                     .into_iter()
                     .map(|(d, _)| {
-                        let mut e = nfsu2::particles::Emitter::new(d, pose, (rng.next() * 4.0e9) as u32);
+                        let mut e = ob_assets::particles::Emitter::new(d, pose, (rng.next() * 4.0e9) as u32);
                         e.start(library);
                         e
                     })
@@ -348,18 +348,18 @@ impl Effects {
     /// Original).
     fn contact_bursts(
         &mut self,
-        library: &nfsu2::particles::Library,
+        library: &ob_assets::particles::Library,
         sparks_fire: bool,
-    ) -> Vec<nfsu2::render::sparks_fire::Contact> {
-        use nfsu2::particles as fx;
+    ) -> Vec<ob_render::render::sparks_fire::Contact> {
+        use ob_assets::particles as fx;
         let mut contacts = Vec::new();
         for b in fx::drain() {
             let first = self.system.births.as_ref().map_or(0, |v| v.len());
             fx::burst(&mut self.system, library, &b, &mut self.rng);
             let end = self.system.births.as_ref().map_or(0, |v| v.len());
             if sparks_fire && end > first {
-                let two_sided = b.group == nfsu2::formats::hash::bin_hash("XECI_CAR");
-                contacts.push(nfsu2::render::sparks_fire::Contact {
+                let two_sided = b.group == ob_formats::formats::hash::bin_hash("XECI_CAR");
+                contacts.push(ob_render::render::sparks_fire::Contact {
                     births: first..end,
                     slide: b.slide,
                     impulse: b.impulse,
@@ -374,7 +374,7 @@ impl Effects {
                         b.slide,
                         b.impulse,
                         end - first,
-                        nfsu2::render::sparks_fire::intensity(b.slide, b.impulse)
+                        ob_render::render::sparks_fire::intensity(b.slide, b.impulse)
                     );
                 }
             }
@@ -383,10 +383,10 @@ impl Effects {
     }
 
     /// One car's ground effects (0x5F5740's first part, each car's update
-    /// after the particle update): [`nfsu2::particles::GroundFx`]'s fires,
+    /// after the particle update): [`ob_assets::particles::GroundFx`]'s fires,
     /// each bursting the surface event's list at its markers.
-    fn ground_effects(&mut self, world: &nfsu2::world::World, ci: usize, car: &Car, state: &CarState, dt: f32) {
-        use nfsu2::particles as fx;
+    fn ground_effects(&mut self, world: &ob_assets::world::World, ci: usize, car: &Car, state: &CarState, dt: f32) {
+        use ob_assets::particles as fx;
         let library = &world.emitters;
         let rot = glam::Mat3::from_quat(state.orientation);
         let com = state.com_world(Vec3::from(car.car_type.handling.centre_of_mass));
@@ -418,7 +418,7 @@ impl Effects {
             let list = self.ground.entry((event, f.surface)).or_insert_with(|| {
                 let Some(name) = fx::surface_events(f.surface)[event].0 else { return Vec::new() };
                 library
-                    .group_templates(nfsu2::formats::hash::bin_hash(name))
+                    .group_templates(ob_formats::formats::hash::bin_hash(name))
                     .into_iter()
                     .map(|(d, own)| (own, fx::Emitter::new(d, own, (self.rng.next() * 4.0e9) as u32)))
                     .collect()
@@ -457,7 +457,7 @@ impl Effects {
     }
 
     /// The placed and the marker effects' emitters (0x492E10).
-    fn run_emitters(&mut self, world: &nfsu2::world::World, dt: f32) {
+    fn run_emitters(&mut self, world: &ob_assets::world::World, dt: f32) {
         let library = &world.emitters;
         // 0x492E10's first loop: a placed emitter runs while its switch is
         // 0 or held (0x5D7450 on the list 0x88A28C).
@@ -482,7 +482,7 @@ impl Effects {
     /// pops, the start scene's flames, the purge and the nitrous flame.
     fn car_effects(
         &mut self,
-        world: &nfsu2::world::World,
+        world: &ob_assets::world::World,
         cars: &[Option<(&Car, &CarState)>],
         scene_flames: &[f32],
         dt: f32,
@@ -509,7 +509,7 @@ impl Effects {
             // at a shift (Car_Frame 0x6012C0 → 0x5EBE10) and revving in
             // neutral (0x5F5F5F, after the shot's flame or purge in
             // 0x5F5740). See `carfx_pops`.
-            let car_in = nfsu2::carfx_pops::CarIn::of(car, state);
+            let car_in = ob_sim::carfx_pops::CarIn::of(car, state);
             let clock = this.clock;
             let pop = this.pops.entry(ci).or_default();
             let mut pops = Vec::new();
@@ -518,7 +518,7 @@ impl Effects {
             // The player's car (first in `cars`) sends message 9 after
             // a pop (0x5EBF0E / 0x5F6059): CAR_Sputter's p8.
             if ci == 0 && !pops.is_empty() {
-                nfsu2::audio::carfx::note_backfire();
+                ob_audio::audio::carfx::note_backfire();
             }
             for amount in pops {
                 this.flame_burst(library, ci, car, state, amount);
@@ -534,7 +534,7 @@ impl Effects {
             // The purge (0x5F5FF9: kind 13 when 0x5ECDC0 is not 0, which
             // runs 14 too): the purge part's smoke from the hood markers
             // and the front wheels, the car's velocity carried.
-            if stage != 0 && nfsu2::audio::carfx::purging(stage, state.speed(), state.gas()) {
+            if stage != 0 && ob_audio::audio::carfx::purging(stage, state.speed(), state.gas()) {
                 if let Some(fx) = car.purge.as_ref() {
                     let body = glam::Mat4::from_rotation_translation(state.orientation, state.position);
                     this.purges.entry(ci).or_default().burst(
@@ -561,10 +561,10 @@ impl Effects {
     #[allow(clippy::too_many_arguments)]
     fn feed_births(
         &mut self,
-        world: &nfsu2::world::World,
+        world: &ob_assets::world::World,
         cars: &[Option<(&Car, &CarState)>],
-        contacts: &[nfsu2::render::sparks_fire::Contact],
-        detail: Option<nfsu2::render::gpu_particles::TierParams>,
+        contacts: &[ob_render::render::sparks_fire::Contact],
+        detail: Option<ob_render::render::gpu_particles::TierParams>,
         cinematic: bool,
         sparks_fire: bool,
         dt: f32,

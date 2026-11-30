@@ -4,7 +4,7 @@ use crate::*;
 /// the original's save, stage 6, every shop entered) as the current
 /// profile, in memory only.
 pub(crate) fn load_finished_career(game: &mut Game) -> Result<()> {
-    let save = nfsu2::formats::native_save::NativeSave::parse(&crate::dev::private::require(
+    let save = ob_formats::formats::native_save::NativeSave::parse(&crate::dev::private::require(
         crate::dev::private::FINISHED_CAREER,
         "the finished career (career_complete.sav)",
     )?)?;
@@ -240,7 +240,7 @@ pub(crate) fn specials_hydro3(game: &mut Game) -> Result<Mode> {
     // (0x8363F8 set by the list's entry): the front and rear pump.
     let r = game.garage_request().context("garage")?;
     anyhow::ensure!(r.hydraulics.0 == 3, "the FE car's hydraulics level {} in the list (want 3)", r.hydraulics.0);
-    let mut g = nfsu2::hydraulics::Garage::default();
+    let mut g = ob_sim::hydraulics::Garage::default();
     let (mut lo, mut hi) = ([f32::MAX; 4], [f32::MIN; 4]);
     for _ in 0..240 {
         g.update(3, r.hydraulics.1, 1.0 / 60.0);
@@ -265,16 +265,16 @@ pub(crate) fn specials_hydro3(game: &mut Game) -> Result<Mode> {
         .and_then(|p| p.installed.get(&0xA1).and_then(|&h| game.game_data.parts.find(&p.car, 0xA1, Some(h), None)))
         .map_or(0, |x| x.level);
     anyhow::ensure!(level == 3, "the fitted level {level}");
-    let mut c = nfsu2::hydraulics::Controller::default();
-    let ctx = nfsu2::hydraulics::Context::default();
-    let h = nfsu2::hydraulics::Keys { pressure: true, ..Default::default() };
+    let mut c = ob_sim::hydraulics::Controller::default();
+    let ctx = ob_sim::hydraulics::Context::default();
+    let h = ob_sim::hydraulics::Keys { pressure: true, ..Default::default() };
     for _ in 0..2 {
-        c.update(level, nfsu2::hydraulics::Keys::default(), &ctx, 1.0 / 120.0);
+        c.update(level, ob_sim::hydraulics::Keys::default(), &ctx, 1.0 / 120.0);
     }
     for _ in 0..40 {
         c.update(level, h, &ctx, 1.0 / 120.0);
     }
-    let left = c.update(level, nfsu2::hydraulics::Keys { lr: 1.0, ..h }, &ctx, 1.0 / 120.0);
+    let left = c.update(level, ob_sim::hydraulics::Keys { lr: 1.0, ..h }, &ctx, 1.0 / 120.0);
     anyhow::ensure!(
         c.mode == 1 && left.pressure == [1.0, 0.0, 0.0, 1.0],
         "level 3's pressure mode: mode {} pressure {:?}",
@@ -308,7 +308,7 @@ pub(crate) fn specials_purge(game: &mut Game) -> Result<Mode> {
     // The car's purge set-up (0x634810): the hood markers and both
     // wheels, the part's colour.
     let installed = game.profile.as_ref().context("profile")?.installed.clone();
-    let built = nfsu2::car::Car::load_with(&game.game_data.root, &car, &installed)?;
+    let built = ob_assets::car::Car::load_with(&game.game_data.root, &car, &installed)?;
     let fx = built.purge.clone().context("no purge set-up")?;
     println!("specials: purge groups {:08X?} hsl {:?} markers {:?}", fx.groups, fx.hsl, fx.markers);
     anyhow::ensure!(fx.markers[0].len() == 2 && fx.markers[1].len() == 2, "TYPE 3: two hood markers and two wheels");
@@ -341,13 +341,13 @@ pub(crate) fn specials_purge(game: &mut Game) -> Result<Mode> {
     game.menu_key(Key::Button1)?;
     anyhow::ensure!(game.shop.purge_test, "the second toggle");
     // The smoke: the FE car's emitters burst at its hood and wheels.
-    let mut lib = nfsu2::particles::Library::default();
-    let globalb = nfsu2::game_fs::read(&game.game_data.root, "GLOBAL/GLOBALB.BUN")?;
+    let mut lib = ob_assets::particles::Library::default();
+    let globalb = ob_core::game_fs::read(&game.game_data.root, "GLOBAL/GLOBALB.BUN")?;
     lib.add(&globalb);
     lib.add_templates(&globalb);
-    let mut sys = nfsu2::particles::System::default();
+    let mut sys = ob_assets::particles::System::default();
     let mut smoke = PurgeSmoke::default();
-    smoke.burst(&mut sys, &lib, &fx, glam::Mat4::IDENTITY, Vec3::ZERO, 0, &mut nfsu2::particles::Rng(7));
+    smoke.burst(&mut sys, &lib, &fx, glam::Mat4::IDENTITY, Vec3::ZERO, 0, &mut ob_assets::particles::Rng(7));
     let palettes: std::collections::BTreeSet<u16> = sys.particles.iter().map(|p| p.palette).collect();
     println!("specials: one purge tick: {} particles, colour slots {palettes:?}", sys.particles.len());
     anyhow::ensure!(sys.particles.len() >= 8 && !palettes.contains(&0), "the purge burst");

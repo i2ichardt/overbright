@@ -23,7 +23,7 @@
 //!   (State 1 ramps 0..0.5 and then goes to 2, but nothing ever enters it.)
 //! * 0x60FA90 / 0x614310: the fog weight of "Normal Fog" is `1 − 0x8A1C88`
 //!   while 0x8A1C90 = 0 and `0x8A1C88` while it is 1; "Night Normal Fog"
-//!   gets the rest (see [`crate::fog`]).
+//!   gets the rest (see [`ob_assets::fog`]).
 //! * The dome (0x60F890) binds `SKY_SUNRISE_A`/`_CAP` through a texture
 //!   remap list (0x8A2CAC, set on the dome object 0x8A1DFC by 0x488E20 and
 //!   applied / undone around the draw by 0x4905A0 / 0x488E40): to the pair at

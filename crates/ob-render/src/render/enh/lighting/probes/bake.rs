@@ -108,7 +108,7 @@ impl WorldRenderer {
         if !params.opts.light_probes {
             return;
         }
-        let _span = crate::prof::acc::span("world: light probes");
+        let _span = ob_core::prof::acc::span("world: light probes");
         if !self.ensure_probe_baker(gpu) {
             return;
         }
@@ -255,7 +255,7 @@ impl WorldRenderer {
     ///
     /// `on`: Light Probes in force. Off, nothing is recorded and a field
     /// left from before is dropped (made anew if the row is turned on).
-    pub fn new_drive_probes(&mut self, world: &crate::world::World, on: bool) {
+    pub fn new_drive_probes(&mut self, world: &ob_assets::world::World, on: bool) {
         if !on {
             if self.probes.take().is_some() {
                 publish(None);
@@ -264,7 +264,7 @@ impl WorldRenderer {
             return;
         }
         let now: Vec<(bool, glam::Mat4)> =
-            world.placements.iter().map(|p| (p.flags & crate::world::HIDDEN_FLAG != 0, p.transform)).collect();
+            world.placements.iter().map(|p| (p.flags & ob_assets::world::HIDDEN_FLAG != 0, p.transform)).collect();
         let was = self.probe_scene.replace(now);
         let Some(mut baker) = self.probes.take() else { return };
         baker.released = 0;
@@ -290,7 +290,7 @@ impl WorldRenderer {
     /// The bounds (before and after) of the placements shown in either
     /// state whose hidden flag or transform differs between `was` and the
     /// record now, for the groups the environment view can draw.
-    fn scene_switched_bounds(&self, world: &crate::world::World, was: &[(bool, glam::Mat4)]) -> Vec<(Vec3, f32)> {
+    fn scene_switched_bounds(&self, world: &ob_assets::world::World, was: &[(bool, glam::Mat4)]) -> Vec<(Vec3, f32)> {
         let Some(now) = self.probe_scene.as_ref() else { return Vec::new() };
         let mut bounds = Vec::new();
         for (i, (a, b)) in was.iter().zip(now).enumerate() {

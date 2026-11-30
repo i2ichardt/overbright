@@ -311,7 +311,7 @@ impl TrailSim {
         }
         self.last_contacts = contacts;
         stamps.truncate(MAX_STAMPS);
-        if crate::env_set!("NFSU2_WET_ROAD_DEBUG") {
+        if ob_core::env_set!("NFSU2_WET_ROAD_DEBUG") {
             eprintln!(
                 "wet road: clock {:.3} dt {dt:.4} cars {} extras {} stamps {} centre {centre:?}",
                 scene.clock,
@@ -590,7 +590,7 @@ impl WetRoad {
                 ambient[0] * 0.3 + 0.015,
                 ambient[1] * 0.3 + 0.015,
                 ambient[2] * 0.3 + 0.018,
-                if crate::env_set!("NFSU2_WET_ROAD_DEBUG") { 1.0 } else { 0.0 },
+                if ob_core::env_set!("NFSU2_WET_ROAD_DEBUG") { 1.0 } else { 0.0 },
             ],
             lights: [[0.0; 4]; 3 * LIGHT_SLOTS],
             boxes: [[0.0; 4]; 3 * MAX_BOXES],

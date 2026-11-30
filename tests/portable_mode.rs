@@ -21,7 +21,7 @@ struct Install(PathBuf);
 
 impl Install {
     fn new(tag: &str, portable: bool) -> Install {
-        let base = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("portable-{tag}-{}", nfsu2::unique_tag()));
+        let base = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("portable-{tag}-{}", ob_core::unique_tag()));
         for d in ["prog", "home", "appdata", "tmp", "cwd"] {
             std::fs::create_dir_all(base.join(d)).unwrap();
         }
@@ -123,7 +123,7 @@ fn portable_start_without_a_game_writes_only_beside_the_program() {
 #[test]
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn portable_install_keeps_the_game_folder_relative() {
-    let root = nfsu2::platform::paths::absolute(&common::game_root());
+    let root = ob_core::platform::paths::absolute(&common::game_root());
     let root_s = root.to_str().expect("a UTF-8 game folder path");
     let i = Install::new("root", true);
     let out = i.run(&["--set-root", root_s], None);
@@ -134,7 +134,7 @@ fn portable_install_keeps_the_game_folder_relative() {
     let same_fs = std::fs::metadata(i.path("prog")).unwrap().dev() == std::fs::metadata(&root).unwrap().dev();
     if same_fs {
         assert!(Path::new(kept).is_relative(), "kept relative: {kept}");
-        assert_eq!(nfsu2::platform::dirs::join_relative(&i.path("prog"), Path::new(kept)), root, "{kept}");
+        assert_eq!(ob_core::platform::dirs::join_relative(&i.path("prog"), Path::new(kept)), root, "{kept}");
     } else {
         assert_eq!(kept, root_s, "another file system: kept absolute");
     }

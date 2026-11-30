@@ -6,7 +6,7 @@ impl Game {
         let car = self.profile.as_ref().map_or("", |p| p.car.as_str());
         self.game_data.parts
             .find(car, 0xA3, Some(hash), None)
-            .and_then(|p| self.game_data.parts.attribute(p, nfsu2::formats::hash::bin_hash("HUDINDEX")))
+            .and_then(|p| self.game_data.parts.attribute(p, ob_formats::formats::hash::bin_hash("HUDINDEX")))
             .unwrap_or(0)
     }
 
@@ -24,7 +24,7 @@ impl Game {
         let p = self.profile.as_ref()?;
         let &hash = p.installed.get(&slot)?;
         let part = self.game_data.parts.find(&p.car, slot as usize, Some(hash), None)?;
-        let c = |n: &str| self.game_data.parts.attribute(part, nfsu2::formats::hash::bin_hash(n)).unwrap_or(0).min(255) as u8;
+        let c = |n: &str| self.game_data.parts.attribute(part, ob_formats::formats::hash::bin_hash(n)).unwrap_or(0).min(255) as u8;
         Some((hash, [c("RED"), c("GREEN"), c("BLUE")]))
     }
 
@@ -32,7 +32,7 @@ impl Game {
     /// each step's swatches from its slot's parts (0x5449D0), the picks
     /// starting from the fitted colour parts (0x50F650).
     pub(crate) fn choose_custom_hud(&self, category: usize, part: usize) -> Mode {
-        use nfsu2::frontend::custom_hud::{ChooseCustomHud, STEPS, Swatch};
+        use ob_menus::frontend::custom_hud::{ChooseCustomHud, STEPS, Swatch};
         let car = self.profile.as_ref().map_or(String::new(), |p| p.car.clone());
         let palette = |slot: u8| {
             let mut out = Vec::new();
@@ -40,7 +40,7 @@ impl Game {
             while let Some(x) = self.game_data.parts.find_after(&car, slot as usize, after) {
                 after = Some(x);
                 let c =
-                    |n: &str| self.game_data.parts.attribute(x, nfsu2::formats::hash::bin_hash(n)).unwrap_or(0).min(255) as u8;
+                    |n: &str| self.game_data.parts.attribute(x, ob_formats::formats::hash::bin_hash(n)).unwrap_or(0).min(255) as u8;
                 out.push(Swatch { hash: x.hash, rgb: [c("RED"), c("GREEN"), c("BLUE")] });
             }
             out
@@ -59,7 +59,7 @@ impl Game {
             self.now(),
         );
         // Lists Open on Installed (clone deviation, off = native swatch 1).
-        if nfsu2::qol::lists_open_installed() {
+        if ob_settings::qol::lists_open_installed() {
             c.open_on_fitted();
         }
         Mode::Menu(Menu::ChooseHud(c))
@@ -86,7 +86,7 @@ impl Game {
     /// DIM on UI_CustomHUDOverlay's 0x47FF4E7C); No / OK (0xB4623F67,
     /// 0x5640BD) undims and puts the picker back on the needle colour
     /// (0x838560 = 4), the picks kept. Yes: `fit_custom_gauge`.
-    pub(crate) fn buy_custom_gauge(&mut self, c: &nfsu2::frontend::custom_hud::ChooseCustomHud) {
+    pub(crate) fn buy_custom_gauge(&mut self, c: &ob_menus::frontend::custom_hud::ChooseCustomHud) {
         let hash = self.specialties_gauge(c.category, c.part);
         let Some(part) = self.profile.as_ref().and_then(|p| self.game_data.parts.find(&p.car, 0xA3, Some(hash), None)).copied()
         else {
@@ -101,7 +101,7 @@ impl Game {
         back.hidden = true;
         let back = Mode::Menu(Menu::ChooseHud(back));
         let career = self.profile.as_ref().is_some_and(|p| !p.scratch);
-        let mut mode = if career && self.profile.as_ref().is_some_and(|p| nfsu2::frontend::career::short_of_bank(p.cash, price)) {
+        let mut mode = if career && self.profile.as_ref().is_some_and(|p| ob_menus::frontend::career::short_of_bank(p.cash, price)) {
             let text = self.label(0xD1AC_60BE, "You do not have enough bank to purchase this item.");
             let ok = self.label(0x0639, "OK");
             Mode::Menu(Menu::Dialog(Dialog::new("GenericDialog_SMALL", &text, &[&ok], self.now()), vec![back]))
@@ -129,8 +129,8 @@ impl Game {
     /// 0x563DA4 / 0x563F01): the gauge bought (0x528A00) and fitted
     /// (0x55C240), then the picks fitted to slots 0xA4, 0xA6 and 0xA5
     /// (0x631D30 with 0x839C24 / 28 / 2C); back to the categories.
-    pub(crate) fn fit_custom_gauge(&mut self, c: &nfsu2::frontend::custom_hud::ChooseCustomHud) {
-        use nfsu2::frontend::custom_hud::STEPS;
+    pub(crate) fn fit_custom_gauge(&mut self, c: &ob_menus::frontend::custom_hud::ChooseCustomHud) {
+        use ob_menus::frontend::custom_hud::STEPS;
         let hash = self.specialties_gauge(c.category, c.part);
         let Some(part) = self.profile.as_ref().and_then(|p| self.game_data.parts.find(&p.car, 0xA3, Some(hash), None)).copied()
         else {

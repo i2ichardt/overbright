@@ -15,11 +15,12 @@ use anyhow::{Context, Result};
 use glam::{Vec2, Vec3};
 
 use super::junction_cache::JunctionCache;
-use crate::formats::ai_routes::{RouteFile, lane, lane_offset};
-use crate::formats::bundle::{chunks, read_f32, read_u16, read_u32, walk};
-use crate::frontend::career::tracks::Track;
-use crate::frontend::career::triggers::Trigger;
-use crate::opponents::{Bounds, GameRng};
+use ob_formats::formats::ai_routes::{RouteFile, lane, lane_offset};
+use ob_formats::formats::bundle::{chunks, read_f32, read_u16, read_u32, walk};
+use ob_assets::frontend::career::tracks::Track;
+use ob_assets::frontend::career::triggers::Trigger;
+use crate::opponents::Bounds;
+use ob_core::game_rng::GameRng;
 
 mod human;
 mod lane_speeds;
@@ -141,7 +142,7 @@ impl ResetZone {
     /// 30 × 20 m zone at (835, −1214) in ROUTESL4RD's Paths4401 / 4402 /
     /// 4404 / FreeRoam; every Paths file's PCDEMO one does nothing.
     pub fn parse_blocks(d: &[u8]) -> Vec<ResetZone> {
-        let demo = crate::formats::hash::bin_hash("PCDEMO");
+        let demo = ob_formats::formats::hash::bin_hash("PCDEMO");
         Self::parse_kind(d, 3).into_iter().filter(|z| z.trigger.name != demo).collect()
     }
 
@@ -199,14 +200,14 @@ impl ResetZone {
 impl AiRoutes {
     /// `TRACKS/ROUTES<region>/Routes<track><F|B>.bin` (0x57F554).
     pub fn load(root: &Path, track: &Track, backward: bool) -> Result<AiRoutes> {
-        let path = crate::game_fs::path(root, &format!(
+        let path = ob_core::game_fs::path(root, &format!(
             "TRACKS/ROUTES{}/Routes{}{}.bin",
             track.region,
             track.number,
             if backward { "B" } else { "F" }
         ));
-        let data = crate::game_fs::read_file(&path).with_context(|| format!("reading {}", path.display()))?;
-        let paths = crate::game_fs::read(root, &format!("TRACKS/ROUTES{}/Paths{}.bin", track.region, track.number))
+        let data = ob_core::game_fs::read_file(&path).with_context(|| format!("reading {}", path.display()))?;
+        let paths = ob_core::game_fs::read(root, &format!("TRACKS/ROUTES{}/Paths{}.bin", track.region, track.number))
             .unwrap_or_default();
         Ok(AiRoutes {
             file: RouteFile::parse(&data),
@@ -457,7 +458,7 @@ impl Presets {
         let mut out = Vec::new();
         walk(chunks(globalb, 0), &mut |c| {
             if c.id == 0x34A31 {
-                let n = crate::formats::bundle::read_u32(c.body, 0) as usize;
+                let n = ob_formats::formats::bundle::read_u32(c.body, 0) as usize;
                 out.push(
                     (0..n)
                         .filter_map(|i| c.body.get(4 + i * 16..4 + i * 16 + 16))
@@ -522,14 +523,14 @@ pub fn handling_score(record: &[u8], bounds: &Bounds) -> f32 {
 /// fitted.
 pub fn fitted_score(
     upgraded: &[u8],
-    packages: &[crate::performance::Package],
+    packages: &[ob_assets::performance::Package],
     fitted: &BTreeSet<u8>,
     bounds: &Bounds,
-    race: crate::race::RaceMode,
+    race: ob_core::race_mode::RaceMode,
 ) -> f32 {
-    let mut h = crate::handling::parse_handling(upgraded);
-    h.upgrade_state = crate::handling::upgrade_state(packages, &|id| fitted.contains(&id));
-    if !crate::race::apply_tune(&mut h, race) {
+    let mut h = ob_assets::handling::parse_handling(upgraded);
+    h.upgrade_state = ob_assets::handling::upgrade_state(packages, &|id| fitted.contains(&id));
+    if !ob_assets::race::apply_tune(&mut h, race) {
         return handling_score(upgraded, bounds);
     }
     // The tuned values back at their record offsets (the tuning block is
@@ -574,8 +575,8 @@ pub fn fit_performance(
     player_car: usize,
     skill: f32,
     record: &[u8],
-    packages: &[crate::performance::Package],
-    race: crate::race::RaceMode,
+    packages: &[ob_assets::performance::Package],
+    race: ob_core::race_mode::RaceMode,
 ) -> BTreeSet<u8> {
     let drag = race.drag();
     let s = skill.clamp(0.0, 10.0) / 10.0;
@@ -589,7 +590,7 @@ pub fn fit_performance(
         return fitted;
     }
     let mut upgraded = record.to_vec();
-    crate::performance::upgrade(&mut upgraded, packages, &|id| fitted.contains(&id));
+    ob_assets::performance::upgrade(&mut upgraded, packages, &|id| fitted.contains(&id));
     rating += (target - fitted_score(&upgraded, packages, &fitted, bounds, race)) * 150.0;
     if let Some(p) = presets.nearest(car, rating) {
         fitted = p.parts.clone();
@@ -617,7 +618,7 @@ pub struct HumanPerf {
 /// then once more with the rating moved by 150 × (the human's score − the
 /// fitted car's) — then nitrous fitted up to the human's level
 /// (0x5A64B0(level, 2): nitrous off, levels 1 to it on), then the
-/// category-9 refit of 0x6399E0(1, 1) ([`crate::performance::ai_refit`]).
+/// category-9 refit of 0x6399E0(1, 1) ([`ob_assets::performance::ai_refit`]).
 /// `record` is the AI's stock car-type record.
 pub fn match_to_human(
     presets: &Presets,
@@ -625,20 +626,20 @@ pub fn match_to_human(
     car: usize,
     human: &HumanPerf,
     record: &[u8],
-    packages: &[crate::performance::Package],
-    race: crate::race::RaceMode,
+    packages: &[ob_assets::performance::Package],
+    race: ob_core::race_mode::RaceMode,
 ) -> BTreeSet<u8> {
     let mut fitted = presets.nearest(car, human.rating).map(|p| p.parts.clone()).unwrap_or_default();
     if presets.nearest(car, human.rating).is_some() {
         let mut upgraded = record.to_vec();
-        crate::performance::upgrade(&mut upgraded, packages, &|id| fitted.contains(&id));
+        ob_assets::performance::upgrade(&mut upgraded, packages, &|id| fitted.contains(&id));
         let rating = (human.score - fitted_score(&upgraded, packages, &fitted, bounds, race)) * 150.0 + human.rating;
         if let Some(p) = presets.nearest(car, rating) {
             fitted = p.parts.clone();
         }
     }
-    crate::performance::fit_category(&mut fitted, packages, 2, human.nitrous);
-    crate::performance::ai_refit(&mut fitted, packages);
+    ob_assets::performance::fit_category(&mut fitted, packages, 2, human.nitrous);
+    ob_assets::performance::ai_refit(&mut fitted, packages);
     fitted
 }
 
@@ -657,19 +658,19 @@ mod tests {
     #[test]
     #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
     fn the_quick_race_match_scores_the_race_tuned_cars() {
-        use crate::race::RaceMode;
+        use ob_core::race_mode::RaceMode;
         let root = crate::testkit::game_root();
         let globalb = std::fs::read(root.join("GLOBAL/GLOBALB.BUN")).unwrap();
-        let raw = crate::formats::jdlz::decompress(&std::fs::read(root.join("GLOBAL/GlobalB.lzc")).unwrap()).unwrap();
+        let raw = ob_formats::formats::jdlz::decompress(&std::fs::read(root.join("GLOBAL/GlobalB.lzc")).unwrap()).unwrap();
         let career = chunks(&raw, 0).find(|c| c.id == 0x8003_4A10).unwrap();
-        let packages = crate::performance::parse(career.child(0x34A15).unwrap().body);
+        let packages = ob_assets::performance::parse(career.child(0x34A15).unwrap().body);
         let presets = Presets::parse(&globalb);
         let bounds = Bounds::parse(&globalb).unwrap();
-        let records = crate::car::car_type_records(&globalb).unwrap();
+        let records = ob_assets::car::car_type_records(&globalb).unwrap();
         let index = |name: &str| records.iter().position(|(n, _)| n == name).unwrap();
         let peugot = &records[index("PEUGOT")].1;
-        let mut h = crate::handling::parse_handling(peugot);
-        crate::handling::setup_performance(&mut h, RaceMode::FreeRoam);
+        let mut h = ob_assets::handling::parse_handling(peugot);
+        ob_assets::handling::setup_performance(&mut h, RaceMode::FreeRoam);
         let corolla = index("COROLLA");
         let fit = |race: RaceMode| {
             let human = HumanPerf {
@@ -800,7 +801,7 @@ mod tests {
         let (_, mut route) = outrun_speed_fixture();
         let mut file = RouteFile::default();
         file.junctions =
-            vec![crate::formats::ai_routes::Junction { target_point: [0, 0], target_record: [-1, -1], flags: 8 }; 2];
+            vec![ob_formats::formats::ai_routes::Junction { target_point: [0, 0], target_record: [-1, -1], flags: 8 }; 2];
         route.clock = 0.0;
         route.branch_hold = 12.0;
         assert!(!route.accept(&file, 0), "a racer in its hold: no type 8");
@@ -814,7 +815,7 @@ mod tests {
         let (_, mut route) = outrun_speed_fixture();
         let mut file = RouteFile::default();
         file.junctions =
-            vec![crate::formats::ai_routes::Junction { target_point: [0, 0], target_record: [-1, -1], flags: 0 }; 18];
+            vec![ob_formats::formats::ai_routes::Junction { target_point: [0, 0], target_record: [-1, -1], flags: 0 }; 18];
         route.outrun_leader_positions = Some((Vec2::ZERO, Vec2::new(149.0, 0.0)));
         for j in 0..17 {
             route.accept(&file, j);
@@ -851,7 +852,7 @@ mod tests {
     fn outrun_leader_route_uses_goal_filter_and_cache_eligibility() {
         let (_, mut route) = outrun_speed_fixture();
         let mut file = RouteFile::default();
-        file.junctions.push(crate::formats::ai_routes::Junction {
+        file.junctions.push(ob_formats::formats::ai_routes::Junction {
             target_point: [0, 0],
             target_record: [-1, -1],
             flags: 0,
@@ -881,7 +882,7 @@ mod tests {
         let mut file = RouteFile::parse(&crate::testkit::private("tests/fixtures/outrun-native/routes.bin"));
         // Deliberately distinct destination and source; native 5D3F90 reads
         // the second pair (+06/+0A), not Junction::target's first pair.
-        file.junctions[0] = crate::formats::ai_routes::Junction {
+        file.junctions[0] = ob_formats::formats::ai_routes::Junction {
             target_point: [0, 0],
             target_record: [file.records[1].id as i16, file.records[0].id as i16],
             flags: 0,
@@ -985,7 +986,7 @@ mod tests {
     /// A straight 400 m record along +x (41 control points 10 m apart,
     /// 8 m to either side of the line).
     fn straight_road() -> AiRoutes {
-        use crate::formats::ai_routes::{ControlPoint, RouteRecord};
+        use ob_formats::formats::ai_routes::{ControlPoint, RouteRecord};
         let points = (0..41)
             .map(|i| ControlPoint {
                 position: Vec3::new(10.0 * i as f32, 0.0, 0.0),

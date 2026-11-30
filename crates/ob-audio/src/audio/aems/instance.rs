@@ -12,7 +12,7 @@ pub struct Instance {
 }
 
 /// The quarter sine of 0x7254CF (0x8181D8, 257 u16), computed.
-pub(super) use crate::exe_tables::generated::quarter_sine;
+use ob_formats::exe_tables::generated::quarter_sine;
 
 /// 0x7254CF: a full sine of a 10-bit phase, ±65535.
 pub(super) fn sine(p: i32) -> i32 {

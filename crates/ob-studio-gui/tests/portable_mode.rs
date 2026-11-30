@@ -9,10 +9,6 @@
 
 #![cfg(unix)]
 
-// The kit's hooks name the library's paths; here they are the lower crates' (`ob_testkit::bind!`).
-extern crate self as nfsu2;
-use ob_core::{fingerprint, game_fs, platform};
-use ob_formats::formats;
 
 mod common;
 

@@ -2,7 +2,7 @@ use crate::*;
 
 impl Game {
     /// A performance package (category, level 1–3), when there is one.
-    pub(crate) fn package(&self, category: u8, level: u8) -> Option<&nfsu2::performance::Package> {
+    pub(crate) fn package(&self, category: u8, level: u8) -> Option<&ob_assets::performance::Package> {
         self.game_data.career.packages.iter().find(|p| p.category == category && p.level == level)
     }
 
@@ -13,8 +13,8 @@ impl Game {
     /// / 2).
     pub(crate) fn perf_unlocked(&self, category: u8, level: u8) -> bool {
         self.profile.as_ref().is_some_and(|p| {
-            (p.scratch && nfsu2::frontend::cheats::performance(level))
-                || p.part_unlocked(&self.game_data.career, nfsu2::performance::cost_category(category), level)
+            (p.scratch && ob_menus::frontend::cheats::performance(level))
+                || p.part_unlocked(&self.game_data.career, ob_assets::performance::cost_category(category), level)
         })
     }
 
@@ -22,7 +22,7 @@ impl Game {
     /// 0x530500, each added by 0x530410): locked until one of its levels
     /// unlocks.
     pub(crate) fn perf_category_menu(&self, selected: usize) -> Mode {
-        let mut options: Vec<screens::IconOption> = nfsu2::performance::CATEGORIES
+        let mut options: Vec<screens::IconOption> = ob_assets::performance::CATEGORIES
             .iter()
             .map(|&(category, icon, label)| {
                 let open = (1..4).any(|l| self.perf_unlocked(category, l));
@@ -105,8 +105,8 @@ impl Game {
         // Parts and Return To Stock only).
         let levels = if self.shop.garage_parts && career { 1 } else { self.perf_levels() };
         for level in 1..levels {
-            let label = nfsu2::formats::hash::bin_hash(&format!("PERFORMANCE_PACKAGE_{level}"));
-            let icon = nfsu2::formats::hash::bin_hash(&format!("PERFORMANCE_ICON_PACKAGE_{level}"));
+            let label = ob_formats::formats::hash::bin_hash(&format!("PERFORMANCE_PACKAGE_{level}"));
+            let icon = ob_formats::formats::hash::bin_hash(&format!("PERFORMANCE_ICON_PACKAGE_{level}"));
             let open = self.package(category, level).is_some() && self.perf_unlocked(category, level);
             options.push(screens::IconOption {
                 icon,
@@ -145,7 +145,7 @@ impl Game {
                             state.scripts.push((PRICES[i], "INIT"));
                         }
                         None => {
-                            texts.push((PRICES[i], nfsu2::frontend::grouped(i64::from(part.price))));
+                            texts.push((PRICES[i], ob_menus::frontend::grouped(i64::from(part.price))));
                             state.scripts.push((PRICES[i], "INIT"));
                         }
                     }
@@ -178,9 +178,9 @@ impl Game {
                     texts.push((0x06E0_C9A8, label));
                     texts.push((
                         0xBE86_93E1,
-                        if discount > 0 { nfsu2::frontend::grouped(i64::from(discount)) } else { n_a() },
+                        if discount > 0 { ob_menus::frontend::grouped(i64::from(discount)) } else { n_a() },
                     ));
-                    texts.push((TOTAL, if price > 0 { nfsu2::frontend::grouped(i64::from(price)) } else { n_a() }));
+                    texts.push((TOTAL, if price > 0 { ob_menus::frontend::grouped(i64::from(price)) } else { n_a() }));
                 } else {
                     // 0x5624F0…0x562520: 0x4954E0 on 0x06E0C9A8, 0xBE8693E1,
                     // 0x0380B632 and 0x89CA4FDB (under Wine no "Total Cost:"
@@ -190,7 +190,7 @@ impl Game {
                 if open {
                     let mut with = fitted.clone();
                     for part in &p.parts {
-                        nfsu2::performance::install(&mut with, &self.game_data.career.packages, part.id);
+                        ob_assets::performance::install(&mut with, &self.game_data.career.packages, part.id);
                     }
                     preview = self.perf_ratings(&with);
                 }
@@ -216,7 +216,7 @@ impl Game {
         for (o, texts) in options.iter().zip(extra.iter_mut()) {
             texts.push((0x0666_176B, self.game_data.assets.strings.get(o.label).unwrap_or("").to_string()));
         }
-        let title = nfsu2::performance::CATEGORIES
+        let title = ob_assets::performance::CATEGORIES
             .iter()
             .find(|c| c.0 == category)
             .and_then(|c| self.game_data.assets.strings.get(c.2))
@@ -228,7 +228,7 @@ impl Game {
             .iter()
             .enumerate()
             .map(|(k, bar)| {
-                let pick = |r: &nfsu2::performance::Ratings| [r.acceleration, r.top_speed, r.handling][k];
+                let pick = |r: &ob_assets::performance::Ratings| [r.acceleration, r.top_speed, r.handling][k];
                 (*bar, previews.iter().map(|r| (pick(&current), pick(r))).collect())
             })
             .collect();
@@ -245,7 +245,7 @@ impl Game {
     /// can go on).
     pub(crate) fn perf_with(&self, id: u8) -> std::collections::BTreeSet<u8> {
         let mut fitted = self.perf_fitted();
-        nfsu2::performance::install(&mut fitted, &self.game_data.career.packages, id);
+        ob_assets::performance::install(&mut fitted, &self.game_data.career.packages, id);
         fitted
     }
 
@@ -257,14 +257,14 @@ impl Game {
     }
 
     /// The shops' three ratings for the career car with these parts.
-    pub(crate) fn perf_ratings(&self, fitted: &std::collections::BTreeSet<u8>) -> nfsu2::performance::Ratings {
-        self.perf_record(fitted).map(|r| nfsu2::performance::ratings(&r, &self.game_data.career.stat_ranges)).unwrap_or_default()
+    pub(crate) fn perf_ratings(&self, fitted: &std::collections::BTreeSet<u8>) -> ob_assets::performance::Ratings {
+        self.perf_record(fitted).map(|r| ob_assets::performance::ratings(&r, &self.game_data.career.stat_ranges)).unwrap_or_default()
     }
 
     /// What a package costs (0x5415F0): its parts neither fitted nor bought
     /// (0x540FF0), 10% off when there are more than one (0x541050); and
     /// the discount.
-    pub(crate) fn package_price(&self, package: &nfsu2::performance::Package) -> (u32, u32) {
+    pub(crate) fn package_price(&self, package: &ob_assets::performance::Package) -> (u32, u32) {
         let p = self.profile.as_ref();
         let due: Vec<u32> = package
             .parts
@@ -319,12 +319,12 @@ impl Game {
         }
         let selected = selected.min(rows.len().saturating_sub(1));
         let peaks = |f: &std::collections::BTreeSet<u8>| {
-            self.perf_record(f).map_or((0.0, 0.0), |r| nfsu2::performance::peaks(&r))
+            self.perf_record(f).map_or((0.0, 0.0), |r| ob_assets::performance::peaks(&r))
         };
         let current = peaks(&fitted);
         let preview = rows.get(selected).map_or(current, |r| peaks(&self.perf_with(r.id)));
         let ranges = &self.game_data.career.stat_ranges;
-        let bars = |(t, p): (f32, f32)| (nfsu2::performance::bar(ranges, 4, t), nfsu2::performance::bar(ranges, 6, p));
+        let bars = |(t, p): (f32, f32)| (ob_assets::performance::bar(ranges, 4, t), ob_assets::performance::bar(ranges, 6, p));
         let mut list = screens::PerfParts {
             rows,
             selected,
@@ -458,9 +458,9 @@ impl Game {
     /// package level.
     pub(crate) fn perf_worse(&self, id: u8) -> bool {
         let packages = &self.game_data.career.packages;
-        let level = |id: u8| nfsu2::performance::part(packages, id).map_or(0, |(p, _)| p.level);
+        let level = |id: u8| ob_assets::performance::part(packages, id).map_or(0, |(p, _)| p.level);
         let fitted = self.perf_fitted();
-        nfsu2::performance::part(packages, id)
+        ob_assets::performance::part(packages, id)
             .and_then(|(_, part)| part.replaces.iter().find(|r| fitted.contains(r)))
             .is_some_and(|&r| level(id) < level(r))
     }
@@ -482,9 +482,9 @@ impl Game {
     /// branded part buys at once too.
     pub(crate) fn brand_select(&self, pending: PerfPending, now: f32) -> Option<options::BrandSelect> {
         let packages = &self.game_data.career.packages;
-        let (parts, single): (Vec<&nfsu2::performance::PerfPart>, bool) = match pending {
+        let (parts, single): (Vec<&ob_assets::performance::PerfPart>, bool) = match pending {
             PerfPending::Part(id, true) => {
-                (nfsu2::performance::part(packages, id).map(|(_, x)| x).into_iter().collect(), true)
+                (ob_assets::performance::part(packages, id).map(|(_, x)| x).into_iter().collect(), true)
             }
             PerfPending::Package(level, true) => (
                 self.package(self.shop.perf_category, level).map(|p| p.parts.iter().take(4).collect()).unwrap_or_default(),
@@ -525,14 +525,14 @@ impl Game {
                 // car's spend (+0x7F0), slot 0 then 0xFFFFFFFF.
                 PerfPending::Part(id, buy) => {
                     if buy {
-                        let cost = nfsu2::performance::part(&packages, id).map_or(0, |(_, x)| x.price);
+                        let cost = ob_assets::performance::part(&packages, id).map_or(0, |(_, x)| x.price);
                         p.cash = p.cash.saturating_sub(cost);
                         p.perf_owned.insert(id);
                         p.add_brand(slots[0]);
                         p.spent = p.spent.wrapping_add(cost);
                         slots[0] = u32::MAX;
                     }
-                    nfsu2::performance::install(&mut p.perf, &packages, id);
+                    ob_assets::performance::install(&mut p.perf, &packages, id);
                 }
                 PerfPending::Package(level, buy) => {
                     let parts: Vec<u8> = packages
@@ -550,7 +550,7 @@ impl Game {
                                 p.add_brand(slots.get(i).copied().unwrap_or(0));
                                 p.spent = p
                                     .spent
-                                    .wrapping_add(nfsu2::performance::part(&packages, id).map_or(0, |(_, x)| x.price));
+                                    .wrapping_add(ob_assets::performance::part(&packages, id).map_or(0, |(_, x)| x.price));
                             }
                             if let Some(s) = slots.get_mut(i) {
                                 *s = u32::MAX;
@@ -558,7 +558,7 @@ impl Game {
                         }
                     }
                     for id in parts {
-                        nfsu2::performance::install(&mut p.perf, &packages, id);
+                        ob_assets::performance::install(&mut p.perf, &packages, id);
                     }
                 }
                 PerfPending::Stock => {

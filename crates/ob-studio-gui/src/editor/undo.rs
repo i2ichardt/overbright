@@ -1,13 +1,12 @@
 //! Undo / redo and the editor's way into the session's ops: whole-mod
 //! snapshots, one per committed gesture or [`Op`]
-//! ([`crate::tools::map::session`]). Applying a snapshot applies the mod
+//! ([`ob_studio::session`]). Applying a snapshot applies the mod
 //! to the original world again, the same path as opening it; here the
 //! window's own state (status bar, selection, current race) follows.
 
 use super::state::EditorState;
-use crate::tools::map::edit::Refused;
-use crate::tools::map::ops::{Change, Op};
-pub use crate::tools::map::session::{MAX_STEPS, Undo};
+use ob_assets::tools::map::edit::Refused;
+use ob_map::tools::map::ops::{Change, Op};
 
 /// Run `op` on the open mod as one undo step; the status bar names it
 /// (or the refusal). The selection keeps only placements still in the
@@ -94,7 +93,8 @@ pub fn apply_map(s: &mut EditorState) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tools::map::MapMod;
+    use ob_studio::session::{MAX_STEPS, Undo};
+    use ob_map::tools::map::format::MapMod;
 
     fn named(n: &str) -> MapMod {
         MapMod { name: n.into(), ..MapMod::default() }
@@ -135,9 +135,9 @@ mod tests {
     #[test]
     fn op_labels_match_the_panels() {
         use super::super::races::{Tool, place_op, point_op};
-        use crate::tools::map::edit::RacePart;
-        use crate::tools::map::ops::RacePoint;
-        use crate::tools::map::{CustomRace, RaceKind, Spot};
+        use ob_assets::tools::map::edit::RacePart;
+        use ob_map::tools::map::ops::RacePoint;
+        use ob_map::tools::map::format::{CustomRace, RaceKind, Spot};
         use glam::{Mat3, Vec2, Vec3};
 
         let mut map = MapMod::default();
@@ -155,7 +155,7 @@ mod tests {
         assert_eq!(placed(&r, Tool::Finish, 0), "Place finish line");
         // A grid slot added to a race on its default grid (full: 8 slots).
         let mut seven = r.clone();
-        seven.grid = crate::tools::map::race::effective_grid(&seven);
+        seven.grid = ob_map::tools::map::race::effective_grid(&seven);
         seven.grid.pop();
         let m7 = MapMod { races: vec![seven.clone()], ..MapMod::default() };
         let grid = place_op(&seven, Tool::Grid, Vec3::ZERO, None, None, 0, Vec2::X).unwrap();
@@ -211,7 +211,7 @@ mod tests {
     #[test]
     fn a_run_op_is_one_step_and_names_the_status() {
         // Named `Prop` here: the key table test scans the sources for `Key::` paths.
-        use crate::tools::map::ops::PropKey as Prop;
+        use ob_map::tools::map::ops::PropKey as Prop;
         let mut s = super::super::props::tests::state();
         let key = s.session.key_of(0).unwrap();
         run(&mut s, Op::Delete { key }).unwrap();

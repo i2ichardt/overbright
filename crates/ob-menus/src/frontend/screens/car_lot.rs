@@ -388,9 +388,9 @@ pub const LOGO: u32 = fe_ids::LOGO;
 pub const BADGE: u32 = fe_ids::BADGE;
 
 /// The car lot's make and badge names in the game's region
-/// ([`crate::region`]; see [`region_logos_in`]).
+/// ([`ob_core::region`]; see [`region_logos_in`]).
 pub fn region_logos<'a>(car: &'a str, make: Option<&'a str>) -> (Option<&'a str>, &'a str) {
-    region_logos_in(crate::region::get(), car, make)
+    region_logos_in(ob_core::region::get(), car, make)
 }
 
 /// The car lot's make and badge names by region (0x511E60). The clone runs

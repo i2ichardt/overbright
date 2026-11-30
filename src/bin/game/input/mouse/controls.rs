@@ -4,8 +4,8 @@
 
 use super::{LT_ARROW, MouseCtx, RT_ARROW};
 use crate::{Game, Menu, Mode};
-use nfsu2::frontend::mouse as fm;
-use nfsu2::frontend::screens::Key;
+use ob_menus::frontend::mouse as fm;
+use ob_core::input::Key;
 
 impl Game {
     // UI_Options_PC_Controller (0x4ED140): a move over a key cell
@@ -16,7 +16,7 @@ impl Game {
     // not ported.
     pub(super) fn mouse_controls(&mut self, cx: &MouseCtx) -> anyhow::Result<()> {
         let Mode::Menu(Menu::Controls(c)) = &self.mode else { return Ok(()) };
-        use nfsu2::frontend::screens::controls_visible;
+        use ob_menus::frontend::screens::controls_visible;
         let (top, selected, column, header) = (c.top, c.selected, c.column, c.header);
         let package = "UI_Options_PC_Controller";
         let cell = (top..top + controls_visible())
@@ -66,7 +66,7 @@ impl Game {
     // reorder band is not ported (the clone has no reorder mode).
     pub(super) fn mouse_jukebox(&mut self, c: &MouseCtx) -> anyhow::Result<()> {
         let Mode::Menu(Menu::Jukebox(j)) = &self.mode else { return Ok(()) };
-        use nfsu2::frontend::screens::jukebox;
+        use ob_menus::frontend::screens::jukebox;
         let (top, selected) = (j.top, j.selected);
         let package = "EA_TRAX_Jukebox";
         if c.m.pressed && c.hit(package, LT_ARROW) {

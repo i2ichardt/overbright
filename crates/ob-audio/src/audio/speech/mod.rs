@@ -58,7 +58,7 @@ pub use tuples::*;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::formats::viv::Viv;
+    use ob_formats::formats::viv::Viv;
 
     #[test]
     #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]

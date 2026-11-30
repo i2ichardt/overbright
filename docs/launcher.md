@@ -128,8 +128,7 @@ launcher.log (`diag::native_crash`). With a pad as the last input the page names
 the Settings note shows the held button's glyph; at the first start that found the game the main screen
 says so, and Play keeps the folder. `--input pad|deck|ps|kbd|mouse` picks the legends of a render.
 
-**Look**: `draw::THEME_A` (the tokens are the shared look's, `crates/ob-look`, re-exported as the library's
-`launch::theme`; the map editor and the game's free-camera panel wear them too, and the type, the lamps and the
+**Look**: `draw::THEME_A` (the tokens are the shared look's, `crates/ob-look`, named `ob_look::theme`; the map editor and the game's free-camera panel wear them too, and the type, the lamps and the
 legends' glyph sets come from there as well; page #050605, ink #EEF0E8, secondary #C8CCC0, lime #C6F087 for titles and focus,
 Play #F2F4EC), Sofia Sans Semi Condensed (italic for titles, Play, labels and buttons; upright for reading),
 focus rings at least 3 px and never in the primary style. Sizes follow the mockups' unit (1 at 1366 × 768,

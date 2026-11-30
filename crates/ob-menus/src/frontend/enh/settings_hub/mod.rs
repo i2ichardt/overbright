@@ -33,7 +33,8 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use super::graphics_table::{self, GraphicsRow};
 use super::settings_model::{self, Applies, MODEL, Origin, UxGroup};
 use crate::frontend::options::{self, Category, Kind, Row, RowId, Settings, Value};
-use crate::qol::{self, GpuClass, Preset};
+use ob_settings::qol;
+use ob_settings::qol::{GpuClass, Preset};
 
 mod detail;
 mod main_page;

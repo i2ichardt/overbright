@@ -15,7 +15,7 @@ pub(in crate::render) struct Geometry {
     pub(in crate::render) solid_base: Vec<(i32, u32)>,
     pub(in crate::render) vertex_count: usize,
     /// The vertex and index buffers' bytes.
-    pub(in crate::render) geometry: (crate::cache::Bytes, crate::cache::Bytes),
+    pub(in crate::render) geometry: (ob_core::cache::Bytes, ob_core::cache::Bytes),
 }
 
 /// --- geometry: all solids back to back ---------------------------

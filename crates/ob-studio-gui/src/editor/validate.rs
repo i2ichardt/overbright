@@ -14,7 +14,7 @@ use glam::Vec2;
 pub use ob_studio::validate::*;
 
 use super::state::{EditorState, Issue, Level};
-use crate::tools::map::ops::Op;
+use ob_map::tools::map::ops::Op;
 
 /// The ground under `p` in the edited world (0 with none).
 pub fn ground(s: &EditorState, p: Vec2) -> f32 {
@@ -118,7 +118,7 @@ pub fn show(s: &mut EditorState, c: &Check) {
         let f = s.camera.forward();
         let back = Vec2::new(f.x, f.y).normalize_or(Vec2::Y);
         let eye = target + (-back * 45.0).extend(40.0);
-        let look = crate::draw::camera::Camera::looking_at(eye, target);
+        let look = ob_core::draw::camera::Camera::looking_at(eye, target);
         (s.camera.position, s.camera.yaw, s.camera.pitch) = (look.position, look.yaw, look.pitch);
     }
 }
@@ -142,8 +142,8 @@ pub fn show_issue(s: &mut EditorState, i: &Issue) {
 
 /// The colour of a level (the launcher's semantic colours).
 pub fn colour(c: &Check) -> egui::Color32 {
-    let t = crate::launch::theme::THEME_A;
-    let rgb = |c: crate::launch::theme::Rgb| egui::Color32::from_rgb(c.0, c.1, c.2);
+    let t = ob_look::theme::THEME_A;
+    let rgb = |c: ob_look::theme::Rgb| egui::Color32::from_rgb(c.0, c.1, c.2);
     match c.level {
         Level::Error => rgb(t.err),
         Level::Warning => rgb(t.warn),

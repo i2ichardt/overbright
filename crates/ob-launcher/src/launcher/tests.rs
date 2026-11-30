@@ -445,9 +445,9 @@ fn events_from_the_list_and_wheel() {
 #[test]
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn saving_respects_the_first_run() {
-    use crate::frontend::options::Settings;
-    let dir = std::env::temp_dir().join(format!("ob-launcher-save-{}", crate::unique_tag()));
-    crate::frontend::profiles::sandbox::enter(&dir);
+    use ob_menus::frontend::options::Settings;
+    let dir = std::env::temp_dir().join(format!("ob-launcher-save-{}", ob_core::unique_tag()));
+    ob_menus::frontend::profiles::sandbox::enter(&dir);
     let path = super::dirs::options_file();
     assert!(path.starts_with(&dir) && !path.exists());
     let c = Choices {
@@ -536,7 +536,7 @@ fn game_language_row_lists_only_supported_languages() {
 /// both ticked.
 #[test]
 fn skip_boxes_round_trip_through_options_txt() {
-    use crate::frontend::options::Settings;
+    use ob_menus::frontend::options::Settings;
     let fonts = Fonts::new();
     let env = FakeEnv;
     let mut a = app(&env, &fonts, Screen::Settings, 1280, 720, 1.0);
@@ -606,15 +606,15 @@ fn edits_and_text_shortening() {
 #[test]
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn first_write_uses_the_probes_card() {
-    use crate::frontend::options::Settings;
+    use ob_menus::frontend::options::Settings;
     let p = super::probe::Probe::parse(include_str!(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../tests/launcher/probe-sample.txt"
     )))
     .unwrap();
     let card = p.card().unwrap();
-    let dir = std::env::temp_dir().join(format!("ob-launcher-probe-{}", crate::unique_tag()));
-    crate::frontend::profiles::sandbox::enter(&dir);
+    let dir = std::env::temp_dir().join(format!("ob-launcher-probe-{}", ob_core::unique_tag()));
+    ob_menus::frontend::profiles::sandbox::enter(&dir);
     let path = super::dirs::options_file();
     assert!(path.starts_with(&dir) && !path.exists());
     let c = Choices {
@@ -2174,7 +2174,7 @@ fn the_system_folder_dialog() {
 #[test]
 fn folders_near_the_game_and_overbrights_own() {
     use super::model::{Problem, RealEnv, game_dir_near, is_overbright_dir, plain_windows_path};
-    let dir = std::env::temp_dir().join(format!("ob-launcher-near-{}", crate::unique_tag()));
+    let dir = std::env::temp_dir().join(format!("ob-launcher-near-{}", ob_core::unique_tag()));
     let game = dir.join("EA GAMES").join("NFSU2");
     std::fs::create_dir_all(game.join("GLOBAL")).unwrap();
     let looks = |p: &std::path::Path| p.join("GLOBAL").is_dir();
@@ -2206,7 +2206,7 @@ fn folders_near_the_game_and_overbrights_own() {
 #[test]
 fn check_result_lines_and_problem() {
     use super::model::{Problem, Verdict, check_result};
-    use crate::qol::setup;
+    use ob_assets::qol::setup;
     let root = std::path::Path::new("/nonexistent/overbright-test");
     let ok = setup::Check { missing: Vec::new(), different: Vec::new(), ..Default::default() };
     let r = check_result(root, &ok, None);
@@ -2454,17 +2454,17 @@ fn smallest_glyphs() {
 #[test]
 fn mods_on_overbright_packs_and_map_mods() {
     use super::model::{Env, Paused, RealEnv};
-    let dir = std::env::temp_dir().join(format!("ob-launcher-mods-{}", crate::unique_tag()));
-    crate::frontend::profiles::sandbox::enter(&dir);
-    let packs = crate::obpack::packs_dir();
+    let dir = std::env::temp_dir().join(format!("ob-launcher-mods-{}", ob_core::unique_tag()));
+    ob_menus::frontend::profiles::sandbox::enter(&dir);
+    let packs = ob_assets::obpack::packs_dir();
     assert!(packs.starts_with(&dir), "sandboxed: {}", packs.display());
     let mut png = Vec::new();
     image::RgbaImage::new(4, 4).write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
     for (id, name) in [("night-roads", "Night Roads"), ("wet-roads", "Wet Roads")] {
-        let mut mf = crate::obpack::Manifest::bare(id);
+        let mut mf = ob_assets::obpack::Manifest::bare(id);
         mf.name = name.into();
-        let p = crate::obpack::create(&packs, id, &mf).unwrap();
-        crate::obpack::put_png(&p, crate::obpack::Domain::World, 0x1234_5678, "ROAD", &png).unwrap();
+        let p = ob_assets::obpack::create(&packs, id, &mf).unwrap();
+        ob_assets::obpack::put_png(&p, ob_assets::obpack::Domain::World, 0x1234_5678, "ROAD", &png).unwrap();
     }
     let env = RealEnv;
     let own = env.own_packs();
@@ -2479,15 +2479,15 @@ fn mods_on_overbright_packs_and_map_mods() {
     assert_eq!((own[0].id.as_str(), own[1].on), ("wet-roads", false), "the order and off kept");
     assert!(env.conflict(&own, &[]).is_none());
     // Map mods.
-    let maps = crate::tools::map::store::maps_dir();
-    let m = crate::tools::map::MapMod { name: "Drift park".into(), ..Default::default() };
-    crate::tools::map::store::save(&maps, "drift-park", &m).unwrap();
+    let maps = ob_map::tools::map::store::maps_dir();
+    let m = ob_map::tools::map::format::MapMod { name: "Drift park".into(), ..Default::default() };
+    ob_map::tools::map::store::save(&maps, "drift-park", &m).unwrap();
     assert_eq!(env.maps(), [super::model::MapRow { folder: "drift-park".into(), name: "Drift park".into(), on: false, races: 0, props: 0, textures: 0, new_from_studio: false }]);
     env.set_map("drift-park", true).unwrap();
     assert!(env.maps()[0].on);
     // Its painted textures: counted on the row, exported, imported back
     // (asked first: a pack file without a record counts as derived).
-    let tex = maps.join("drift-park").join(crate::tools::map::store::TEXTURES).join("world").join("1A2B3C4D.png");
+    let tex = maps.join("drift-park").join(ob_map::tools::map::store::TEXTURES).join("world").join("1A2B3C4D.png");
     std::fs::create_dir_all(tex.parent().unwrap()).unwrap();
     std::fs::write(&tex, &png).unwrap();
     std::fs::create_dir_all(maps.join("drift-park").join("work")).unwrap();
@@ -2502,7 +2502,7 @@ fn mods_on_overbright_packs_and_map_mods() {
     assert_eq!(std::fs::read(maps.join(&back).join("textures/world/1A2B3C4D.png")).unwrap(), png);
     assert!(!maps.join(&back).join("work").exists(), "work files stay home");
     assert_eq!(env.maps().iter().find(|r| r.folder == back).unwrap().textures, 1);
-    crate::tools::map::share::files(&maps.join(&back)).unwrap();
+    ob_map::tools::map::share::files(&maps.join(&back)).unwrap();
     std::fs::remove_dir_all(maps.join(&back)).unwrap();
     // Use mods: off kept in its file until turned on again.
     assert!(env.paused().is_none());
@@ -2519,14 +2519,14 @@ fn mods_on_overbright_packs_and_map_mods() {
 #[test]
 fn mods_on_mod_packs() {
     use super::model::{Env, RealEnv};
-    let dir = std::env::temp_dir().join(format!("ob-launcher-packs-{}", crate::unique_tag()));
-    crate::frontend::profiles::sandbox::enter(&dir);
+    let dir = std::env::temp_dir().join(format!("ob-launcher-packs-{}", ob_core::unique_tag()));
+    ob_menus::frontend::profiles::sandbox::enter(&dir);
     let env = RealEnv;
     assert!(env.packs().is_empty(), "nothing installed: nothing listed");
-    let maps = crate::tools::map::store::maps_dir();
+    let maps = ob_map::tools::map::store::maps_dir();
     for f in ["docks", "cones"] {
-        let m = crate::tools::map::MapMod { name: f.to_uppercase(), ..Default::default() };
-        crate::tools::map::store::save(&maps, f, &m).unwrap();
+        let m = ob_map::tools::map::format::MapMod { name: f.to_uppercase(), ..Default::default() };
+        ob_map::tools::map::store::save(&maps, f, &m).unwrap();
     }
     let out = dir.join("exports");
     for f in ["docks", "cones"] {
@@ -2544,7 +2544,7 @@ fn mods_on_mod_packs() {
     assert_eq!(env.packs()[0].id, "cones");
     assert!(env.move_pack("cones", -1).is_err(), "not past the top");
     // order.txt: first line strongest, as the rows show it; the file is what moved.
-    let mods = crate::mod_packs::mods_dir();
+    let mods = ob_assets::mod_packs::mods_dir();
     let listed = |dir: &std::path::Path| -> Vec<String> {
         std::fs::read_to_string(dir.join("order.txt"))
             .unwrap()
@@ -2671,7 +2671,7 @@ fn storage_page() {
     a.st.focus = Some("use");
     key(&mut a, &fonts, Key::Enter);
     assert_eq!(a.screen, Screen::Storage);
-    assert!(matches!(a.model.ask, Some(super::model::Dialog::MoveLocation(crate::platform::dirs::Location::Screenshots, _))));
+    assert!(matches!(a.model.ask, Some(super::model::Dialog::MoveLocation(ob_core::platform::dirs::Location::Screenshots, _))));
     assert_eq!(focus(&a), "loc_copy");
     a.st.focus = Some("loc_empty");
     key(&mut a, &fonts, Key::Enter);
@@ -2695,9 +2695,10 @@ fn storage_page() {
 /// checked and deletes nothing.
 #[test]
 fn locations_file_round_trip_and_copy() {
-    use crate::platform::dirs::{self, Location};
-    let dir = std::env::temp_dir().join(format!("ob-locations-{}", crate::unique_tag()));
-    crate::frontend::profiles::sandbox::enter(&dir);
+    use ob_core::platform::dirs;
+    use ob_core::platform::dirs::Location;
+    let dir = std::env::temp_dir().join(format!("ob-locations-{}", ob_core::unique_tag()));
+    ob_menus::frontend::profiles::sandbox::enter(&dir);
     let shots = dir.join("pictures");
     let maps = dir.join("maps-elsewhere");
     assert_eq!(dirs::screenshots(), dirs::app().join("Screenshots"));
@@ -2705,7 +2706,7 @@ fn locations_file_round_trip_and_copy() {
     dirs::set_location(Location::Maps, Some(&maps)).unwrap();
     assert!(dirs::locations_file().starts_with(&dir));
     assert_eq!(dirs::screenshots(), shots);
-    assert_eq!(crate::tools::map::store::maps_dir(), maps);
+    assert_eq!(ob_map::tools::map::store::maps_dir(), maps);
     let text = std::fs::read_to_string(dirs::locations_file()).unwrap();
     assert_eq!(dirs::parse_locations(&text), [(Location::Screenshots, shots.clone()), (Location::Maps, maps.clone())]);
     dirs::set_location(Location::Screenshots, None).unwrap();
@@ -2956,7 +2957,7 @@ fn mods_page_starts_the_map_editor() {
 #[test]
 fn the_map_editor_starts_with_the_mod_and_the_game_folder() {
     use super::model::{Env, RealEnv};
-    let dir = std::env::temp_dir().join(format!("ob-launcher-editor-{}", crate::unique_tag()));
+    let dir = std::env::temp_dir().join(format!("ob-launcher-editor-{}", ob_core::unique_tag()));
     std::fs::create_dir_all(&dir).unwrap();
     let exe = dir.join("overbright-editor");
     crate::testkit::write_script(&exe, "#!/bin/sh\necho \"$* root=$NFSU2_ROOT\" > \"$(dirname \"$0\")/args\"\n");
@@ -2991,7 +2992,7 @@ fn the_map_editor_starts_with_the_mod_and_the_game_folder() {
 fn portable_off_keeps_the_home_settings_byte_identical() {
     let fonts = Fonts::new();
     let env = FakeEnv;
-    let dir = std::env::temp_dir().join(format!("ob-portable-off-{}", crate::unique_tag()));
+    let dir = std::env::temp_dir().join(format!("ob-portable-off-{}", ob_core::unique_tag()));
     let prog = dir.join("Games/overbright");
     let data = prog.join("data");
     let share = dir.join("home/.local/share");
@@ -3067,7 +3068,7 @@ fn portable_off_keeps_the_home_settings_byte_identical() {
 #[test]
 fn check_screen_lists_the_movies() {
     use super::model::{Verdict, check_result, fake_assets};
-    use crate::qol::setup;
+    use ob_assets::qol::setup;
     let fonts = Fonts::new();
     let env = FakeEnv;
     let root = FakeEnv::root();
@@ -3212,10 +3213,10 @@ fn check_summary_release_and_text() {
     for f in ["GLOBAL/GlobalB.lzc", "FRONTEND/FrontB.lzc", "LANGUAGES/Korean.bin"] {
         std::fs::write(dir.join(f), b"").unwrap();
     }
-    let c = crate::qol::setup::Check {
+    let c = ob_assets::qol::setup::Check {
         missing: vec!["LANGUAGES/English.bin".into()],
         different: Vec::new(),
-        assets: Some(crate::game_assets::scan(&dir)),
+        assets: Some(ob_assets::game_assets::scan(&dir)),
         ..Default::default()
     };
     let r = super::model::check_result(&dir, &c, None);
@@ -3247,7 +3248,7 @@ fn check_without_the_music_says_so() {
     // The file check finds it in a folder without the archive.
     let dir = std::env::temp_dir().join(format!("ob-check-music-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let c = crate::qol::setup::check(&dir, false);
+    let c = ob_assets::qol::setup::check(&dir, false);
     assert!(c.music.is_none(), "a folder that is not a game: its missing files say it");
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -3449,9 +3450,9 @@ fn the_crash_report_window_after_studio() {
     use ob_core::studio_run::{Held, Note, take_bad_exits};
     let fonts = Fonts::new();
     let env = FakeEnv;
-    let dir = std::env::temp_dir().join(format!("ob-studio-crash-{}", crate::unique_tag()));
-    crate::platform::dirs::set_thread_data_home(dir.clone());
-    let (runs, logs) = (dir.join("runs"), crate::platform::dirs::logs());
+    let dir = std::env::temp_dir().join(format!("ob-studio-crash-{}", ob_core::unique_tag()));
+    ob_core::platform::dirs::set_thread_data_home(dir.clone());
+    let (runs, logs) = (dir.join("runs"), ob_core::platform::dirs::logs());
     std::fs::create_dir_all(&logs).unwrap();
     let home = format!("/{}/{}", "home", "janedoe");
     let note = |log: &str| Note {
@@ -3795,7 +3796,7 @@ fn mods_page_opens_a_mod_in_studio() {
 #[test]
 fn studio_starts_with_the_mod_and_the_game_folder() {
     use super::model::{Env, RealEnv};
-    let dir = std::env::temp_dir().join(format!("ob-launcher-studio-{}", crate::unique_tag()));
+    let dir = std::env::temp_dir().join(format!("ob-launcher-studio-{}", ob_core::unique_tag()));
     std::fs::create_dir_all(&dir).unwrap();
     let exe = dir.join("overbright-studio");
     crate::testkit::write_script(&exe, "#!/bin/sh\necho \"$* root=$NFSU2_ROOT\" >> \"$(dirname \"$0\")/args\"\n");

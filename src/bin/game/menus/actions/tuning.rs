@@ -53,7 +53,7 @@ impl Game {
                     (0xB10A_E56F, "GenericDialog_SMALL")
                 };
                 let back = if shop {
-                    self.perf_category_menu(nfsu2::performance::CATEGORIES.len())
+                    self.perf_category_menu(ob_assets::performance::CATEGORIES.len())
                 } else {
                     self.icon_menu(MenuKind::Crib)
                 };

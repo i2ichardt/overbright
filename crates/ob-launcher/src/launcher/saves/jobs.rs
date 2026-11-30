@@ -10,7 +10,7 @@ use super::sources::{self, Source};
 use super::store::{self, Backup, How, Paths, Undo};
 use super::summary::{self, CarNames, Summary};
 use super::{Plan, export};
-use crate::launcher::ui::Mark;
+use ob_look::lamp::Mark;
 
 /// The covers' pictures shown per profile (the newest first).
 pub const THUMBS_SHOWN: usize = 4;
@@ -131,14 +131,14 @@ pub fn rows(ctx: &Ctx) -> (Vec<Row>, Vec<Backup>) {
         .map(|s| {
             let mut newest: Vec<&summary::Cover> = s.covers.iter().collect();
             newest.sort_by_key(|c| {
-                std::cmp::Reverse(store::mtime(&crate::frontend::profiles::find_in(&ctx.paths.profiles, &c.name)))
+                std::cmp::Reverse(store::mtime(&ob_menus::frontend::profiles::find_in(&ctx.paths.profiles, &c.name)))
             });
             let thumbs = newest
                 .iter()
                 .take(THUMBS_SHOWN)
                 .map(|c| CoverPic {
                     caption: CoverPic::caption_of(c),
-                    rgba: ctx.thumb(&crate::frontend::profiles::find_in(&ctx.paths.profiles, &c.name)),
+                    rgba: ctx.thumb(&ob_menus::frontend::profiles::find_in(&ctx.paths.profiles, &c.name)),
                     missing: "Can't be read".into(),
                 })
                 .collect();
@@ -195,7 +195,7 @@ pub fn run(ctx: &Ctx, job: Job) -> Done {
             Err(e) => err(lines, &name, e),
         },
         Job::BackupAll => {
-            let names = crate::frontend::profiles::list_in(&p.profiles);
+            let names = ob_menus::frontend::profiles::list_in(&p.profiles);
             let failed: Vec<String> = names
                 .iter()
                 .filter_map(|n| store::snapshot(p, n, store::Why::Manual).err().map(|e| format!("{n}: {e}")))

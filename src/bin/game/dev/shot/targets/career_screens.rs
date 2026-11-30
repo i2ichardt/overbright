@@ -38,7 +38,7 @@ pub(super) fn crib(game: &mut Game, _cx: &ShotCtx) -> Result<Mode> {
 pub(super) fn crib_tour(game: &mut Game, _cx: &ShotCtx) -> Result<Mode> {
     let mode = game.icon_menu(MenuKind::Crib);
     game.mode = mode;
-    let mut view = nfsu2::garage::View::new(0);
+    let mut view = ob_sim::garage::View::new(0);
     let mut t = -310.0;
     while t < -1.0 {
         view.tick(t, 1.0 / 60.0, false);
@@ -77,8 +77,8 @@ pub(super) fn crib_exit(game: &mut Game, cx: &ShotCtx) -> Result<Mode> {
         })?;
     }
     let d = game.sim.drive.as_mut().context("free roam")?;
-    game.render.world = Some(WorldRenderer::new(&gpu, &d.world, format, &nfsu2::render::RenderOptions::in_force()));
-    game.render.cars.set(&d.car_id, CarRenderer::new(&gpu, &d.car, format, &nfsu2::render::RenderOptions::in_force()));
+    game.render.world = Some(WorldRenderer::new(&gpu, &d.world, format, &ob_render::render::RenderOptions::in_force()));
+    game.render.cars.set(&d.car_id, CarRenderer::new(&gpu, &d.car, format, &ob_render::render::RenderOptions::in_force()));
     Ok(std::mem::replace(&mut game.mode, Mode::Explore))
 }
 
@@ -144,7 +144,7 @@ pub(super) fn rewards(game: &mut Game, cx: &ShotCtx) -> Result<Mode> {
             let file = profiles::cover_name(&name, false, game.cover_number(i, false));
             let bytes =
                 std::env::var_os("NFSU2_SHOT_COVER_FILE").and_then(|f| std::fs::read(f).ok()).unwrap_or_else(|| {
-                    nfsu2::formats::native_save::picture(&[90, 140, 200, 255].repeat(320 * 432), 320, 432)
+                    ob_formats::formats::native_save::picture(&[90, 140, 200, 255].repeat(320 * 432), 320, 432)
                 });
             profiles::write_cover(&file, &bytes)?;
             game.mode = game.open_cover(i, false);

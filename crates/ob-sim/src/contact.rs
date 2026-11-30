@@ -11,7 +11,7 @@
 //! afresh. At most 20 contacts a frame (0x802080) and two per polygon
 //! (0x802084).
 //!
-//! The distance query is the game's own ([`crate::narrow`]).
+//! The distance query is the game's own ([`ob_assets::narrow`]).
 
 use glam::Vec3;
 
@@ -28,14 +28,14 @@ pub const MAX_PER_POLYGON: usize = 2;
 /// then by steps growing 0.01 a try while under 0.1, the vertical part held
 /// to ±0.15 m, until the two no longer overlap; at most 20 tries. `at`:
 /// the hull body's position (the pair's dirty test, narrow::distance_at);
-/// `side`: the hull's support side ([`crate::narrow::Side`]).
+/// `side`: the hull's support side ([`ob_assets::narrow::Side`]).
 pub fn push_out(
     hull: &[Vec3],
     polygon: &[Vec3],
     at: Vec3,
     normal: Vec3,
-    side: crate::narrow::Side,
-    cache: &mut Option<crate::narrow::PairCache>,
+    side: ob_assets::narrow::Side,
+    cache: &mut Option<ob_assets::narrow::PairCache>,
 ) -> Vec3 {
     let (mut distance_out, mut step) = (0.0f32, 0.005f32);
     let mut offset = Vec3::ZERO;
@@ -47,7 +47,7 @@ pub fn push_out(
         offset = normal * distance_out;
         offset.z = offset.z.clamp(-0.15, 0.15);
         let moved: Vec<Vec3> = hull.iter().map(|p| *p + offset).collect();
-        if crate::narrow::distance_at(&moved, polygon, at + offset, Vec3::ZERO, [side, crate::narrow::Side::NONE], cache).0 > OVERLAP {
+        if ob_assets::narrow::distance_at(&moved, polygon, at + offset, Vec3::ZERO, [side, ob_assets::narrow::Side::NONE], cache).0 > OVERLAP {
             break;
         }
     }

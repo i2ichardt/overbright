@@ -4,7 +4,7 @@
 //! the native update cadence (one car update per 1/60 s world update).
 use super::*;
 
-fn count(fx: &Effects, world: &nfsu2::world::World, prefix: &str) -> usize {
+fn count(fx: &Effects, world: &ob_assets::world::World, prefix: &str) -> usize {
     fx.system
         .particles
         .iter()
@@ -13,7 +13,7 @@ fn count(fx: &Effects, world: &nfsu2::world::World, prefix: &str) -> usize {
 }
 
 /// A floor face's centre of a surface (the first in the track's packs).
-fn floor_of(world: &nfsu2::world::World, surface: u8) -> Vec3 {
+fn floor_of(world: &ob_assets::world::World, surface: u8) -> Vec3 {
     let f = world.ground.faces().find(|f| f.surface == surface && !f.is_wall()).expect("a floor of the surface");
     f.vertices[..f.corners].iter().fold(Vec3::ZERO, |s, v| s + *v) / f.corners as f32
 }

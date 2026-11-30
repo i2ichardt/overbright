@@ -14,7 +14,7 @@ pub struct View {
     /// Modern Lighting on (the lamps' physical falloff).
     pub modern: bool,
     /// The cars' underglows as lights in the smoke (car matrix,
-    /// linear R, G, B 0..1 × the neon's alpha: [`crate::shadow::neon_rgb`]).
+    /// linear R, G, B 0..1 × the neon's alpha: [`ob_assets::shadow::neon_rgb`]).
     pub neons: Vec<(Mat4, Vec3)>,
     /// The main view's native fog (FogValue x, y, z; colour), None
     /// with the fog off.
@@ -61,7 +61,7 @@ impl Cinematic {
         gpu: &Gpu,
         on: bool,
         library: &Library,
-        textures: &std::collections::HashMap<u32, crate::formats::texture::Texture>,
+        textures: &std::collections::HashMap<u32, ob_formats::formats::texture::Texture>,
         targets: &[(wgpu::TextureFormat, u32, u32)],
     ) {
         if !on {
@@ -84,8 +84,8 @@ impl Cinematic {
         encoder: &mut wgpu::CommandEncoder,
         on: bool,
         library: &Library,
-        palettes: &[crate::particles::Cubic],
-        textures: &std::collections::HashMap<u32, crate::formats::texture::Texture>,
+        palettes: &[ob_assets::particles::Cubic],
+        textures: &std::collections::HashMap<u32, ob_formats::formats::texture::Texture>,
         view: &View,
     ) -> bool {
         self.prepared = false;

@@ -2,7 +2,7 @@ use super::Session;
 use crate::sim::race::ShopRun;
 use crate::{debug_env, scene_mover_step};
 use glam::Vec3;
-use nfsu2::chase::{ChaseCamera, VIEW_ORDER};
+use ob_sim::chase::{ChaseCamera, VIEW_ORDER};
 
 /// A shop scene's frame in the tick: it ran on (`Ran`), or it
 /// reached its end, which the flow acts on (`Ended`: the drive-in opens
@@ -39,7 +39,7 @@ impl Session<'_> {
         let d = self.drive.as_mut()?;
         let sample = d.state.begin_world_update(dt);
         let previous_frame = run.frame;
-        run.frame += dt * nfsu2::shop_scene::FPS;
+        run.frame += dt * ob_assets::world::SCENE_FPS;
         let mut told = false;
         while let Some(e) = run.scene.doors.get(run.events).filter(|e| e.time <= run.frame) {
             d.world.door_message(run.key, e.position, e.duration);
@@ -66,12 +66,12 @@ impl Session<'_> {
         // The Enter skip's seek (NIS_SeekTo 0x43AF80 re-places the scene
         // cars, as `scene_cars` does for a race start) stands the car at
         // the scene's end.
-        let ending = matches!(run.scene.kind, nfsu2::shop_scene::SceneKind::Ending(_));
+        let ending = matches!(run.scene.kind, ob_sim::shop_scene::SceneKind::Ending(_));
         if dt == 0.0 && run.frame >= run.scene.length && !ending {
             let (p, q) = run.scene.car_at(run.car_slot, run.scene.length);
             let at = run.origin.transform_point3(p);
             let forward = run.origin.transform_vector3(q * Vec3::X);
-            let placed = nfsu2::drive::CarState::placed(
+            let placed = ob_sim::drive::CarState::placed(
                 &d.car.car_type,
                 &d.world,
                 Vec3::new(at.x, at.y, d.world.grid_height(at)),
@@ -126,7 +126,7 @@ impl Session<'_> {
         // screens (**observed** under Wine: a minute on, the player's NIS
         // id +0x234 still names it and the camera stays on the car; what
         // the scene does at its end is **not traced**).
-        if run.frame < run.scene.length || matches!(run.scene.kind, nfsu2::shop_scene::SceneKind::Ending(_)) {
+        if run.frame < run.scene.length || matches!(run.scene.kind, ob_sim::shop_scene::SceneKind::Ending(_)) {
             run.frame = run.frame.min(run.scene.length);
             *self.scene = Some(run);
             return Some(SceneTick::Ran);
@@ -160,7 +160,7 @@ impl Session<'_> {
     pub(super) fn ending_scene(&mut self, dt: f32, camera: u8) -> Option<SceneTick> {
         // The race's ending scene plays on behind the post-race
         // screens.
-        if self.scene.as_ref().is_some_and(|r| matches!(r.scene.kind, nfsu2::shop_scene::SceneKind::Ending(_))) {
+        if self.scene.as_ref().is_some_and(|r| matches!(r.scene.kind, ob_sim::shop_scene::SceneKind::Ending(_))) {
             let tick = self.scene_frame(dt, camera);
             // The characters play on past the scene's length
             // (their loop flags; under Wine the crowd still moves

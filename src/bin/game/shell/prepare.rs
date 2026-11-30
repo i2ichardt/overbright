@@ -15,7 +15,7 @@
 //! * the first career race's region the same way, when it is another;
 //! * the current profile's car (with a profile).
 //!
-//! Progress goes to stdout as `key=value` lines (`nfsu2::launch::prepare`
+//! Progress goes to stdout as `key=value` lines (`ob_menus::launch::prepare`
 //! reads them): `prepare=1`, then `step=<n>/<of> <what>` as each step
 //! starts, `ok=1` at the end (`error=…`, `ok=0` and exit code 1
 //! otherwise). The last step writes the stamp the probe reads
@@ -39,7 +39,7 @@ fn step(n: usize) {
 /// folder, written when the window is made), else the first of the
 /// window's preference order (what a surface offers nearly everywhere).
 fn window_format() -> wgpu::TextureFormat {
-    nfsu2::render::display::recorded_window_format().unwrap_or(nfsu2::render::display::SDR_FORMAT_ORDER[0])
+    ob_render::render::display::recorded_window_format().unwrap_or(ob_render::render::display::SDR_FORMAT_ORDER[0])
 }
 
 pub(crate) fn run(game: &mut Game) -> Result<()> {
@@ -50,12 +50,12 @@ pub(crate) fn run(game: &mut Game) -> Result<()> {
     println!("adapter={} ({:?})", info.name, info.backend);
     println!("pipeline_cache={}", if gpu.has_pipeline_cache() { 1 } else { 0 });
     let format = window_format();
-    let opts = nfsu2::render::RenderOptions::in_force();
-    let samples = nfsu2::render::display::drive_msaa_samples(&game.settings.custom, &gpu, &opts);
+    let opts = ob_render::render::RenderOptions::in_force();
+    let samples = ob_render::render::display::drive_msaa_samples(&game.settings.custom, &gpu, &opts);
     let mirror = game.settings.rearview && game.settings.players[0].camera <= 1;
-    let front = nfsu2::render::display::front_msaa_samples(&game.settings.custom, &gpu, &opts);
-    let set = nfsu2::render::enh::warm::ProgramSet::new(&opts, format, samples, mirror, game.settings.enh.photo_mode, front);
-    let built = nfsu2::render::pipelines_built();
+    let front = ob_render::render::display::front_msaa_samples(&game.settings.custom, &gpu, &opts);
+    let set = ob_render::render::enh::warm::ProgramSet::new(&opts, format, samples, mirror, game.settings.enh.photo_mode, front);
+    let built = ob_render::render::pipelines_built();
 
     step(1);
     // The programs on a thread of their own, the city beside them (as the
@@ -64,7 +64,7 @@ pub(crate) fn run(game: &mut Game) -> Result<()> {
         let gpu = gpu.clone();
         std::thread::Builder::new()
             .name("programs".into())
-            .spawn(move || nfsu2::render::enh::warm::drive_programs(&gpu, &set))
+            .spawn(move || ob_render::render::enh::warm::drive_programs(&gpu, &set))
             .context("the programs thread")?
     };
     // The window's own programs (the menus' and the HUD's 2-D renderer).
@@ -102,9 +102,9 @@ pub(crate) fn run(game: &mut Game) -> Result<()> {
     let index = gpu.queue.submit([]);
     let _ = gpu.device.poll(wgpu::PollType::Wait { submission_index: Some(index), timeout: None });
     gpu.save_pipeline_cache();
-    nfsu2::cache::flush();
-    nfsu2::render::display::write_prepared_stamp(&info, nfsu2::frontend::enh::graphics_table::program_key(&game.settings));
-    println!("pipelines={}", nfsu2::render::pipelines_built() - built);
+    ob_core::cache::flush();
+    ob_render::render::display::write_prepared_stamp(&info, ob_menus::frontend::enh::graphics_table::program_key(&game.settings));
+    println!("pipelines={}", ob_render::render::pipelines_built() - built);
     println!("ok=1");
     Ok(())
 }

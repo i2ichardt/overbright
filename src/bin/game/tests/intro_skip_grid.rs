@@ -22,7 +22,7 @@ fn run(scene_number: u8, skip: Option<f32>, hz: f32) -> Handoff {
     // set-up's and the world build's draws (with the render infos and the
     // traffic fill in the load), so the seeds that give these scenes move
     // with them (25: 0; 3: 4).
-    game.rng = nfsu2::opponents::GameRng(match scene_number {
+    game.rng = ob_core::game_rng::GameRng(match scene_number {
         3 => 4,
         25 => 0,
         _ => unreachable!(),
@@ -33,7 +33,7 @@ fn run(scene_number: u8, skip: Option<f32>, hz: f32) -> Handoff {
     let scene = game.scenes.shop.as_ref().unwrap();
     assert_eq!(
         scene.scene.kind,
-        nfsu2::shop_scene::SceneKind::Intro(scene_number),
+        ob_sim::shop_scene::SceneKind::Intro(scene_number),
         "explicit moving/stationary scene setup; unset NFSU2_INTRO_NIS"
     );
     let cut = scene.scene.marks[1] as f32;

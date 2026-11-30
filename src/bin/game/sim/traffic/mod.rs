@@ -11,17 +11,17 @@ pub(crate) struct TrafficCar {
     /// Its renderer is `RenderState.cars[id]`.
     pub(crate) id: CarId,
     pub(crate) state: CarState,
-    pub(crate) lane: Option<nfsu2::ai::traffic::TrafficLane>,
-    pub(crate) driver: nfsu2::ai::driver::AiDriver,
-    pub(crate) controls: nfsu2::drive::AiControls,
-    pub(crate) mover: Option<nfsu2::ai::traffic::TrafficMover>,
+    pub(crate) lane: Option<ob_sim::ai::traffic::TrafficLane>,
+    pub(crate) driver: ob_sim::ai::driver::AiDriver,
+    pub(crate) controls: ob_sim::drive::AiControls,
+    pub(crate) mover: Option<ob_sim::ai::traffic::TrafficMover>,
     /// The path and target speed of its last think (0x422150 hands them to
     /// the driver), kept until its next.
     pub(crate) plan: Option<(Vec<Vec3>, f32)>,
     /// Its model's rating on the skills' 0–10 scale, for the MeloMvr.
     pub(crate) rating: f32,
     /// Stopped for good (controller +0x710: 0x408DE0's stuck test or
-    /// 0x417750's dead end; `nfsu2::ai::traffic::STUCK_IMPULSE`), until
+    /// 0x417750's dead end; `ob_sim::ai::traffic::STUCK_IMPULSE`), until
     /// it is placed again.
     pub(crate) stopped: bool,
     /// Mode 4, the BeltMover, while the world under the car is not loaded
@@ -55,12 +55,12 @@ pub(crate) struct TrafficCar {
     /// (0x5F6CE0 → 0x408C40 → 0x5F46B0(0x5F4410) = mode 2): it coasts,
     /// inactive, until the world unloads (mode 4, the belt built from
     /// that path) or the placer places it again (see `traffic_stream`).
-    pub(crate) coast: Option<nfsu2::ai::traffic::TrafficLane>,
+    pub(crate) coast: Option<ob_sim::ai::traffic::TrafficLane>,
     /// Its road locator in a race (car +0x8D8; its +0x24 is the race
     /// coordinate, car +0x8FC): set at placement, then moved on each frame
     /// once the car is [`TRAFFIC_LOCATOR_STEP`] from where it was last
     /// asked.
-    pub(crate) coord: Option<nfsu2::formats::roads::Locator>,
+    pub(crate) coord: Option<ob_formats::formats::roads::Locator>,
 }
 
 impl TrafficCar {
@@ -74,7 +74,7 @@ impl TrafficCar {
 
     /// The car's race coordinate (car +0x8FC) in a race: its locator's
     /// place (+0x24); its place located on the road until it has one.
-    pub(crate) fn race_coord(&self, road: &nfsu2::formats::roads::RoadRoute) -> f32 {
+    pub(crate) fn race_coord(&self, road: &ob_formats::formats::roads::RoadRoute) -> f32 {
         self.coord.map_or_else(|| road.locate_once(self.state.position.truncate()), |c| c.along)
     }
 
@@ -90,9 +90,9 @@ impl TrafficCar {
     /// car that drove off the race road no longer keeps the node it left
     /// it by. (Past 5000 m 0x604750 asks for the car's reset, car +0x96C,
     /// not ported: no traffic lane is that far from its race road.)
-    pub(crate) fn refresh_coord(&mut self, road: &nfsu2::formats::roads::RoadRoute, updates: u64) {
+    pub(crate) fn refresh_coord(&mut self, road: &ob_formats::formats::roads::RoadRoute, updates: u64) {
         let p = self.state.position.truncate();
-        let loc = self.coord.get_or_insert_with(|| nfsu2::formats::roads::Locator {
+        let loc = self.coord.get_or_insert_with(|| ob_formats::formats::roads::Locator {
             threshold: TRAFFIC_LOCATOR_STEP,
             ..Default::default()
         });
@@ -109,11 +109,11 @@ impl TrafficCar {
     /// (0x5DA3E0); then relocated at the car's place (0x5DA340).
     pub(crate) fn place_coord(
         &mut self,
-        road: &nfsu2::formats::roads::RoadRoute,
+        road: &ob_formats::formats::roads::RoadRoute,
         point: Option<(Vec2, f32)>,
         at: Vec2,
     ) {
-        let mut loc = nfsu2::formats::roads::Locator { threshold: TRAFFIC_LOCATOR_STEP, ..Default::default() };
+        let mut loc = ob_formats::formats::roads::Locator { threshold: TRAFFIC_LOCATOR_STEP, ..Default::default() };
         match point {
             Some((p, c)) => road.locate_at(&mut loc, p, c),
             None => road.locate(&mut loc, at),
@@ -146,7 +146,7 @@ pub(crate) struct Traffic {
     /// post-load 0x5E9E90 after 0x578070 closes `BARRIERS_CAREER<stage>`);
     /// None for a race's routes.
     pub(crate) stage: Option<u32>,
-    pub(crate) routes: nfsu2::formats::ai_routes::RouteFile,
+    pub(crate) routes: ob_formats::formats::ai_routes::RouteFile,
     pub(crate) cars: Vec<TrafficCar>,
     /// The pool not yet given its models ([`Traffic::populate`]).
     pub(crate) pool: Option<PoolSetup>,
@@ -156,7 +156,7 @@ pub(crate) struct Traffic {
     /// race the race's field's generator is swapped in around the traffic's
     /// think and fill (`race_traffic`), so every traffic draw is the
     /// world's, as 0x5EA4F0 / 0x5EA510 draw on [0x890080].
-    pub(crate) field: nfsu2::drive::CarField,
+    pub(crate) field: ob_sim::drive::CarField,
     pub(crate) clock: f32,
     /// The odds a placed car goes the placer's way (track +0x108 + 4·level).
     pub(crate) with: f32,
@@ -170,10 +170,10 @@ pub(crate) struct Traffic {
     pub(crate) start: usize,
     /// The region's traffic zones (route triggers of kind 0x10) and the AI
     /// tuning's spacing rows (0x418240).
-    pub(crate) zones: Vec<nfsu2::ai::traffic::TrafficZone>,
+    pub(crate) zones: Vec<ob_sim::ai::traffic::TrafficZone>,
     pub(crate) spacing: Vec<(f32, f32)>,
     /// The intersections' state (0x34123).
-    pub(crate) crossings: nfsu2::ai::traffic::Crossings,
+    pub(crate) crossings: ob_sim::ai::traffic::Crossings,
     /// The world update counter (0x7FB724) the cars' thinks take turns by,
     /// and the time not yet counted.
     pub(crate) updates: u64,
@@ -205,29 +205,29 @@ impl Traffic {
         root: &std::path::Path,
         region: &str,
         files: (&str, &str),
-        car_types: &[nfsu2::car::CarType],
+        car_types: &[ob_assets::car::CarType],
         track: Option<&career::Track>,
-        tuning: Option<&nfsu2::ai::route::AiTuning>,
-        bounds: Option<&nfsu2::opponents::Bounds>,
+        tuning: Option<&ob_sim::ai::route::AiTuning>,
+        bounds: Option<&ob_sim::opponents::Bounds>,
         player: Vec3,
         level: usize,
         reversed: bool,
         density: u8,
     ) -> Result<Traffic> {
-        use nfsu2::ai::traffic::{Crossings, TrafficZone, dense_pool, pool_size};
-        let path = nfsu2::game_fs::path(&root, &format!("TRACKS/ROUTES{region}/{}", files.0));
-        let routes = nfsu2::formats::ai_routes::RouteFile::parse(
-            &nfsu2::game_fs::read_file(&path).with_context(|| format!("reading {}", path.display()))?,
+        use ob_sim::ai::traffic::{Crossings, TrafficZone, dense_pool, pool_size};
+        let path = ob_core::game_fs::path(&root, &format!("TRACKS/ROUTES{region}/{}", files.0));
+        let routes = ob_formats::formats::ai_routes::RouteFile::parse(
+            &ob_core::game_fs::read_file(&path).with_context(|| format!("reading {}", path.display()))?,
         );
-        let paths = nfsu2::game_fs::path(&root, &format!("TRACKS/ROUTES{region}/{}", files.1));
-        let zones = TrafficZone::parse(&nfsu2::game_fs::read_file(&paths).with_context(|| format!("reading {}", paths.display()))?);
+        let paths = ob_core::game_fs::path(&root, &format!("TRACKS/ROUTES{region}/{}", files.1));
+        let zones = TrafficZone::parse(&ob_core::game_fs::read_file(&paths).with_context(|| format!("reading {}", paths.display()))?);
         let tuning = tuning.context("no AI tuning")?;
         let spacing: Vec<(f32, f32)> = (0..9).filter_map(|r| tuning.traffic_spacing(r)).collect();
         let track = track.context("no track record")?;
         let models: Vec<usize> = car_types
             .iter()
             .enumerate()
-            .filter(|(_, t)| t.traffic && nfsu2::game_fs::is_dir(&root, &format!("CARS/{}", t.name)))
+            .filter(|(_, t)| t.traffic && ob_core::game_fs::is_dir(&root, &format!("CARS/{}", t.name)))
             .map(|(i, _)| i)
             .collect();
         anyhow::ensure!(!models.is_empty(), "no traffic car models");
@@ -245,7 +245,7 @@ impl Traffic {
             routes,
             cars: Vec::new(),
             pool: Some(pool),
-            field: nfsu2::drive::CarField::new(traffic_seed()),
+            field: ob_sim::drive::CarField::new(traffic_seed()),
             clock: 0.0,
             with,
             level,
@@ -271,10 +271,10 @@ impl Traffic {
     pub(crate) fn populate(
         &mut self,
         root: &std::path::Path,
-        car_types: &[nfsu2::car::CarType],
-        rng: &mut nfsu2::opponents::GameRng,
+        car_types: &[ob_assets::car::CarType],
+        rng: &mut ob_core::game_rng::GameRng,
     ) -> Result<()> {
-        use nfsu2::ai::traffic::{TRAFFIC_THROTTLE_CAP, assign_models};
+        use ob_sim::ai::traffic::{TRAFFIC_THROTTLE_CAP, assign_models};
         let Some(pool) = self.pool.take() else { return Ok(()) };
         let mut picks = assign_models(&pool.caps, pool.size, rng);
         // `TRAFFIC_MODEL=<name>` (a debugging knob for the shots, not the
@@ -302,11 +302,11 @@ impl Traffic {
             // The CarDriver's throttle cap +0x22C (0x425B44): the
             // difficulty's 0x783A28 entry for a racer (controller class 2),
             // 1 for any other, so 1 for traffic (class 3).
-            let driver = nfsu2::ai::driver::AiDriver::new(h, car.car_type.suv, TRAFFIC_THROTTLE_CAP);
+            let driver = ob_sim::ai::driver::AiDriver::new(h, car.car_type.suv, TRAFFIC_THROTTLE_CAP);
             // The MeloMvr's skill grip reads the car's rating on the
             // skills' 0–10 scale (0x5B69A0(1, −1) on car +0x10).
             let rating = pool.bounds.map_or(0.0, |b| b.scale(h.performance_rating));
-            let accel = std::sync::Arc::new(nfsu2::handling::acceleration(h));
+            let accel = std::sync::Arc::new(ob_assets::handling::acceleration(h));
             self.cars.push(TrafficCar {
                 car,
                 id: CarId::new(),
@@ -345,7 +345,7 @@ pub(crate) struct PoolSetup {
     models: Vec<usize>,
     caps: Vec<i8>,
     size: usize,
-    bounds: Option<nfsu2::opponents::Bounds>,
+    bounds: Option<ob_sim::opponents::Bounds>,
 }
 
 /// `NFSU2_TRAFFIC_SEED=<n>` (a harness knob, not the game's: the parity

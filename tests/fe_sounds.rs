@@ -1,8 +1,9 @@
 //! Sound round 7: the FE sound each traced screen handler plays, by
 //! screen, key and state (docs/formats.md, "Sound round 7").
 
-use nfsu2::audio::fe_rules::{self as r, MailboxState, RowClass, WorldMapState};
-use nfsu2::frontend::screens::Key;
+use ob_audio::audio::fe_rules as r;
+use ob_audio::audio::fe_rules::{MailboxState, RowClass, WorldMapState};
+use ob_core::input::Key;
 
 #[test]
 fn screen_key_state_table() {
@@ -92,7 +93,7 @@ fn screen_key_state_table() {
 /// notification path and the screens it alone sounds.
 #[test]
 fn round8_screen_key_state_table() {
-    use nfsu2::audio::fe_rules::{BrowserState, InGameMapState, LotState, PaintState, QuietScreen as Q};
+    use ob_audio::audio::fe_rules::{BrowserState, InGameMapState, LotState, PaintState, QuietScreen as Q};
     let lot = |first, last| LotState { first, last };
     let map = |gps, changed, focused| InGameMapState { gps, changed, focused };
     let strip = |first, last| PaintState { in_slot: false, first, last, swatches: true, finish_cycles: true };

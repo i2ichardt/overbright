@@ -31,11 +31,13 @@ use glam::Vec3;
 
 use super::state::{EditorState, Level};
 use crate::studio::words;
-use crate::tools::map::link::{self, Aim, Op};
-use crate::tools::map::{CustomRace, MapMod, store};
+use ob_map::tools::map::link;
+use ob_map::tools::map::link::{Aim, Op};
+use ob_map::tools::map::format::{CustomRace, MapMod};
+use ob_map::tools::map::store;
 
 /// The result file's name in the mod's `.editor/` folder.
-pub const RESULT_FILE: &str = crate::tools::map::store::TEST_RESULT;
+pub const RESULT_FILE: &str = ob_map::tools::map::store::TEST_RESULT;
 
 /// What the game is asked to do.
 #[derive(Clone, Debug, PartialEq)]
@@ -49,7 +51,7 @@ pub enum Target {
 /// The game's executable beside the editor's (`game`, `game.exe`);
 /// `OB_GAME_EXE` names another (tests).
 pub fn game_exe() -> PathBuf {
-    crate::platform::dirs::game_exe()
+    ob_core::platform::dirs::game_exe()
 }
 
 fn exe_id() -> egui::Id {
@@ -782,8 +784,8 @@ fn set_link(ctx: &egui::Context, words: Option<String>) {
 /// camera's way.
 pub fn drive_spot(s: &EditorState) -> Target {
     let (eye, f) = (s.camera.position, s.camera.forward());
-    let at = crate::tools::map::edit::ray_ground(&s.session.world, eye, f, 300.0)
-        .or_else(|| crate::tools::map::edit::ray_ground(&s.session.world, eye, -Vec3::Z, 1500.0))
+    let at = ob_assets::tools::map::edit::ray_ground(&s.session.world, eye, f, 300.0)
+        .or_else(|| ob_assets::tools::map::edit::ray_ground(&s.session.world, eye, -Vec3::Z, 1500.0))
         .unwrap_or(eye);
     let heading = if f.truncate().length() > 1e-3 { f.y.atan2(f.x).to_degrees() } else { 0.0 };
     Target::At(clear_of_added_props(s, at), heading)
@@ -823,7 +825,7 @@ pub fn clear_of_added_props(s: &EditorState, at: Vec3) -> Vec3 {
     if !moved {
         return at;
     }
-    let z = crate::tools::map::edit::ray_ground(w, xy.extend(at.z + 50.0), -Vec3::Z, 400.0).map_or(at.z, |g| g.z);
+    let z = ob_assets::tools::map::edit::ray_ground(w, xy.extend(at.z + 50.0), -Vec3::Z, 400.0).map_or(at.z, |g| g.z);
     xy.extend(z)
 }
 
@@ -876,7 +878,7 @@ impl super::app::Overlay for SpawnMarker {
 mod tests {
     use super::*;
     use super::super::state::Panel;
-    use crate::tools::map::{MapMod, RaceKind};
+    use ob_map::tools::map::format::{MapMod, RaceKind};
     use super::super::validate::Tested;
     use glam::Vec2;
 
@@ -981,8 +983,8 @@ mod tests {
             dir.join("maps"),
             "my-map",
             map,
-            crate::world::World::default(),
-            crate::draw::camera::Camera::new(Vec3::new(10.0, 20.0, 5.0), 0.0, 0.0),
+            ob_assets::world::World::default(),
+            ob_core::draw::camera::Camera::new(Vec3::new(10.0, 20.0, 5.0), 0.0, 0.0),
         )
     }
 
@@ -1105,8 +1107,8 @@ mod tests {
             maps.clone(),
             "my-map",
             map.clone(),
-            crate::world::World::default(),
-            crate::draw::camera::Camera::new(Vec3::ZERO, 0.0, 0.0),
+            ob_assets::world::World::default(),
+            ob_core::draw::camera::Camera::new(Vec3::ZERO, 0.0, 0.0),
         );
         s.session.dirty = true;
         // A blocking issue stops the test before anything is written.
@@ -1220,11 +1222,11 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_test_without_selected_props_leaves_them_out_of_one_run() {
-        use crate::tools::map::ops::PropKey as Named;
+        use ob_map::tools::map::ops::PropKey as Named;
         let scratch = crate::testkit::Scratch::new("testplay-without");
         let dir = scratch.path().to_path_buf();
         let exe = stand_in(&dir, "0.3");
-        let prop = |x: f32| crate::tools::map::PropEdit::Add {
+        let prop = |x: f32| ob_map::tools::map::format::PropEdit::Add {
             id: format!("a{x}"),
             region: "L4RA".into(),
             solid: "XO_CONE_01".into(),
@@ -1307,7 +1309,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn the_link_probes_says_reloads_and_carries_the_focus() {
-        use crate::tools::map::PropEdit;
+        use ob_map::tools::map::format::PropEdit;
         let scratch = crate::testkit::Scratch::new("testplay-probe");
         let dir = scratch.path().to_path_buf();
         let exe = stand_in(&dir, "5");
@@ -1338,13 +1340,13 @@ mod tests {
         assert_eq!(test.link_words(), GAME_CONNECTED, "answered");
         // Props moved: the game applies them to the running world, no reload.
         s.session.map.props.push(PropEdit::Delete {
-            target: crate::tools::map::PropRef { region: "L4RA".into(), section: 1, solid: "X".into(), at: Vec3::ZERO, nth: 0 },
+            target: ob_map::tools::map::format::PropRef { region: "L4RA".into(), section: 1, solid: "X".into(), at: Vec3::ZERO, nth: 0 },
         });
         test.send(&s, Op::Apply, None).unwrap();
         assert_eq!(test.link_words(), GAME_APPLYING);
         said(2);
         // A race added while the run is not that race: applied in place; the probe does not wait over it.
-        s.session.map.races.push(crate::tools::map::CustomRace::new("r2", 1, crate::tools::map::RaceKind::Sprint));
+        s.session.map.races.push(ob_map::tools::map::format::CustomRace::new("r2", 1, ob_map::tools::map::format::RaceKind::Sprint));
         test.send(&s, Op::Apply, None).unwrap();
         assert_eq!(test.link_words(), GAME_APPLYING);
         test.probe_due().unwrap();
@@ -1361,7 +1363,7 @@ mod tests {
         assert_eq!(test.link_words(), GAME_RELOADING, "a new aim");
         said(5);
         assert_eq!(test.link_words(), GAME_CONNECTED);
-        s.session.map.races.push(crate::tools::map::CustomRace::new("r3", 1, crate::tools::map::RaceKind::Sprint));
+        s.session.map.races.push(ob_map::tools::map::format::CustomRace::new("r3", 1, ob_map::tools::map::format::RaceKind::Sprint));
         s.session.map.races[1].name = "Edited".into();
         test.send(&s, Op::Apply, None).unwrap();
         assert_eq!(test.link_words(), GAME_APPLYING, "another race than the run's");

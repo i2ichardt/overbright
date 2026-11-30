@@ -42,7 +42,7 @@ pub fn publish(scene: Option<Scene>) {
 /// The in-game frame's weather from the native weather object, when a
 /// weather row is on (else None: nothing of this module runs; `on`: any
 /// weather row on, as the drawn state was stepped with).
-pub fn publish_weather(w: &crate::weather::Weather, clock: f32, on: bool) {
+pub fn publish_weather(w: &ob_sim::weather::Weather, clock: f32, on: bool) {
     publish(on.then_some(Scene {
         rain: w.amount,
         road_wet: w.road_wet,
@@ -66,7 +66,6 @@ impl Scene {
 /// Below this the film counts as dry (the native pipelines draw).
 pub const WET_MIN: f32 = 0.002;
 
-pub use crate::weather::film_step;
 
 /// The spray film a car picks up driving on a wet road: aimed at the road's
 /// wetness, scaled by speed (none below 4 m/s, full at 20 m/s), rising more
@@ -254,6 +253,7 @@ impl WetState {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ob_sim::weather::film_step;
 
     /// Wet Road Interaction without Wet Car: the spray film alone, none of the rain's.
     #[test]

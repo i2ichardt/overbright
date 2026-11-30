@@ -1,6 +1,6 @@
 //! Career events (chunk 0x34A11 records): kinds, categories, opponents.
 
-use crate::race_mode::RaceMode;
+use ob_core::race_mode::RaceMode;
 
 /// Race type, event byte +0x0F.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -143,7 +143,7 @@ pub struct Opponent {
 /// (0x7F6DA4), the alternate one (0x7F6DC0, taken when 0x570A40 returns
 /// non-zero, which it always does), the SUVs (0x7F6DDC) when the event is
 /// an SUV event. See [`crate::opponents::pick_car`].
-pub static OPPONENT_CARS: crate::exe_tables::Table<[u8; 26]> = crate::exe_tables::Table::new(|t| &t.opponent_cars);
+pub static OPPONENT_CARS: ob_formats::exe_tables::Table<[u8; 26]> = ob_formats::exe_tables::Table::new(|t| &t.opponent_cars);
 pub const OPPONENT_CARS_ALT: [u8; 26] = [
     0x1B, 0x13, 0x0F, 0x16, 0x0D, 0x0B, 0x10, 0x15, 0x02, 0x0E, 0x1E, 0x1C, 0x1A, 0x04, 0x1D, 0x03, 0x01, 0x00, 0x18,
     0x17, 0x14, 0x11, 0x0C, 0x19, 0x07, 0x06,

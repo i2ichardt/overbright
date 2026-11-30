@@ -197,6 +197,6 @@ impl Visibility {
     }
 }
 
-crate::persist!(Visibility { boundaries, lists, detail_limit });
-crate::persist!(DrivableBoundary { section, bbox_min, bbox_max, points });
-crate::persist!(VisibleSections { section, visible });
+ob_core::persist!(Visibility { boundaries, lists, detail_limit });
+ob_core::persist!(DrivableBoundary { section, bbox_min, bbox_max, points });
+ob_core::persist!(VisibleSections { section, visible });

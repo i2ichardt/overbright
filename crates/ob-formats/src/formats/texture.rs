@@ -163,7 +163,7 @@ pub struct Texture {
     /// Mip levels actually present in `data` (at least 1).
     pub mip_count: u32,
     /// All mip levels, largest first.
-    pub data: crate::cache::Bytes,
+    pub data: ob_core::cache::Bytes,
     /// 256 BGRA entries for [`PixelFormat::P8`], empty otherwise.
     pub palette: Vec<u8>,
     /// Entry byte 0x55 == 1: discard texels with alpha <= [`ALPHA_TEST_REF`].
@@ -493,10 +493,10 @@ fn decode_block(format: PixelFormat, block: &[u8]) -> [[u8; 4]; 16] {
     out
 }
 
-crate::persist!(Texture { name, hash, width, height, format, mip_count, data, palette: pod, alpha_test, blend, rendering_order, late_buckets, scroll });
-crate::persist!(Scroll { kind, speed, step, fixed });
-crate::persist_enum!(PixelFormat { Dxt1, Dxt3, Dxt5, P8, Bgra8, Rgba8 });
-crate::persist_enum!(Blend { None, Alpha, Additive, DestAlpha, DestAlphaAdditive });
+ob_core::persist!(Texture { name, hash, width, height, format, mip_count, data, palette: pod, alpha_test, blend, rendering_order, late_buckets, scroll });
+ob_core::persist!(Scroll { kind, speed, step, fixed });
+ob_core::persist_enum!(PixelFormat { Dxt1, Dxt3, Dxt5, P8, Bgra8, Rgba8 });
+ob_core::persist_enum!(Blend { None, Alpha, Additive, DestAlpha, DestAlphaAdditive });
 
 #[cfg(test)]
 mod tests {

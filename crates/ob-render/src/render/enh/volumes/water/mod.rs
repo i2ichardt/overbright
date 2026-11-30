@@ -26,7 +26,7 @@ pub mod ng;
 
 use crate::render::Gpu;
 use crate::render::camera::Camera;
-use crate::world::World;
+use ob_assets::world::World;
 use glam::{Mat4, Vec3};
 use std::collections::HashMap;
 use std::ops::Range;
@@ -68,7 +68,7 @@ pub fn kind_of(name: &str) -> Option<Kind> {
 /// Whether a mesh draws with worldreflect (mesh flag 0x40, 0x5C58B0):
 /// its water is left native.
 pub fn is_reflective(mesh_flags: u32) -> bool {
-    mesh_flags & crate::formats::solid::MESH_FLAG_REFLECTIVE != 0
+    mesh_flags & ob_formats::formats::solid::MESH_FLAG_REFLECTIVE != 0
 }
 
 /// The flip-book's base name.
@@ -673,7 +673,7 @@ fn layers(world: &World) -> Layers {
             scroll.push([0.0; 4]);
         }
     };
-    let base = crate::formats::hash::bin_hash(FLIPBOOK);
+    let base = ob_formats::formats::hash::bin_hash(FLIPBOOK);
     let (fps, frames) = match world.texture_animations.get(&base) {
         Some(a) if !a.frames.is_empty() => {
             for &h in a.frames.iter().take(MAX_LAYERS - SINGLES.len()) {
@@ -687,7 +687,7 @@ fn layers(world: &World) -> Layers {
         }
     };
     for name in SINGLES {
-        push(Some(crate::formats::hash::bin_hash(name)));
+        push(Some(ob_formats::formats::hash::bin_hash(name)));
     }
     Layers { data, scroll, fps, frames }
 }
@@ -1309,7 +1309,7 @@ impl Water {
     pub fn build(&mut self, gpu: &Gpu, world: &World, tier: u8) {
         let key = (world.placements.len(), world.solids.len());
         if self.built_for != Some(key) {
-            let _span = crate::prof::span("water: build");
+            let _span = ob_core::prof::span("water: build");
             self.mesh = build(world);
             self.gpu = None;
             self.hq = None;

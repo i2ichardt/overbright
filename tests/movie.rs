@@ -2,7 +2,7 @@
 //! installed Scene01 (ignored without NFSU2_ROOT).
 mod common;
 
-use nfsu2::movie::{Movie, XaChannel, decode_block, path};
+use ob_assets::movie::{Movie, XaChannel, decode_block, path};
 
 fn scene01() -> Movie {
     let root = common::game_root();
@@ -52,7 +52,7 @@ fn scene01_audio() {
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn scene01_frames() {
     let m = scene01();
-    let mut d = nfsu2::formats::vp6::Decoder::new();
+    let mut d = ob_formats::formats::vp6::Decoder::new();
     let mut hashes = Vec::new();
     for (_, c) in m.frames.iter().take(13) {
         d.decode(m.payload(c)).unwrap();

@@ -60,7 +60,7 @@ pub fn read(maps: &Path, folders: &[String], recent: &Path) -> StudioSeen {
     let held = folders
         .iter()
         .filter_map(|f| {
-            let edir = maps.join(f).join(crate::tools::map::store::EDITOR_DIR);
+            let edir = maps.join(f).join(ob_map::tools::map::store::EDITOR_DIR);
             if !held_by_another(&edir) {
                 return None;
             }
@@ -88,7 +88,7 @@ pub fn read_note(text: &str) -> Option<(String, u32, u64)> {
 
 /// The recent list's first mod folder (lines that are not a mod folder's name are skipped, as the editor does).
 pub fn first_recent(text: &str) -> Option<String> {
-    text.lines().map(str::trim).find(|l| crate::tools::map::format::valid_id(l)).map(str::to_string)
+    text.lines().map(str::trim).find(|l| ob_map::tools::map::format::valid_id(l)).map(str::to_string)
 }
 
 /// Whether another live process holds the lock in the editor folder `edir` (a lock left by a process that ended
@@ -144,7 +144,7 @@ mod tests {
     #[test]
     fn a_note_without_a_held_lock_is_not_a_holder() {
         let dir = std::env::temp_dir().join(format!("ob-studio-seen-{}", std::process::id()));
-        let edir = dir.join("drift-park").join(crate::tools::map::store::EDITOR_DIR);
+        let edir = dir.join("drift-park").join(ob_map::tools::map::store::EDITOR_DIR);
         std::fs::create_dir_all(&edir).unwrap();
         // A writer that died: its lock file and note stay, the lock is free.
         std::fs::write(edir.join(LOCK), b"").unwrap();

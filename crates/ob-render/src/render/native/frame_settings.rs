@@ -6,7 +6,7 @@
 //! temporal decision; a shot's `render_offscreen` at its start) and passed
 //! down through the frame's inputs. The renderer, the post chain and the
 //! Enhanced effects' draw halves read it from there, not from the settings
-//! store's globals (`crate::qol`, the values in force), so a value cannot
+//! store's globals (`ob_settings::qol`, the values in force), so a value cannot
 //! change within a frame, also not on a render thread. The values are the
 //! store's own: [`RenderOptions::in_force`] copies them with the same
 //! rules the store's getters apply (a ray-traced tier only while the
@@ -36,4 +36,4 @@ impl FrameSettings {
     }
 }
 
-pub use crate::qol::RenderOptions;
+pub use ob_settings::qol::RenderOptions;

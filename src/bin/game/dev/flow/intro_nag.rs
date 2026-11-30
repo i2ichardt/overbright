@@ -93,7 +93,7 @@ pub(crate) fn flow_intro_nag(game: &mut Game) -> Result<()> {
     }
     anyhow::ensure!(game.profile.as_ref().is_some_and(|p| p.intro_races), "stage 0's races revealed");
     log(game, t as f32 / 60.0, "races revealed");
-    let car_lot_now = nfsu2::formats::hash::bin_hash("SMS_LOC_GO_TO_CAR_LOT_NOW");
+    let car_lot_now = ob_formats::formats::hash::bin_hash("SMS_LOC_GO_TO_CAR_LOT_NOW");
     for (n, event) in [dday::STAGE0_RACES[0], dday::STAGE0_RACES[1], dday::STAGE0_RACES[2]].into_iter().enumerate() {
         let n = n as u8 + 1;
         // Rachel's lines done, the SMS screens shut.

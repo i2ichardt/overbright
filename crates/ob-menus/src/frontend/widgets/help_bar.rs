@@ -1,7 +1,7 @@
 //! The PC help bar and the per-screen button masks.
 
 use crate::frontend::fe_ids;
-use crate::formats::hash::fe_hash;
+use ob_formats::formats::hash::fe_hash;
 use crate::frontend::{Assets, Quad, ScreenState, layout};
 
 /// UI_PC_Help_Bar (screen record 0x7F7EA8, factory 0x552290 sets
@@ -88,7 +88,7 @@ impl HelpCycle {
 
     /// 0x537F60 on a tick of quantised dt `dt` at `now` (ms).
     pub fn step(&mut self, dt: f32, now: f32) {
-        self.count -= crate::game_clock::countdown_step(dt);
+        self.count -= ob_core::game_clock::countdown_step(dt);
         if self.count <= 0 {
             self.cash = !self.cash;
             self.since = now;
@@ -375,7 +375,7 @@ pub fn help_labels_in(mask: u32, dyno: bool, vinyl_layer: bool) -> Vec<u32> {
 #[cfg(test)]
 mod real_time_clock_tests {
     use super::HelpCycle;
-    use crate::frame_clock::{RACE, TickClock, UNITS};
+    use ob_core::frame_clock::{RACE, TickClock, UNITS};
 
     /// 0x537F60 counts +0x48 down by `_ftol(dt × 4000)` (66, 64, 68
     /// a RACE tick) and switches when it reaches 0 or less, the name for

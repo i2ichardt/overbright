@@ -47,21 +47,21 @@ impl Game {
         // frame's ticks; here only the rest of the wait (under a
         // millisecond, or all of it on a frame the event loop did not
         // wait for).
-        let low_latency = nfsu2::extras::low_latency();
+        let low_latency = ob_settings::extras::low_latency();
         let limiter = self.pacing.wait_began.take().unwrap_or_else(Instant::now);
         let (due, period) = match self.pacing.due.take() {
             Some(d) => d,
             None => self.frame_due(),
         };
         if let Some(due) = due {
-            nfsu2::render::display::wait_until(due);
+            ob_core::frame_clock::wait_until(due);
         }
         let epoch = self.pacing.started;
         let secs = |t: Instant| (t - epoch).as_secs_f64();
         let now_t = Instant::now();
         // The frame's work starts: the reader ahead gives way to a frame
         // that runs long (docs/developing/read-ahead.md).
-        nfsu2::cache::read_ahead::frame_started();
+        ob_core::cache::read_ahead::frame_started();
         let capped = (now_t - limiter).as_secs_f32();
         let elapsed = now_t - self.pacing.last;
         let interval = elapsed.as_secs_f32();
@@ -80,10 +80,10 @@ impl Game {
         let busy = now_t.elapsed().as_secs_f32();
         // The diagnostics (docs/troubleshooting.md): the watchdog's
         // heartbeat, and a long frame as an event.
-        nfsu2::diag::events::frame_drawn();
+        ob_core::diag::events::frame_drawn();
         if interval >= STALL_EVENT_S {
-            nfsu2::diag::events::record(
-                nfsu2::diag::events::Kind::Stall,
+            ob_core::diag::events::record(
+                ob_core::diag::events::Kind::Stall,
                 format!("frame took {:.0} ms (its own work {:.0} ms)", interval * 1000.0, busy * 1000.0),
             );
         }
@@ -113,7 +113,7 @@ impl Game {
                     // to a sleep before the input (`latency::pipeline`'s
                     // JustInTime).
                     let blocked = (got - ready) + (acq.1 - acq.0);
-                    self.pacing.pacer.record(nfsu2::latency::FrameTimes {
+                    self.pacing.pacer.record(ob_sim::latency::FrameTimes {
                         input: secs(now_t),
                         ready: secs(ready),
                         got: secs(ready + blocked),
@@ -122,7 +122,7 @@ impl Game {
                 } else {
                     let ((ready, got), other) = if set.1 - set.0 > acq.1 - acq.0 { (set, acq) } else { (acq, set) };
                     let present = secs(end) - (other.1 - other.0).as_secs_f64();
-                    self.pacing.pacer.record(nfsu2::latency::FrameTimes {
+                    self.pacing.pacer.record(ob_sim::latency::FrameTimes {
                         input: secs(now_t),
                         ready: secs(ready),
                         got: secs(got),
@@ -158,7 +158,7 @@ impl Game {
         stepped: f32,
         probes_in_ticks: f32,
         busy: f32,
-    ) -> nfsu2::overlay::stats::FrameRecord {
+    ) -> ob_menus::overlay::stats::FrameRecord {
         let streak_exact = self.streak_in_use().then_some(!self.render.streak.cheap_frame);
         let s = &self.render.streak;
         let (settles, acquire) = self.platform.window.as_ref().map_or((0.0, 0.0), |w| {
@@ -168,7 +168,7 @@ impl Game {
         let sim = (stepped - probes_in_ticks).max(0.0);
         let probe_time = (s.probe_wall - s.probe_settle).max(0.0);
         let wait = settles + acquire;
-        nfsu2::overlay::stats::FrameRecord {
+        ob_menus::overlay::stats::FrameRecord {
             interval,
             cap: capped,
             sim,
@@ -245,7 +245,7 @@ impl Game {
     /// have no focus to lose).
     pub(crate) fn background_pause(&mut self) -> bool {
         let away = !self.pacing.focused || self.pacing.occluded;
-        let pause = away && nfsu2::extras::background() == nfsu2::extras::BACKGROUND_PAUSE;
+        let pause = away && ob_settings::extras::background() == ob_settings::extras::BACKGROUND_PAUSE;
         if pause != self.pacing.background_paused {
             self.pacing.background_paused = pause;
             if let Some(a) = self.audio.as_ref() {
@@ -256,8 +256,8 @@ impl Game {
             } else {
                 self.pacing.last = Instant::now();
             }
-            nfsu2::diag::events::record(
-                nfsu2::diag::events::Kind::Window,
+            ob_core::diag::events::record(
+                ob_core::diag::events::Kind::Window,
                 if pause { "in the background: paused" } else { "in the background: resumed" },
             );
             log::info!("in the background: {}", if pause { "paused" } else { "resumed" });
@@ -275,8 +275,8 @@ impl Game {
     /// from `about_to_wait` (kept in `Pacing::due` until the frame) or by
     /// the frame itself.
     pub(crate) fn frame_due(&mut self) -> (Option<Instant>, Option<std::time::Duration>) {
-        let low_latency = nfsu2::extras::low_latency();
-        let mut period = nfsu2::render::display::frame_period(false);
+        let low_latency = ob_settings::extras::low_latency();
+        let mut period = ob_render::render::display::frame_period(false);
         // Power Saving (opt-in; Off, the default, adds nothing): the
         // background / menu / battery cap, the longer of it and the above.
         if let Some(cap) = self.power_cap() {
@@ -292,7 +292,7 @@ impl Game {
                 matches!(w.config.present_mode, wgpu::PresentMode::Fifo | wgpu::PresentMode::FifoRelaxed)
             });
             let refresh = self.pacing.refresh_hz.filter(|&hz| hz > 1.0).map(|hz| 1.0 / hz);
-            self.pacing.pacer.set_period(nfsu2::latency::Pacer::for_present(vsync, refresh));
+            self.pacing.pacer.set_period(ob_sim::latency::Pacer::for_present(vsync, refresh));
             let from = due.map_or_else(Instant::now, |d| d.max(Instant::now()));
             let epoch = self.pacing.started;
             let at = self.pacing.pacer.due((from - epoch).as_secs_f64());
@@ -318,17 +318,17 @@ impl Game {
     }
 
     /// Power Saving's and Draw less's cap for this frame
-    /// (`nfsu2::extras::power_cap`): None with Power Saving Off and In the
+    /// (`ob_settings::extras::power_cap`): None with Power Saving Off and In the
     /// background not Draw less (no state read at all). The monitor's
     /// refresh rate and the battery are read again every few seconds.
     pub(crate) fn power_cap(&mut self) -> Option<std::time::Duration> {
-        let level = nfsu2::extras::power_saving();
-        let background = nfsu2::extras::background();
-        if level == 0 && background != nfsu2::extras::BACKGROUND_DRAW_LESS {
+        let level = ob_settings::extras::power_saving();
+        let background = ob_settings::extras::background();
+        if level == 0 && background != ob_settings::extras::BACKGROUND_DRAW_LESS {
             return None;
         }
         if self.pacing.battery.as_ref().is_none_or(|(_, at)| at.elapsed().as_secs_f32() > 5.0) {
-            let battery = level >= 2 && nfsu2::extras::on_battery();
+            let battery = level >= 2 && ob_settings::extras::on_battery();
             self.pacing.refresh_hz = self
                 .platform.window
                 .as_ref()
@@ -339,13 +339,13 @@ impl Game {
                 .or(self.pacing.refresh_hz);
             self.pacing.battery = Some((battery, Instant::now()));
         }
-        let state = nfsu2::extras::PowerState {
+        let state = ob_settings::extras::PowerState {
             foreground: self.pacing.focused && !self.pacing.occluded,
             menu: matches!(self.mode, Mode::Menu(_)),
             battery: self.pacing.battery.is_some_and(|b| b.0),
             refresh_hz: self.pacing.refresh_hz,
         };
-        nfsu2::extras::power_cap(level, background, state)
+        ob_settings::extras::power_cap(level, background, state)
     }
 
     /// The VRR cap's period (`latency::vrr_period`) while a panel is
@@ -353,7 +353,7 @@ impl Game {
     /// full screen turns VRR on).
     pub(crate) fn vrr_period(&mut self) -> Option<std::time::Duration> {
         if self.pacing.vrr.as_ref().is_none_or(|(_, at)| at.elapsed().as_secs_f32() > 2.0) {
-            let v = nfsu2::latency::vrr::probe();
+            let v = ob_sim::latency::vrr::probe();
             if self.pacing.vrr.as_ref().is_none_or(|(old, _)| *old != v) {
                 log::info!("low latency: {}", v.describe());
             }
@@ -367,7 +367,7 @@ impl Game {
             self.pacing.vrr = Some((v, Instant::now()));
         }
         let (v, _) = self.pacing.vrr.as_ref()?;
-        if v.active() { nfsu2::latency::vrr_period(self.pacing.refresh_hz) } else { None }
+        if v.active() { ob_sim::latency::vrr_period(self.pacing.refresh_hz) } else { None }
     }
 
     /// A drawn frame counted (`frame_count`, presentation only; the env
@@ -388,7 +388,7 @@ impl Game {
         }
         dev_hooks::teleport(self);
         self.audio_step_begin();
-        let span = nfsu2::prof::acc::span("tick: update");
+        let span = ob_core::prof::acc::span("tick: update");
         self.update(dt)?;
         drop(span);
         // The HUD's update on the tick, after the world update and
@@ -397,7 +397,7 @@ impl Game {
         self.overlay_update(self.now());
         // The renderers of the cars this update dropped go with them.
         self.render.sweep();
-        let span = nfsu2::prof::acc::span("tick: preload");
+        let span = ob_core::prof::acc::span("tick: preload");
         self.preload_frame();
         self.programs_frame();
         self.cars_ahead_tick();
@@ -408,11 +408,11 @@ impl Game {
         // garage's sounds go out with this tick's (docs/original/uncapped-fps.md,
         // "Front end out of the draw").
         self.fe_tick_before_sounds();
-        let span = nfsu2::prof::acc::span("tick: audio");
+        let span = ob_core::prof::acc::span("tick: audio");
         self.audio_frame(dt);
         drop(span);
         let tick_settings = self.pacing.tick_settings;
-        let span = nfsu2::prof::acc::span("tick: particles");
+        let span = ob_core::prof::acc::span("tick: particles");
         self.particle_effects(dt, &tick_settings);
         drop(span);
         // The front end's state the draw stepped before (photo

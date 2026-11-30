@@ -48,11 +48,11 @@ pub fn features(input: &Input) -> (u32, u32) {
         if o.gauges {
             lo |= 0x40;
             if input.nitrous.is_some()
-                && !matches!(input.race, crate::race::RaceMode::Drift | crate::race::RaceMode::StreetX)
+                && !matches!(input.race, ob_core::race_mode::RaceMode::Drift | ob_core::race_mode::RaceMode::StreetX)
             {
                 hi |= 0x4_0000;
             }
-            if input.race == crate::race::RaceMode::Drag {
+            if input.race == ob_core::race_mode::RaceMode::Drag {
                 lo |= fe_ids::OBJ_20000000;
             }
         }
@@ -87,17 +87,17 @@ pub fn features(input: &Input) -> (u32, u32) {
         // 0x5F33C0: no split times in a drift race; 0x5F32B0: the drift
         // readouts in a drift race, the heat bar in a drag race.
         match input.race {
-            crate::race::RaceMode::Drift => {
+            ob_core::race_mode::RaceMode::Drift => {
                 lo &= !0x80;
                 lo |= 0x8000_0000;
             }
-            crate::race::RaceMode::Drag => lo |= fe_ids::OBJ_20000000,
+            ob_core::race_mode::RaceMode::Drag => lo |= fe_ids::OBJ_20000000,
             _ => {}
         }
         // 0x600231..0x600260: the nitrous gauge for a car with a tank,
         // outside drift (0x401910) and Street X (0x401930) races.
         if input.nitrous.is_some()
-            && !matches!(input.race, crate::race::RaceMode::Drift | crate::race::RaceMode::StreetX)
+            && !matches!(input.race, ob_core::race_mode::RaceMode::Drift | ob_core::race_mode::RaceMode::StreetX)
         {
             hi |= 0x4_0000;
         }

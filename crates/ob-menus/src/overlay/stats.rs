@@ -139,7 +139,7 @@ pub struct FrameStats {
     scratch: Vec<f32>,
 }
 
-pub use crate::prof::percentile;
+use ob_core::prof::percentile;
 
 impl FrameStats {
     pub fn push(&mut self, f: FrameRecord) {
@@ -282,7 +282,7 @@ impl FrameStats {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::frame_clock::{RACE, SCENE, TickClock, UNITS};
+    use ob_core::frame_clock::{RACE, SCENE, TickClock, UNITS};
 
     fn rec(interval: f32) -> FrameRecord {
         FrameRecord { interval, ..Default::default() }

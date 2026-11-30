@@ -36,7 +36,7 @@ pub const VINYL_BRAND: u32 = 0x03E8_71F1;
 /// part kind, its icon and label), in the screen's order. A group lists
 /// the car's slot-0x40 vinyls of its kind that are unlocked (0x50F0D0,
 /// 0x52A020) and is locked without any.
-pub static VINYL_GROUPS: crate::exe_tables::Table<[(u8, u32, u32); 28]> = crate::exe_tables::Table::new(|t| &t.vinyl_groups);
+pub static VINYL_GROUPS: ob_formats::exe_tables::Table<[(u8, u32, u32); 28]> = ob_formats::exe_tables::Table::new(|t| &t.vinyl_groups);
 
 /// A vinyl group's icon (0x50E190; the layer options show the fitted
 /// vinyl's).

@@ -4,7 +4,7 @@
 
 use super::{HelpMsg, MouseCtx, help_message};
 use crate::{Game, Menu, MenuKind, Mode};
-use nfsu2::formats::hash::fe_hash;
+use ob_formats::formats::hash::fe_hash;
 
 impl Game {
     /// The help bar's hover, then a click on it: `Some` with the frame's

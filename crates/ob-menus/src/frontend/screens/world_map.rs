@@ -82,7 +82,7 @@ impl MapWidget {
     /// tick's quantised dt, `track` the screen's selected track.
     pub fn step(&mut self, real: u64, dt: f32, track: Option<u16>) {
         if let Some(at) = self.changed {
-            if crate::game_clock::real_at_least(real, at, Self::HAND_OFF) {
+            if ob_core::game_clock::real_at_least(real, at, Self::HAND_OFF) {
                 // 0x498600 with no track leaves the widget as it is.
                 if track.is_some() {
                     self.handed = track;
@@ -96,7 +96,7 @@ impl MapWidget {
             self.count = Self::ZOOM_COUNT;
         }
         if self.shown.is_some() && self.count > 0 {
-            self.count = (self.count - crate::game_clock::countdown_step(dt)).max(0);
+            self.count = (self.count - ob_core::game_clock::countdown_step(dt)).max(0);
         }
     }
 
@@ -343,7 +343,7 @@ impl WorldMap {
         // the zoomed UV window (0x4CDD40 → 0x498630).
         match view {
             Some(v) => {
-                state.image.insert(world_map::MAP, crate::formats::hash::bin_hash(&format!("TRACKMAP{}", v.track)));
+                state.image.insert(world_map::MAP, ob_formats::formats::hash::bin_hash(&format!("TRACKMAP{}", v.track)));
                 state.uv.insert(world_map::MAP, [v.uv[0].x, v.uv[0].y, v.uv[1].x, v.uv[1].y]);
                 state.shown.insert(world_map::MAP);
             }

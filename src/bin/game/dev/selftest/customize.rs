@@ -51,7 +51,7 @@ pub(crate) fn selftest_customize_extras(game: &mut Game) -> Result<()> {
     let n = game.game_data.career.milestones.iter().take(shoot + 1).filter(|m| matches!(m.kind, 1 | 3)).count();
     let file = profiles::root().join(profiles::cover_name(&name, false, n)).join(profiles::cover_name(&name, false, n));
     if let Ok(meta) = std::fs::metadata(&file) {
-        anyhow::ensure!(meta.len() as usize == nfsu2::formats::native_save::PICTURE_FILE_LEN, "the cover file's size");
+        anyhow::ensure!(meta.len() as usize == ob_formats::formats::native_save::PICTURE_FILE_LEN, "the cover file's size");
         anyhow::ensure!(!profiles::list().iter().any(|p| p.contains("Magazine")), "covers are not profiles");
         println!("cover saved: {}", file.display());
     }
@@ -62,7 +62,7 @@ pub(crate) fn selftest_customize_extras(game: &mut Game) -> Result<()> {
         let rgba = vec![200u8; 320 * 432 * 4];
         profiles::write_cover(
             &profiles::cover_name(&name, false, n),
-            &nfsu2::formats::native_save::picture(&rgba, 320, 432),
+            &ob_formats::formats::native_save::picture(&rgba, 320, 432),
         )?;
     }
     game.mode = game.covers_menu(false, 0);

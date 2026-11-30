@@ -49,7 +49,7 @@ impl TrafficLane {
         own: &Other,
         crossings: &mut Crossings,
         others: &[Other],
-        rng: &mut crate::opponents::GameRng,
+        rng: &mut ob_core::game_rng::GameRng,
     ) -> Option<(Vec<Vec3>, f32)> {
         crossings.leave(me);
         self.heading = Some(own.forward);

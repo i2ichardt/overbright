@@ -14,12 +14,12 @@ pub(crate) struct EncounterDraw {
 }
 
 impl EncounterDraw {
-    pub(crate) fn new(car_types: &[nfsu2::car::CarType], ai: &AiData, player: &Car) -> EncounterDraw {
+    pub(crate) fn new(car_types: &[ob_assets::car::CarType], ai: &AiData, player: &Car) -> EncounterDraw {
         EncounterDraw {
             player_car: car_types.iter().position(|t| t.name.eq_ignore_ascii_case(&player.car_type.name)).unwrap_or(0),
             ratings: car_types.iter().map(|t| ai.bounds.scale(t.handling.performance_rating)).collect(),
             player_rating: ai.bounds.scale(player.car_type.handling.performance_rating),
-            pool: nfsu2::opponents::car_pool(player.car_type.suv),
+            pool: ob_sim::opponents::car_pool(player.car_type.suv),
         }
     }
 
@@ -31,22 +31,22 @@ impl EncounterDraw {
     /// with the same rule.
     pub(crate) fn pick(
         &self,
-        car_types: &[nfsu2::car::CarType],
-        parts: &nfsu2::formats::parts::PartDb,
+        car_types: &[ob_assets::car::CarType],
+        parts: &ob_formats::formats::parts::PartDb,
         ai: &AiData,
         difficulty: usize,
-        rng: &mut nfsu2::opponents::GameRng,
+        rng: &mut ob_core::game_rng::GameRng,
         avoid: &[u8],
     ) -> Option<EncounterPick> {
         let rating = |c: usize| self.ratings.get(c).copied().unwrap_or(10.0);
-        let mut c = nfsu2::opponents::pick_car(rng, self.pool, self.player_car, true, self.player_rating, &rating)?;
+        let mut c = ob_sim::opponents::pick_car(rng, self.pool, self.player_car, true, self.player_rating, &rating)?;
         for _ in 0..8 {
             if !avoid.contains(&c) {
                 break;
             }
-            c = nfsu2::opponents::pick_car(rng, self.pool, self.player_car, true, self.player_rating, &rating)?;
+            c = ob_sim::opponents::pick_car(rng, self.pool, self.player_car, true, self.player_rating, &rating)?;
         }
-        let mut ride = nfsu2::ai_looks::Ride::stock(parts, &car_types[c as usize]);
+        let mut ride = ob_sim::ai_looks::Ride::stock(parts, &car_types[c as usize]);
         ride.random_paint(rng);
         ride.random_slot(rng, 0x9A, 2);
         let mut row = ai.tuning.random_row(difficulty, rng.unit(1.0));
@@ -58,7 +58,7 @@ impl EncounterDraw {
             && let Some(k) = car_types.iter().position(|t| t.name.eq_ignore_ascii_case(name))
         {
             c = k as u8;
-            ride = nfsu2::ai_looks::Ride::stock(parts, &car_types[k]);
+            ride = ob_sim::ai_looks::Ride::stock(parts, &car_types[k]);
             row = r.parse().unwrap_or(row);
         }
         // No seed of the racer's own is drawn: per racer the original
@@ -71,12 +71,12 @@ impl EncounterDraw {
     /// player's (0x5B7580, `match_to_human`; no draws), then dressed by
     /// the levels that leaves (0x6399E0(1, 1)). Returns the fitted parts.
     pub(crate) fn dress(
-        car_types: &[nfsu2::car::CarType],
-        parts: &nfsu2::formats::parts::PartDb,
-        perf: (&[nfsu2::performance::Package], &[(String, Vec<u8>)], Option<nfsu2::ai::route::HumanPerf>),
+        car_types: &[ob_assets::car::CarType],
+        parts: &ob_formats::formats::parts::PartDb,
+        perf: (&[ob_assets::performance::Package], &[(String, Vec<u8>)], Option<ob_sim::ai::route::HumanPerf>),
         ai: &AiData,
         p: &mut EncounterPick,
-        rng: &mut nfsu2::opponents::GameRng,
+        rng: &mut ob_core::game_rng::GameRng,
     ) -> std::collections::BTreeSet<u8> {
         let (packages, records, human) = perf;
         let ty = &car_types[p.0 as usize];
@@ -84,10 +84,10 @@ impl EncounterDraw {
         if let (Some(h), Some((_, rec))) =
             (human.as_ref(), records.iter().find(|(n, _)| n.eq_ignore_ascii_case(&ty.name)))
         {
-            fitted = nfsu2::ai::route::match_to_human(&ai.presets, &ai.bounds, p.0 as usize, h, rec, packages, nfsu2::race::RaceMode::FreeRoam);
+            fitted = ob_sim::ai::route::match_to_human(&ai.presets, &ai.bounds, p.0 as usize, h, rec, packages, ob_core::race_mode::RaceMode::FreeRoam);
         }
-        let mut ride = nfsu2::ai_looks::Ride { db: parts, car: ty, installed: std::mem::take(&mut p.1) };
-        ride.dress(rng, nfsu2::performance::state_levels(packages, &|id| fitted.contains(&id)));
+        let mut ride = ob_sim::ai_looks::Ride { db: parts, car: ty, installed: std::mem::take(&mut p.1) };
+        ride.dress(rng, ob_assets::performance::state_levels(packages, &|id| fitted.contains(&id)));
         p.1 = ride.installed;
         fitted
     }

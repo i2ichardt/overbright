@@ -349,7 +349,7 @@ impl Game {
     /// under Wine: "From: Lola" for a challenge, "From: Carol" for a DVD.
     pub(crate) fn sender_name(&mut self) -> String {
         let i = if self.profile.is_some() { self.rng.below(53) as usize } else { 0 };
-        nfsu2::frontend::quick_race::NAMES[i].to_string()
+        ob_menus::frontend::quick_race::NAMES[i].to_string()
     }
 
     /// The milestone dialog's Continue (0x498F00 on 0xB8A7C6CE → 0x5010E0,

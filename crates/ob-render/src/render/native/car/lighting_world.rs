@@ -3,7 +3,7 @@
 use glam::{Mat4, Vec3};
 
 use super::lighting::{CameraAxes, CarLighting, IN_GAME_RIG, RigLight, axes_lighting};
-use crate::formats::lights::{LightPack, WorldLight};
+use ob_formats::formats::lights::{LightPack, WorldLight};
 
 /// The car-lighting options a frame's cars are lit with, read once per
 /// frame: every layer of [`WorldLights::car`] is one of these, so
@@ -53,7 +53,7 @@ impl WorldLights<'_> {
     /// the four per-pixel lamps (Dynamic Lamps, replaced by Modern
     /// Lighting's, then by Next-Gen's car lights), the probes' ambient.
     pub fn car(&self, car_world: Mat4) -> CarLighting {
-        let _t = crate::prof::acc::span("cars: lighting");
+        let _t = ob_core::prof::acc::span("cars: lighting");
         let o = self.options;
         let at = car_world.w_axis.truncate();
         let mut lighting = CarLighting::compute_with(
@@ -111,11 +111,11 @@ impl CarLighting {
     /// links a section's 0x80135000 pack in as the section loads); the
     /// clone stands the camera section's visible list in for the loaded
     /// set, as the world draw does, the last one while the camera is
-    /// outside every section ([`crate::world::World::light_pack_sections`]).
+    /// outside every section ([`ob_assets::world::World::light_pack_sections`]).
     /// (Checked against an apitrace of the original at the airport start: its HarmonicCoeff is the white rig
     /// alone, without section 121's far "moon" light (40, 40, 55, radius
     /// 9999.99) that a search of every pack picks up.)
-    pub fn in_world(world: &crate::world::World, camera: &crate::render::Camera, car_world: Mat4, opts: &crate::render::RenderOptions) -> CarLighting {
+    pub fn in_world(world: &ob_assets::world::World, camera: &crate::render::Camera, car_world: Mat4, opts: &crate::render::RenderOptions) -> CarLighting {
         CarLighting::world_lights(world, camera, opts).car(car_world)
     }
 
@@ -123,7 +123,7 @@ impl CarLighting {
     /// the same for every car of a frame (the packs of the camera
     /// section's visible list): worked out once, then [`WorldLights::car`]
     /// per car gives what `in_world` gives.
-    pub fn world_lights<'a>(world: &'a crate::world::World, camera: &crate::render::Camera, opts: &crate::render::RenderOptions) -> WorldLights<'a> {
+    pub fn world_lights<'a>(world: &'a ob_assets::world::World, camera: &crate::render::Camera, opts: &crate::render::RenderOptions) -> WorldLights<'a> {
         let axes = CameraAxes::look(camera.forward(), camera.up);
         let packs: Vec<&LightPack> = {
             let loaded = world.light_pack_sections(camera.position);

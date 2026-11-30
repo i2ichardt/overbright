@@ -9,7 +9,9 @@
 
 use serde_json::{Map, Value, json};
 
-use crate::registry::{self, Command, CommandKind, Req, Ty};
+use crate::registry;
+use crate::registry::{Command, CommandKind};
+use ob_asset_format::fields::{Req, Ty};
 
 /// The arguments that name a file or folder: each must lie inside the open mod ([`super::Server::guard`]).
 pub const PATH_ARGS: &[&str] = &["file", "from", "to", "pack", "maps", "folder"];

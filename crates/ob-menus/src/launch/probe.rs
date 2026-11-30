@@ -118,8 +118,8 @@ impl Probe {
 
     /// The monitor as the game's Resolution row sees it
     /// (`display::modes_for`), if the probe found one.
-    pub fn monitor_info(&self) -> Option<crate::render::display::MonitorInfo> {
-        self.monitor.map(|(w, h, _)| crate::render::display::MonitorInfo {
+    pub fn monitor_info(&self) -> Option<ob_render::render::display::MonitorInfo> {
+        self.monitor.map(|(w, h, _)| ob_render::render::display::MonitorInfo {
             name: None,
             desktop: (w, h),
             modes: self.monitor_modes.clone(),

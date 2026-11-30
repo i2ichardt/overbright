@@ -5,9 +5,9 @@
 use super::{MouseCtx, in_box};
 use crate::{Game, Menu, Mode};
 use glam::Vec2;
-use nfsu2::formats::hash::fe_hash;
-use nfsu2::frontend::mouse as fm;
-use nfsu2::frontend::screens::Key;
+use ob_formats::formats::hash::fe_hash;
+use ob_menus::frontend::mouse as fm;
+use ob_core::input::Key;
 
 impl Game {
     // The option lists (0x52FC50 from 0x556030: UI_Options, Quick
@@ -58,7 +58,7 @@ impl Game {
             // Settings page (docs/developing/settings-page.md, clone page): a click on the
             // settings page's selected row opens a group / presses a
             // reset (Enter); the original's lists keep theirs.
-            if matches!(&self.mode, Mode::Menu(Menu::Options(o)) if o.category.visible() == nfsu2::frontend::options::PAGE_VISIBLE)
+            if matches!(&self.mode, Mode::Menu(Menu::Options(o)) if o.category.visible() == ob_menus::frontend::options::PAGE_VISIBLE)
                 && in_box(canvas, r.1, r.2)
             {
                 return self.mouse_key(Key::Accept);

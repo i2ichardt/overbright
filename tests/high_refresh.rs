@@ -2,7 +2,7 @@
 //!
 //! The original does not run at high frame rates, so the game must behave
 //! as at 30 or 60 fps whatever the display rate. The world therefore
-//! advances on a fixed cadence (`nfsu2::frame_clock::Cadence`, used by
+//! advances on a fixed cadence (`ob_core::frame_clock::Cadence`, used by
 //! `Game::redraw`): one update per 1/60 s of real time, each the original's
 //! 60 fps frame (0x57EAE0: 30, 29, 31 ticks of 1/1800 s, split by the
 //! mover 0x5B72E0 into ⌊dt / 4.4 ms⌋ + 1 sub-steps), input read once per
@@ -15,8 +15,8 @@
 mod common;
 
 use glam::Vec3;
-use nfsu2::drive::{CarState, Controls};
-use nfsu2::frame_clock::Cadence;
+use ob_sim::drive::{CarState, Controls};
+use ob_core::frame_clock::Cadence;
 
 /// The display rates every run is compared at (30 and 200 Hz
 /// added; the first is the reference), and a jitter schedule
@@ -44,7 +44,7 @@ fn interval(hz: f32, k: usize) -> f32 {
     0.004 + (x % 3601) as f32 * 1e-5
 }
 
-fn on_road(world: &nfsu2::world::World, car: &nfsu2::car::Car, start: Vec3, heading: f32) -> CarState {
+fn on_road(world: &ob_assets::world::World, car: &ob_assets::car::Car, start: Vec3, heading: f32) -> CarState {
     let w = car.car_type.wheels[0];
     let road = world.road_height_below(start).unwrap();
     CarState::new(Vec3::new(start.x, start.y, road - (w.position.z - w.radius)), heading)
@@ -53,7 +53,7 @@ fn on_road(world: &nfsu2::world::World, car: &nfsu2::car::Car, start: Vec3, head
 /// `updates` world updates on a `hz` display: the car, the world time (the
 /// race clock's sum) and the updates' count. `controls(n)` is what the
 /// input read gives at update n.
-fn run(world: &nfsu2::world::World, car: &nfsu2::car::Car, mut state: CarState, hz: f32, updates: usize, controls: &dyn Fn(usize) -> Controls) -> (CarState, f32) {
+fn run(world: &ob_assets::world::World, car: &ob_assets::car::Car, mut state: CarState, hz: f32, updates: usize, controls: &dyn Fn(usize) -> Controls) -> (CarState, f32) {
     let mut cadence = Cadence::default();
     let (mut n, mut clock, mut k) = (0, 0.0f32, 0);
     while n < updates {
@@ -71,7 +71,7 @@ fn run(world: &nfsu2::world::World, car: &nfsu2::car::Car, mut state: CarState, 
     (state, clock)
 }
 
-fn same_as_60(name: &str, world: &nfsu2::world::World, car: &nfsu2::car::Car, start: CarState, updates: usize, controls: &dyn Fn(usize) -> Controls) -> CarState {
+fn same_as_60(name: &str, world: &ob_assets::world::World, car: &ob_assets::car::Car, start: CarState, updates: usize, controls: &dyn Fn(usize) -> Controls) -> CarState {
     let (s60, c60) = run(world, car, start.clone(), 60.0, updates, controls);
     let want = format!("{s60:?}");
     for &hz in DISPLAYS[1..].iter().chain([&JITTER]) {
@@ -89,8 +89,8 @@ fn same_as_60(name: &str, world: &nfsu2::world::World, car: &nfsu2::car::Car, st
 fn driving_is_the_60_fps_drive_at_every_display_rate() {
     let root = common::game_root();
     let root = std::path::Path::new(&root);
-    let world = nfsu2::world::World::load(root, "L4RA").unwrap();
-    let car = nfsu2::car::Car::load(root, "240SX").unwrap();
+    let world = ob_assets::world::World::load(root, "L4RA").unwrap();
+    let car = ob_assets::car::Car::load(root, "240SX").unwrap();
     let start = on_road(&world, &car, Vec3::new(361.0, -462.0, 30.0), (-113.0f32).to_radians());
     same_as_60("full throttle 4 s", &world, &car, start.clone(), 240, &|_| Controls { throttle: 1.0, ..Default::default() });
     same_as_60("throttle and a turn 3 s", &world, &car, start.clone(), 180, &|_| Controls { throttle: 0.6, steer: 0.4, ..Default::default() });
@@ -98,14 +98,14 @@ fn driving_is_the_60_fps_drive_at_every_display_rate() {
 }
 
 /// Rachel's 350Z (DDAY_PLAYER_CAR) where the original was measured.
-fn rachel(root: &std::path::Path) -> nfsu2::car::Car {
+fn rachel(root: &std::path::Path) -> ob_assets::car::Car {
     let globalb = std::fs::read(root.join("GLOBAL/GLOBALB.BUN")).unwrap();
-    let raw = nfsu2::formats::jdlz::decompress(&std::fs::read(root.join("GLOBAL/GlobalB.lzc")).unwrap()).unwrap();
-    let career = nfsu2::formats::bundle::chunks(&raw, 0).find(|c| c.id == 0x8003_4A10).unwrap();
-    let packages = nfsu2::performance::parse(career.child(0x34A15).unwrap().body);
-    let preset = nfsu2::car::parse_presets(&globalb).into_iter().find(|p| p.name == "DDAY_PLAYER_CAR").unwrap();
+    let raw = ob_formats::formats::jdlz::decompress(&std::fs::read(root.join("GLOBAL/GlobalB.lzc")).unwrap()).unwrap();
+    let career = ob_formats::formats::bundle::chunks(&raw, 0).find(|c| c.id == 0x8003_4A10).unwrap();
+    let packages = ob_assets::performance::parse(career.child(0x34A15).unwrap().body);
+    let preset = ob_assets::car::parse_presets(&globalb).into_iter().find(|p| p.name == "DDAY_PLAYER_CAR").unwrap();
     let perf = preset.perf(&packages);
-    nfsu2::car::Car::load_upgraded(root, &preset.car, &preset.installed(), &packages, &|id| perf.contains(&id)).unwrap()
+    ob_assets::car::Car::load_upgraded(root, &preset.car, &preset.installed(), &packages, &|id| perf.contains(&id)).unwrap()
 }
 
 /// Reverse from rest: 3 s settled, then the brake held 1 s, at every
@@ -117,7 +117,7 @@ fn rachel(root: &std::path::Path) -> nfsu2::car::Car {
 fn reversing_from_rest_is_the_60_fps_start_at_every_display_rate() {
     let root = common::game_root();
     let root = std::path::PathBuf::from(root);
-    let world = nfsu2::world::World::load(&root, "L4RA").unwrap();
+    let world = ob_assets::world::World::load(&root, "L4RA").unwrap();
     let car = rachel(&root);
     let start = on_road(&world, &car, Vec3::new(356.61, -478.40, 18.5), (-119.38f32).to_radians());
     for press in 180..186 {

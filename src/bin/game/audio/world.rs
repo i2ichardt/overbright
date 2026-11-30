@@ -56,7 +56,7 @@ impl Game {
     /// nitrous, 1 transmission) are taken as the highest package level of
     /// the category with a part fitted (**inferred**: the floats' writer is
     /// not traced).
-    pub(crate) fn car_sfx_input(&self) -> Option<nfsu2::audio::carfx::CarInput> {
+    pub(crate) fn car_sfx_input(&self) -> Option<ob_audio::audio::carfx::CarInput> {
         let d = self.sim.drive.as_ref()?;
         // A car placed for a scene and never stepped (the dyno's, a
         // showcase's) has no drivetrain yet; its sound objects still run
@@ -77,21 +77,21 @@ impl Game {
                 .unwrap_or(0)
                 .min(3)
         };
-        Some(nfsu2::audio::carfx::CarInput {
+        Some(ob_audio::audio::carfx::CarInput {
             stage: t.map_or(0, |t| t.nitrous),
             speed: d.state.speed(),
             gear: t.map_or(1, |t| t.gear),
             rpm: sound_rpm(&d.state, d.car.car_type.handling.engine.idle_rpm),
             nitrous_level: level(2),
-            shift_record: nfsu2::audio::carfx::shift_record(car_type, level(1)),
+            shift_record: ob_audio::audio::carfx::shift_record(car_type, level(1)),
             // The sound context's +0x54: the pedal (0x484E75), not the
             // drivetrain's throttle (they differ in shift cuts and launches).
             throttle: d.state.gas(),
             gas: d.state.gas(),
             // Turbo level: round(upgrade state float[4]) (0x45EB30).
-            turbo_record: nfsu2::audio::carfx::turbo_record(car_type, level(4)),
+            turbo_record: ob_audio::audio::carfx::turbo_record(car_type, level(4)),
             turbo: d.car.car_type.handling.engine.curve_334.values.iter().any(|&v| v > 0.0),
-            sound_index: nfsu2::audio::engine::sound_index(car_type),
+            sound_index: ob_audio::audio::engine::sound_index(car_type),
             drift: matches!(&self.mode, Mode::Race(r) if r.scoring.drift.is_some()),
             bumper_cam: self.settings.players[0].camera == 0,
             shift: Default::default(),
@@ -115,7 +115,7 @@ impl Game {
             || (self.sim.drive.is_some() && !matches!(context, MusicContext::FrontEnd | MusicContext::ScoreFrontEnd));
         let st = &self.settings;
         let music = if in_game { st.game_music } else { st.menu_music };
-        let levels = nfsu2::audio::streams::Streams::levels(st.master, st.effects, st.engine, st.speech, music);
+        let levels = ob_audio::audio::streams::Streams::levels(st.master, st.effects, st.engine, st.speech, music);
         let (trax, random) = (st.trax_playlist(), st.trax_random);
         // The score's music context (0x46B330): the front end's 0x1C; in
         // game field 0 (an int) of the "Ambience" parameter map (0x82C710)
@@ -124,7 +124,7 @@ impl Game {
         // **inferred** as its position); with no map it stays as it was.
         let zone = if in_game {
             self.sim.drive.as_ref().and_then(|d| {
-                let map = d.world.parameter_maps.get(&nfsu2::formats::hash::bin_hash("Ambience"))?;
+                let map = d.world.parameter_maps.get(&ob_formats::formats::hash::bin_hash("Ambience"))?;
                 let v = map.sample(d.state.position.truncate()).first()?.to_bits() as i32;
                 u8::try_from(v).ok()
             })
@@ -135,13 +135,13 @@ impl Game {
                 .shop.visit
                 .and_then(|h| self.game_data.career.shops.iter().find(|s| s.hash == h))
                 .map(|s| (s.scene_file.as_str(), s.hash));
-            Some(nfsu2::audio::music::front_end_context(career, shop))
+            Some(ob_audio::audio::music::front_end_context(career, shop))
         };
         // The "Volumes" map's field 0 at the player car (0x46B330 → +0x60,
         // when the map is bound, 0x82BEAC).
         let volumes_mb = if in_game {
             self.sim.drive.as_ref().and_then(|d| {
-                let map = d.world.parameter_maps.get(&nfsu2::formats::hash::bin_hash("Volumes"))?;
+                let map = d.world.parameter_maps.get(&ob_formats::formats::hash::bin_hash("Volumes"))?;
                 Some(map.sample(d.state.position.truncate()).first()?.to_bits() as i32)
             })
         } else {
@@ -179,15 +179,15 @@ impl Game {
         // at 1 (under Wine with the effects volume 0 the engine's abk
         // layers still sound; docs/notes/parity/engine-level.md).
         let levels =
-            if a.mix.is_some() { nfsu2::audio::mixer::Levels { effects: 1.0, engine: 1.0, ..levels } } else { levels };
+            if a.mix.is_some() { ob_audio::audio::mixer::Levels { effects: 1.0, engine: 1.0, ..levels } } else { levels };
         let levels = if music_levels.is_some() {
-            nfsu2::audio::mixer::Levels { music: 1.0, ..levels }
+            ob_audio::audio::mixer::Levels { music: 1.0, ..levels }
         } else if context == MusicContext::ScoreFrontEnd {
-            nfsu2::audio::mixer::Levels { music: st.effects * st.master, ..levels }
+            ob_audio::audio::mixer::Levels { music: st.effects * st.master, ..levels }
         } else {
             levels
         };
-        let zone = zone.or_else(|| a.streams.score().map(|s| s.0)).unwrap_or(nfsu2::audio::music::SCORE_FRONT_END);
+        let zone = zone.or_else(|| a.streams.score().map(|s| s.0)).unwrap_or(ob_audio::audio::music::SCORE_FRONT_END);
         // NFSU2_AUDIO_DEBUG=1: every 2 s, the volumes, what plays and the
         // output's peak since the last line (to catch a mix going quiet).
         if debug_env().audio_debug {
@@ -232,7 +232,7 @@ impl Game {
         let levels = if let Some(sl) = a.speech_levels {
             let vol = (sl[usize::from(in_game)] as f32 / 32768.0 * 100.0).trunc() / 127.0;
             a.streams.set_speech_gains(&a.mixer, vol, nis_vol);
-            nfsu2::audio::mixer::Levels { speech: 1.0, ..levels }
+            ob_audio::audio::mixer::Levels { speech: 1.0, ..levels }
         } else {
             levels
         };
@@ -254,7 +254,7 @@ impl Game {
         );
         if a.music_state != Some(state) {
             a.music_state = Some(state);
-            nfsu2::qol::crash::set_music_state(format!(
+            ob_settings::qol::crash::set_music_state(format!(
                 "volumes: master {:.2}, menu music {:.2}, game music {:.2}; music now {context:?}; \
                  mix map music levels {}; song {}; score {}; EA Trax songs on: menu {}, game {}",
                 st.master,
@@ -268,7 +268,7 @@ impl Game {
             ));
         }
         if let Some(c) = caption {
-            self.platform.chyron = Some(nfsu2::audio::music::Chyron::new(c.song, self.now(), self.real_now()));
+            self.platform.chyron = Some(ob_audio::audio::music::Chyron::new(c.song, self.now(), self.real_now()));
         }
     }
 
@@ -341,7 +341,7 @@ impl Game {
             None => (None, Default::default()),
         };
         // CARSFX_DriveBy's car fields (car +0x60, +0x90, +0x42C, +0x430).
-        let driveby = self.sim.drive.as_ref().filter(|_| driving).map(|d| nfsu2::audio::driveby::CarIn {
+        let driveby = self.sim.drive.as_ref().filter(|_| driving).map(|d| ob_audio::audio::driveby::CarIn {
             position: d.state.position,
             forward: d.state.forward(),
             forward_speed: d.state.speed(),
@@ -367,7 +367,7 @@ impl Game {
         // The "Reverb" parameter map's field 0 (the region's preset) and
         // field 2 (a level offset, mB) at the car (0x47C6D0).
         let reverb_region = self.sim.drive.as_ref().filter(|_| driving).and_then(|d| {
-            let map = d.world.parameter_maps.get(&nfsu2::formats::hash::bin_hash("Reverb"))?;
+            let map = d.world.parameter_maps.get(&ob_formats::formats::hash::bin_hash("Reverb"))?;
             let row = map.sample(d.state.position.truncate());
             Some((row.first()?.to_bits() as i32, row.get(2).map_or(0, |v| v.to_bits() as i32)))
         });
@@ -375,7 +375,7 @@ impl Game {
         // The racers' engines while a race's ending plays (`ending_racers`):
         // each at its stock engine entry, its context's rpm / throttle (the
         // scripted idle the ending gives them), heard from the player's car.
-        let ending_ai: Vec<(usize, nfsu2::audio::traffic::AiInput)> = if driving {
+        let ending_ai: Vec<(usize, ob_audio::audio::traffic::AiInput)> = if driving {
             Vec::new()
         } else {
             Self::ending_racers(&self.scenes.shop, &self.sim.replay)
@@ -384,8 +384,8 @@ impl Game {
                     let car_type = self.game_data.car_types.iter().position(|t| t.name == car.car_type.name).unwrap_or(0);
                     (
                         k,
-                        nfsu2::audio::traffic::AiInput {
-                            entry: nfsu2::audio::engine::entry(car_type, &Default::default()),
+                        ob_audio::audio::traffic::AiInput {
+                            entry: ob_audio::audio::engine::entry(car_type, &Default::default()),
                             ctx_rpm: 1000.0,
                             throttle: 0.0,
                             position: st.position,
@@ -407,7 +407,7 @@ impl Game {
         // only the owner kind, **verified**).
         let ending_car = !driving
             && self.scenes.shop.as_ref().is_some_and(|r| {
-                matches!(r.scene.kind, nfsu2::shop_scene::SceneKind::Ending(_)) && r.frame < r.scene.length
+                matches!(r.scene.kind, ob_sim::shop_scene::SceneKind::Ending(_)) && r.frame < r.scene.length
             });
         let ending_input = if ending_car { self.car_sfx_input() } else { None };
         let ending_env = if ending_car { self.world_sfx_input().map(|(e, _)| e) } else { None };
@@ -422,9 +422,9 @@ impl Game {
                 .take(others.0.len())
                 .map(|x| {
                     let car_type = self.game_data.car_types.iter().position(|t| t.name == x.car.car_type.name).unwrap_or(0);
-                    nfsu2::audio::carfx::AiSkidInput {
+                    ob_audio::audio::carfx::AiSkidInput {
                         skid: skid_input(&x.state),
-                        sound_index: nfsu2::audio::engine::sound_index(car_type),
+                        sound_index: ob_audio::audio::engine::sound_index(car_type),
                         mix: Default::default(),
                     }
                 })
@@ -489,7 +489,7 @@ impl Game {
     }
 
     /// The player's road / wind / rain inputs (`car_sounds`).
-    fn car_env(a: &mut Audio, env: &mut Option<nfsu2::audio::roadwind::EnvInput>, dt: f32) {
+    fn car_env(a: &mut Audio, env: &mut Option<ob_audio::audio::roadwind::EnvInput>, dt: f32) {
         if let Some(e) = env.as_mut() {
             e.wheel = a.car_sfx.wheel_ctl().cloned();
             e.mix = a.levels;
@@ -508,7 +508,7 @@ impl Game {
                 let played = !a.soundfx.gb_nos
                     && a.streams.play_nis(
                         &a.mixer,
-                        nfsu2::audio::speech::nis::EVENT_SOUNDFX,
+                        ob_audio::audio::speech::nis::EVENT_SOUNDFX,
                         &[4, v as u32],
                         4,
                     );
@@ -529,14 +529,14 @@ impl Game {
     /// The AI racers' and traffic cars' sounds (`car_sounds`).
     fn car_others(
         a: &mut Audio,
-        others: &(Vec<nfsu2::audio::traffic::AiInput>, Vec<nfsu2::audio::traffic::TrafficInput>, (Vec3, Vec3), usize),
+        others: &(Vec<ob_audio::audio::traffic::AiInput>, Vec<ob_audio::audio::traffic::TrafficInput>, (Vec3, Vec3), usize),
         dt: f32,
     ) {
         let ai: Vec<_> = others
             .0
             .iter()
             .enumerate()
-            .map(|(k, x)| nfsu2::audio::traffic::AiInput {
+            .map(|(k, x)| ob_audio::audio::traffic::AiInput {
                 mix: a.ai_levels.get(k).copied().unwrap_or_default(),
                 ..*x
             })
@@ -553,14 +553,14 @@ impl Game {
     /// The world animations' sounds (`car_sounds`).
     fn car_enviro(
         a: &mut Audio,
-        enviro_in: &Option<(Vec<nfsu2::audio::enviro::AnimPoint>, Vec<Vec3>)>,
+        enviro_in: &Option<(Vec<ob_assets::world::AnimPoint>, Vec<Vec3>)>,
         dt: f32,
     ) {
         if let Some((points, players)) = enviro_in.as_ref() {
             let setup = a.enviro_setup;
             a.enviro.set_up(&mut a.mixer, setup);
             let [f, p, t] = &a.enviro_levels;
-            let input = nfsu2::audio::enviro::Input {
+            let input = ob_audio::audio::enviro::Input {
                 points,
                 players,
                 listener: players[0],
@@ -582,7 +582,7 @@ impl Game {
     /// The drive-by, tunnel and reverb sounds (`car_sounds`).
     fn car_driveby(
         a: &mut Audio,
-        driveby: Option<nfsu2::audio::driveby::CarIn>,
+        driveby: Option<ob_audio::audio::driveby::CarIn>,
         drive: Option<&Drive>,
         root: &std::path::Path,
         reverb_region: Option<(i32, i32)>,
@@ -603,7 +603,7 @@ impl Game {
                 a.reverb = Default::default();
                 a.reverb_loaded = Some(8);
                 a.fx_rate = a.mixer.rate();
-                a.mixer.set_fx(nfsu2::audio::reverb::Graph::load(&root, 8, a.mixer.rate()));
+                a.mixer.set_fx(ob_audio::audio::reverb::Graph::load(&root, 8, a.mixer.rate()));
                 a.reverb.request(8, 0);
             }
             let t = &a.driveby.tunnel;
@@ -629,12 +629,12 @@ impl Game {
             if a.reverb.reload || a.fx_rate != a.mixer.rate() {
                 a.reverb_loaded = Some(a.reverb.current);
                 a.fx_rate = a.mixer.rate();
-                a.mixer.set_fx(nfsu2::audio::reverb::Graph::load(&root, a.reverb.current, a.mixer.rate()));
+                a.mixer.set_fx(ob_audio::audio::reverb::Graph::load(&root, a.reverb.current, a.mixer.rate()));
                 if debug_env().audio_debug {
                     eprintln!(
                         "audio: reverb preset {} ({})",
                         a.reverb.current,
-                        nfsu2::audio::reverb::PRESETS[a.reverb.current]
+                        ob_audio::audio::reverb::PRESETS[a.reverb.current]
                     );
                 }
             }
@@ -645,9 +645,9 @@ impl Game {
     /// and racers kept running (`car_sounds`).
     fn car_idle(
         a: &mut Audio,
-        ending_input: Option<nfsu2::audio::carfx::CarInput>,
-        ending_env: Option<nfsu2::audio::roadwind::EnvInput>,
-        ending_ai: &[(usize, nfsu2::audio::traffic::AiInput)],
+        ending_input: Option<ob_audio::audio::carfx::CarInput>,
+        ending_env: Option<ob_audio::audio::roadwind::EnvInput>,
+        ending_ai: &[(usize, ob_audio::audio::traffic::AiInput)],
         listener: (Vec3, Vec3),
         dt: f32,
     ) {
@@ -688,7 +688,7 @@ impl Game {
                 .enumerate()
                 .map(|(i, (k, x))| {
                     let p = a.ai_patterns.get(*k);
-                    nfsu2::audio::traffic::AiInput {
+                    ob_audio::audio::traffic::AiInput {
                         mix: a.ai_levels.get(i).copied().unwrap_or_default(),
                         ctx_rpm: p.map_or(1000.0, |p| p.rpm),
                         throttle: p.map_or(0.0, |p| p.throttle / 100.0),
@@ -712,8 +712,8 @@ impl Game {
     pub(crate) fn world_sfx_input(
         &self,
     ) -> Option<(
-        nfsu2::audio::roadwind::EnvInput,
-        (Vec<nfsu2::audio::traffic::AiInput>, Vec<nfsu2::audio::traffic::TrafficInput>, (Vec3, Vec3), usize),
+        ob_audio::audio::roadwind::EnvInput,
+        (Vec<ob_audio::audio::traffic::AiInput>, Vec<ob_audio::audio::traffic::TrafficInput>, (Vec3, Vec3), usize),
     )> {
         let d = self.sim.drive.as_ref()?;
         let s = &d.state;
@@ -723,7 +723,7 @@ impl Game {
             let travel = susp[(k >= 2) as usize].max_compression;
             compression[k] = if travel > 0.0 { w.compression / travel } else { 0.0 };
         }
-        let env = nfsu2::audio::roadwind::EnvInput {
+        let env = ob_audio::audio::roadwind::EnvInput {
             // Car +0x430 is |velocity|, not the forward speed (+0x42C):
             // the NIS mover's export 0x5A2B70 stores sqrt(v · v) of the
             // body's velocity (+0xA0) and, beside it, forward · v; under
@@ -754,7 +754,7 @@ impl Game {
             let scripted = self
                 .scenes.shop
                 .as_ref()
-                .is_some_and(|run| matches!(run.scene.kind, nfsu2::shop_scene::SceneKind::Intro(_)));
+                .is_some_and(|run| matches!(run.scene.kind, ob_sim::shop_scene::SceneKind::Intro(_)));
             for (k, x) in r.racers.rivals.iter().enumerate() {
                 let car_type = self.game_data.car_types.iter().position(|t| t.name == x.car.car_type.name).unwrap_or(0);
                 let e = &x.car.car_type.handling.engine;
@@ -767,8 +767,8 @@ impl Game {
                 // +0x20C, SFXCTL_Physics 0x484C50), not the engine's: on
                 // the MeloMvr the drivetrain is not run (round 13).
                 let throttle = pattern.map_or(x.controls.gas, |p| p.throttle / 100.0);
-                ai.push(nfsu2::audio::traffic::AiInput {
-                    entry: nfsu2::audio::engine::entry(car_type, &Default::default()),
+                ai.push(ob_audio::audio::traffic::AiInput {
+                    entry: ob_audio::audio::engine::entry(car_type, &Default::default()),
                     ctx_rpm,
                     throttle,
                     position: x.state.position,
@@ -795,7 +795,7 @@ impl Game {
                 .map(|(key, c)| {
                     let w = &c.state.wheels;
                     let taxi = matches!(c.car.name.as_str(), "TAXI" | "TAXI02");
-                    nfsu2::audio::traffic::TrafficInput {
+                    ob_audio::audio::traffic::TrafficInput {
                         position: c.state.position,
                         velocity: c.state.velocity,
                         mix: Default::default(),
@@ -815,25 +815,25 @@ impl Game {
 
 /// What `car_sounds` takes of the game state for the frame.
 struct CarSoundsIn {
-    input: Option<nfsu2::audio::carfx::CarInput>,
-    env: Option<nfsu2::audio::roadwind::EnvInput>,
-    others: (Vec<nfsu2::audio::traffic::AiInput>, Vec<nfsu2::audio::traffic::TrafficInput>, (Vec3, Vec3), usize),
-    ai_skids: Vec<nfsu2::audio::carfx::AiSkidInput>,
-    driveby: Option<nfsu2::audio::driveby::CarIn>,
+    input: Option<ob_audio::audio::carfx::CarInput>,
+    env: Option<ob_audio::audio::roadwind::EnvInput>,
+    others: (Vec<ob_audio::audio::traffic::AiInput>, Vec<ob_audio::audio::traffic::TrafficInput>, (Vec3, Vec3), usize),
+    ai_skids: Vec<ob_audio::audio::carfx::AiSkidInput>,
+    driveby: Option<ob_audio::audio::driveby::CarIn>,
     drag: bool,
     soundfx_in: SoundFxIn,
-    enviro_in: Option<(Vec<nfsu2::audio::enviro::AnimPoint>, Vec<Vec3>)>,
+    enviro_in: Option<(Vec<ob_assets::world::AnimPoint>, Vec<Vec3>)>,
     reverb_region: Option<(i32, i32)>,
     root: std::path::PathBuf,
-    ending_ai: Vec<(usize, nfsu2::audio::traffic::AiInput)>,
-    ending_input: Option<nfsu2::audio::carfx::CarInput>,
-    ending_env: Option<nfsu2::audio::roadwind::EnvInput>,
+    ending_ai: Vec<(usize, ob_audio::audio::traffic::AiInput)>,
+    ending_input: Option<ob_audio::audio::carfx::CarInput>,
+    ending_env: Option<ob_audio::audio::roadwind::EnvInput>,
     listener: (Vec3, Vec3),
 }
 /// The skid controllers' inputs from a car (the player's or an AI racer's:
 /// SFXCTL_Wheel / SFXCTL_Skid read the same car fields, 0x46EA50).
-pub(crate) fn skid_input(s: &nfsu2::drive::CarState) -> nfsu2::audio::skids::SkidInput {
-    let mut skid = nfsu2::audio::skids::SkidInput {
+pub(crate) fn skid_input(s: &ob_sim::drive::CarState) -> ob_audio::audio::skids::SkidInput {
+    let mut skid = ob_audio::audio::skids::SkidInput {
         speed: s.speed(),
         slip_angle: s.slip_degrees().to_radians(),
         steer_degrees: s.steer_degrees,
@@ -848,7 +848,7 @@ pub(crate) fn skid_input(s: &nfsu2::drive::CarState) -> nfsu2::audio::skids::Ski
     skid.forward = v.dot(f);
     skid.local_dir = if v.length() > 0.0 { (v.dot(f) / v.length(), v.dot(left) / v.length()) } else { (1.0, 0.0) };
     for (o, w) in skid.wheels.iter_mut().zip(&s.wheels) {
-        *o = nfsu2::audio::skids::WheelIn {
+        *o = ob_audio::audio::skids::WheelIn {
             on_ground: w.on_ground,
             surface: w.surface,
             slip: w.exported_slip,

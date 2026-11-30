@@ -22,7 +22,7 @@ impl Game {
     /// the title again and "mag body" `<cover>_BODY` (how it was earned),
     /// the select button "View Magazine" / "View DVD". MagThumb shows the cover's logo.
     pub(crate) fn covers_menu(&self, dvd: bool, selected: usize) -> Mode {
-        use nfsu2::formats::hash::bin_hash_from;
+        use ob_formats::formats::hash::bin_hash_from;
         let icon = if dvd { screens::DVD_ICON } else { screens::MAGAZINE_ICON };
         let view = self.label(if dvd { 0xBB09_5CA1 } else { 0x2465_36EF }, "");
         let mut options = Vec::new();
@@ -45,7 +45,7 @@ impl Game {
         // milestone's +0x28, a FrontB texture `MAGAZINE_SETUP_<MAG>`,
         // 128 × 32) and shows it (0x495500). Wine menus113 v2: the
         // "BAYVIEW'S BEST" logo in the right panel.
-        let thumb = nfsu2::formats::hash::fe_hash("MagThumb");
+        let thumb = ob_formats::formats::hash::fe_hash("MagThumb");
         menu.option_state = self
             .earned_covers(dvd)
             .into_iter()
@@ -65,10 +65,10 @@ impl Game {
 #[derive(Default)]
 pub(crate) struct Showcase {
     /// MAGAZINES_SHOWCASE.BIN's camera set (0x499EC0 → 0x838574).
-    pub(crate) cameras: Option<nfsu2::formats::magazines::Showcase>,
+    pub(crate) cameras: Option<ob_formats::formats::magazines::Showcase>,
     /// The player car's hood, trunk and doors (0x61F830 on its render info
     /// +0x554), which Show Off moves.
-    pub(crate) parts: nfsu2::part_anim::Channels,
+    pub(crate) parts: ob_assets::part_anim::Channels,
     /// Show Off's open flags (+0xE9..+0xEB) the leave (0x499FA0 → 0x499F10)
     /// still has to shut.
     pub(crate) shut: [bool; 3],

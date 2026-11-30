@@ -13,7 +13,7 @@ impl Game {
         let Some(w) = self.platform.window.as_mut() else { return Ok(None) };
         w.settle();
         let out = (w.config.width, w.config.height);
-        let samples = nfsu2::render::display::msaa_samples(&self.settings.custom, &w.gpu, &nfsu2::render::RenderOptions::in_force());
+        let samples = ob_render::render::display::msaa_samples(&self.settings.custom, &w.gpu, &ob_render::render::RenderOptions::in_force());
         let k = ph::capture_scale(scale, out, samples, w.gpu.device.limits().max_texture_dimension_2d);
         let size = (out.0 * k, out.1 * k);
         let format = w.config.format;
@@ -34,7 +34,7 @@ impl Game {
         let depth = std::mem::replace(&mut w.depth, create_depth(&w.gpu, size.0, size.1));
         w.config.width = size.0;
         w.config.height = size.1;
-        nfsu2::qol::set_output_size(size);
+        ob_settings::qol::set_output_size(size);
         let frame_count = self.pacing.frame_count;
         if let Some(p) = self.photo.as_mut() {
             p.capturing = true;
@@ -51,8 +51,8 @@ impl Game {
         w.depth = depth;
         w.config.width = out.0;
         w.config.height = out.1;
-        nfsu2::qol::set_output_size(out);
-        let pixels = drawn.and_then(|()| nfsu2::render::read_back_rgba8(&w.gpu, &texture));
+        ob_settings::qol::set_output_size(out);
+        let pixels = drawn.and_then(|()| ob_render::render::read_back_rgba8(&w.gpu, &texture));
         drop(texture);
         if let Some(post) = w.post.as_mut() {
             // the capture's big targets go now (the next frame makes its own)
@@ -67,7 +67,7 @@ impl Game {
         }
         let Some(p) = self.photo.as_mut() else { return Ok(None) };
         let dir = p.dir.clone();
-        let stamp = nfsu2::qol::saves::timestamp(std::time::SystemTime::now());
+        let stamp = ob_core::log_file::timestamp(std::time::SystemTime::now());
         p.saving.push(std::thread::spawn(move || write_picture(&dir, &stamp, &pixels, size)));
         Ok(Some(size))
     }

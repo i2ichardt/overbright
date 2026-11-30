@@ -57,9 +57,9 @@ impl Game {
             Some(McOutcome::Done { name, save }) => {
                 let then = self.save_flow.mc_create_then.take().unwrap_or(AfterSave::CustomizeDyno);
                 let name = profiles::sanitize(&name);
-                profiles::set_current(&profiles::resolve(&name), nfsu2::frontend::career::fresh_save(&name));
+                profiles::set_current(&profiles::resolve(&name), ob_menus::frontend::career::fresh_save(&name));
                 let mut p = Profile::new(&name);
-                p.cash = nfsu2::frontend::cheats::creation_cash(m.replacing, self.fe.boot_cash);
+                p.cash = ob_menus::frontend::cheats::creation_cash(m.replacing, self.fe.boot_cash);
                 let dyno = matches!(then, AfterSave::CustomizeDyno);
                 // The car the customize session made with no profile
                 // stays in the memory's My Cars (record 0, 0x52A720),
@@ -132,9 +132,9 @@ impl Game {
                 let name = profiles::sanitize(&name);
                 // The file the name opens: an existing folder of any case
                 // (`profiles::resolve`); the payload keeps the typed name.
-                profiles::set_current(&profiles::resolve(&name), nfsu2::frontend::career::fresh_save(&name));
+                profiles::set_current(&profiles::resolve(&name), ob_menus::frontend::career::fresh_save(&name));
                 let mut p = Profile::new(&name);
-                p.cash = nfsu2::frontend::cheats::creation_cash(m.replacing, self.fe.boot_cash);
+                p.cash = ob_menus::frontend::cheats::creation_cash(m.replacing, self.fe.boot_cash);
                 self.profile = Some(p);
                 self.settings = options::Settings::load();
                 // The profile's EA Trax list in force (0x5344E0 / 0x515AA0 →
@@ -155,7 +155,7 @@ impl Game {
                 self.quick.car = None;
                 self.quick.parts = None;
                 let mut p = Profile::new(&name);
-                p.cash = nfsu2::frontend::cheats::creation_cash(m.replacing, self.fe.boot_cash);
+                p.cash = ob_menus::frontend::cheats::creation_cash(m.replacing, self.fe.boot_cash);
                 p.start_career(&self.game_data.career);
                 if save {
                     let _ = p.commit();

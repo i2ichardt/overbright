@@ -22,15 +22,15 @@ pub struct CareerData {
     /// The car types that are SUVs (car type +0x88A).
     pub suvs: std::collections::HashSet<String>,
     /// The part cost table (0x34A1C): visual points, prices, unlocks.
-    pub costs: crate::formats::parts::CostTable,
+    pub costs: ob_formats::formats::parts::CostTable,
     /// The performance packages (0x34A15).
-    pub packages: Vec<crate::performance::Package>,
+    pub packages: Vec<ob_assets::performance::Package>,
     /// The shops (0x34A12).
     pub shops: Vec<Shop>,
     /// The ranges the shops' stat bars normalise by (0x34A32).
-    pub stat_ranges: crate::performance::StatRanges,
+    pub stat_ranges: ob_assets::performance::StatRanges,
     /// What the fitted performance parts open to tuning (0x34A1A).
-    pub tuning: Vec<crate::tuning::Unlock>,
+    pub tuning: Vec<ob_assets::tuning::Unlock>,
     /// The SMS messages (0x34A17).
     pub messages: Vec<crate::frontend::sms::Message>,
     /// The magazine / unique-part message triggers (0x34A1B).
@@ -246,11 +246,11 @@ impl Milestone {
 
 impl CareerData {
     /// The career data of `root`; also sets the game's region from its
-    /// CARS folder ([`crate::region::init`]), which the car lists follow.
+    /// CARS folder ([`ob_core::region::init`]), which the car lists follow.
     pub fn load(root: &Path) -> Result<CareerData> {
-        crate::region::init(root);
-        let file = crate::game_fs::read(root, "GLOBAL/GlobalB.lzc")?;
-        let data = crate::formats::jdlz::decompress(&file)?;
+        ob_core::region::init(root);
+        let file = ob_core::game_fs::read(root, "GLOBAL/GlobalB.lzc")?;
+        let data = ob_formats::formats::jdlz::decompress(&file)?;
         let career = chunks(&data, 0).find(|c| c.id == 0x8003_4A10).context("no career chunk")?;
         let pool = career.child(0x34A1D).map_or(&[][..], |c| c.body);
         let string = |at: u32| -> String {
@@ -347,7 +347,7 @@ impl CareerData {
             .map(|t| (t.number, t))
             .collect();
         crate::frontend::map_pack::remember_native(&tracks);
-        if let Some(pack) = crate::hd_ui_pack::active_root() {
+        if let Some(pack) = ob_assets::hd_ui_pack::active_root() {
             if let Err(error) = crate::frontend::map_pack::apply(pack, &mut tracks) {
                 log::warn!("Ignoring map calibration: {error:#}");
             }
@@ -358,7 +358,7 @@ impl CareerData {
             .unwrap_or_default();
         // Each car type's manufacturer (car record +0xC0, 0x610180): the
         // car lot's logo is CARSELECT_MANUFACTURER_<it> (0x511E60).
-        let makes = crate::car::parse_car_types(&data)
+        let makes = ob_assets::car::parse_car_types(&data)
             .map(|types| types.into_iter().map(|t| (t.name, t.manufacturer)).collect())
             .unwrap_or_default();
         let stages =
@@ -414,10 +414,10 @@ impl CareerData {
                     .collect()
             })
             .unwrap_or_default();
-        let suvs = crate::car::parse_car_types(&data)
+        let suvs = ob_assets::car::parse_car_types(&data)
             .map(|types| types.into_iter().filter(|t| t.suv).map(|t| t.name).collect())
             .unwrap_or_default();
-        let costs = career.child(0x34A1C).map(|c| crate::formats::parts::CostTable::parse(c.body)).unwrap_or_default();
+        let costs = career.child(0x34A1C).map(|c| ob_formats::formats::parts::CostTable::parse(c.body)).unwrap_or_default();
         let shops = career
             .child(0x34A12)
             .map(|c| {
@@ -437,14 +437,14 @@ impl CareerData {
                     .collect()
             })
             .unwrap_or_default();
-        let packages = career.child(0x34A15).map(|c| crate::performance::parse(c.body)).unwrap_or_default();
+        let packages = career.child(0x34A15).map(|c| ob_assets::performance::parse(c.body)).unwrap_or_default();
         let mut stat_ranges = [0.0; 30];
-        crate::formats::bundle::walk(chunks(&data, 0), &mut |c| {
+        ob_formats::formats::bundle::walk(chunks(&data, 0), &mut |c| {
             if c.id == 0x34A32 && c.body.len() >= 0x78 {
                 stat_ranges = std::array::from_fn(|i| read_f32(c.body, i * 4));
             }
         });
-        let tuning = career.child(0x34A1A).map(|c| crate::tuning::parse(c.body)).unwrap_or_default();
+        let tuning = career.child(0x34A1A).map(|c| ob_assets::tuning::parse(c.body)).unwrap_or_default();
         let messages = career.child(0x34A17).map(|c| crate::frontend::sms::parse(c.body, &string)).unwrap_or_default();
         let mag_triggers =
             career.child(0x34A1B).map(|c| crate::frontend::sms::parse_triggers(c.body, &string)).unwrap_or_default();

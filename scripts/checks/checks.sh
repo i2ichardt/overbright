@@ -6,7 +6,7 @@
 #                              intro GPS, rain flow, showcase, 1080p shot, drive bench, playthrough, combination matrix, resolution matrix,
 #                              the map editor's shot matrix (EDITOR_SHOTS=1 runs it in fast too)
 #   checks.sh shots   OUTDIR T…  just those shot targets (twice with DET=1)
-#   (fast and full also run the provenance-tag check, the evidence-tag check (evidence.sh), layering.sh and the importer unit tests; full, or LAVAPIPE=1, the lavapipe
+#   (fast and full also run the provenance-tag check, the evidence-tag check (evidence.sh), layering.sh, reexports.sh and the importer unit tests; full, or LAVAPIPE=1, the lavapipe
 #   check (SKIP without the driver is recorded as skipped, LAVAPIPE=require fails instead); full also selfcheck.sh,
 #   the gates' own self-test, and release_check.sh, the shipping binary without the dev harness; RELEASE=1 runs it
 #   in fast too; full, or FRESH=1, tests/launcher_fresh.sh (the launcher's first run on a fresh machine), tests/launcher_mouse.sh (the launcher by the mouse alone, scale 1 and 2) and tests/launcher_wayland.sh (the same browser on a private headless Wayland session at scale 1 to 2); full, or WINE_SMOKE=1, the Windows build under Wine, report-only: wine_smoke.sh, WINE_SMOKE=off skips;
@@ -385,6 +385,11 @@ if [ "$SET" != shots ]; then
   run layering 120 "$HERE/layering.sh" "$REPO"
   say "layering rc=$RC: $(grep -E '^LAYERING: ok' "$O/layering.log" | cut -c11-160)"
   [ $RC = 0 ] || { grep -vE '^LAYERING: ok' "$O/layering.log" | head -20 | tee -a "$OUT"; fail layering; }
+  # No re-export at an old path of the crate split (reexports.sh, reexports-allow.txt): a layer crate's item is named at
+  # the crate it lives in, not through a forwarding `pub use` in another crate or in the game package.
+  run reexports 60 "$HERE/reexports.sh" "$REPO"
+  say "reexports rc=$RC: $(grep -E '^REEXPORTS: ok' "$O/reexports.log" | cut -c12-160)"
+  [ $RC = 0 ] || { grep -vE '^REEXPORTS: ok' "$O/reexports.log" | head -20 | tee -a "$OUT"; fail reexports; }
   # The stray-open lint (stray_opens.py, stray-opens.txt): a game file is read through game_fs (the asset layer), so
   # no file holds a direct std::fs open beyond its listed count.
   run stray_opens 60 "$HERE/stray_opens.sh" "$REPO"

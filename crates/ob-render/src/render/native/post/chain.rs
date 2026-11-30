@@ -103,8 +103,8 @@ impl Frame {
 
     /// In game, 0x5CB91B takes the value, TINTCOLOR.w and .rgb from the main
     /// view's screen-tint record (+0x188, +0x1CC, +0x178…), filled from the
-    /// world's tint maps by 0x5D7800 (see [`crate::screen_tint`]).
-    pub fn game(tint: &crate::screen_tint::ScreenTint) -> Frame {
+    /// world's tint maps by 0x5D7800 (see [`ob_sim::screen_tint`]).
+    pub fn game(tint: &ob_sim::screen_tint::ScreenTint) -> Frame {
         if !tint.enabled {
             return Frame { desaturate: tint.grey, ..Frame::GAME };
         }

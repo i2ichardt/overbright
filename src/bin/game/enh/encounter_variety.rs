@@ -19,7 +19,7 @@ impl Game {
     /// types out now. Loaded on a thread; swapped in only while that slot
     /// is still parked and no outrun runs.
     pub(crate) fn outrun_variety_frame(&mut self) {
-        if nfsu2::qol::outrun_variety() {
+        if ob_settings::qol::outrun_variety() {
             self.outrun_variety_step();
         }
     }
@@ -46,7 +46,7 @@ impl Game {
         // timing.
         let tick = self.pacing.clocks.tick;
         let due = |l: &(usize, usize, u32, std::thread::JoinHandle<Result<Car>>, u64)| {
-            if nfsu2::surface_maps::blocking() { tick >= l.4 + VARIETY_WAIT_TICKS } else { l.3.is_finished() }
+            if ob_assets::surface_maps::blocking() { tick >= l.4 + VARIETY_WAIT_TICKS } else { l.3.is_finished() }
         };
         if e.variety_load.as_ref().is_some_and(due) {
             let (slot, row, seed, job, _) = e.variety_load.take().expect("the variety load");

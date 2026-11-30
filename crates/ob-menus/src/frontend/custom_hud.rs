@@ -16,7 +16,7 @@ use glam::Vec2;
 
 use super::screens::{Key, footer};
 use super::{Assets, Quad, ScreenState, layout};
-use crate::formats::hash::fe_hash;
+use ob_formats::formats::hash::fe_hash;
 
 pub const PACKAGE: &str = "UI_ChooseCustomHUD";
 

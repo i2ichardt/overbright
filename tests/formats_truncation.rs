@@ -13,9 +13,10 @@
 
 mod common;
 
-use nfsu2::formats::bundle::{self, Chunk, id};
-use nfsu2::formats::reader::Limits;
-use nfsu2::formats::*;
+use ob_formats::formats::bundle;
+use ob_formats::formats::bundle::{Chunk, id};
+use ob_formats::formats::reader::Limits;
+use ob_formats::formats::*;
 use std::hint::black_box;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Mutex;
@@ -530,7 +531,7 @@ data_test!(magazines, {
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn native_save() {
     let _one = serial();
-    let s = nfsu2::frontend::career::fresh_save("PREFIX").to_bytes();
+    let s = ob_menus::frontend::career::fresh_save("PREFIX").to_bytes();
     truncations("native_save::NativeSave::parse", &s, |b| {
         black_box(native_save::NativeSave::parse(b).map(|s| s.name()).ok());
     });
@@ -541,7 +542,7 @@ fn native_save() {
 }
 
 data_test!(vp6_frames, {
-    let m = nfsu2::movie::Movie::parse(read("MOVIES/blank.vp6")).expect("blank.vp6");
+    let m = ob_assets::movie::Movie::parse(read("MOVIES/blank.vp6")).expect("blank.vp6");
     let frames: Vec<Vec<u8>> = m.frames.iter().map(|(_, c)| m.payload(c).to_vec()).collect();
     assert!(!frames.is_empty());
     // The key frame cut at every length, each on a fresh decoder, then

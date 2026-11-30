@@ -104,7 +104,7 @@ impl Viv {
 
     /// Mount an archive: read its first 0x40 bytes, then the whole header.
     pub fn open(path: &Path) -> Option<Viv> {
-        let mut f = crate::game_fs::open_reader(path).ok()?;
+        let mut f = ob_core::game_fs::open_reader(path).ok()?;
         let mut first = [0u8; 0x40];
         f.read_exact(&mut first).ok()?;
         let size = match header_kind(&first) {
@@ -170,12 +170,12 @@ pub const LOOSE_FOLDERS: [&str; 2] = ["pfdata", "speech"];
 pub fn loose_entries(root: &Path) -> Vec<Entry> {
     let mut v = Vec::new();
     for dir in LOOSE_FOLDERS {
-        let Some(names) = crate::game_fs::list(root, dir) else { continue };
+        let Some(names) = ob_core::game_fs::list(root, dir) else { continue };
         for n in names {
             let rel = format!("{dir}/{n}");
             // find_file answers files only (a folder is None).
-            let Some(path) = crate::game_fs::find_file(root, &rel) else { continue };
-            let len = crate::game_fs::open_reader(&path).ok().and_then(|mut f| f.seek(SeekFrom::End(0)).ok());
+            let Some(path) = ob_core::game_fs::find_file(root, &rel) else { continue };
+            let len = ob_core::game_fs::open_reader(&path).ok().and_then(|mut f| f.seek(SeekFrom::End(0)).ok());
             if let Some(size) = len {
                 v.push(Entry { name: rel, offset: 0, size, file: Some(path) });
             }
@@ -207,7 +207,7 @@ pub fn find_sound_archive(root: &Path) -> ArchiveSearch {
 /// [`find_sound_archive`] with the CD path given.
 pub fn find_sound_archive_in(root: &Path, cd: Option<(PathBuf, String)>) -> ArchiveSearch {
     let mut looked_in = vec![format!("the game folder ({})", root.join(SOUND_ARCHIVE).display())];
-    let here = find_ci(root, SOUND_ARCHIVE).filter(|p| crate::game_fs::is_file(root, SOUND_ARCHIVE) || p.is_file());
+    let here = find_ci(root, SOUND_ARCHIVE).filter(|p| ob_core::game_fs::is_file(root, SOUND_ARCHIVE) || p.is_file());
     if let Some(p) = here {
         return ArchiveSearch { found: Some((p, "the game folder".into())), looked_in };
     }
@@ -343,7 +343,7 @@ pub fn music_files(root: &Path) -> MusicFiles {
 pub fn music_files_of(root: &Path, search: ArchiveSearch) -> MusicFiles {
     let path = search.found.as_ref().map(|f| f.0.clone());
     let len =
-        path.as_ref().and_then(|p| crate::game_fs::open_reader(p).ok()).and_then(|mut f| f.seek(SeekFrom::End(0)).ok());
+        path.as_ref().and_then(|p| ob_core::game_fs::open_reader(p).ok()).and_then(|mut f| f.seek(SeekFrom::End(0)).ok());
     let archive = path.zip(len);
     let viv = archive.as_ref().and_then(|a| Viv::open(&a.0));
     let mut entries: Vec<(String, u64, bool, Option<PathBuf>)> = viv
@@ -379,7 +379,7 @@ impl Viv {
     pub fn read_range(&self, e: &Entry, at: u64, len: usize) -> Option<Vec<u8>> {
         let at = at.min(e.size);
         let len = (len as u64).min(e.size - at) as usize;
-        let mut f = crate::game_fs::open_reader(e.file.as_ref().unwrap_or(&self.path)).ok()?;
+        let mut f = ob_core::game_fs::open_reader(e.file.as_ref().unwrap_or(&self.path)).ok()?;
         // An entry past the file's end cannot be read whole (read_exact
         // fails below); refuse it before reserving its size.
         if e.offset.saturating_add(at).saturating_add(len as u64) > f.seek(SeekFrom::End(0)).ok()? {
@@ -398,9 +398,9 @@ impl Viv {
 }
 
 /// A path under `root` matched component by component without case
-/// ([`crate::game_fs::find`], which this names for older callers).
+/// ([`ob_core::game_fs::find`], which this names for older callers).
 pub fn find_ci(root: &Path, rel: &str) -> Option<PathBuf> {
-    crate::game_fs::find(root, rel)
+    ob_core::game_fs::find(root, rel)
 }
 
 /// The game's file lookup for a name without a device: the mounted
@@ -409,7 +409,7 @@ pub fn read_game_file(viv: Option<&Viv>, root: &Path, name: &str) -> Option<Vec<
     if let Some(v) = viv.and_then(|v| v.read(name)) {
         return Some(v);
     }
-    crate::game_fs::read(root, name).ok()
+    ob_core::game_fs::read(root, name).ok()
 }
 
 #[cfg(test)]

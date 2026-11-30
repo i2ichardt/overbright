@@ -10,10 +10,10 @@ use super::state::{EditorState, Mode};
 use super::views::*;
 use crate::testkit::Scratch;
 
-fn solid(name: &str) -> crate::formats::solid::Solid {
-    crate::formats::solid::Solid {
+fn solid(name: &str) -> ob_formats::formats::solid::Solid {
+    ob_formats::formats::solid::Solid {
         name: name.into(),
-        hash: crate::formats::hash::bin_hash(name),
+        hash: ob_formats::formats::hash::bin_hash(name),
         bbox_min: [-0.5, -0.5, 0.0],
         bbox_max: [0.5, 0.5, 1.0],
         textures: Vec::new(),
@@ -29,11 +29,11 @@ fn solid(name: &str) -> crate::formats::solid::Solid {
 }
 
 /// Three props: two cones (10 and 20 m east) and a tree (30 m east).
-fn world() -> crate::world::World {
-    let mut w = crate::world::World::flat(500.0);
+fn world() -> ob_assets::world::World {
+    let mut w = ob_assets::world::World::flat(500.0);
     w.solids = vec![solid("XC_CONE_01"), solid("XC_CONE_02"), solid("TREE_A")];
     w.placements = (0..3)
-        .map(|i| crate::world::Placement {
+        .map(|i| ob_assets::world::Placement {
             solid: i,
             low_solid: None,
             mid_solid: None,
@@ -174,7 +174,7 @@ fn go_to_reads_coordinates_names_and_race_points() {
     a.new_mod("goto", "Goto", "L4RA").unwrap();
     frame(&mut a, Vec::new());
     let s = st(&mut a);
-    s.camera = crate::draw::camera::Camera::new(Vec3::new(31.0, 0.0, 5.0), 0.0, 0.0);
+    s.camera = ob_core::draw::camera::Camera::new(Vec3::new(31.0, 0.0, 5.0), 0.0, 0.0);
     assert_eq!(resolve(s, "12.5, -40"), Ok(Target::At(Vec2::new(12.5, -40.0))));
     assert_eq!(resolve(s, "1 2 3"), Ok(Target::At(Vec2::new(1.0, 2.0))));
     assert_eq!(resolve(s, "tree"), Ok(Target::Prop { index: 2, of: 1 }));
@@ -185,17 +185,17 @@ fn go_to_reads_coordinates_names_and_race_points() {
     assert!(resolve(s, " ").is_err());
     assert_eq!(resolve(s, "start").unwrap_err(), "Select a race first");
     let mut race = crate::editor::validate::tests::sprint(&[(20.0, 0.0), (200.0, 0.0)]);
-    race.start = Some(crate::tools::map::Spot { position: Vec3::new(5.0, 6.0, 0.0), heading: 0.0 });
+    race.start = Some(ob_map::tools::map::format::Spot { position: Vec3::new(5.0, 6.0, 0.0), heading: 0.0 });
     s.session.map.races = vec![race];
     s.race = Some(0);
     assert_eq!(
         resolve(s, "start"),
-        Ok(Target::Race(super::state::RacePoint { part: crate::tools::map::edit::RacePart::Start, index: 0 }, Vec2::new(5.0, 6.0)))
+        Ok(Target::Race(super::state::RacePoint { part: ob_assets::tools::map::edit::RacePart::Start, index: 0 }, Vec2::new(5.0, 6.0)))
     );
     assert_eq!(
         resolve(s, "checkpoint 2"),
         Ok(Target::Race(
-            super::state::RacePoint { part: crate::tools::map::edit::RacePart::Checkpoint, index: 1 },
+            super::state::RacePoint { part: ob_assets::tools::map::edit::RacePart::Checkpoint, index: 1 },
             Vec2::new(200.0, 0.0)
         ))
     );
@@ -228,12 +228,12 @@ fn saved_views_come_back_with_the_mod() {
     let mut a = app(&dir);
     a.new_mod("saved", "Saved", "L4RA").unwrap();
     frame(&mut a, Vec::new());
-    st(&mut a).camera = crate::draw::camera::Camera::new(Vec3::new(1.0, 2.0, 3.0), 0.5, -0.25);
+    st(&mut a).camera = ob_core::draw::camera::Camera::new(Vec3::new(1.0, 2.0, 3.0), 0.5, -0.25);
     st(&mut a).collision = Show::All;
     st(&mut a).race_barriers = true;
     a.save_view("Junction");
     st(&mut a).collision = Show::Off;
-    st(&mut a).camera = crate::draw::camera::Camera::new(Vec3::new(9.0, 9.0, 9.0), 0.0, 0.0);
+    st(&mut a).camera = ob_core::draw::camera::Camera::new(Vec3::new(9.0, 9.0, 9.0), 0.0, 0.0);
     a.save_view("  Junction ");
     assert_eq!(st(&mut a).views.len(), 1, "the same name replaces");
     a.save_view("Overview");

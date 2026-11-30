@@ -119,7 +119,7 @@ impl Game {
     pub(crate) fn help_bar_quads(&self, now: f32) -> Vec<Quad> {
         let Some((mask, opened)) = self.help_screen() else { return Vec::new() };
         let name = self.profile.as_ref().map(|p| p.name.as_str()).or(self.fe.help_name.as_deref());
-        let cash = self.profile.as_ref().map(|p| nfsu2::frontend::grouped(p.cash as i64)).unwrap_or_default();
+        let cash = self.profile.as_ref().map(|p| ob_menus::frontend::grouped(p.cash as i64)).unwrap_or_default();
         let career = self.fe.help_cycle.filter(|_| self.race_flow.game_mode == 1).map(|c| (cash.as_str(), c));
         let vinyl_layer = matches!(self.mode, Mode::Menu(Menu::Icons(_, MenuKind::VinylLayer)));
         // 0x52D340 reads g_IsDynoRun (0x89E7E6, the tuning session) for

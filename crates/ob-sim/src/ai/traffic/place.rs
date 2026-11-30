@@ -75,7 +75,7 @@ pub const DRAG_REACH: f32 = 250.0;
 /// wrap). After each point the scan skips −2 − trunc(measure × −0.02)
 /// (0x7852AC; `_ftol`) points more when that is positive.
 pub(super) fn reach_point(
-    r: &crate::formats::ai_routes::RouteRecord,
+    r: &ob_formats::formats::ai_routes::RouteRecord,
     pos: Option<Vec2>,
     coord: f32,
     reach: f32,
@@ -460,7 +460,7 @@ pub struct TrafficZone {
 
 impl TrafficZone {
     pub fn parse(paths: &[u8]) -> Vec<TrafficZone> {
-        use crate::formats::bundle::{read_f32, read_u16, read_u32};
+        use ob_formats::formats::bundle::{read_f32, read_u16, read_u32};
         let key = 0x3414Au32.to_le_bytes();
         let Some(at) = paths.windows(4).position(|w| w == key) else { return Vec::new() };
         if at + 8 > paths.len() {

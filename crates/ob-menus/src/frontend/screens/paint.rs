@@ -209,7 +209,7 @@ impl PaintShop {
         // GLOSS_PAINT "Gloss", METAL_PAINT "Metallic", PEARL_PAINT
         // "Pearlescent", the rims' RIM_PAINT "Powder Coat" (Wine, the
         // finished-career save's 350Z), "" for a finish without a label.
-        let finish = assets.strings.get(crate::formats::hash::bin_hash_from(self.finish, "_PAINT"));
+        let finish = assets.strings.get(ob_formats::formats::hash::bin_hash_from(self.finish, "_PAINT"));
         state.text.insert(fe_ids::PAINT_TEXT, finish.unwrap_or("").to_string());
         // No paint slot is locked: LOCK_MASTER stays hidden (INIT → HIDE).
         state.hidden.insert(parts_browser::LOCK_MASTER);

@@ -4,7 +4,7 @@ use crate::*;
 /// performance packages and its tuning settings (`drive_in_loaded`'s
 /// `Car::load_tuned` arguments).
 pub(crate) type CarKey =
-    (String, std::collections::BTreeMap<u8, u32>, std::collections::BTreeSet<u8>, nfsu2::tuning::Settings);
+    (String, std::collections::BTreeMap<u8, u32>, std::collections::BTreeSet<u8>, ob_assets::tuning::Settings);
 
 /// What a rival's car load is keyed on: `line_up_rivals`'
 /// `Car::load_upgraded` arguments (the car, its parts, its performance
@@ -78,7 +78,7 @@ pub(crate) type PreloadedWorld = (Result<World>, Option<PreloadedRenderer>);
 /// the smoke's GPU half; with the programs made ahead:
 /// `enh::warm::world_programs`).
 pub(crate) type PreloadedRenderer =
-    (wgpu::Device, wgpu::TextureFormat, WorldRenderer, nfsu2::render::enh::warm::WorldAhead);
+    (wgpu::Device, wgpu::TextureFormat, WorldRenderer, ob_render::render::enh::warm::WorldAhead);
 
 /// Loads done ahead, on threads of their own, while the player is in the
 /// menus (docs/playing/native-deviations.md §4: the clone's loads hidden behind the front
@@ -179,16 +179,16 @@ impl Preload {
         root: PathBuf,
         region: String,
         gpu: Option<(Arc<Gpu>, wgpu::TextureFormat)>,
-        warm: Option<(u32, Option<nfsu2::ai::route::ClassCurves>, Option<usize>, bool)>,
-        programs: Option<nfsu2::render::enh::warm::ProgramSet>,
+        warm: Option<(u32, Option<ob_sim::ai::route::ClassCurves>, Option<usize>, bool)>,
+        programs: Option<ob_render::render::enh::warm::ProgramSet>,
     ) -> std::thread::JoinHandle<PreloadedWorld> {
         std::thread::Builder::new()
             .name("preload".into())
             // (Tests: the load reads the calling test's map mods.)
-            .spawn(nfsu2::platform::dirs::carry_data_home(move || {
-                Self::pool().install(nfsu2::platform::dirs::carry_data_home(move || {
-                    let _t = nfsu2::prof::span("preload: world");
-                    let world = nfsu2::tools::map::load_world(&root, &region);
+            .spawn(ob_core::platform::dirs::carry_data_home(move || {
+                Self::pool().install(ob_core::platform::dirs::carry_data_home(move || {
+                    let _t = ob_core::prof::span("preload: world");
+                    let world = ob_assets::tools::map::load_world(&root, &region);
                     // Its collision too, which the drive's first placing
                     // made in the region's first frame (the same object).
                     if let Ok(w) = &world {
@@ -196,13 +196,13 @@ impl Preload {
                     }
                     let renderer = match (&world, gpu) {
                         (Ok(w), Some((gpu, format))) => {
-                            let mut r = WorldRenderer::new(&gpu, w, format, &nfsu2::render::RenderOptions::in_force());
+                            let mut r = WorldRenderer::new(&gpu, w, format, &ob_render::render::RenderOptions::in_force());
                             let index = gpu.queue.submit([]);
                             let _ =
                                 gpu.device.poll(wgpu::PollType::Wait { submission_index: Some(index), timeout: None });
-                            let mut ahead = nfsu2::render::enh::warm::WorldAhead::default();
+                            let mut ahead = ob_render::render::enh::warm::WorldAhead::default();
                             if let Some(set) = programs.filter(|s| s.format == format) {
-                                let _t = nfsu2::prof::span("preload: programs");
+                                let _t = ob_core::prof::span("preload: programs");
                                 r.warm_drive(&gpu, w, set.samples, &set.opts);
                                 if r.wants_spray_volume(&set.opts) {
                                     r.offer_spray_volume(WorldRenderer::spray_volume_ahead(&gpu, &set.opts));
@@ -210,14 +210,14 @@ impl Preload {
                                 if set.mirror {
                                     r.warm_rear_view(&gpu);
                                 }
-                                ahead = nfsu2::render::enh::warm::world_programs(&gpu, &set, w, &region);
+                                ahead = ob_render::render::enh::warm::world_programs(&gpu, &set, w, &region);
                             }
                             Some((gpu.device.clone(), format, r, ahead))
                         }
                         _ => None,
                     };
                     if let Some((stage, curves, mode, suv)) = warm {
-                        let _t = nfsu2::prof::span("preload: routes");
+                        let _t = ob_core::prof::span("preload: routes");
                         let _ = free_roam_routes(&caches, &root, stage);
                         std::thread::scope(|s| {
                             for class in 0..4 {

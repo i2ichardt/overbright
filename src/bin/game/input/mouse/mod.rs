@@ -1,17 +1,19 @@
-//! The front end's mouse (see `nfsu2::frontend::mouse` and docs/formats.md
+//! The front end's mouse (see `ob_menus::frontend::mouse` and docs/formats.md
 //! "Front-end mouse"): the window's events sampled once a frame, the
 //! cursor, and each ported screen's handling of the mouse message
 //! 0x9803F6E2. Every action goes through the keyboard's path
 //! (`Game::menu_key`), so the screens' sounds and logic stay one.
 
 use glam::Vec2;
-use nfsu2::frontend::mouse::{self as fm, Mouse};
-use nfsu2::frontend::screens::{self, Key};
-use nfsu2::render::display::UiFrame;
+use ob_menus::frontend::mouse as fm;
+use ob_menus::frontend::mouse::Mouse;
+use ob_menus::frontend::screens;
+use ob_core::input::Key;
+use ob_render::render::display::UiFrame;
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 
 use crate::{Dialog, Game, Menu, Mode, Quad};
-use nfsu2::formats::hash::fe_hash;
+use ob_formats::formats::hash::fe_hash;
 use std::cell::Cell;
 
 mod controls;
@@ -45,7 +47,7 @@ pub(crate) struct MouseState {
     pub(crate) map_zone: Option<(u8, usize, f32)>,
     /// The tick's mouse as GarageMain reads it (0x4A5D90), taken by the
     /// garage's update (`Game::garage_view_tick`).
-    pub(crate) garage: Option<nfsu2::garage::DragInput>,
+    pub(crate) garage: Option<ob_sim::garage::DragInput>,
 }
 
 impl Default for MouseState {
@@ -445,7 +447,7 @@ impl Game {
         // 7999 ticks of 1/4000 s after the move. `now` is kept for the
         // callers' signature.
         let _ = now;
-        let recent = !nfsu2::game_clock::real_over(self.real_now(), self.platform.mouse.moved_real, fm::SHOW_MS / 1000.0);
+        let recent = !ob_core::game_clock::real_over(self.real_now(), self.platform.mouse.moved_real, fm::SHOW_MS / 1000.0);
         match &self.mode {
             Mode::Menu(Menu::Movie(_)) => false,
             // Agreed deviation (docs/playing/native-deviations.md "Mouse cursor"): no cursor before the
@@ -729,16 +731,16 @@ impl Game {
     /// The tick's mouse for GarageMain (0x4A5D90): the cursor's move on
     /// the original's 640 × 480 grid of the whole window (0x5BF760), the
     /// middle button and the wheel.
-    fn garage_drag_input(&self, m: &Mouse) -> Option<nfsu2::garage::DragInput> {
+    fn garage_drag_input(&self, m: &Mouse) -> Option<ob_sim::garage::DragInput> {
         let size = self.ui_frame()?.size;
         let moved = match (m.at, m.last) {
             (Some(a), Some(b)) => {
-                let (a, b) = (nfsu2::garage::mouse_grid(a, size), nfsu2::garage::mouse_grid(b, size));
+                let (a, b) = (ob_sim::garage::mouse_grid(a, size), ob_sim::garage::mouse_grid(b, size));
                 (a.0 - b.0, a.1 - b.1)
             }
             _ => (0, 0),
         };
-        Some(nfsu2::garage::DragInput { moved, held: m.middle, released: m.middle_released, wheel: m.wheel != 0.0 })
+        Some(ob_sim::garage::DragInput { moved, held: m.middle, released: m.middle_released, wheel: m.wheel != 0.0 })
     }
 
     /// `fe_mouse`'s help bar and the screen's own handler.
@@ -779,7 +781,7 @@ impl Game {
     fn bar_keys(&mut self, hit: Option<BarHit>, minus: Key, plus: Key, page: usize) -> anyhow::Result<bool> {
         let (d, n) = match hit {
             Some(BarHit::Arrow(d)) => {
-                use nfsu2::audio::fe::{control, event};
+                use ob_audio::audio::fe::{control, event};
                 self.fe_sound(if d < 0 { event::LEFT } else { event::RIGHT }, control::GENERIC);
                 (d, 1)
             }
@@ -812,7 +814,7 @@ impl Game {
             Mode::Menu(Menu::TuneGraph(g)) => (None, g.category),
             _ => return,
         };
-        self.fe_sound(nfsu2::audio::fe::event::SUMMON_HELP, nfsu2::audio::fe::control::GENERIC);
+        self.fe_sound(ob_audio::audio::fe::event::SUMMON_HELP, ob_audio::audio::fe::control::GENERIC);
         let text = self.label(tuning_hint(param, category), "");
         let mut d =
             Dialog::new(screens::dialog_package(&self.game_data.assets, &text), &text, &[&self.label(0x0639, "OK")], self.now());

@@ -1,6 +1,6 @@
 //! The editor's shared state: one map mod open on one region (a
 //! [`MapSession`]) and the window's own state. Every panel reads and
-//! changes this; edits are [`Op`](crate::tools::map::ops::Op)s run through
+//! changes this; edits are [`Op`](ob_map::tools::map::ops::Op)s run through
 //! [`super::undo::run`], or in-place edits ended by [`commit`], each one
 //! undo step.
 
@@ -9,11 +9,11 @@ use std::path::PathBuf;
 
 use glam::Vec3;
 
-use crate::draw::camera::Camera;
-use crate::formats::roads::RoadNet;
-use crate::tools::map::MapMod;
-use crate::tools::map::assets::{GameAssets, MapAssets};
-use crate::world::World;
+use ob_core::draw::camera::Camera;
+use ob_formats::formats::roads::RoadNet;
+use ob_map::tools::map::format::MapMod;
+use ob_menus::tools::map::assets::{GameAssets, MapAssets};
+use ob_assets::world::World;
 
 /// Which kind of thing is selected, and so which tools and properties
 /// apply: a prop (`Props`) or a race point (`Races`). There are no
@@ -75,8 +75,8 @@ impl SnapMode {
     }
 }
 
-pub use crate::tools::map::ops::RacePoint;
-pub use crate::tools::map::session::{Issue, Level, MapSession};
+pub use ob_map::tools::map::ops::RacePoint;
+pub use ob_studio::session::{Issue, Level, MapSession};
 
 /// The 3D view's texture pick (Studio's Looks): the window arms it, the viewport answers with the next click.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -104,7 +104,7 @@ pub struct EditorState {
     pub race: Option<usize>,
     /// What a test run starts with besides the place: the car and the
     /// world clock (time of day and weather); empty: the game's own.
-    pub run_focus: crate::tools::map::link::Focus,
+    pub run_focus: ob_map::tools::map::link::Focus,
     /// The test target that stays: what F5 tests (the race last chosen with Test race, or the spot of the last
     /// Drive here) until something else is chosen; kept per mod in `.editor/editor.toml` (view state, never in the
     /// mod). The car and clock it starts with are `run_focus`.
@@ -116,7 +116,7 @@ pub struct EditorState {
     pub run_telemetry: Option<std::net::SocketAddr>,
     /// Props left out of the test layer for the one run that is open or starting (Race ▸ Test without selected
     /// props): nothing is saved, and the list is cleared when the run ends.
-    pub left_out: Vec<crate::tools::map::ops::PropKey>,
+    pub left_out: Vec<ob_map::tools::map::ops::PropKey>,
     pub point: Option<RacePoint>,
     pub camera: Camera,
     pub mode: Mode,
@@ -171,14 +171,14 @@ pub trait Panel {
 
 impl EditorState {
     /// The region's named neighbourhoods (the game's world map; empty where it names none).
-    pub fn places(&self) -> Vec<crate::tools::map::assets::Place> {
+    pub fn places(&self) -> Vec<ob_menus::tools::map::assets::Place> {
         self.assets.places(&self.session.region)
     }
 
     /// The neighbourhood under the camera.
     pub fn place_name(&self) -> Option<String> {
         let at = self.camera.position.truncate();
-        crate::tools::map::assets::place_at(&self.places(), at).map(|p| p.name.clone())
+        ob_menus::tools::map::assets::place_at(&self.places(), at).map(|p| p.name.clone())
     }
 
     /// A state for `map` on `world`, a region as loaded without map mods
@@ -234,7 +234,7 @@ impl EditorState {
 /// Record the edit just made to `s.session.map` as one undo step named
 /// `label` ("Move XC_CONE_01") and apply the mod to the world again.
 /// Nothing happens when the mod did not change. (Panels that still edit
-/// the mod in place; new code runs an [`Op`](crate::tools::map::ops::Op)
+/// the mod in place; new code runs an [`Op`](ob_map::tools::map::ops::Op)
 /// through [`super::undo::run`].)
 pub fn commit(s: &mut EditorState, label: &str) {
     super::undo::commit(s, label);

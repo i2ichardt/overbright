@@ -8,18 +8,15 @@
 //! player's car parked. No window and no audio device are opened. Each
 //! tick's cars and the race's events go to `--stream <file>` (`-` or no
 //! flag: standard output) in the editor's stream format
-//! (`nfsu2::tools::map::sim::format`). The run is deterministic for its seed
+//! (`ob_map::tools::map::sim::format`). The run is deterministic for its seed
 //! (`--sim-seed`, default 1). It ends at the race's results, after
 //! `--sim-seconds` (default 900 for a race, 120 in free roam), or when
 //! standard input reads `quit`. Nothing is saved.
 use crate::*;
 
-use nfsu2::tools::map::sim::detect::{Tick, Watch, checkpoints_passed};
-use nfsu2::tools::map::sim::format::{
-    CarInfo, CarKind, CarLook, CarSample, Drive, Event, EventKind, Frame, Header, LIGHT_BRAKE, LIGHT_HEAD, Line,
-    ResultRow, SCHEMA, SCHEMA_DRIVE, SimMode, StateHash, VERSION, Wheels,
-};
-use nfsu2::tools::map::sim::live;
+use ob_map::tools::map::sim::detect::{Tick, Watch, checkpoints_passed};
+use ob_map::tools::map::sim::format::{CarInfo, CarKind, CarLook, CarSample, Drive, Event, EventKind, Frame, Header, LIGHT_BRAKE, LIGHT_HEAD, Line, ResultRow, SCHEMA, SCHEMA_DRIVE, SimMode, StateHash, VERSION, Wheels};
+use ob_map::tools::map::sim::live;
 
 /// The stream's ids: the player's slot 0, opponents from 1, traffic from
 /// 100, street racers from 200 (by their place in the game's lists).
@@ -550,7 +547,7 @@ impl Game {
     ) -> Result<&'static str> {
         // The run's random numbers from its seed (0x57ECC0's boot seed),
         // and the start-up's draws after it, as a game start.
-        self.rng = nfsu2::opponents::GameRng::boot(run.seed);
+        self.rng = ob_core::game_rng::GameRng::boot(run.seed);
         self.boot_draws();
         self.start_map_test(t)?;
         out.header(self.run_header(t, run.mode, run.seed, out.channels))?;
@@ -603,7 +600,8 @@ pub(crate) fn run(game: &mut Game, t: &crate::shell::cli::MapTest, run: &SimRun)
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nfsu2::tools::map::{CustomRace, MapMod, RaceKind, store};
+    use ob_map::tools::map::format::{CustomRace, MapMod, RaceKind};
+    use ob_map::tools::map::store;
 
     /// A mod in this test's data folder with a short sprint over the first
     /// three checkpoints of a career sprint's track.
@@ -615,8 +613,8 @@ mod tests {
     fn sprint_mod_with(
         game: &Game,
         folder: &str,
-        props: Vec<nfsu2::tools::map::PropEdit>,
-        collision: Vec<nfsu2::tools::map::CollisionEdit>,
+        props: Vec<ob_map::tools::map::format::PropEdit>,
+        collision: Vec<ob_map::tools::map::format::CollisionEdit>,
     ) {
         let event = game
             .game_data
@@ -635,7 +633,7 @@ mod tests {
         let dir = store::maps_dir();
         store::save(&dir, folder, &m).unwrap();
         store::set_enabled(&dir, folder, true).unwrap();
-        nfsu2::tools::map::reload_active();
+        ob_assets::tools::map::reload_active();
     }
 
     fn simulate(seed: u64, seconds: f32) -> (String, &'static str) {
@@ -647,8 +645,8 @@ mod tests {
         seed: u64,
         seconds: f32,
         folder: &str,
-        props: Vec<nfsu2::tools::map::PropEdit>,
-        collision: Vec<nfsu2::tools::map::CollisionEdit>,
+        props: Vec<ob_map::tools::map::format::PropEdit>,
+        collision: Vec<ob_map::tools::map::format::CollisionEdit>,
     ) -> (String, &'static str) {
         // The mod is written before the game that runs it starts (its
         // start preloads the region with the mods as they are then).
@@ -734,16 +732,16 @@ mod tests {
         assert!(past(&ticks) > 20.0, "the racers pass the spot without the mod");
 
         // Street lights with collision of their own, moved 1 m apart across the road.
-        let world = nfsu2::world::World::load(&nfsu2::game_root(), "L4RA").unwrap();
+        let world = ob_assets::world::World::load(&ob_core::game_root(), "L4RA").unwrap();
         let light = world.solid_named("XO_STREETLIGHTD_1A_00").unwrap();
-        let props: Vec<nfsu2::tools::map::PropEdit> = (0..world.placements.len())
+        let props: Vec<ob_map::tools::map::format::PropEdit> = (0..world.placements.len())
             .filter(|&i| {
                 let p = &world.placements[i];
                 p.solid == light && !world.collision_of_placement(light, p.transform).is_empty()
             })
             .take(41)
             .enumerate()
-            .map(|(k, i)| nfsu2::tools::map::PropEdit::Move {
+            .map(|(k, i)| ob_map::tools::map::format::PropEdit::Move {
                 target: world.placement_ref("L4RA", i).unwrap(),
                 position: line + across * (k as f32 - 20.0) - Vec3::Z * 0.6,
                 rotation: glam::Mat3::IDENTITY,
@@ -777,7 +775,7 @@ mod tests {
         };
         assert!(past(&ticks) > 20.0, "the racers pass the spot without the wall");
         let foot = line - Vec3::Z * 0.6;
-        let wall = nfsu2::tools::map::CollisionEdit::Wall {
+        let wall = ob_map::tools::map::format::CollisionEdit::Wall {
             id: "wall-1".into(),
             region: "L4RA".into(),
             from: foot - across * 25.0,
@@ -866,7 +864,7 @@ mod tests {
         game.profile = None;
         let c = Channels { drive: true, hash: true };
         let t = crate::shell::cli::MapTest { folder: "rec-run".into(), race: Some("short".into()), channels: c, ..Default::default() };
-        game.rng = nfsu2::opponents::GameRng::boot(5);
+        game.rng = ob_core::game_rng::GameRng::boot(5);
         game.boot_draws();
         game.start_map_test(&t).unwrap();
         let path = std::env::temp_dir().join(format!("ob-record-{}-{fps}-{record}.obrun", std::process::id()));
@@ -919,7 +917,7 @@ mod tests {
         let c = Channels { drive: true, hash: true };
         let telemetry = send.then(|| rx.local_addr().unwrap());
         let t = crate::shell::cli::MapTest { folder: "rec-run".into(), race: Some("short".into()), channels: c, telemetry, ..Default::default() };
-        game.rng = nfsu2::opponents::GameRng::boot(5);
+        game.rng = ob_core::game_rng::GameRng::boot(5);
         game.boot_draws();
         game.start_map_test(&t).unwrap();
         let path = std::env::temp_dir().join(format!("ob-telemetry-{}-{record}-{send}.obrun", std::process::id()));
@@ -1016,7 +1014,7 @@ mod tests {
             let mut game = Game::new().unwrap();
             game.profile = None;
             let t = crate::shell::cli::MapTest { folder: "rec-run".into(), race: Some("short".into()), telemetry: send, ..Default::default() };
-            game.rng = nfsu2::opponents::GameRng::boot(5);
+            game.rng = ob_core::game_rng::GameRng::boot(5);
             game.boot_draws();
             game.start_map_test(&t).unwrap();
             let path = std::env::temp_dir().join(format!("ob-telemetry-plain-{}-{}.obrun", std::process::id(), send.is_some()));
@@ -1045,7 +1043,7 @@ mod tests {
         game.profile = None;
         let c = Channels { drive: true, hash: true };
         let t = crate::shell::cli::MapTest { folder: "rec-run".into(), race: Some("short".into()), channels: c, ..Default::default() };
-        game.rng = nfsu2::opponents::GameRng::boot(5);
+        game.rng = ob_core::game_rng::GameRng::boot(5);
         game.boot_draws();
         game.start_map_test(&t).unwrap();
         let path = std::env::temp_dir().join(format!("ob-ghost-{}-{fps}-{}.obrun", std::process::id(), ghost.is_some()));
@@ -1078,7 +1076,7 @@ mod tests {
     #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
     fn a_ghost_follows_its_run_at_any_rate_and_leaves_the_race_alone() {
         let text = simulate_channels(7, 30.0, Channels { drive: true, hash: true });
-        let run = nfsu2::tools::map::sim::ghost::GhostRun::read(&text).unwrap();
+        let run = ob_map::tools::map::sim::ghost::GhostRun::read(&text).unwrap();
         let (plain, plain_bits, none) = raced(60.0, 14.0, None);
         assert!(none.is_empty(), "no ghost unless asked");
         for fps in [30.0, 60.0, 120.0, 200.0] {
@@ -1106,7 +1104,7 @@ mod tests {
     #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
     fn a_ghost_is_refused_for_an_incomplete_or_foreign_run() {
         let text = simulate_channels(7, 5.0, Channels { drive: true, hash: true });
-        let root = nfsu2::game_root();
+        let root = ob_core::game_root();
         let cut: String = text.lines().filter(|l| !l.starts_with("END")).map(|l| format!("{l}\n")).collect();
         let e = crate::enh::ghost::GhostCar::from_text(&root, &cut, Some("short"), None).err().unwrap().to_string();
         assert!(e.contains("no end line"), "{e}");

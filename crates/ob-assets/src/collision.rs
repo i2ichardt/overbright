@@ -337,15 +337,15 @@ mod tests {
     }
 }
 
-crate::persist!(Source { corners, tag, wall, flags, group });
+ob_core::persist!(Source { corners, tag, wall, flags, group });
 /// The switches as they stand (a fresh set holding the same values).
-impl crate::cache::Persist for BarrierSwitches {
-    fn put(&self, w: &mut crate::cache::Writer) {
+impl ob_core::cache::Persist for BarrierSwitches {
+    fn put(&self, w: &mut ob_core::cache::Writer) {
         let on: Vec<bool> = self.0.iter().map(|b| b.load(Ordering::Relaxed)).collect();
-        crate::cache::Persist::put(&on, w)
+        ob_core::cache::Persist::put(&on, w)
     }
-    fn get(r: &mut crate::cache::Reader) -> crate::cache::Got<Self> {
-        let on: Vec<bool> = crate::cache::Persist::get(r)?;
+    fn get(r: &mut ob_core::cache::Reader) -> ob_core::cache::Got<Self> {
+        let on: Vec<bool> = ob_core::cache::Persist::get(r)?;
         Ok(BarrierSwitches(on.into_iter().map(AtomicBool::new).collect()))
     }
 }

@@ -5,9 +5,8 @@
 //! * the game binary's test modules: `#[path = "../../../tests/common/mod.rs"] mod testkit;`
 //!   inside the module (src/bin/game/*.rs).
 //!
-//! `bind!` names the game crate `nfsu2`, as these places do (the library
-//! through `extern crate self as nfsu2`), and takes their `cfg(ob_game)` /
-//! `cfg(ob_private)`.
+//! `bind!` names the layers' crates (`ob_core`, `ob_formats`) and takes the
+//! `cfg(ob_game)` / `cfg(ob_private)` of the place it expands in.
 #![allow(dead_code)]
 
 ob_testkit::bind!();

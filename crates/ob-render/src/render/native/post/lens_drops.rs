@@ -24,8 +24,8 @@
 //! That is a program of its own (`wide_wgsl`); at a scale of 1 (4:3, or
 //! Stretched) the native program draws, unchanged.
 
-use crate::formats::texture::Texture;
-use crate::weather::{LensDrop, SPLATS};
+use ob_formats::formats::texture::Texture;
+use ob_sim::weather::{LensDrop, SPLATS};
 
 use crate::render::Gpu;
 

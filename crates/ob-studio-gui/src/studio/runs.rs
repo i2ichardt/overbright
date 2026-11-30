@@ -13,7 +13,8 @@ use std::time::SystemTime;
 use egui::{Align2, Key, Rect, Sense, Stroke, vec2};
 
 use super::changes::small_button;
-use crate::editor::sim::library::{self, Entry};
+use ob_studio::runs::library;
+use ob_studio::runs::library::Entry;
 use crate::editor::sim::panel::{Shared, ghost_colour, load_recording};
 use crate::editor::theme::{self, LABEL, font, rgb, tokens};
 use super::words;

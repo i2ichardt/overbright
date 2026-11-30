@@ -103,10 +103,10 @@ pub(crate) fn selftest_showcase_picture(game: &mut Game) -> Result<()> {
         let saved = profiles::read_cover(&file)?;
         let w = game.platform.window.as_mut().unwrap();
         w.settle();
-        let framebuffer = nfsu2::render::read_back(&w.gpu, w.offscreen.as_ref().unwrap(), width, height);
+        let framebuffer = ob_render::render::read_back(&w.gpu, w.offscreen.as_ref().unwrap(), width, height);
         let (crop, cw, ch) =
             screens::showcase::capture_rgba(&framebuffer, (width, height), true).context("framebuffer crop")?;
-        let expected = nfsu2::formats::native_save::read_picture(&nfsu2::formats::native_save::picture(&crop, cw, ch))?;
+        let expected = ob_formats::formats::native_save::read_picture(&ob_formats::formats::native_save::picture(&crop, cw, ch))?;
         anyhow::ensure!(saved == expected, "saved picture must be the presented world+overlay crop");
         anyhow::ensure!(saved.chunks_exact(4).any(|p| p[..3] != saved[..3]), "real scene must not be a solid stand-in");
         if let Some(dir) = &artifact {
@@ -188,7 +188,7 @@ pub(crate) fn selftest_showcase_picture(game: &mut Game) -> Result<()> {
         println!("reward kind{kind}: shadow changes {changed} pixels; exact restoration");
         let shot = game.showcase.cover_car.as_ref().and_then(|c| c.pixels.as_ref()).context("existing reward cover capture")?;
         let expected =
-            nfsu2::formats::native_save::read_picture(&nfsu2::formats::native_save::picture(&shot.0, shot.1, shot.2))?;
+            ob_formats::formats::native_save::read_picture(&ob_formats::formats::native_save::picture(&shot.0, shot.1, shot.2))?;
         if let Some(dir) = &artifact {
             image::save_buffer(
                 dir.join(format!("reward-kind{kind}-crop.png")),

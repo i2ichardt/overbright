@@ -47,7 +47,7 @@
 //! The attached effects (info +0x88) start in the game's particle effects
 //! ([`Props::knocked_poses`]). Not ported: the props' contact particle
 //! effects (their surface index is not carried; the particle system is
-//! `crate::particles`, docs/formats.md).
+//! `ob_assets::particles`, docs/formats.md).
 mod body;
 mod contact;
 mod grid;
@@ -56,17 +56,17 @@ use self::contact::*;
 use body::*;
 use grid::*;
 
-use crate::fxhash::FxHashMap as HashMap;
+use ob_core::fxhash::FxHashMap as HashMap;
 
 use glam::{Mat3, Mat4, Vec2, Vec3};
 
-use crate::car::Car;
+use ob_assets::car::Car;
 use crate::drive::{ANGULAR_DAMPING, CarState, Pose, REST_DAMPING, Racer, sample, time_of_impact};
 #[cfg(test)]
-use crate::formats::smackable::ObjectInfo;
-use crate::ground::GroundQuery;
-use crate::narrow;
-use crate::world::World;
+use ob_formats::formats::smackable::ObjectInfo;
+use ob_assets::ground::GroundQuery;
+use ob_assets::narrow;
+use ob_assets::world::World;
 
 /// The car's side of the pair (0x5A0CA0 / 0x5A0BF0 against a body; the
 /// larger of the two sides wins, 0x5941D0).
@@ -94,8 +94,8 @@ const DRAW_OFFSET_RATE: f32 = 0.2;
 const RECORD_QUIET: f32 = 0.025;
 const SETTLE_DAMPING: f32 = 0.95;
 
-/// One knock-over prop (defined with the world it stands in, [`crate::world::Prop`]).
-pub use crate::world::Prop;
+/// One knock-over prop (defined with the world it stands in, [`ob_assets::world::Prop`]).
+pub use ob_assets::world::Prop;
 
 /// Every prop's state in a running world.
 #[derive(Clone, Default)]
@@ -259,7 +259,7 @@ impl Props {
     /// frame (0x5B1DE0) — the start pose and span saved, a moving one
     /// simulated.
     pub(crate) fn begin(&mut self, world: &World, dt: f32) {
-        if crate::env_value_os!("NFSU2_PROP_LOG").is_some() {
+        if ob_core::env_value_os!("NFSU2_PROP_LOG").is_some() {
             LOG_STEP.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         }
         self.moved.clear();
@@ -326,7 +326,7 @@ impl Props {
             self.grid = Some(std::sync::Arc::new(PropGrid::new(&world.smackables)));
         }
         let grid = std::sync::Arc::clone(self.grid.as_ref().unwrap());
-        if crate::env_value_os!("NFSU2_PROP_LOG").is_some()
+        if ob_core::env_value_os!("NFSU2_PROP_LOG").is_some()
             && let Some(c) = cars.first()
         {
             let p = c.state.position;
@@ -377,7 +377,7 @@ impl Props {
                 if self.bodies[k].is_none()
                     && let Err(at) = self.woken.binary_search(&k)
                 {
-                    if crate::env_value_os!("NFSU2_PROP_LOG").is_some() {
+                    if ob_core::env_value_os!("NFSU2_PROP_LOG").is_some() {
                         let p = prop.rest.w_axis;
                         let (lo, hi) = prop.shape.iter().fold((Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)), |(a, b), q| (a.min(*q), b.max(*q)));
                         eprintln!(
@@ -446,7 +446,7 @@ impl Props {
                 }
                 if self.bodies[j].is_none() {
                     if let Err(at) = self.woken.binary_search(&j) {
-                        if crate::env_value_os!("NFSU2_PROP_LOG").is_some() {
+                        if ob_core::env_value_os!("NFSU2_PROP_LOG").is_some() {
                             eprintln!("PROPWAKE {j} {} by prop {k}", other.info.name);
                         }
                         self.woken.insert(at, j);
@@ -692,7 +692,7 @@ impl Props {
         // NFSU2_PROP_LOG=1 (a check aid, docs/notes/parity/prop-hits.md): each prop
         // that moved this frame, its centre of mass, velocity, spin and
         // whether it still moves.
-        if crate::env_value_os!("NFSU2_PROP_LOG").is_some() {
+        if ob_core::env_value_os!("NFSU2_PROP_LOG").is_some() {
             for &k in &moved {
                 if let Some(b) = self.bodies[k].as_ref() {
                     let (c, v, w) = (b.centre, b.velocity, b.spin);
@@ -715,7 +715,7 @@ impl Props {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::formats::smackable::MATERIALS;
+    use ob_formats::formats::smackable::MATERIALS;
 
     /// A grid query holds every box a brute-force box test meets
     /// (boxes touching at an edge included), for boxes across cell

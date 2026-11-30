@@ -7,18 +7,18 @@ use std::path::PathBuf;
 /// Overbright's own folder (options.txt, game-root.txt,
 /// texture-pack-root.txt; `platform::dirs::config`).
 pub fn data_dir() -> PathBuf {
-    crate::platform::dirs::config()
+    ob_core::platform::dirs::config()
 }
 
 /// options.txt (the game's settings file, `Settings::path`).
 pub fn options_file() -> PathBuf {
-    crate::frontend::options::Settings::path()
+    ob_menus::frontend::options::Settings::path()
 }
 
 /// The log folder the game writes its log files to; the launcher's own
 /// files (`launcher-*.log`) go there too.
 pub fn logs() -> PathBuf {
-    crate::platform::dirs::logs()
+    ob_core::platform::dirs::logs()
 }
 
 /// The lock file that keeps a second launcher from starting.
@@ -36,7 +36,7 @@ pub fn start_marker() -> PathBuf {
 /// Overbright's profiles folder (`<data home>/NFS Underground 2`; the
 /// import of the original's saves copies into it).
 pub fn profiles() -> PathBuf {
-    crate::frontend::profiles::root()
+    ob_menus::frontend::profiles::root()
 }
 
 /// The original game's save folder on this system, if it has a known one:
@@ -46,9 +46,9 @@ pub fn profiles() -> PathBuf {
 pub fn original_saves() -> Option<PathBuf> {
     #[cfg(windows)]
     {
-        crate::platform::win::local_app_data()
+        ob_core::platform::win::local_app_data()
             .or_else(|| std::env::var_os("LOCALAPPDATA").map(PathBuf::from))
-            .map(|d| d.join(crate::frontend::profiles::FOLDER))
+            .map(|d| d.join(ob_core::platform::dirs::PROFILES_FOLDER))
     }
     #[cfg(not(windows))]
     None
@@ -57,7 +57,7 @@ pub fn original_saves() -> Option<PathBuf> {
 // The home folder and the game's executable beside this program: the
 // library's (`platform::dirs`), as the map editor and the support file
 // need them too.
-pub use crate::platform::dirs::{game_exe, home};
+pub use ob_core::platform::dirs::{game_exe, home};
 
 /// The map editor's executable beside the launcher's (`overbright-editor`,
 /// `overbright-editor.exe`); `OB_EDITOR_EXE` names another (tests).

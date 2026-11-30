@@ -32,8 +32,8 @@ impl Game {
         self.begin_loading();
         self.loads.waits.load_begin(region);
         // The reader ahead gives way to the load (docs/developing/read-ahead.md).
-        let _hold = nfsu2::cache::read_ahead::hold();
-        let _t = nfsu2::prof::span("drive_in");
+        let _hold = ob_core::cache::read_ahead::hold();
+        let _t = ob_core::prof::span("drive_in");
         let result = self.drive_in_loaded(region, at, heading, race, tuning, barriers);
         self.loads.loading = None;
         self.loads.waits.load_end(result.is_ok());
@@ -54,7 +54,7 @@ impl Game {
                 MusicContext::Stopped,
                 &[],
                 false,
-                nfsu2::audio::music::SCORE_FRONT_END,
+                ob_audio::audio::music::SCORE_FRONT_END,
                 None,
                 None,
                 0.0,
@@ -130,7 +130,7 @@ impl Game {
         // table by the race; 0x476F00 the fountains by the track number).
         if let Some(a) = self.audio.as_mut() {
             a.enviro_setup =
-                nfsu2::audio::enviro::Setup { track: barriers.track, drag: race == RaceMode::Drag, url: race.url() };
+                ob_audio::audio::enviro::Setup { track: barriers.track, drag: race == RaceMode::Drag, url: race.url() };
             // A new car's SFXCTL_Physics: +0x6C clear.
             a.soundfx.blown_asked = false;
         }
@@ -236,19 +236,19 @@ impl Game {
             if let Some(w) = &self.platform.window {
                 world_renderer = Some(match kept_renderer {
                     Some(mut r) => {
-                        let _t = nfsu2::prof::span("drive_in: reset placements");
+                        let _t = ob_core::prof::span("drive_in: reset placements");
                         match extras.take() {
-                            Some(emitters) => nfsu2::render::modern_light_bold::set_loaded_emitters(emitters),
+                            Some(emitters) => ob_render::render::modern_light_bold::set_loaded_emitters(emitters),
                             None => r.reset_placements(&w.gpu, &drive.world),
                         }
                         r
                     }
                     None => fresh_renderer
                         .take()
-                        .unwrap_or_else(|| WorldRenderer::new(&w.gpu, &drive.world, w.config.format, &nfsu2::render::RenderOptions::in_force())),
+                        .unwrap_or_else(|| WorldRenderer::new(&w.gpu, &drive.world, w.config.format, &ob_render::render::RenderOptions::in_force())),
                 });
-                let _t = nfsu2::prof::span("drive_in: car renderer");
-                let opts = nfsu2::render::RenderOptions::in_force();
+                let _t = ob_core::prof::span("drive_in: car renderer");
+                let opts = ob_render::render::RenderOptions::in_force();
                 // Built on the preloaded car's thread (its load joined
                 // above, so the build has ended) for what this one is for.
                 let key = crate::render::cars_ahead::BuildKey::now(&w.gpu, w.config.format, &opts);
@@ -258,14 +258,14 @@ impl Game {
                 drop(_t);
                 // The uploads done behind the loading screen (their staging
                 // memory freed), not in the first frame's submission.
-                let _t = nfsu2::prof::span("drive_in: uploads");
+                let _t = ob_core::prof::span("drive_in: uploads");
                 let index = w.gpu.queue.submit([]);
                 let _ = w.gpu.device.poll(wgpu::PollType::Wait { submission_index: Some(index), timeout: None });
                 // The pipelines the load built, kept for the next run.
                 w.gpu.save_pipeline_cache();
             }
             self.loads.waits.load_part("renderers and uploads");
-            nfsu2::cache::release_mapped_pages();
+            ob_core::cache::release_mapped_pages();
             // Car +0x464 from the player's Stability Control option
             // (0x5F1802 → 0x5F3E20).
             drive.state.stability_off = self.settings.players[0].stability_off;
@@ -283,7 +283,7 @@ impl Game {
         self.pacing.clocks.world_create();
         // The HUD's textures, their HD UI art made with the load (the
         // HUD's first frame stalled 50-100 ms on it). Off without the pack.
-        let hud_textures = if self.platform.window.is_some() && nfsu2::hd_ui_pack::active() {
+        let hud_textures = if self.platform.window.is_some() && ob_assets::hd_ui_pack::active() {
             self.hud_textures(race, barriers.track)
         } else {
             Vec::new()
@@ -320,7 +320,7 @@ impl Game {
             r.new_drive_ambient();
             // Light Probes baked under the last drive's set-up: those that
             // see a placement this one switched are baked again.
-            r.new_drive_probes(&drive.world, nfsu2::render::RenderOptions::in_force().light_probes);
+            r.new_drive_probes(&drive.world, ob_render::render::RenderOptions::in_force().light_probes);
         }
         drive.car.set_race(race);
         drive.state.ground.barriers = drive.world.racer_barriers(&barriers);
@@ -338,7 +338,7 @@ impl Game {
         // = 2; which store puts it there is **open**: the set-up's
         // request = car gear, 0x407280, or the input's vt+0x30).
         if race == RaceMode::FreeRoam && drive.state.manual {
-            drive.state.gear_request = Some(nfsu2::handling::NEUTRAL + 1);
+            drive.state.gear_request = Some(ob_assets::handling::NEUTRAL + 1);
         }
         // The log's waits: the old drive gone, the HUD's textures, the
         // barriers and placements (docs/developing/waits-log.md).
@@ -350,7 +350,7 @@ impl Game {
         // goes up once the whole load (warm-up included) passes
         // [`LOADING_DELAY_MS`] (docs/notes/performance/loading-pacing.md §5).
         if let Some((gpu, target)) = warm_for {
-            let _t = nfsu2::prof::span("drive_in: warm");
+            let _t = ob_core::prof::span("drive_in: warm");
             // The post chain and the Enhanced passes the drive's frames run
             // (docs/developing/first-use-builds.md): the chain (made now if the menus
             // have not: as the first frame would make it) is taken out of
@@ -467,7 +467,7 @@ impl Game {
         self.loads.resident = None;
         self.render.resident = None;
         let kept = kept.and_then(|(mut world, renderer)| {
-            let _t = nfsu2::prof::span("drive_in: world kept");
+            let _t = ob_core::prof::span("drive_in: world kept");
             world.reset_to_loaded(region_kept).then_some((world, renderer))
         });
         self.render.resident_water = water.filter(|_| kept.is_some());
@@ -490,7 +490,7 @@ impl Game {
         World,
         Car,
         Option<WorldRenderer>,
-        Option<(WorldRenderer, nfsu2::render::enh::warm::WorldAhead)>,
+        Option<(WorldRenderer, ob_render::render::enh::warm::WorldAhead)>,
         LoadingGate,
     )> {
         let (car_name, installed, perf, settings) = (&key.0, &key.1, &key.2, key.3);
@@ -537,7 +537,7 @@ impl Game {
         // A preloaded car's load joined (or, failed, made here).
         let car_of = |h: Option<CarJob>| -> Result<Car> {
             // The drive's world sound banks, read beside the car.
-            nfsu2::audio::carfx::prewarm_drive_banks(root);
+            ob_audio::audio::carfx::prewarm_drive_banks(root);
             match h.map(CarJob::join) {
                 Some(Ok(car)) => Ok(car),
                 _ => load_car(),
@@ -559,7 +559,7 @@ impl Game {
             None => {
                 let (world, car) = std::thread::scope(|scope| {
                     let car = scope.spawn(|| car_of(preloaded_car));
-                    let world = scope.spawn(nfsu2::platform::dirs::carry_data_home(|| match preloaded_world {
+                    let world = scope.spawn(ob_core::platform::dirs::carry_data_home(|| match preloaded_world {
                         Some(h) => {
                             let (world, renderer) = h.join().expect("the world's preload");
                             (world, renderer)
@@ -567,7 +567,7 @@ impl Game {
                         None => {
                             // Its collision beside the car's load (the
                             // drive's placing made it afterwards).
-                            let world = nfsu2::tools::map::load_world(root, region);
+                            let world = ob_assets::tools::map::load_world(root, region);
                             if let Ok(w) = &world {
                                 w.collision_ahead();
                             }
@@ -603,7 +603,7 @@ impl Game {
         // 0x502500).
         let chase = ChaseCamera::new(&car, VIEW_ORDER[self.settings.players[0].camera.min(4) as usize]);
         let state = CarState::new(at, heading);
-        let fov_offset = nfsu2::qol::fov_offset();
+        let fov_offset = ob_settings::qol::fov_offset();
         let camera = chase.clone().update(&state, 0.0, fov_offset);
         let mut drive = Drive {
             region: region.into(),
@@ -622,7 +622,7 @@ impl Game {
             time_of_day: rain_clock().or(self.test_clock).map_or_else(TimeOfDay::default, |c| TimeOfDay::default().after(c - 1.0)),
             clock: rain_clock().or(self.test_clock).unwrap_or(1.0),
             world_clock: Default::default(),
-            weather: nfsu2::weather::Weather::with_lens(&self.sim.lens),
+            weather: ob_sim::weather::Weather::with_lens(&self.sim.lens),
             human_road: Default::default(),
             event_mover: 0,
             node_counts: (0, 0),
@@ -640,7 +640,7 @@ impl Game {
             roam: Default::default(),
             impact: Default::default(),
         };
-        let _t = nfsu2::prof::span("drive_in: props");
+        let _t = ob_core::prof::span("drive_in: props");
         drive.props = Props::new(&drive.world);
         drop(_t);
         drive

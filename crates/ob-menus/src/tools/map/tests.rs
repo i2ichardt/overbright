@@ -4,7 +4,8 @@
 use glam::{Mat3, Vec2, Vec3};
 
 use super::*;
-use crate::tools::map::ops::PropKey;
+use ob_map::tools::map::ops::PropKey;
+use ob_map::tools::map::{link, ops, race, store};
 use crate::testkit;
 
 fn sample() -> MapMod {
@@ -305,8 +306,8 @@ fn track(root: &std::path::Path, number: u16) -> crate::frontend::career::tracks
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn no_map_mod_leaves_the_world_as_loaded() {
     let root = testkit::game_root();
-    let plain = crate::world::World::load(&root, "L4RA").unwrap();
-    let mut w = crate::world::World::load(&root, "L4RA").unwrap();
+    let plain = ob_assets::world::World::load(&root, "L4RA").unwrap();
+    let mut w = ob_assets::world::World::load(&root, "L4RA").unwrap();
     w.apply_map_mods("L4RA", &[]);
     // A mod for another region only.
     let other = MapMod {
@@ -330,7 +331,7 @@ fn no_map_mod_leaves_the_world_as_loaded() {
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn a_map_mod_moves_hides_and_adds_placements() {
     let root = testkit::game_root();
-    let plain = crate::world::World::load(&root, "L4RA").unwrap();
+    let plain = ob_assets::world::World::load(&root, "L4RA").unwrap();
     // Two small shown placements with a matrix.
     let small: Vec<usize> = (0..plain.placements.len())
         .filter(|&i| {
@@ -368,12 +369,12 @@ fn a_map_mod_moves_hides_and_adds_placements() {
     };
     // Through the file format, as the game reads it.
     let m = MapMod::parse(&m.write()).unwrap();
-    let mut w = crate::world::World::load(&root, "L4RA").unwrap();
+    let mut w = ob_assets::world::World::load(&root, "L4RA").unwrap();
     w.apply_map_mods("L4RA", &[("docks".into(), m)]);
     let n = plain.placements.len();
     assert_eq!(w.placements.len(), n + 1);
     assert_eq!(w.placements[a].transform.w_axis.truncate(), to);
-    assert!(w.placements[b].flags & crate::world::HIDDEN_FLAG != 0);
+    assert!(w.placements[b].flags & ob_assets::world::HIDDEN_FLAG != 0);
     assert_eq!(w.placements[n].solid, plain.placements[a].solid);
     assert_eq!(w.placements[n].transform.w_axis.truncate(), to + Vec3::Y);
     assert_eq!(w.map_overlay.added.get(&n), Some(&("docks".to_string(), "a1".to_string())));
@@ -433,7 +434,7 @@ const L4RA_TWINS: usize = 257;
 
 /// The groups of original placements of one section and solid at exactly
 /// one place (more than one each), in the original's order.
-fn twin_groups(w: &crate::world::World) -> Vec<Vec<usize>> {
+fn twin_groups(w: &ob_assets::world::World) -> Vec<Vec<usize>> {
     let mut groups: std::collections::BTreeMap<(u32, usize, [u32; 3]), Vec<usize>> = Default::default();
     for (i, p) in w.placements.iter().enumerate() {
         // `+ 0.0`: -0 and 0 are one place.
@@ -451,7 +452,7 @@ fn twin_groups(w: &crate::world::World) -> Vec<Vec<usize>> {
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn twin_placements_edit_independently_and_reload() {
     let root = testkit::game_root();
-    let plain = crate::world::World::load(&root, "L4RA").unwrap();
+    let plain = ob_assets::world::World::load(&root, "L4RA").unwrap();
     let groups = twin_groups(&plain);
     let twins: usize = groups.iter().map(|g| g.len() - 1).sum();
     eprintln!("L4RA: {twins} twins in {} groups", groups.len());
@@ -480,19 +481,19 @@ fn twin_placements_edit_independently_and_reload() {
     let text = m.write();
     let m = MapMod::parse(&text).unwrap();
     assert_eq!(m.write(), text);
-    let check = |w: &crate::world::World| {
+    let check = |w: &ob_assets::world::World| {
         assert_eq!(w.map_overlay.missing, 0);
         for g in &groups {
             let at = plain.placements[g[0]].transform.w_axis.truncate();
             for (n, &i) in g.iter().enumerate() {
-                let (p, hidden) = (&w.placements[i], crate::world::HIDDEN_FLAG);
+                let (p, hidden) = (&w.placements[i], ob_assets::world::HIDDEN_FLAG);
                 // (Some originals start hidden: scenery group members.)
                 assert_eq!(p.flags & hidden != 0, n == 0 || plain.placements[i].flags & hidden != 0, "placement {i}");
                 assert_eq!(p.transform.w_axis.truncate(), at + Vec3::Z * n as f32, "placement {i}");
             }
         }
     };
-    let mut w = crate::world::World::load(&root, "L4RA").unwrap();
+    let mut w = ob_assets::world::World::load(&root, "L4RA").unwrap();
     w.apply_map_mods("L4RA", &[("twins".into(), m.clone())]);
     check(&w);
     assert_eq!((w.map_overlay.moved, w.map_overlay.deleted), (twins, groups.len()));
@@ -508,7 +509,7 @@ fn twin_placements_edit_independently_and_reload() {
     check(&w);
     // The editor's way, one after another: each named apart from those
     // already moved, and the saved mod gives the same world.
-    let (mut e, mut ew) = (MapMod::default(), crate::world::World::load(&root, "L4RA").unwrap());
+    let (mut e, mut ew) = (MapMod::default(), ob_assets::world::World::load(&root, "L4RA").unwrap());
     let g = groups.iter().max_by_key(|g| g.len()).unwrap();
     for (n, &i) in g.iter().enumerate() {
         let at = ew.placements[i].transform.w_axis.truncate();
@@ -518,7 +519,7 @@ fn twin_placements_edit_independently_and_reload() {
     let e = MapMod::parse(&e.write()).unwrap();
     let nths: Vec<u32> = e.props.iter().filter_map(PropEdit::target).map(|t| t.nth).collect();
     assert_eq!(nths, (0..g.len() as u32).collect::<Vec<_>>());
-    let mut again = crate::world::World::load(&root, "L4RA").unwrap();
+    let mut again = ob_assets::world::World::load(&root, "L4RA").unwrap();
     again.apply_map_mods("L4RA", &[("twins".into(), e)]);
     for &i in g {
         assert_eq!(again.placements[i].transform, ew.placements[i].transform, "placement {i}");

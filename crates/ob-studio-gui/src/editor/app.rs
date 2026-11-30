@@ -17,11 +17,13 @@ use super::menu;
 use super::state::{EditorState, Mode, Panel};
 use super::theme;
 use super::undo;
-use crate::draw::camera::Camera;
-use crate::render::Gpu;
-use crate::tools::map::history::{self, History};
-use crate::tools::map::{MapMod, store, valid_id, valid_region};
-use crate::world::World;
+use ob_core::draw::camera::Camera;
+use ob_render::render::Gpu;
+use ob_studio::history;
+use ob_studio::history::History;
+use ob_map::tools::map::format::{MapMod, valid_id, valid_region};
+use ob_map::tools::map::store;
+use ob_assets::world::World;
 pub use parts::race_ground;
 
 /// The region a new mod starts on.
@@ -48,7 +50,7 @@ pub const RECENT: usize = 8;
 pub fn save_mod(maps: &Path, folder: &str, m: &MapMod) -> Result<PathBuf> {
     ensure!(valid_id(folder), "`{folder}` is not a map mod folder name (a-z, 0-9, - and _)");
     let path = maps.join(folder).join(store::FILE);
-    crate::qol::saves::write_atomic(&path, m.write().as_bytes(), true)
+    ob_core::platform::fs::write_atomic(&path, m.write().as_bytes(), true)
         .with_context(|| format!("writing {}", path.display()))?;
     Ok(path)
 }
@@ -114,7 +116,7 @@ pub struct ModView {
     pub views: Vec<super::views::SavedView>,
     /// The test target that stays (F5) and the car and clock it starts with.
     pub test: Option<super::testplay::Target>,
-    pub focus: crate::tools::map::link::Focus,
+    pub focus: ob_map::tools::map::link::Focus,
 }
 
 impl ModView {
@@ -206,7 +208,7 @@ impl ModView {
             ));
         }
         s.push_str(&super::target::write(self.test.as_ref(), &self.focus));
-        crate::qol::saves::write_atomic(&store::editor_dir(maps, folder).join(EDITOR_TOML), s.as_bytes(), false)?;
+        ob_core::platform::fs::write_atomic(&store::editor_dir(maps, folder).join(EDITOR_TOML), s.as_bytes(), false)?;
         Ok(())
     }
 }
@@ -228,8 +230,8 @@ pub const RECENT_FILE: &str = "editor-recent.txt";
 /// locations file are honoured) for the map mods' folder in use; beside
 /// another maps folder given with `--maps`.
 fn recent_file(maps: &Path) -> PathBuf {
-    if maps == crate::platform::dirs::maps() {
-        return crate::platform::dirs::config().join(RECENT_FILE);
+    if maps == ob_core::platform::dirs::maps() {
+        return ob_core::platform::dirs::config().join(RECENT_FILE);
     }
     maps.parent().unwrap_or(maps).join(RECENT_FILE)
 }
@@ -246,7 +248,7 @@ fn note_recent(maps: &Path, folder: &str) {
     list.retain(|f| f != folder);
     list.insert(0, folder.to_string());
     list.truncate(RECENT);
-    let _ = crate::qol::saves::write_atomic(&recent_file(maps), (list.join("\n") + "\n").as_bytes(), false);
+    let _ = ob_core::platform::fs::write_atomic(&recent_file(maps), (list.join("\n") + "\n").as_bytes(), false);
 }
 
 // --- command line -------------------------------------------------------------
@@ -719,7 +721,7 @@ mod parts {
                 && let Some(solid) =
                     s.selection.first().and_then(|&i| s.session.world.plain_solid(i))
             {
-                let hidden = crate::world::HIDDEN_FLAG;
+                let hidden = ob_assets::world::HIDDEN_FLAG;
                 s.selection = (0..s.session.world.placements.len())
                     .filter(|&i| {
                         s.session.world.plain_solid(i) == Some(solid)
@@ -1502,17 +1504,17 @@ impl App {
     /// left-out set of a running test never reaches the export.
     pub fn open_export(&mut self, pack: bool) {
         let Some(s) = &self.state else { return };
-        let derived = crate::tools::map::share::derived(&self.maps.join(&s.session.folder)).len();
+        let derived = ob_map::tools::map::share::derived(&self.maps.join(&s.session.folder)).len();
         if pack {
             // The exports folder, the pack's own file name (`<id>-1.0.0.obpk`).
-            let path = crate::platform::dirs::exports().join(ob_studio::share::pack_file_name(
+            let path = ob_core::platform::dirs::exports().join(ob_studio::share::pack_file_name(
                 &s.session.folder,
                 &ob_studio::share::PackOpts::default(),
             ));
             self.dialog = Some(Dialog::ExportPack { path: path.display().to_string(), derived });
         } else {
             // Overbright's exports folder (made by the export), never the home folder itself.
-            let path = ob_studio::share::default_zip(&crate::platform::dirs::exports(), &s.session.folder);
+            let path = ob_map::tools::map::share::default_zip(&ob_core::platform::dirs::exports(), &s.session.folder);
             self.dialog = Some(Dialog::Export { path: path.display().to_string(), derived });
         }
     }
@@ -2215,7 +2217,7 @@ impl App {
                             let (n, a, de) = (name.clone(), author.clone(), description.clone());
                             then = Some(Box::new(move |app: &mut App| {
                                 if let Some(s) = app.state.as_mut() {
-                                    let _ = super::undo::run(s, crate::tools::map::ops::Op::Details { name: n, author: a, description: de });
+                                    let _ = super::undo::run(s, ob_map::tools::map::ops::Op::Details { name: n, author: a, description: de });
                                 }
                             }));
                             keep = false;
@@ -2231,7 +2233,7 @@ impl App {
                     ui.text_edit_singleline(path);
                     if *derived > 0 {
                         ui.label(theme::title(words::t(words::DERIVED_TITLE)));
-                        ui.label(crate::tools::map::share::derived_warning(*derived));
+                        ui.label(ob_map::tools::map::share::derived_warning(*derived));
                     }
                     let (yes, ok) = if *derived > 0 { (words::t(words::EXPORT_ANYWAY), true) } else { ("Export", false) };
                     ui.horizontal(|ui| {
@@ -2251,7 +2253,7 @@ impl App {
                     ui.text_edit_singleline(path);
                     if *derived > 0 {
                         ui.label(theme::title(words::t(words::DERIVED_TITLE)));
-                        ui.label(crate::tools::map::share::derived_warning(*derived));
+                        ui.label(ob_map::tools::map::share::derived_warning(*derived));
                     }
                     let (yes, ok) = if *derived > 0 { (words::t(words::EXPORT_ANYWAY), true) } else { ("Export", false) };
                     ui.horizontal(|ui| {
@@ -2495,7 +2497,7 @@ impl App {
     /// Export the mod as a mod pack file (`ob_studio::share::export_pack`; `derived_ok` as for [`Self::export`]).
     fn export_pack(&mut self, to: &Path, derived_ok: bool) {
         let Some(folder) = self.state.as_ref().map(|s| s.session.folder.clone()) else { return };
-        let r = (|| -> Result<ob_studio::share::PackExported> {
+        let r = (|| -> Result<ob_assets::mod_packs::Exported> {
             if self.state.as_ref().is_some_and(|s| s.session.dirty) {
                 self.save()?;
             }
@@ -2509,7 +2511,7 @@ impl App {
     }
 
     fn import(&mut self, from: &Path) {
-        match crate::tools::map::share::import(&self.maps, from).map_err(anyhow::Error::msg) {
+        match ob_map::tools::map::share::import(&self.maps, from).map_err(anyhow::Error::msg) {
             Ok(f) => {
                 self.say(format!("Imported {f}"));
                 self.guarded(Then::Open(f));
@@ -2647,7 +2649,7 @@ pub fn start_camera(world: &World, m: &MapMod) -> Camera {
     if world.placements.is_empty() {
         return Camera::new(Vec3::new(0.0, -100.0, 80.0), 0.0, -0.5);
     }
-    crate::render::overview_camera(world)
+    ob_render::render::overview_camera(world)
 }
 
 // --- off-screen shot ------------------------------------------------------------
@@ -2841,7 +2843,7 @@ mod tests {
 
     use super::*;
     use crate::testkit::Scratch;
-    use crate::tools::map::{CustomRace, PropEdit, RaceKind};
+    use ob_map::tools::map::format::{CustomRace, PropEdit, RaceKind};
 
     fn app(s: &Scratch) -> App {
         App::new(s.path().join("game"), s.path().join("maps"), Box::new(|_, _| Ok(World::default())))
@@ -3175,7 +3177,7 @@ mod tests {
     /// by the view.
     #[test]
     fn a_sent_change_is_made_and_followed() {
-        use crate::tools::map::history::inbox;
+        use ob_studio::history::inbox;
         let s = Scratch::new("editor-inbox");
         let mut a = app(&s);
         a.new_mod("in", "", "L4RA").unwrap();
@@ -3294,7 +3296,7 @@ mod tests {
             panels,
             views: Vec::new(),
             test: Some(crate::editor::testplay::Target::Race("dock".into())),
-            focus: crate::tools::map::link::Focus { car: Some("240SX".into()), clock: Some(600.0) },
+            focus: ob_map::tools::map::link::Focus { car: Some("240SX".into()), clock: Some(600.0) },
         };
         v.write(&maps, "v").unwrap();
         assert_eq!(ModView::read(&maps, "v"), v);
@@ -3514,8 +3516,8 @@ mod tests {
         a.act(menu::Action::Export);
         let Some(Dialog::Export { path, .. }) = &a.dialog else { panic!("{:?}", a.dialog) };
         let proposed = PathBuf::from(path);
-        assert_eq!(proposed, crate::platform::dirs::exports().join("docks.zip"));
-        assert_ne!(proposed.parent(), crate::platform::dirs::home().as_deref(), "not the home folder");
+        assert_eq!(proposed, ob_core::platform::dirs::exports().join("docks.zip"));
+        assert_ne!(proposed.parent(), ob_core::platform::dirs::home().as_deref(), "not the home folder");
         a.dialog = None;
         let to = s.path().join("exports").join("docks.zip");
         a.export(&to, false);
@@ -3530,7 +3532,7 @@ mod tests {
         a.new_mod("docks", "", "L4RA").unwrap();
         a.act(menu::Action::ExportPack);
         let Some(Dialog::ExportPack { path, .. }) = &a.dialog else { panic!("{:?}", a.dialog) };
-        assert_eq!(PathBuf::from(path), crate::platform::dirs::exports().join("docks-1.0.0.obpk"));
+        assert_eq!(PathBuf::from(path), ob_core::platform::dirs::exports().join("docks-1.0.0.obpk"));
         a.dialog = None;
         let to = s.path().join("exports").join("docks-1.0.0.obpk");
         a.export_pack(&to, false);
@@ -3541,11 +3543,11 @@ mod tests {
     /// to the export, and what is exported is the whole mod.
     #[test]
     fn sharing_asks_while_props_are_left_out_and_exports_the_whole_mod() {
-        use crate::tools::map::ops::PropKey as Named;
+        use ob_map::tools::map::ops::PropKey as Named;
         let s = Scratch::new("editor-leftout-ask");
         let mut a = app(&s);
         a.new_mod("docks", "", "L4RA").unwrap();
-        let add = crate::tools::map::PropEdit::Add {
+        let add = ob_map::tools::map::format::PropEdit::Add {
             id: "a1".into(),
             region: "L4RA".into(),
             solid: "XO_CONE_01".into(),
@@ -3555,7 +3557,7 @@ mod tests {
         a.state.as_mut().unwrap().session.map.props.push(add);
         {
             let st = a.state.as_ref().unwrap();
-            crate::tools::map::store::save(&st.maps, &st.session.folder, &st.session.map).unwrap();
+            ob_map::tools::map::store::save(&st.maps, &st.session.folder, &st.session.map).unwrap();
         }
         for pack in [false, true] {
             let act = if pack { menu::Action::ExportPack } else { menu::Action::Export };
@@ -3576,24 +3578,24 @@ mod tests {
         a.export(&to, false);
         assert!(to.is_file());
         let imported = s.path().join("again");
-        crate::tools::map::store::import(&imported, &to).unwrap();
-        let m = crate::tools::map::store::read_file(&imported.join("docks").join(crate::tools::map::store::FILE)).unwrap();
+        ob_map::tools::map::store::import(&imported, &to).unwrap();
+        let m = ob_map::tools::map::store::read_file(&imported.join("docks").join(ob_map::tools::map::store::FILE)).unwrap();
         assert_eq!(m.props.len(), 1, "the left-out prop is in what was shared");
     }
 }
 
 /// The test focus the Race ▸ Test car and clock dialog's two fields name (each empty: the game's own).
-pub fn parse_focus(car: &str, clock: &str) -> Result<crate::tools::map::link::Focus, String> {
+pub fn parse_focus(car: &str, clock: &str) -> Result<ob_map::tools::map::link::Focus, String> {
     let (car, clock) = (car.trim(), clock.trim());
-    let f = crate::tools::map::link::Focus {
+    let f = ob_map::tools::map::link::Focus {
         car: (!car.is_empty()).then(|| car.to_string()),
         clock: if clock.is_empty() { None } else { Some(clock.parse::<f32>().map_err(|_| format!("`{clock}` is not a number of seconds"))?) },
     };
-    if !f.car.as_deref().is_none_or(crate::tools::map::link::valid_car) {
+    if !f.car.as_deref().is_none_or(ob_map::tools::map::link::valid_car) {
         return Err("A car name has letters, digits, - and _ only (like 240SX)".into());
     }
     if !f.valid() {
-        return Err(format!("The clock is 1 to {} seconds", crate::tools::map::link::MAX_CLOCK));
+        return Err(format!("The clock is 1 to {} seconds", ob_map::tools::map::link::MAX_CLOCK));
     }
     Ok(f)
 }

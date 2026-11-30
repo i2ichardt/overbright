@@ -22,7 +22,7 @@ use std::collections::{HashMap, HashSet};
 use glam::{DVec2, Mat4, Vec2, Vec3};
 
 use super::*;
-use crate::formats::collision::{CollisionFace, CollisionPack, FLAG_QUAD, FLAG_TALL, FLAG_WALL};
+use ob_formats::formats::collision::{CollisionFace, CollisionPack, FLAG_QUAD, FLAG_TALL, FLAG_WALL};
 
 /// How far (metres, in the solid's space) a face's corner may stand outside
 /// the solid's box and still be the solid's own.
@@ -87,18 +87,18 @@ pub enum CollisionOrigin {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct DrawnCollision {
     pub remove: Vec<Vec<Vec3>>,
-    pub faces: Vec<crate::tools::map::draw::DrawnFace>,
+    pub faces: Vec<ob_map::tools::map::draw::DrawnFace>,
 }
 
 impl DrawnCollision {
     /// The collision edits of `region` among `edits`, in order.
-    pub fn of<'a>(region: &str, edits: impl IntoIterator<Item = &'a crate::tools::map::CollisionEdit>) -> DrawnCollision {
-        use crate::tools::map::CollisionEdit;
+    pub fn of<'a>(region: &str, edits: impl IntoIterator<Item = &'a ob_map::tools::map::format::CollisionEdit>) -> DrawnCollision {
+        use ob_map::tools::map::format::CollisionEdit;
         let mut d = DrawnCollision::default();
         for e in edits.into_iter().filter(|e| e.region().eq_ignore_ascii_case(region)) {
             match e {
                 CollisionEdit::Remove { corners, .. } => d.remove.push(corners.clone()),
-                _ => d.faces.extend(crate::tools::map::draw::faces(e)),
+                _ => d.faces.extend(ob_map::tools::map::draw::faces(e)),
             }
         }
         d
@@ -123,7 +123,7 @@ pub fn face_key(corners: &[Vec3]) -> Vec<[i32; 3]> {
 /// Drawn face `f` as a local face at the identity: a wall (flag 0x02) or,
 /// for ground, a floor that competes by height with the others (0x01) and
 /// so does not take the ground from a road above or below it.
-pub fn drawn_local(f: &crate::tools::map::draw::DrawnFace) -> LocalFace {
+pub fn drawn_local(f: &ob_map::tools::map::draw::DrawnFace) -> LocalFace {
     LocalFace { corners: f.corners, quad: f.quad, surface: f.surface, flags: if f.wall { FLAG_WALL } else { FLAG_LEVELS } }
 }
 
@@ -148,7 +148,7 @@ pub struct SceneryEdit {
 pub struct SavedCollision {
     edits: Vec<SceneryEdit>,
     drawn: DrawnCollision,
-    packs: Vec<(usize, (crate::formats::collision::CollisionGrid, usize))>,
+    packs: Vec<(usize, (ob_formats::formats::collision::CollisionGrid, usize))>,
     faces: Option<Vec<crate::collision::Source>>,
     /// Shapes found on the original's collision, which no edit changes: an
     /// original placement's own faces (pack, face) and in its space, and a
@@ -404,14 +404,14 @@ impl World {
         &mut self,
         edits: &[SceneryEdit],
         drawn: &DrawnCollision,
-        mut save: Option<&mut Vec<(usize, (crate::formats::collision::CollisionGrid, usize))>>,
+        mut save: Option<&mut Vec<(usize, (ob_formats::formats::collision::CollisionGrid, usize))>>,
         cache: &mut ShapeCache,
     ) -> PropCollision {
         let mut done = PropCollision::default();
         if (edits.is_empty() && drawn.is_empty()) || self.ground.is_empty() {
             return done;
         }
-        let _t = crate::prof::span("World: map mods' collision");
+        let _t = ob_core::prof::span("World: map mods' collision");
         let mut cut: HashMap<usize, HashSet<u16>> = HashMap::new();
         let mut add: Vec<CollisionFace> = Vec::new();
         let mut origin: Vec<CollisionOrigin> = Vec::new();
@@ -505,7 +505,7 @@ impl World {
         let none = HashSet::new();
         // The triangles of the collision the rest of the game asks (walls
         // for the camera, the props, the AI): the same change.
-        let mut cut_triangles: crate::fxhash::FxHashSet<(u32, [[u32; 3]; 3])> = Default::default();
+        let mut cut_triangles: ob_core::fxhash::FxHashSet<(u32, [[u32; 3]; 3])> = Default::default();
         let mut new_sources = Vec::new();
         for pi in packs {
             let section = self.ground.grids().nth(pi).map_or(0, |g| g.section as u32);
@@ -635,7 +635,7 @@ pub fn write_edited_packs(
     for pi in touched {
         let Some(pack) = base.get(pi) else { continue };
         let a = per_pack.remove(&pi).unwrap_or_default();
-        let (refs, cells) = crate::formats::collision::edit_cells(
+        let (refs, cells) = ob_formats::formats::collision::edit_cells(
             &pack.cells,
             &pack.refs,
             pack.faces.len(),
@@ -646,9 +646,9 @@ pub fn write_edited_packs(
         let mut edited = pack.clone();
         edited.refs = refs;
         edited.cells = cells;
-        edited.faces.extend(a.iter().map(|(f, _)| crate::formats::collision::face_record(f)));
+        edited.faces.extend(a.iter().map(|(f, _)| ob_formats::formats::collision::face_record(f)));
         let bytes = edited.write();
-        let back = crate::formats::bundle::chunks(&bytes, 0).next().and_then(|c| CollisionPack::parse(c).ok());
+        let back = ob_formats::formats::bundle::chunks(&bytes, 0).next().and_then(|c| CollisionPack::parse(c).ok());
         if back.as_ref() != Some(&edited) {
             return Err(WriteError::ReadBack(pack.section));
         }

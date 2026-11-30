@@ -5,7 +5,7 @@ use super::*;
 impl CarRenderer {
     /// `opts`: the settings in force at the build (the texture filter).
     pub fn new(gpu: &Gpu, car: &Car, color_format: wgpu::TextureFormat, opts: &crate::render::RenderOptions) -> CarRenderer {
-        let _t = crate::prof::acc::span("car renderer builds");
+        let _t = ob_core::prof::acc::span("car renderer builds");
         let device = &gpu.device;
         let bc = device.features().contains(wgpu::Features::TEXTURE_COMPRESSION_BC);
 
@@ -26,7 +26,7 @@ impl CarRenderer {
         // whose material has relief, by class (surface_maps::car_class).
         let mut surface_regions: HashMap<
             usize,
-            (crate::formats::texture::Texture, Vec<crate::surface_maps::CarRegion>),
+            (ob_formats::formats::texture::Texture, Vec<ob_assets::surface_maps::CarRegion>),
         > = HashMap::new();
 
         let mut vertices = Vec::new();
@@ -83,7 +83,7 @@ impl CarRenderer {
                 if texture != WHITE
                     && let Some(t) = car.part_texture_for(part, hash)
                 {
-                    let class = crate::surface_maps::car_class(&t.name, material.map_or("", |l| l.name.as_str()));
+                    let class = ob_assets::surface_maps::car_class(&t.name, material.map_or("", |l| l.name.as_str()));
                     if class.params().normal > 0.0 {
                         let range = solid
                             .indices
@@ -96,7 +96,7 @@ impl CarRenderer {
                         let entry = surface_regions.entry(texture).or_insert_with(|| (t.clone(), Vec::new()));
                         match entry.1.iter_mut().find(|r| r.class == class) {
                             Some(r) => r.tris.extend(tris),
-                            None => entry.1.push(crate::surface_maps::CarRegion { class, tris: tris.collect() }),
+                            None => entry.1.push(ob_assets::surface_maps::CarRegion { class, tris: tris.collect() }),
                         }
                     }
                 }

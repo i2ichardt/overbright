@@ -19,7 +19,7 @@ impl Paint {
     /// A paint part's colour and material (0x61D7A0 packs its RED, GREEN,
     /// BLUE and GLOSS attributes; attribute 0x6BA02C05 names its light
     /// material, e.g. METPAINTSILVER).
-    pub fn from_part(db: &PartDb, part: &crate::formats::parts::Part) -> Paint {
+    pub fn from_part(db: &PartDb, part: &ob_formats::formats::parts::Part) -> Paint {
         let get = |k: &str| db.attribute(part, bin_hash(k)).unwrap_or(0) as u8;
         Paint {
             color: [get("RED"), get("GREEN"), get("BLUE")],
@@ -34,7 +34,7 @@ impl Car {
     /// point the `CARSKIN` light material at the paint's material.
     /// Set the car up for a race mode: the stock handling, with that
     /// mode's tune and the performance set-up redone (0x5B6130).
-    pub fn set_race(&mut self, race: crate::race_mode::RaceMode) {
+    pub fn set_race(&mut self, race: ob_core::race_mode::RaceMode) {
         let mut h = self.car_type.stock.clone();
         crate::handling::setup_performance(&mut h, race);
         self.car_type.handling = h;

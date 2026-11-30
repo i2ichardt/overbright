@@ -91,9 +91,9 @@ impl FirstRaceRun {
 /// The player's position as the frame draws it (`Game::draw_between`).
 fn drawn_position(game: &Game, alpha: f32) -> Vec3 {
     let Some(d) = game.sim.drive.as_ref() else { return Vec3::ZERO };
-    let now = nfsu2::interpolate::CarPose::of(&d.state);
+    let now = ob_sim::interpolate::CarPose::of(&d.state);
     match game.interp.prev.poses.first() {
-        Some(prev) if alpha < 1.0 => nfsu2::interpolate::CarPose::blend(prev, &now, alpha, game.pacing.last_update_dt)
+        Some(prev) if alpha < 1.0 => ob_sim::interpolate::CarPose::blend(prev, &now, alpha, game.pacing.last_update_dt)
             .map_or(now.position, |b| b.position),
         _ => now.position,
     }
@@ -240,7 +240,7 @@ pub(super) fn drive_race(
                 // before those actions' constructors, 8 and 71 frames past
                 // the green with the traffic hundreds of metres off;
                 // docs/original/rng.md).
-                avoided[i] |= r.actions.kind != nfsu2::ai::actions::Kind::JustDrive;
+                avoided[i] |= r.actions.kind != ob_sim::ai::actions::Kind::JustDrive;
                 if !avoided[i] {
                     run.yaw[i] = run.yaw[i].max(dir.perp_dot(fwd).atan2(dir.dot(fwd)).abs().to_degrees());
                 }
@@ -439,14 +439,14 @@ mod tests {
                     if green.len() == 1 {
                         assert_eq!(
                             (t.gear, t.shift, t.clutch),
-                            (nfsu2::handling::NEUTRAL, nfsu2::handling::Shift::Locked, 1.0),
+                            (ob_assets::handling::NEUTRAL, ob_assets::handling::Shift::Locked, 1.0),
                             "{}: the green's update still in neutral",
                             x.name
                         );
                     } else {
                         assert_eq!(
                             (t.target_gear, t.shift),
-                            (nfsu2::handling::NEUTRAL + 1, nfsu2::handling::Shift::Disengaging),
+                            (ob_assets::handling::NEUTRAL + 1, ob_assets::handling::Shift::Disengaging),
                             "{}: the shift to 1st under way",
                             x.name
                         );

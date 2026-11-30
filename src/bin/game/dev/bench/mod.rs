@@ -17,7 +17,7 @@ use env::BenchEnv;
 /// sound. Prints the load time, then per frame the CPU update, the CPU
 /// draw (command building and submission), the wait for the GPU and the
 /// whole frame, the draw's CPU by part and, where the device has
-/// timestamp queries ([`nfsu2::prof::gpu::FEATURES`]), the GPU's time by
+/// timestamp queries ([`ob_render::prof::gpu::FEATURES`]), the GPU's time by
 /// part. The scenarios:
 ///
 /// * `explore`: free roam after 20 s with the throttle held (traffic on
@@ -52,7 +52,7 @@ pub(crate) fn bench(game: &mut Game, what: &str, frames: usize) -> Result<()> {
     let (width, height) = env.size.unwrap_or((1280, 960));
     headless_aspect(game);
     fake_hdr();
-    println!("target {width}x{height}, aspect {:?}", nfsu2::render::display::aspect_mode());
+    println!("target {width}x{height}, aspect {:?}", ob_render::render::display::aspect_mode());
     let timed = bench_window(game, &env, width, height)?;
     if what == "boot" {
         // No profile: the start has none before the title screen.
@@ -189,9 +189,9 @@ fn process_cpu() -> f64 {
 /// GPU's timestamps run.
 fn bench_window(game: &mut Game, env: &BenchEnv, width: u32, height: u32) -> Result<bool> {
     let timing = env.gpu_timing;
-    nfsu2::prof::gpu::want(timing);
+    ob_render::prof::gpu::want(timing);
     let gpu = pollster::block_on(Gpu::new(None, Gpu::new_instance()))?;
-    let timed = timing && nfsu2::prof::gpu::init(&gpu.device, &gpu.queue);
+    let timed = timing && ob_render::prof::gpu::init(&gpu.device, &gpu.queue);
     {
         let info = gpu.adapter.get_info();
         game.platform.perf_overlay.pci = Some((info.vendor, info.device));
@@ -205,7 +205,7 @@ fn bench_window(game: &mut Game, env: &BenchEnv, width: u32, height: u32) -> Res
             info.driver_info,
             has(wgpu::Features::TEXTURE_COMPRESSION_BC),
             has(wgpu::Features::IMMEDIATES),
-            has(nfsu2::prof::gpu::FEATURES),
+            has(ob_render::prof::gpu::FEATURES),
         );
         // What the adapter offers, beside what the device was made with.
         // Multi-draw count and indirect first instance are offered but not
@@ -220,7 +220,7 @@ fn bench_window(game: &mut Game, env: &BenchEnv, width: u32, height: u32) -> Res
         let offers = |x: wgpu::Features| if a.contains(x) { "yes" } else { "no" };
         println!(
             "  adapter offers: timestamps {}, multiview {} (views {}), multi-draw count {}, indirect first instance {}",
-            offers(nfsu2::prof::gpu::FEATURES),
+            offers(ob_render::prof::gpu::FEATURES),
             offers(wgpu::Features::MULTIVIEW),
             gpu.adapter.limits().max_multiview_view_count,
             offers(wgpu::Features::MULTI_DRAW_INDIRECT_COUNT),
@@ -271,7 +271,7 @@ fn bench_profile(game: &mut Game, env: &BenchEnv, width: u32, height: u32) -> Re
         && let (Some(bytes), Some(ctx)) =
             (env.shot_save.as_ref().and_then(|f| std::fs::read(f).ok()), career::NativeContext::get())
     {
-        let s = nfsu2::formats::native_save::NativeSave::parse(&bytes)?;
+        let s = ob_formats::formats::native_save::NativeSave::parse(&bytes)?;
         game.settings.apply_native(&s);
         let p = Profile::from_native(&s, ctx);
         profiles::set_current(&p.name, s.clone());
@@ -294,13 +294,13 @@ fn bench_profile(game: &mut Game, env: &BenchEnv, width: u32, height: u32) -> Re
     // (default the options' own, detail 5), to time the low settings.
     if let Some(d) = env.detail {
         game.settings.detail = d;
-        game.settings.custom = nfsu2::frontend::options::custom_presets(d);
+        game.settings.custom = ob_menus::frontend::options::custom_presets(d);
         println!("  detail {d}: custom {:?}", game.settings.custom);
     }
     // NFSU2_BENCH_PRESET=Original|Balanced|High|Ultra|Extreme|Remaster: a
     // Graphics page preset (its name on the page), before NFSU2_BENCH_ENH.
     if let Ok(name) = std::env::var("NFSU2_BENCH_PRESET") {
-        let preset = nfsu2::qol::PRESETS
+        let preset = ob_settings::qol::PRESETS
             .into_iter()
             .find(|p| p.name().eq_ignore_ascii_case(&name))
             .with_context(|| format!("no preset {name}"))?;
@@ -311,7 +311,7 @@ fn bench_profile(game: &mut Game, env: &BenchEnv, width: u32, height: u32) -> Re
     // NFSU2_BENCH_LEVEL=Low|Medium|High: an Enhanced level (the Graphics
     // page's Enhanced mode), before NFSU2_BENCH_ENH.
     if let Ok(name) = std::env::var("NFSU2_BENCH_LEVEL") {
-        let level = nfsu2::qol::LEVELS
+        let level = ob_settings::qol::LEVELS
             .into_iter()
             .find(|l| l.name().eq_ignore_ascii_case(&name))
             .with_context(|| format!("no level {name}"))?;
@@ -338,7 +338,7 @@ fn bench_profile(game: &mut Game, env: &BenchEnv, width: u32, height: u32) -> Re
         println!(
             "  enhancements: {:?}, scene {:?} without MSAA",
             game.settings.enh.deviations(),
-            nfsu2::qol::scene_size((width, height), 1)
+            ob_settings::qol::scene_size((width, height), 1)
         );
     }
     // NFSU2_BENCH_AUDIO=1: the game's sounds on an offline mixer, a
@@ -398,7 +398,7 @@ fn load_scenario(game: &mut Game, what: &str, env: &BenchEnv) -> Result<()> {
             // NFSU2_QR_DIFFICULTY=0..2, NFSU2_QR_CATCHUP=0|1,
             // NFSU2_QR_TRAFFIC=0..3: the mode record's Difficulty, Catch Up
             // and Traffic Level rows.
-            let ty = nfsu2::frontend::quick_race::race_type(mode);
+            let ty = ob_menus::frontend::quick_race::race_type(mode);
             let num = |k: &str| std::env::var(k).ok().and_then(|v| v.parse::<u8>().ok());
             if let Some(d) = num("NFSU2_QR_DIFFICULTY") {
                 game.settings.qr[ty].difficulty = d.min(2);
@@ -527,7 +527,7 @@ fn warm_up(game: &mut Game, what: &str, frames: usize, env: &BenchEnv) -> Result
                 let set_gear = |game: &mut Game| {
                     if let (Some(g), Some(t)) = (fx_gear, game.sim.drive.as_mut().and_then(|d| d.state.drivetrain.as_mut()))
                     {
-                        t.gear = g + nfsu2::handling::NEUTRAL;
+                        t.gear = g + ob_assets::handling::NEUTRAL;
                         t.target_gear = t.gear;
                     }
                 };
@@ -654,10 +654,10 @@ fn warm_up(game: &mut Game, what: &str, frames: usize, env: &BenchEnv) -> Result
                     let mut steps = Vec::new();
                     for _ in 0..(hz * 2.0) as usize {
                         let alpha = game.advance(1.0 / hz)?;
-                        let now = game.sim.drive.as_ref().map(|d| nfsu2::interpolate::CarPose::of(&d.state));
+                        let now = game.sim.drive.as_ref().map(|d| ob_sim::interpolate::CarPose::of(&d.state));
                         let drawn = match (game.interp.prev.poses.first(), now) {
                             (Some(a), Some(b)) if alpha < 1.0 => {
-                                nfsu2::interpolate::CarPose::blend(a, &b, alpha, game.pacing.last_update_dt)
+                                ob_sim::interpolate::CarPose::blend(a, &b, alpha, game.pacing.last_update_dt)
                                     .map_or(b.position, |c| c.position)
                             }
                             (_, Some(b)) => b.position,
@@ -749,7 +749,7 @@ fn run_frames(
         None => Vec::new(),
     };
     let freeze_at: Option<usize> = env.freeze;
-    let mut frozen: Option<(Vec3, Quat, nfsu2::render::camera::Camera)> = None;
+    let mut frozen: Option<(Vec3, Quat, ob_render::render::camera::Camera)> = None;
     // A rate run (`NFSU2_RATE`): the frames on its schedule, as at
     // NFSU2_BENCH_HZ (the window's path, `rate::frame`).
     let bench_hz: Option<f32> = env.hz.or(super::rate::active().then_some(60.0));
@@ -776,7 +776,7 @@ fn run_frames(
         let Some(dir) = &dump else { return Ok(()) };
         let w = game.platform.window.as_mut().unwrap();
         w.settle();
-        let mut pixels = nfsu2::render::read_back(&w.gpu, w.offscreen.as_ref().unwrap(), width, height);
+        let mut pixels = ob_render::render::read_back(&w.gpu, w.offscreen.as_ref().unwrap(), width, height);
         for p in pixels.chunks_exact_mut(4) {
             p.swap(0, 2);
         }
@@ -820,23 +820,23 @@ fn run_frames(
     if !env.no_gas {
         hold(game);
     }
-    let pipelines_at_load = nfsu2::render::pipelines_built();
+    let pipelines_at_load = ob_render::render::pipelines_built();
     let builds_at_load = Builds::now();
     let t = Instant::now();
     bench_step(game)?;
     let first_update = ms(t);
-    nfsu2::prof::acc::enable(true);
-    let _ = nfsu2::prof::acc::take();
+    ob_core::prof::acc::enable(true);
+    let _ = ob_core::prof::acc::take();
     let t_draw = Instant::now();
     game.draw()?;
     let first_draw = ms(t_draw);
-    nfsu2::prof::acc::enable(false);
+    ob_core::prof::acc::enable(false);
     let t_wait = Instant::now();
     bench_wait(game);
     let first_wait = ms(t_wait);
     let first = ms(t);
     {
-        let mut parts: Vec<_> = nfsu2::prof::acc::take().into_iter().filter(|p| p.1 >= 1_000_000).collect();
+        let mut parts: Vec<_> = ob_core::prof::acc::take().into_iter().filter(|p| p.1 >= 1_000_000).collect();
         parts.sort_by_key(|p| std::cmp::Reverse(p.1));
         let parts: Vec<String> = parts.iter().map(|(l, ns, _)| format!("{} {:.1}", l.trim(), *ns as f64 / 1e6)).collect();
         println!(
@@ -846,7 +846,7 @@ fn run_frames(
     }
     // Pipelines built by the first frame, then each later frame that
     // built one (a first-use hitch).
-    let mut pipelines_seen = nfsu2::render::pipelines_built();
+    let mut pipelines_seen = ob_render::render::pipelines_built();
     println!("pipelines: {pipelines_at_load} by the load, {} in its first frame", pipelines_seen - pipelines_at_load);
     println!("first frame builds: {}", Builds::now().since(&builds_at_load));
     let mut pipeline_hitches = 0usize;
@@ -856,12 +856,12 @@ fn run_frames(
     let mut switched: Option<usize> = None;
     save(game, 0)?;
     // The first frame's timing left out.
-    nfsu2::prof::gpu::finish(&game.platform.window.as_ref().unwrap().gpu.device);
-    let _ = (nfsu2::prof::gpu::take(), nfsu2::prof::gpu::take_frames());
+    ob_render::prof::gpu::finish(&game.platform.window.as_ref().unwrap().gpu.device);
+    let _ = (ob_render::prof::gpu::take(), ob_render::prof::gpu::take_frames());
     let start_at = game.sim.drive.as_ref().map(|d| d.state.position);
     let (mut update, mut draw, mut gpu, mut whole) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     let (mut update_cpus, mut draw_cpus) = (Vec::new(), Vec::new());
-    let cpu = nfsu2::prof::thread_cpu_ns;
+    let cpu = ob_core::prof::thread_cpu_ns;
     let (mut update_cpu, mut draw_cpu) = (0, 0);
     // A frame's wall time: from its simulation's start to the next's.
     let mut frame_start = Instant::now();
@@ -870,8 +870,8 @@ fn run_frames(
     let mut sections_seen = std::collections::HashSet::new();
     // The draw's parts' CPU time (`prof::acc` spans in `draw`): the
     // totals, and each part's worst frame.
-    nfsu2::prof::acc::enable(true);
-    let _ = nfsu2::prof::acc::take();
+    ob_core::prof::acc::enable(true);
+    let _ = ob_core::prof::acc::take();
     let mut parts: Vec<(&'static str, u64, u64)> = Vec::new();
     let mut ran = 0;
     let mut framelog = framelog::FrameLog::open();
@@ -883,10 +883,10 @@ fn run_frames(
     // NFSU2_TRACE=file.json: each frame's update / draw / throttle as
     // trace spans too. Both off: nothing of this runs.
     let bench_json = env.json.clone();
-    let trace_frames = nfsu2::prof::trace::on();
-    let threads_start = if bench_json.is_some() { nfsu2::prof::threads() } else { Vec::new() };
+    let trace_frames = ob_core::prof::trace::on();
+    let threads_start = if bench_json.is_some() { ob_core::prof::threads() } else { Vec::new() };
     let mut gpu_mem_peak = (0u64, 0u64);
-    let gpu_engine_start = bench_json.as_ref().and_then(|_| nfsu2::prof::gpu_memory()).map_or(0, |m| m.2);
+    let gpu_engine_start = bench_json.as_ref().and_then(|_| ob_core::prof::gpu_memory()).map_or(0, |m| m.2);
     let (mut audio_buf, mut audio_ms, mut audio_cpu, mut audio_voices) = (Vec::new(), Vec::new(), Vec::new(), 0usize);
     let (mut audio_sq, mut audio_n) = (0.0f64, 0usize);
     // A rate run with NFSU2_AUDIO_WAV: the mix rendered per tick, after the
@@ -922,7 +922,7 @@ fn run_frames(
     let matrix = env
         .matrix
         .as_ref()
-        .map(|v| nfsu2::frontend::settings_model::matrix_configs(&game.settings, v))
+        .map(|v| ob_menus::frontend::settings_model::matrix_configs(&game.settings, v))
         .unwrap_or_default();
     let matrix_k: usize = env.matrix_frames.unwrap_or(3).max(1);
     let frames = if matrix.is_empty() { frames } else { frames.max(matrix.len() * matrix_k + 2) };
@@ -981,7 +981,7 @@ fn run_frames(
         }
         // NFSU2_BENCH_SPEEDS=1: the player's and every rival's speed (m/s)
         // each quarter second of race clock once the player has finished.
-        if nfsu2::env_set!("NFSU2_BENCH_SPEEDS")
+        if ob_core::env_set!("NFSU2_BENCH_SPEEDS")
             && let (Mode::Race(r), Some(d)) = (&game.mode, game.sim.drive.as_ref())
             && let Some(f) = r.racers.me.finished
             && ((r.timing.clock - f) * 4.0).floor() != ((r.timing.clock - f - 1.0 / 60.0) * 4.0).floor()
@@ -998,7 +998,7 @@ fn run_frames(
         // NFSU2_BENCH_RIVALS=file: every rival's laps (lap + fraction) and
         // speed each half second of race clock, and its lap times, for
         // comparisons with the original's racers.
-        if let (Some(path), Mode::Race(r)) = (nfsu2::env_value_os!("NFSU2_BENCH_RIVALS"), &game.mode)
+        if let (Some(path), Mode::Race(r)) = (ob_core::env_value_os!("NFSU2_BENCH_RIVALS"), &game.mode)
             && r.timing.clock >= 0.0
             && (r.timing.clock / 0.5).floor() != ((r.timing.clock - DT) / 0.5).floor()
         {
@@ -1030,7 +1030,7 @@ fn run_frames(
         // seconds, gas, brake, target speed, position, mover, heading (deg),
         // forward speed, GetUnstuck running, steer (deg), contact records,
         // the driver's look-ahead point.
-        if let (Some(path), Mode::Race(r)) = (nfsu2::env_value_os!("NFSU2_BENCH_AILOG"), &game.mode)
+        if let (Some(path), Mode::Race(r)) = (ob_core::env_value_os!("NFSU2_BENCH_AILOG"), &game.mode)
             && r.timing.clock >= 0.0
             && (r.timing.clock / 0.1).floor() != ((r.timing.clock - DT) / 0.1).floor()
         {
@@ -1116,7 +1116,7 @@ fn run_frames(
                 // NFSU2_BENCH_DRAWS=n (measuring aid): n drawn frames per world
                 // update, the first n − 1 interpolated (`draw_between`), as a
                 // display at n × 60 Hz draws them; the dump is the last.
-                let draws: usize = nfsu2::env_parsed!("NFSU2_BENCH_DRAWS", usize).unwrap_or(1).max(1);
+                let draws: usize = ob_core::env_parsed!("NFSU2_BENCH_DRAWS", usize).unwrap_or(1).max(1);
                 if draws > 1 {
                     game.pacing.last_update_dt = DT;
                     game.refresh_snapshot();
@@ -1162,7 +1162,7 @@ fn run_frames(
         // combination matrix, scripts/checks/matrix.sh); a switch starting
         // with '!' first resets every graphics value to native (the
         // Original preset); `custom.N V` sets a World Detail custom value.
-        if let Some(v) = nfsu2::env_value!("NFSU2_BENCH_ENH_SWITCH") {
+        if let Some(v) = ob_core::env_value!("NFSU2_BENCH_ENH_SWITCH") {
             for sw in v.split('|') {
                 let Some((at, lines)) = sw.split_once(':') else { continue };
                 let (reset, at) = match at.trim().strip_prefix('!') {
@@ -1173,7 +1173,7 @@ fn run_frames(
                     continue;
                 }
                 if reset {
-                    nfsu2::qol::Preset::Original.apply(&mut game.settings.enh);
+                    ob_settings::qol::Preset::Original.apply(&mut game.settings.enh);
                 }
                 for line in lines.split(';') {
                     let (k, v) = line.trim().split_once(' ').unwrap_or((line.trim(), ""));
@@ -1198,7 +1198,7 @@ fn run_frames(
                     ms(t),
                     Builds::now().since(&before)
                 );
-                pipelines_seen = nfsu2::render::pipelines_built();
+                pipelines_seen = ob_render::render::pipelines_built();
                 switched = Some(i);
             }
         }
@@ -1208,7 +1208,7 @@ fn run_frames(
             game.mode = game.icon_menu(MenuKind::ExplorePause);
             game.act(Action::PhotoMode, MenuKind::ExplorePause)?;
             println!("  frame {i}: photo mode {}", if game.photo.is_some() { "opened" } else { "not opened" });
-            pipelines_seen = nfsu2::render::pipelines_built();
+            pipelines_seen = ob_render::render::pipelines_built();
             switched = Some(i);
         }
         if let Some(pose) = cam_track.get(i - 1)
@@ -1252,7 +1252,7 @@ fn run_frames(
         draw_cpu += dc;
         update_cpus.push(uc as f64 / 1e6);
         draw_cpus.push(dc as f64 / 1e6);
-        if nfsu2::env_value!("NFSU2_BENCH_TRACE").is_some()
+        if ob_core::env_value!("NFSU2_BENCH_TRACE").is_some()
             && let Some(dr) = game.sim.drive.as_ref()
         {
             let m = dr.state.transform();
@@ -1273,13 +1273,13 @@ fn run_frames(
         }
         let g = ms(t3);
         if trace_frames {
-            nfsu2::prof::trace::complete("frame: update", t, std::time::Duration::from_secs_f64(u / 1000.0), Some(uc));
-            nfsu2::prof::trace::complete("frame: draw", t2, std::time::Duration::from_secs_f64(d / 1000.0), Some(dc));
-            nfsu2::prof::trace::complete("frame: throttle", t3, std::time::Duration::from_secs_f64(g / 1000.0), None);
+            ob_core::prof::trace::complete("frame: update", t, std::time::Duration::from_secs_f64(u / 1000.0), Some(uc));
+            ob_core::prof::trace::complete("frame: draw", t2, std::time::Duration::from_secs_f64(d / 1000.0), Some(dc));
+            ob_core::prof::trace::complete("frame: throttle", t3, std::time::Duration::from_secs_f64(g / 1000.0), None);
         }
         if bench_json.is_some()
             && i % 30 == 0
-            && let Some(m) = nfsu2::prof::gpu_memory()
+            && let Some(m) = ob_core::prof::gpu_memory()
         {
             gpu_mem_peak = (gpu_mem_peak.0.max(m.0), gpu_mem_peak.1.max(m.1));
         }
@@ -1292,7 +1292,7 @@ fn run_frames(
             let now = Instant::now();
             let interval = overlay_last.map_or(1.0 / 60.0, |l: Instant| now.duration_since(l).as_secs_f32());
             overlay_last = Some(now);
-            let record = nfsu2::overlay::stats::FrameRecord {
+            let record = ob_menus::overlay::stats::FrameRecord {
                 interval,
                 sim: (u / 1000.0) as f32,
                 // The default bench steps one 1/60 s tick a frame.
@@ -1309,7 +1309,7 @@ fn run_frames(
         if first_frames.is_some_and(|n| i <= n) {
             println!("  frame {i}: update {u:.1} ms, draw {d:.1} ms, GPU {g:.1} ms");
         }
-        let built = nfsu2::render::pipelines_built();
+        let built = ob_render::render::pipelines_built();
         if built != pipelines_seen || switched == Some(i) {
             println!("  frame {i}: {} pipelines built (update {u:.1} ms, draw {d:.1} ms, GPU {g:.1} ms)", built - pipelines_seen);
             if built != pipelines_seen {
@@ -1317,7 +1317,7 @@ fn run_frames(
             }
             pipelines_seen = built;
         }
-        let frame_parts = nfsu2::prof::acc::take();
+        let frame_parts = ob_core::prof::acc::take();
         if let Some(log) = framelog.as_mut() {
             log.line(
                 game,
@@ -1370,10 +1370,10 @@ fn run_frames(
     // The last frame's end, in the frame times too.
     bench_wait(game);
     whole.push(frame_start.elapsed().as_secs_f64() * 1000.0);
-    nfsu2::prof::gpu::finish(&game.platform.window.as_ref().unwrap().gpu.device);
+    ob_render::prof::gpu::finish(&game.platform.window.as_ref().unwrap().gpu.device);
     // The allocator's live textures/buffers by label (measuring aid).
     if let Some(path) = env.vram_report.as_ref()
-        && let Some(report) = nfsu2::prof::gpu::allocator_report(&game.platform.window.as_ref().unwrap().gpu.device)
+        && let Some(report) = ob_render::prof::gpu::allocator_report(&game.platform.window.as_ref().unwrap().gpu.device)
     {
         let _ = std::fs::write(path, report);
     }
@@ -1394,16 +1394,16 @@ fn report(game: &mut Game, what: &str, env: &BenchEnv, run: BenchRun, s: Samples
         travelled, low_eye, sections_seen, parts, process_start, bench_json, threads_start, mut gpu_mem_peak,
         gpu_engine_start, mut audio_ms, mut audio_cpu, audio_voices, audio_sq, audio_n,
     } = s;
-    let mut gpu_frames = nfsu2::prof::gpu::take_frames();
+    let mut gpu_frames = ob_render::prof::gpu::take_frames();
     // The JSON's per-frame series, before the stats below sort them.
     let json: Option<String> = bench_json.as_ref().map(|_| {
         let series = |name: &str, v: &[f64]| format!("\"{name}\":[{}]", v.iter().map(|x| format!("{x:.4}")).collect::<Vec<_>>().join(","));
         let info = game.platform.window.as_ref().map(|w| w.gpu.adapter.get_info());
-        let mem = nfsu2::prof::gpu_memory();
+        let mem = ob_core::prof::gpu_memory();
         if let Some(m) = mem {
             gpu_mem_peak = (gpu_mem_peak.0.max(m.0), gpu_mem_peak.1.max(m.1));
         }
-        let threads_end = nfsu2::prof::threads();
+        let threads_end = ob_core::prof::threads();
         // Per thread name (the pool's workers share theirs): CPU ms/frame.
         let mut by_name: Vec<(String, f64, usize)> = Vec::new();
         // The main thread (its id is the process's) apart from the
@@ -1423,14 +1423,14 @@ fn report(game: &mut Game, what: &str, env: &BenchEnv, run: BenchRun, s: Samples
             }
         }
         by_name.sort_by(|a, b| b.1.total_cmp(&a.1));
-        let threads = by_name.iter().map(|(n, ms, k)| format!("{{\"name\":\"{}\",\"ms_per_frame\":{ms:.4},\"threads\":{k}}}", nfsu2::prof::trace::escape(n))).collect::<Vec<_>>().join(",");
+        let threads = by_name.iter().map(|(n, ms, k)| format!("{{\"name\":\"{}\",\"ms_per_frame\":{ms:.4},\"threads\":{k}}}", ob_core::prof::trace::escape(n))).collect::<Vec<_>>().join(",");
         let hwm = std::fs::read_to_string("/proc/self/status").ok().and_then(|s| s.lines().find(|l| l.starts_with("VmHWM")).and_then(|l| l.split_whitespace().nth(1)?.parse::<u64>().ok())).unwrap_or(0);
         let engine = mem.map_or(0, |m| m.2).saturating_sub(gpu_engine_start);
         format!(
             "{{\"what\":\"{what}\",\"width\":{width},\"height\":{height},\"frames\":{ran},\"adapter\":\"{}\",\"driver\":\"{}\",\"enhancements\":\"{}\",\"load_ms\":{load:.2},\"first_frame_ms\":{first:.2},\"process_cpu_ms_per_frame\":{:.4},\"update_cpu_ms_per_frame\":{:.4},\"draw_cpu_ms_per_frame\":{:.4},\"vm_hwm_kib\":{hwm},\"vram_peak_kib\":{},\"gtt_peak_kib\":{},\"gfx_engine_ms_per_frame\":{:.4},\"inflight\":{inflight},\"travelled_m\":{travelled:.1},\"threads\":[{threads}],{},{},{},{},{},{},{}",
-            nfsu2::prof::trace::escape(&info.as_ref().map_or(String::new(), |i| i.name.clone())),
-            nfsu2::prof::trace::escape(&info.as_ref().map_or(String::new(), |i| format!("{} {}", i.driver, i.driver_info))),
-            nfsu2::prof::trace::escape(&env.enh.clone().unwrap_or_default()),
+            ob_core::prof::trace::escape(&info.as_ref().map_or(String::new(), |i| i.name.clone())),
+            ob_core::prof::trace::escape(&info.as_ref().map_or(String::new(), |i| format!("{} {}", i.driver, i.driver_info))),
+            ob_core::prof::trace::escape(&env.enh.clone().unwrap_or_default()),
             (process_cpu() - process_start) / ran.max(1) as f64,
             update_cpu as f64 / 1e6 / ran.max(1) as f64,
             draw_cpu as f64 / 1e6 / ran.max(1) as f64,
@@ -1473,8 +1473,8 @@ fn report(game: &mut Game, what: &str, env: &BenchEnv, run: BenchRun, s: Samples
     }
     // NFSU2_POP_STATS=1 (measuring aid for LOD Fade / Keep All Loaded):
     // the main view's pops, and with NFSU2_POP_LOG=file each frame's.
-    if nfsu2::render::pop_stats_enabled() {
-        let p = nfsu2::render::take_pop_stats();
+    if ob_render::render::pop_stats_enabled() {
+        let p = ob_render::render::take_pop_stats();
         let pops = p.appeared + p.vanished;
         println!(
             "  pops: {} frames sized, {} with a pop ({:.1}%); scenery appeared {} vanished {} at once ({:.2} a frame, worst {} in one, size sum {:.0}); sections entering the view {}; car LOD switches at once {}, cross-faded {}",
@@ -1500,7 +1500,7 @@ fn report(game: &mut Game, what: &str, env: &BenchEnv, run: BenchRun, s: Samples
                 d.iter().filter(|&&x| x < 100.0).count()
             );
         }
-        if let Some((lines, tsv)) = nfsu2::render::pop_meter::take_report() {
+        if let Some((lines, tsv)) = ob_render::render::pop_meter::take_report() {
             for l in lines {
                 println!("  {l}");
             }
@@ -1572,7 +1572,7 @@ fn report_parts(
     timed: bool,
     bench_json: Option<std::path::PathBuf>,
 ) -> Result<()> {
-    nfsu2::prof::acc::enable(false);
+    ob_core::prof::acc::enable(false);
     println!("  cpu by part, ms/frame (and the worst frame):");
     if let Some(j) = json.as_mut() {
         let p = parts
@@ -1580,7 +1580,7 @@ fn report_parts(
             .map(|(l, ns, w)| {
                 format!(
                     "{{\"name\":\"{}\",\"ms_per_frame\":{:.4},\"worst_ms\":{:.4}}}",
-                    nfsu2::prof::trace::escape(l),
+                    ob_core::prof::trace::escape(l),
                     *ns as f64 / 1e6 / ran.max(1) as f64,
                     *w as f64 / 1e6
                 )
@@ -1593,15 +1593,15 @@ fn report_parts(
         println!("    {label:40} {:6.2}  ({:6.2})", ns as f64 / 1e6 / ran.max(1) as f64, worst as f64 / 1e6);
     }
     if timed {
-        let parts = nfsu2::prof::gpu::take();
-        let total: f64 = parts.iter().filter(|p| p.0 != nfsu2::prof::gpu::GAP).map(|p| p.1).sum();
+        let parts = ob_render::prof::gpu::take();
+        let total: f64 = parts.iter().filter(|p| p.0 != ob_render::prof::gpu::GAP).map(|p| p.1).sum();
         if let Some(j) = json.as_mut() {
             let p = parts
                 .iter()
                 .map(|(l, ms, n)| {
                     format!(
                         "{{\"name\":\"{}\",\"ms_per_frame\":{:.5},\"frames\":{n}}}",
-                        nfsu2::prof::trace::escape(l),
+                        ob_core::prof::trace::escape(l),
                         ms / ran.max(1) as f64
                     )
                 })
@@ -1650,10 +1650,10 @@ pub(crate) struct Builds {
 
 impl Builds {
     pub(crate) fn now() -> Builds {
-        let (module_ms, pipeline_ms) = nfsu2::render::core::device_cache::build_ms();
+        let (module_ms, pipeline_ms) = ob_render::render::core::device_cache::build_ms();
         Builds {
-            pipelines: nfsu2::render::pipelines_built(),
-            modules: nfsu2::render::core::device_cache::modules_built(),
+            pipelines: ob_render::render::pipelines_built(),
+            modules: ob_render::render::core::device_cache::modules_built(),
             module_ms,
             pipeline_ms,
         }

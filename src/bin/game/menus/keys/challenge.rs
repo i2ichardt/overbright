@@ -57,15 +57,15 @@ impl Game {
     pub(super) fn choose_hud_key(&mut self, key: Key, now: f32) -> Result<()> {
         let Mode::Menu(Menu::ChooseHud(c)) = &mut self.mode else { unreachable!() };
         match c.key(key, now) {
-            nfsu2::frontend::custom_hud::ChooseKey::None => {}
+            ob_menus::frontend::custom_hud::ChooseKey::None => {}
             // Back from the backing colour: the gauge list (state 1).
-            nfsu2::frontend::custom_hud::ChooseKey::Back => {
+            ob_menus::frontend::custom_hud::ChooseKey::Back => {
                 let (category, part) = (c.category, c.part);
                 self.mode = self.specialties_browser(category, Some(part));
             }
             // The needle colour accepted: state 0, 0x9E382ECD to the
             // overlay, which buys the gauge and fits the picks.
-            nfsu2::frontend::custom_hud::ChooseKey::Done => {
+            ob_menus::frontend::custom_hud::ChooseKey::Done => {
                 let c = c.clone();
                 self.buy_custom_gauge(&c);
             }
@@ -127,7 +127,7 @@ impl Game {
                 // 0x499640 → 0x499470: the drive-in scene, whose end
                 // opens the shop (0x4995A0); with none, the shop opens
                 // at once.
-                if self.start_shop_scene(nfsu2::shop_scene::SceneKind::Enter, index) {
+                if self.start_shop_scene(ob_sim::shop_scene::SceneKind::Enter, index) {
                     self.mode = Mode::Explore;
                 } else {
                     self.mode = self.open_shop(index);

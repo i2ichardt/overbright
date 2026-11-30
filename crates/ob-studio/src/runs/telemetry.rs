@@ -233,7 +233,7 @@ mod tests {
     /// A run of `n` ticks of one car, with the drive channels when `drive`, and the state hash every tick when
     /// `every` is 1 (every 60 otherwise); `hash(tick)` is the hash it carries.
     fn driven(n: u64, drive: bool, every: u64, hash: impl Fn(u64) -> u64) -> Recording {
-        use crate::runs::format::{CarKind, Drive, Frame, Header, Line as L};
+        use ob_map::tools::map::sim::format::{CarKind, Drive, Frame, Header, Line as L};
         let mut r = Recording::default();
         r.push(L::Header(Header { version: 1, hash_every: if every == 1 { 1 } else { 0 }, ..Default::default() }));
         for tick in 0..n {
@@ -252,7 +252,7 @@ mod tests {
             };
             r.push(L::Frame(Frame { tick, time: tick as f32 / 60.0, cars: vec![car] }));
             if (tick + 1) % every == 0 {
-                r.push(L::Hash { tick, hash: crate::runs::format::StateHash(hash(tick)) });
+                r.push(L::Hash { tick, hash: ob_map::tools::map::sim::format::StateHash(hash(tick)) });
             }
         }
         r

@@ -29,8 +29,9 @@
 
 use glam::{Mat4, Vec2, Vec3};
 
-use crate::formats::bundle::{self, read_f32, read_u32};
-use crate::formats::hash::bin_hash;
+use ob_formats::formats::bundle;
+use ob_formats::formats::bundle::{read_f32, read_u32};
+use ob_formats::formats::hash::bin_hash;
 
 /// The light-and-fog record chunk (0x5E01A0).
 pub const CHUNK: u32 = 0x0003_4250;
@@ -396,4 +397,4 @@ mod tests {
     }
 }
 
-crate::persist!(Source { colour, position, full, start });
+ob_core::persist!(Source { colour, position, full, start });

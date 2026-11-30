@@ -132,12 +132,12 @@ pub struct Settings {
     pub keys: [[String; 2]; 18],
     /// The Enhancements page (QoL, clone deviations; the defaults native),
     /// kept in options.txt.
-    pub enh: crate::qol::Enhancements,
+    pub enh: ob_settings::qol::Enhancements,
     /// The profile's controller maps (payload 0xD254, `pad::BLOCK_LEN`
     /// bytes each, by device GUID; the keyboard's block is not here): the
     /// records' blocks of the devices that were attached when it was last
     /// written (0x5B9430).
-    pub pad_blocks: Vec<[u8; crate::pad::BLOCK_LEN]>,
+    pub pad_blocks: Vec<[u8; ob_sim::pad::BLOCK_LEN]>,
 }
 
 impl Settings {

@@ -14,7 +14,7 @@
 use std::fmt::Write as _;
 use std::sync::{Mutex, OnceLock};
 
-use crate::draw::quad::Quad;
+use ob_core::draw::quad::Quad;
 use crate::render::display::{AspectMode, Place, UiFrame};
 
 /// One drawn object's rectangle on the canvas and its placement (the mouse's record of the layout).
@@ -141,7 +141,7 @@ fn esc(s: &str) -> String {
 pub(super) fn finish(frame: &UiFrame, size: (u32, u32)) {
     let Some(path) = target() else { return };
     // The game-FOV projections are recorded by the camera (`draw::camera::projections`).
-    let views = crate::draw::camera::projections::take();
+    let views = ob_core::draw::camera::projections::take();
     let Some(mut s) = STATE.lock().ok().and_then(|mut g| g.take()).or_else(|| views.is_some().then(State::default)) else {
         return;
     };

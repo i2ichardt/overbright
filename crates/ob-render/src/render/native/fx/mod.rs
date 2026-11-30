@@ -3,4 +3,3 @@
 
 pub use ob_assets::render::native::fx::*;
 
-pub use ob_sim::render::native::fx::effect_controller;

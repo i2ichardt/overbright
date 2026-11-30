@@ -2,7 +2,7 @@
 //! decompressed first): id, size, and the first printable text in the
 //! payload. For finding the front end's chunks.
 
-use nfsu2::formats::bundle::{Chunk, chunks};
+use ob_formats::formats::bundle::{Chunk, chunks};
 
 fn text(b: &[u8]) -> String {
     let mut out = String::new();
@@ -30,11 +30,11 @@ fn show(c: Chunk, depth: usize, max: usize) {
 
 fn main() -> anyhow::Result<()> {
     // A developer tool: the developer cache, never the player's (docs/developing/asset-cache.md).
-    nfsu2::platform::dirs::developer_program();
+    ob_core::platform::dirs::developer_program();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let mut data = std::fs::read(&args[0])?;
     if data.starts_with(b"JDLZ") {
-        data = nfsu2::formats::jdlz::decompress(&data)?;
+        data = ob_formats::formats::jdlz::decompress(&data)?;
     }
     if let Some(out) = args.iter().position(|a| a == "--save").and_then(|i| args.get(i + 1)) {
         std::fs::write(out, &data)?;
@@ -42,16 +42,16 @@ fn main() -> anyhow::Result<()> {
     if let Some(dir) = args.iter().position(|a| a == "--fng").and_then(|i| args.get(i + 1)) {
         std::fs::create_dir_all(dir)?;
         let mut n = 0;
-        nfsu2::formats::bundle::walk(chunks(&data, 0), &mut |c| {
+        ob_formats::formats::bundle::walk(chunks(&data, 0), &mut |c| {
             let raw = match c.id {
                 0x30210 => {
                     let all = c.body;
                     let at = all.windows(4).take(32).position(|w| w == b"JDLZ" || w == b"HUFF").unwrap_or(4);
                     let p = &all[at..];
                     if p.starts_with(b"JDLZ") {
-                        nfsu2::formats::jdlz::decompress(p).map_err(|e| eprintln!("jdlz: {e}")).ok()
+                        ob_formats::formats::jdlz::decompress(p).map_err(|e| eprintln!("jdlz: {e}")).ok()
                     } else {
-                        nfsu2::formats::huff::decompress(p).map_err(|e| eprintln!("huff: {e}")).ok()
+                        ob_formats::formats::huff::decompress(p).map_err(|e| eprintln!("huff: {e}")).ok()
                     }
                 }
                 0x30203 => Some(c.body.to_vec()),

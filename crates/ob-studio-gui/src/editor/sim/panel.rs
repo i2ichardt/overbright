@@ -15,7 +15,8 @@ use super::summary::{self, Group, RunFindings};
 use crate::editor::app::Overlay as ViewOverlay;
 use crate::editor::modes::{self, SIMULATE, SIMULATE_WORLD};
 use crate::editor::overlay::{Overlay, colour, label2d, line2d};
-use crate::editor::state::{EditorState, Issue, Level, Panel};
+use crate::editor::state::{EditorState, Panel};
+use ob_studio::session::{Issue, Level};
 use crate::editor::theme;
 use crate::studio::words;
 
@@ -211,7 +212,7 @@ impl Sim {
             What::World(..) => None,
         };
         let unsaved = if s.session.dirty { " (unsaved changes)" } else { "" };
-        let link = crate::tools::map::link::sim_dir(&s.maps, &s.session.folder);
+        let link = ob_map::tools::map::link::sim_dir(&s.maps, &s.session.folder);
         match SimChild::launch(exe, &args(&file, &what, seed), &s.root, &link, &s.maps) {
             Ok(c) => {
                 self.child = Some(c);
@@ -1173,8 +1174,8 @@ mod tests {
             std::path::PathBuf::new(),
             "m",
             Default::default(),
-            crate::world::World::default(),
-            crate::draw::camera::Camera::new(Vec3::ZERO, 0.0, 0.0),
+            ob_assets::world::World::default(),
+            ob_core::draw::camera::Camera::new(Vec3::ZERO, 0.0, 0.0),
         );
         s.session.issues.push(Issue::at(Level::Error, "no road".into(), Some(0), None));
         let mut sim = Sim { rec, what: Some(What::Race("r".into())), race: Some(0), ..Default::default() };
@@ -1201,8 +1202,8 @@ mod tests {
             std::path::PathBuf::new(),
             "m",
             Default::default(),
-            crate::world::World::default(),
-            crate::draw::camera::Camera::new(Vec3::ZERO, 0.0, 0.0),
+            ob_assets::world::World::default(),
+            ob_core::draw::camera::Camera::new(Vec3::ZERO, 0.0, 0.0),
         );
         s.maps = maps.path().to_path_buf();
         let text: String =

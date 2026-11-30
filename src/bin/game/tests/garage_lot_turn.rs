@@ -165,7 +165,7 @@ fn lot_turn_frame_dump() {
             break;
         }
         let settings =
-            nfsu2::render::FrameSettings::new(&game.settings.custom, nfsu2::render::RenderOptions::in_force());
+            ob_render::render::FrameSettings::new(&game.settings.custom, ob_render::render::RenderOptions::in_force());
         let t = game.draw_clocks(alpha).seconds;
         let drawn = game.frame_garage(alpha);
         let request = game.garage_fe.request.clone();
@@ -186,7 +186,7 @@ fn lot_turn_frame_dump() {
             None,
             drawn.as_ref(),
         ));
-        let px = nfsu2::render::read_back(&gpu, &target, w, h);
+        let px = ob_render::render::read_back(&gpu, &target, w, h);
         image::save_buffer(dir.join(format!("f{n:04}-t{tick:03}.png")), &px, w, h, image::ColorType::Rgba8).unwrap();
         n += 1;
     }

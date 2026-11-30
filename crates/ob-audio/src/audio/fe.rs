@@ -108,7 +108,7 @@ pub struct FeSounds {
 
 impl FeSounds {
     pub fn load(root: &Path) -> Option<FeSounds> {
-        let read = |p: &str| Bank::parse(crate::game_fs::read(root, p).ok()?);
+        let read = |p: &str| Bank::parse(ob_core::game_fs::read(root, p).ok()?);
         Some(FeSounds { common: read("SOUND/GLOBAL/FE_COMMON_MB.abk")?, fe: read("SOUND/FE/FE_MB.abk")?, cache: HashMap::new() })
     }
 
@@ -202,7 +202,7 @@ impl FeEvents {
         if let Some(h) = b.events.play(m, &[index.min(0x4B) as i32, level.clamp(0, 0x7FFF), 0x1000, 0]) {
             b.events.release(h);
             self.started += 1;
-            if crate::env_set!("NFSU2_AUDIO_DEBUG") {
+            if ob_core::env_set!("NFSU2_AUDIO_DEBUG") {
                 eprintln!("audio: FE sound {id} ({event} {index}) level {level}");
             }
         }

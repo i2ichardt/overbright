@@ -15,8 +15,10 @@ use super::super::nav::{Area, Pad};
 use super::super::shot::{frames, raw_input};
 use super::super::workspace::Workspace;
 use super::super::words;
-use crate::tools::map::history::{self, History};
-use crate::tools::map::{CustomRace, MapMod, PropEdit, PropRef, RaceKind, store};
+use ob_studio::history;
+use ob_studio::history::History;
+use ob_map::tools::map::format::{CustomRace, MapMod, PropEdit, PropRef, RaceKind};
+use ob_map::tools::map::store;
 
 fn put(maps: &Path, folder: &str, m: &MapMod) {
     let dir = maps.join(folder);

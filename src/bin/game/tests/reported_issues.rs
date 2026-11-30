@@ -52,7 +52,7 @@ fn drag_run(start: Start, hz: f32, skip: Option<f32>, nos_at: Option<f32>, seed:
         }
         Start::Finished => load_finished_career(&mut game).unwrap(),
     }
-    game.rng = nfsu2::opponents::GameRng(seed);
+    game.rng = ob_core::game_rng::GameRng(seed);
     let event =
         game.game_data.career.stage_events(&game.game_data.root, 1).into_iter().find(|e| e.kind == career::EventKind::Drag).unwrap().index;
     game.start_race(event, false, false).unwrap();
@@ -307,7 +307,7 @@ fn flame_pixels_at(game: &mut Game, width: u32, height: u32, alpha: f32) -> usiz
         let w = game.platform.window.as_mut().unwrap();
         w.settle();
         let _ = w.gpu.device.poll(wgpu::PollType::Wait { submission_index: None, timeout: None });
-        nfsu2::render::read_back(&w.gpu, w.offscreen.as_ref().unwrap(), width, height)
+        ob_render::render::read_back(&w.gpu, w.offscreen.as_ref().unwrap(), width, height)
     };
     let motion = game.sim.drive.as_ref().unwrap().motion;
     game.draw_between(alpha).unwrap();
@@ -517,7 +517,7 @@ fn player_nitro_flames_visible_on_window_path() {
                             Situation::AfterShop => {
                                 game.explore(None).unwrap();
                                 let shop = game.game_data.career.shops.iter().position(|s| s.name == "CC_BODYSHOP_1").unwrap();
-                                assert!(game.start_shop_scene(nfsu2::shop_scene::SceneKind::Enter, shop));
+                                assert!(game.start_shop_scene(ob_sim::shop_scene::SceneKind::Enter, shop));
                                 for _ in 0..30 {
                                     step(&mut game);
                                     game.draw().unwrap();
@@ -604,7 +604,7 @@ fn player_nitro_flames_visible_on_window_path() {
                             let d = game.sim.drive.as_ref().unwrap();
                             let stage = d.state.drivetrain.as_ref().map_or(0, |t| t.nitrous);
                             if stage == 0
-                                || nfsu2::audio::carfx::purging(stage, d.state.speed(), d.state.gas())
+                                || ob_audio::audio::carfx::purging(stage, d.state.speed(), d.state.gas())
                                 || frame % 6 != 0
                             {
                                 game.draw().unwrap();
@@ -620,7 +620,7 @@ fn player_nitro_flames_visible_on_window_path() {
                                 axes.right,
                                 -axes.down,
                                 axes.forward,
-                                nfsu2::render::cull_scale(d.camera.game_fov.unwrap_or(d.camera.fov_y)),
+                                ob_render::render::cull_scale(d.camera.game_fov.unwrap_or(d.camera.fov_y)),
                             );
                             let pixels = flame_pixels(&mut game, width, height);
                             sampled += 1;
@@ -677,11 +677,11 @@ fn first_drag_on_keys_keeps_rivals_upright_and_orders_the_finish() {
 fn rachels_flames_burst_at_exhaust_positions_with_template_axes() {
     let root = testkit::game_root();
     let world = World::load(&root, "L4RA").unwrap();
-    let globalb = nfsu2::game_fs::read(&root, "GLOBAL/GLOBALB.BUN").unwrap();
-    let preset = nfsu2::car::parse_presets(&globalb).into_iter().find(|p| p.name == career::DDAY_PLAYER_CAR).unwrap();
+    let globalb = ob_core::game_fs::read(&root, "GLOBAL/GLOBALB.BUN").unwrap();
+    let preset = ob_assets::car::parse_presets(&globalb).into_iter().find(|p| p.name == career::DDAY_PLAYER_CAR).unwrap();
     let car = Car::load_with(&root, &preset.car, &preset.installed()).unwrap();
     assert_eq!(car.exhausts.len(), 2, "the wide body's two exhaust markers");
-    let group = nfsu2::formats::hash::bin_hash("CARFX_NITRO");
+    let group = ob_formats::formats::hash::bin_hash("CARFX_NITRO");
     let templates = world.emitters.group_templates(group);
     assert_eq!(templates.len(), 1);
     let (d, own) = templates[0];
@@ -690,7 +690,7 @@ fn rachels_flames_burst_at_exhaust_positions_with_template_axes() {
         let mut state = CarState::new(Vec3::new(0.0, 0.0, 1.0), 0.7);
         state.velocity = state.forward() * 20.0;
         state.publish_forward_speed();
-        let mut drivetrain = nfsu2::handling::Drivetrain::new(&car.car_type.handling);
+        let mut drivetrain = ob_assets::handling::Drivetrain::new(&car.car_type.handling);
         drivetrain.nitrous = 1;
         state.drivetrain = Some(drivetrain);
         state.set_gas(gas);
@@ -732,7 +732,7 @@ fn quick_drag_standing_rival_statuses() {
     let (mut runs, mut totaled, mut finished) = (0, 0, 0);
     for seed in seeds {
         let mut game = Game::new().unwrap();
-        game.rng = nfsu2::opponents::GameRng(seed);
+        game.rng = ob_core::game_rng::GameRng(seed);
         game.quick.tracks = game.quick_track_select(screens::QrMode::Drag, 0.0);
         let event = game.quick_event(screens::QrMode::Drag);
         game.quick.car = Some("PEUGOT".into());
@@ -830,7 +830,7 @@ fn player_nitro_flames_visible_at_display_rates() {
                 let d = game.sim.drive.as_ref().unwrap();
                 let stage = d.state.drivetrain.as_ref().map_or(0, |x| x.nitrous);
                 if stage == 0
-                    || nfsu2::audio::carfx::purging(stage, d.state.speed(), d.state.gas())
+                    || ob_audio::audio::carfx::purging(stage, d.state.speed(), d.state.gas())
                     || !matches!(game.mode, Mode::Explore)
                 {
                     game.draw_between(alpha).unwrap();
@@ -886,7 +886,7 @@ fn player_nitro_flames_visible_at_speed() {
         let mut game = Game::new().unwrap();
         offscreen_window(&mut game, width, height);
         load_finished_career(&mut game).unwrap();
-        game.rng = nfsu2::opponents::GameRng(4);
+        game.rng = ob_core::game_rng::GameRng(4);
         let event = game
             .game_data.career
             .stage_events(&game.game_data.root, 1)
@@ -958,7 +958,7 @@ fn player_nitro_flames_visible_at_speed() {
             let stage = d.state.drivetrain.as_ref().map_or(0, |x| x.nitrous);
             let kmh = d.state.speed() * 3.6;
             if stage == 0
-                || nfsu2::audio::carfx::purging(stage, d.state.speed(), d.state.gas())
+                || ob_audio::audio::carfx::purging(stage, d.state.speed(), d.state.gas())
                 || game.scenes.shop.is_some()
             {
                 game.draw_between(alpha).unwrap();
@@ -995,13 +995,13 @@ fn player_nitro_flames_visible_at_speed() {
 fn flames_stay_at_the_exhaust_at_speed_and_scene_flames_fire() {
     let root = testkit::game_root();
     let world = World::load(&root, "L4RA").unwrap();
-    let globalb = nfsu2::game_fs::read(&root, "GLOBAL/GLOBALB.BUN").unwrap();
-    let preset = nfsu2::car::parse_presets(&globalb).into_iter().find(|p| p.name == career::DDAY_PLAYER_CAR).unwrap();
+    let globalb = ob_core::game_fs::read(&root, "GLOBAL/GLOBALB.BUN").unwrap();
+    let preset = ob_assets::car::parse_presets(&globalb).into_iter().find(|p| p.name == career::DDAY_PLAYER_CAR).unwrap();
     let car = Car::load_with(&root, &preset.car, &preset.installed()).unwrap();
     let mut state = CarState::new(Vec3::new(0.0, 0.0, 1.0), 0.3);
     state.velocity = state.forward() * 50.0;
     state.publish_forward_speed();
-    let mut drivetrain = nfsu2::handling::Drivetrain::new(&car.car_type.handling);
+    let mut drivetrain = ob_assets::handling::Drivetrain::new(&car.car_type.handling);
     drivetrain.nitrous = 1;
     state.drivetrain = Some(drivetrain);
     state.set_gas(1.0);
@@ -1043,10 +1043,10 @@ fn flames_stay_at_the_exhaust_at_speed_and_scene_flames_fire() {
     none.step(&world, still.position - still.forward() * 6.0, &[Some((&car, &still))], &[0.0], 1.0 / 30.0, &crate::sim::TickSettings::take(&[0; 22]));
     assert!(none.system.particles.iter().all(|p| p.key != FLAME_KEY));
     // The shipped scenes carry the records (IntroNis25: car 4 at 0 → 2..5).
-    let track = nfsu2::game_fs::read_to_string(&root, "NIS/Scene_IntroNis25_EvtTrk.txt").unwrap();
-    let ev = nfsu2::shop_scene::effects::parse(&track);
-    assert_eq!(nfsu2::shop_scene::effects::intensity(&ev, 4, nfsu2::shop_scene::effects::NITRO, 3.0), 2.0);
-    assert_eq!(nfsu2::shop_scene::effects::intensity(&ev, 4, nfsu2::shop_scene::effects::NITRO, 5.5), 0.0);
+    let track = ob_core::game_fs::read_to_string(&root, "NIS/Scene_IntroNis25_EvtTrk.txt").unwrap();
+    let ev = ob_sim::shop_scene::effects::parse(&track);
+    assert_eq!(ob_sim::shop_scene::effects::intensity(&ev, 4, ob_sim::shop_scene::effects::NITRO, 3.0), 2.0);
+    assert_eq!(ob_sim::shop_scene::effects::intensity(&ev, 4, ob_sim::shop_scene::effects::NITRO, 5.5), 0.0);
 }
 
 /// The opponents' flames on the start line. A
@@ -1084,7 +1084,7 @@ fn start_scene_flames_visible() {
             let w = game.platform.window.as_mut().unwrap();
             w.settle();
             let _ = w.gpu.device.poll(wgpu::PollType::Wait { submission_index: None, timeout: None });
-            nfsu2::render::read_back(&w.gpu, w.offscreen.as_ref().unwrap(), width, height)
+            ob_render::render::read_back(&w.gpu, w.offscreen.as_ref().unwrap(), width, height)
         };
         let motion = game.sim.drive.as_ref().unwrap().motion;
         game.draw().unwrap();
@@ -1155,7 +1155,7 @@ fn outrun_rival_switches_from_pursuit_cruise_to_race_pace() {
     r.state = CarState::new(position, direction.y.atan2(direction.x));
     r.state.velocity = direction.extend(0.0) * 20.0;
     r.state.publish_forward_speed();
-    r.route = nfsu2::ai::route::RacerRoute::start(&routes, position, direction);
+    r.route = ob_sim::ai::route::RacerRoute::start(&routes, position, direction);
     r.controller = Default::default();
     let ai = game.sim.ai.as_ref().unwrap();
     let node = e.player_node(&d.state);
@@ -1165,7 +1165,7 @@ fn outrun_rival_switches_from_pursuit_cruise_to_race_pace() {
     }
     let cruise = e.cars[0].driver_plan.1;
     let distance = e.cars[0].state.position.truncate().distance(player);
-    let cap = nfsu2::outrun::pursuit_cap(distance, 0.0);
+    let cap = ob_sim::outrun::pursuit_cap(distance, 0.0);
     assert!(cruise <= cap + 1e-3, "goal 9 cruise {cruise} m/s above the 0x40DC00 cap {cap} at {distance:.0} m");
     // The challenge: goal 6 for the challenged car, which leads.
     e.state = 4;
@@ -1370,7 +1370,7 @@ fn finishing_on_nitrous_ends_the_shot() {
     testkit::game();
     let mut game = Game::new().unwrap();
     load_finished_career(&mut game).unwrap();
-    game.rng = nfsu2::opponents::GameRng(4);
+    game.rng = ob_core::game_rng::GameRng(4);
     let event =
         game.game_data.career.stage_events(&game.game_data.root, 1).into_iter().find(|e| e.kind == career::EventKind::Drag).unwrap().index;
     game.start_race(event, false, false).unwrap();
@@ -1445,7 +1445,7 @@ fn collected_world_icons_go_at_once() {
     // The live particles of one marker effect's group.
     let alive = |g: &Game, name: &str| {
         let d = g.sim.drive.as_ref().unwrap();
-        let group = d.world.emitters.group(nfsu2::formats::hash::bin_hash(name));
+        let group = d.world.emitters.group(ob_formats::formats::hash::bin_hash(name));
         d.effects.system.particles.iter().filter(|p| group.contains(&(p.description as usize))).count()
     };
     let (t, b) = {
@@ -1592,9 +1592,9 @@ fn focus_loss_pauses_and_resumes() {
     p.skip_intro(&game.game_data.career, &game.game_data.root, "PEUGOT", &mut game.rng);
     game.profile = Some(p);
     game.mode = game.world_map();
-    game.audio = Some(game.new_audio(nfsu2::audio::mixer::Mixer::offline(44100)));
-    let extras = |background: u8| nfsu2::extras::Extras { background, ..Default::default() }.apply();
-    extras(nfsu2::extras::BACKGROUND_PAUSE);
+    game.audio = Some(game.new_audio(ob_audio::audio::mixer::Mixer::offline(44100)));
+    let extras = |background: u8| ob_settings::extras::Extras { background, ..Default::default() }.apply();
+    extras(ob_settings::extras::BACKGROUND_PAUSE);
     // The window loop's turn (`about_to_wait`): a frame only when not paused.
     let turn = |game: &mut Game| {
         if !game.background_pause() {
@@ -1638,7 +1638,7 @@ fn focus_loss_pauses_and_resumes() {
     }
     assert_eq!(game.pacing.clocks.tick, t + 6, "the ticks go on at their rate");
     // Keep running and Draw less: the focus loss changes nothing.
-    for mode in [nfsu2::extras::BACKGROUND_KEEP_RUNNING, nfsu2::extras::BACKGROUND_DRAW_LESS] {
+    for mode in [ob_settings::extras::BACKGROUND_KEEP_RUNNING, ob_settings::extras::BACKGROUND_DRAW_LESS] {
         extras(mode);
         game.pacing.focused = false;
         let t = game.pacing.clocks.tick;
@@ -1650,11 +1650,11 @@ fn focus_loss_pauses_and_resumes() {
         game.pacing.focused = true;
     }
     // Forced Keep running (test and scripted runs) whatever the setting.
-    extras(nfsu2::extras::BACKGROUND_PAUSE);
-    nfsu2::extras::force_keep_running(true);
+    extras(ob_settings::extras::BACKGROUND_PAUSE);
+    ob_settings::extras::force_keep_running(true);
     game.pacing.focused = false;
     assert!(!game.background_pause());
-    nfsu2::extras::force_keep_running(false);
+    ob_settings::extras::force_keep_running(false);
     game.pacing.focused = true;
     assert!(!game.background_pause());
 }
@@ -1667,7 +1667,7 @@ fn focus_loss_pauses_and_resumes() {
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn alt_tab_leaves_no_alt_held_for_enter() {
     testkit::game();
-    use nfsu2::pad::host::Btn;
+    use ob_sim::pad::host::Btn;
     let mut game = Game::new().unwrap();
     let mut p = Profile::new("ALT_TAB");
     p.skip_intro(&game.game_data.career, &game.game_data.root, "PEUGOT", &mut game.rng);
@@ -1692,7 +1692,7 @@ fn alt_tab_leaves_no_alt_held_for_enter() {
     // held on the keyboard: never the Screen Mode.
     game.mode = game.world_map();
     step(&mut game, &[InputEvent::press(KeyCode::AltLeft), InputEvent::Alt(true)]);
-    game.platform.pads = nfsu2::pad::host::Host::scripted("0 connect 1 045e 0b12\n");
+    game.platform.pads = ob_sim::pad::host::Host::scripted("0 connect 1 045e 0b12\n");
     step(&mut game, &[]);
     for b in [Btn::Start, Btn::Select, Btn::South] {
         game.platform.pads.devices[0].inputs.buttons[b as usize] = true;
@@ -1792,7 +1792,7 @@ fn bad_stored_paint_or_options_never_stop_the_start() {
             .expect("a metallic paint a stage-1 career has not unlocked")
     };
     for (what, paint) in [("a locked paint", locked), ("no paint of the car", 0xDEAD_BEEF)] {
-        nfsu2::frontend::profiles::clear_current();
+        ob_menus::frontend::profiles::clear_current();
         {
             let mut game = Game::new().unwrap();
             let mut p = Profile::new("Tess");
@@ -1802,14 +1802,14 @@ fn bad_stored_paint_or_options_never_stop_the_start() {
             game.settings.autosave = false;
             p.save().unwrap();
         }
-        let options = nfsu2::frontend::options::Settings::path();
+        let options = ob_menus::frontend::options::Settings::path();
         std::fs::create_dir_all(options.parent().unwrap()).unwrap();
         std::fs::write(
             &options,
             "resolution 0 0\naspect 99\nenh.car_reflection 4294967295\nenh.ssao -7\ncustom.3 banana\n\u{0}\u{1}\nkeys.accept nothing\n",
         )
         .unwrap();
-        nfsu2::frontend::profiles::clear_current();
+        ob_menus::frontend::profiles::clear_current();
         let mut game = Game::new().unwrap();
         assert!(game.profile.is_some(), "{what}: the profile loads at the start");
         assert_eq!(game.profile.as_ref().unwrap().installed.get(&0x3F), Some(&paint), "{what}: the save as it is");
@@ -1894,14 +1894,14 @@ fn the_road_stays_wet_under_cover_as_in_the_original() {
         ("street", Vec3::new(-237.3, 79.8, 8.0), 90.0, 216.61, (0.70, 1.0, false, false)),
     ];
     let mut game = Game::new().unwrap();
-    let save = nfsu2::formats::native_save::NativeSave::parse(&testkit::private("tests/fixtures/native_saves/career_complete.sav")).unwrap();
+    let save = ob_formats::formats::native_save::NativeSave::parse(&testkit::private("tests/fixtures/native_saves/career_complete.sav")).unwrap();
     game.profile = Some(Profile::from_native(&save, career::NativeContext::get().unwrap()));
     let mut films = Vec::new();
     for (name, at, heading, clock, (amount, wet, cover, ahead)) in spots {
         game.explore(Some((at, heading.to_radians()))).unwrap();
         let d = game.sim.drive.as_mut().unwrap();
         d.clock = clock - 8.0;
-        nfsu2::weather::set_clock(&d.world, d.clock);
+        ob_sim::weather::set_clock(&d.world, d.clock);
         for _ in 0..8 * 60 {
             game.step_for(1.0 / 60.0).unwrap();
         }
@@ -1911,7 +1911,7 @@ fn the_road_stays_wet_under_cover_as_in_the_original() {
         assert!((w.amount - amount).abs() < 0.002 && (w.wet - wet).abs() < 0.002, "{name}: amount, wetness {got:?}");
         assert_eq!((w.under_cover, w.cover_ahead), (cover, ahead), "{name}: the cover flags");
         assert!(w.road_wet > 0.99, "{name}: Wet Roads' road wetness {}", w.road_wet);
-        let film = nfsu2::render::enh::materials::world::wetness::Wetness::of(w.amount, w.road_wet).film;
+        let film = ob_render::render::enh::materials::world::wetness::Wetness::of(w.amount, w.road_wet).film;
         films.push((name, w.amount, film));
     }
     // The same rain gives the same film, covered or not.
@@ -1942,7 +1942,7 @@ fn a_race_keeps_the_rain_out_under_its_own_tracks_roofs() {
             .position(|e| career.tracks.get(&e.round_track(0)).is_some_and(|t| t.region == region))
             .unwrap_or_else(|| panic!("an event in {region}"));
         game.start_race(e, false, false).unwrap();
-        let zones = nfsu2::frontend::career::RouteTriggers::load_kind_in(&game.game_data.root, region, kind);
+        let zones = ob_menus::frontend::career::RouteTriggers::load_kind_in(&game.game_data.root, region, kind);
         let roof = zones.first().unwrap_or_else(|| panic!("{region}: a kind-{kind} zone"));
         let under = ((roof.min + roof.max) * 0.5).extend(roof.position.z - 1.0);
         let weather = &game.sim.drive.as_ref().unwrap().weather;
@@ -1964,7 +1964,7 @@ fn bumper_view_draws_no_neon_tubes_of_the_players_car_in_every_mode() {
     testkit::game();
     let tube_quads = |game: &mut Game, moving: bool, what: &str| -> (bool, usize) {
         let d = game.sim.drive.as_mut().unwrap();
-        d.car.neon = nfsu2::shadow::Neon { base: [255, 255, 0, 255], delta: [0; 4], lit: true };
+        d.car.neon = ob_assets::shadow::Neon { base: [255, 255, 0, 255], delta: [0; 4], lit: true };
         d.car.neon_tubes = vec![[Vec3::new(-0.9, 1.9, 0.2), Vec3::new(0.9, 1.9, 0.2)]];
         if moving {
             d.state.velocity = d.state.forward() * 20.0;
@@ -1981,7 +1981,7 @@ fn bumper_view_draws_no_neon_tubes_of_the_players_car_in_every_mode() {
             &poses,
             CarSet { paused_race: false, traffic: TrafficSet::Live },
         );
-        let opts = nfsu2::render::RenderOptions::default();
+        let opts = ob_render::render::RenderOptions::default();
         let with = |hide: bool| {
             crate::render::native::glows::glow_quads(
                 d, &d.camera, cars.poses, cars.race, cars.encounters, cars.traffic, 16.0 / 9.0, 1.0, None, &opts, 0, hide,

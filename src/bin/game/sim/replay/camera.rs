@@ -3,7 +3,7 @@ use crate::*;
 /// The route cameras of a track's bundle (0x44A6C0's chunk 0x8003B200);
 /// none when the bundle has no such chunk.
 pub(crate) fn track_cameras(root: &std::path::Path, region: &str) -> Vec<CameraGroup> {
-    let Ok(data) = nfsu2::game_fs::read(&root, &format!("TRACKS/{region}.BUN")) else { return Vec::new() };
+    let Ok(data) = ob_core::game_fs::read(&root, &format!("TRACKS/{region}.BUN")) else { return Vec::new() };
     chunks(&data, 0).find(|c| c.id == ROUTE_CAMERAS).and_then(|c| parse_camera_tracks(c).ok()).unwrap_or_default()
 }
 
@@ -19,7 +19,7 @@ pub(crate) fn replay_typed_input(
     top: f32,
     last_velocity: Option<Vec3>,
     dt: f32,
-) -> nfsu2::track_camera::TypedInput {
+) -> ob_sim::track_camera::TypedInput {
     let v = d.state.velocity;
     // Car +0x42C, the exported forward speed (the velocity
     // along the heading was wrong).
@@ -32,7 +32,7 @@ pub(crate) fn replay_typed_input(
         let turn = a.perp_dot(b).atan2(a.dot(b));
         Some(turn / (b.length() * dt))
     });
-    nfsu2::track_camera::TypedInput {
+    ob_sim::track_camera::TypedInput {
         nitrous: d.state.nitrous.and_then(|mut t| (t.level() > 0).then(|| t.fraction())),
         upside_down: (d.state.orientation * Vec3::Z).z < 0.0,
         long_flight: long_flight(d),
@@ -60,14 +60,14 @@ pub(crate) fn long_flight(d: &Drive) -> bool {
 }
 
 /// 0x441BA0..0x441BC0: height > 1.0 and airtime > 1.5 (both strictly).
-pub(crate) fn flight_is_long(f: nfsu2::event_camera::Flight) -> bool {
+pub(crate) fn flight_is_long(f: ob_sim::event_camera::Flight) -> bool {
     f.height > 1.0 && f.airtime > 1.5
 }
 
 /// The Burnout camera's wheel slip (0x441D82..0x441D94): car +0x3B4 +
 /// +0x3BC + +0x3C4 + +0x3CC, the four wheels' slip as the car exports it
 /// (the wheel's +0x100, 0 while the tyre grips), summed in wheel order.
-pub(crate) fn exported_slip_sum(wheels: &[nfsu2::drive::WheelState; 4]) -> f32 {
+pub(crate) fn exported_slip_sum(wheels: &[ob_sim::drive::WheelState; 4]) -> f32 {
     wheels[0].exported_slip + wheels[1].exported_slip + wheels[2].exported_slip + wheels[3].exported_slip
 }
 
@@ -104,8 +104,8 @@ impl ReplayCamera {
     pub(crate) fn cycle(&mut self) {
         let old = self.index;
         // Replay Cameras "Extended": the extra cameras after the six
-        // (`nfsu2::replay_cams::EXTRAS`), then back to automatic.
-        let count = if nfsu2::extras::replay_cameras() { 6 + nfsu2::replay_cams::EXTRAS.len() } else { 6 };
+        // (`ob_sim::replay_cams::EXTRAS`), then back to automatic.
+        let count = if ob_settings::extras::replay_cameras() { 6 + ob_sim::replay_cams::EXTRAS.len() } else { 6 };
         self.index = (old + 1) % count;
         if self.index == 0 || self.index >= 6 {
             return;
@@ -162,7 +162,7 @@ impl ReplayCamera {
     /// weight), or with +0x214 stamped, over 4 s on the view and the car's
     /// forward speed (+0x430) at 10 m/s or more, with chance 0.3 a frame.
     /// A draw stamps +0x214.
-    pub(crate) fn direct(&mut self, rng: &mut nfsu2::opponents::GameRng, speed: f32, now: f32, track_ended: bool) {
+    pub(crate) fn direct(&mut self, rng: &mut ob_core::game_rng::GameRng, speed: f32, now: f32, track_ended: bool) {
         let last = std::mem::replace(&mut self.last, self.index);
         if self.index != 0 {
             return;
@@ -193,7 +193,7 @@ impl ReplayCamera {
 #[cfg(test)]
 mod slip_tests {
     use super::{exported_slip_sum, flight_is_long};
-    use nfsu2::event_camera::{Flight, predict_flight};
+    use ob_sim::event_camera::{Flight, predict_flight};
 
     /// The replay's Jump camera (0x441B40): a car on the ground heading
     /// fast off a 20 m drop is predicted a long flight (height over 1 m,
@@ -210,8 +210,8 @@ mod slip_tests {
         assert!(!flight_is_long(none), "{none:?}");
         assert!(!flight_is_long(Flight { height: 1.0, airtime: 2.0, mean: 0.0 }));
         assert!(!flight_is_long(Flight { height: 3.0, airtime: 1.5, mean: 0.0 }));
-        let input = nfsu2::track_camera::TypedInput { long_flight: true, ..Default::default() };
-        assert_eq!(nfsu2::track_camera::typed_weight(nfsu2::track_camera::TYPED_JUMP, &input), 5.0);
+        let input = ob_sim::track_camera::TypedInput { long_flight: true, ..Default::default() };
+        assert_eq!(ob_sim::track_camera::typed_weight(ob_sim::track_camera::TYPED_JUMP, &input), 5.0);
     }
 
     /// The Burnout camera reads the car's exported slip (car +0x3B4 + 8i),
@@ -219,7 +219,7 @@ mod slip_tests {
     /// than they roll add nothing.
     #[test]
     fn burnout_camera_reads_the_exported_slip() {
-        let mut wheels = [nfsu2::drive::WheelState::default(); 4];
+        let mut wheels = [ob_sim::drive::WheelState::default(); 4];
         for w in &mut wheels {
             w.slip = 0.33;
         }

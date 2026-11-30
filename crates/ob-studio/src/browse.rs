@@ -5,7 +5,7 @@
 use std::collections::HashSet;
 
 use ob_assets::tools::map::edit::MAX_PICK_RADIUS;
-use ob_assets::world::{HIDDEN_FLAG, World};
+pub use ob_assets::world::{HIDDEN_FLAG, World};
 
 /// A browser filter. The categories other than knock-over go by the
 /// solid's name (the game's own naming: XC_CONE, XB_BENCH …); a solid

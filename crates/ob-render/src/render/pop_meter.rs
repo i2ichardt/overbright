@@ -199,24 +199,24 @@ mod tests {
     #[test]
     fn ultra_cull_follows_the_output_pixels() {
         let _g = crate::qol::test_globals();
-        crate::qol::set_output_size((3840, 2160));
-        crate::qol::Enhancements { keep_loaded: true, detail_distance: 200, ..Default::default() }.apply();
+        ob_settings::qol::set_output_size((3840, 2160));
+        ob_settings::qol::Enhancements { keep_loaded: true, detail_distance: 200, ..Default::default() }.apply();
         let need = super::super::main_min_size(&crate::render::RenderOptions::in_force());
         assert!((need - crate::render::RenderOptions::DETAIL_FULL_PX * 512.0 / 3840.0).abs() < 1e-6, "{need}");
-        crate::qol::Enhancements { keep_loaded: false, detail_distance: 200, ..Default::default() }.apply();
+        ob_settings::qol::Enhancements { keep_loaded: false, detail_distance: 200, ..Default::default() }.apply();
         assert_eq!(super::super::main_min_size(&crate::render::RenderOptions::in_force()), 17.0 / 2.0);
         // A small output: the percentage's need when it is the smaller.
-        crate::qol::set_output_size((64, 48));
-        crate::qol::Enhancements { keep_loaded: true, detail_distance: 200, ..Default::default() }.apply();
+        ob_settings::qol::set_output_size((64, 48));
+        ob_settings::qol::Enhancements { keep_loaded: true, detail_distance: 200, ..Default::default() }.apply();
         assert_eq!(super::super::main_min_size(&crate::render::RenderOptions::in_force()), 17.0 / 2.0);
-        crate::qol::Enhancements::default().apply();
-        crate::qol::set_output_size((0, 0));
+        ob_settings::qol::Enhancements::default().apply();
+        ob_settings::qol::set_output_size((0, 0));
         assert_eq!(super::super::main_min_size(&crate::render::RenderOptions::in_force()), 17.0);
     }
 
     #[test]
     fn traffic_ring_fades_to_the_despawn_distance() {
-        use crate::ai::traffic::{DESPAWN, RING_FADE_FROM, ring_presence};
+        use ob_sim::ai::traffic::{DESPAWN, RING_FADE_FROM, ring_presence};
         assert_eq!(ring_presence(0.0), 1.0);
         assert_eq!(ring_presence(RING_FADE_FROM), 1.0);
         assert_eq!(ring_presence(DESPAWN), 0.0);

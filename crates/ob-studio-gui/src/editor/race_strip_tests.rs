@@ -5,9 +5,9 @@ use glam::{Vec2, Vec3};
 use super::*;
 use crate::editor::races::preview;
 use crate::editor::validate::tests::{sprint, straight};
-use crate::tools::map::{MapMod, Spot};
+use ob_map::tools::map::format::{MapMod, Spot};
 
-fn checks_of(r: &CustomRace, net: &crate::formats::roads::RoadNet) -> Vec<Check> {
+fn checks_of(r: &CustomRace, net: &ob_formats::formats::roads::RoadNet) -> Vec<Check> {
     let map = MapMod { races: vec![r.clone()], ..MapMod::default() };
     validate::race_checks(&map, 0, Some(net), &[], &validate::Tested::default())
 }
@@ -53,7 +53,7 @@ fn a_leg_without_road_is_broken_and_names_its_check() {
 fn a_circuit_has_no_finish_and_a_leg_back_to_the_first() {
     let net = straight(false);
     let mut r = sprint(&[(20.0, 0.0), (180.0, 0.0), (380.0, 0.0)]);
-    r.kind = crate::tools::map::RaceKind::Circuit;
+    r.kind = ob_map::tools::map::format::RaceKind::Circuit;
     r.finish = Some(Spot { position: Vec3::new(390.0, 0.0, 0.0), heading: 0.0 });
     let pv = preview(Some(&net), &r, &|_| 0.0);
     let st = strip(&r, 0, Some(&pv), &[]);

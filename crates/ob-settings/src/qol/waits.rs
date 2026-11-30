@@ -256,8 +256,8 @@ pub fn summarize(ms: &[f32]) -> Option<Summary> {
         return None;
     }
     let mut sorted = ms.to_vec();
-    let median = crate::prof::percentile(&mut sorted, 0.5);
-    let p99 = crate::prof::percentile(&mut sorted, 0.99);
+    let median = ob_core::prof::percentile(&mut sorted, 0.5);
+    let p99 = ob_core::prof::percentile(&mut sorted, 0.99);
     drop(sorted);
     let line = (2.0 * median).max(4.0);
     let (mut t, mut hitches, mut hitch_ms, mut first_minute) = (0.0f64, 0, 0.0f64, 0);
@@ -671,7 +671,7 @@ mod tests {
 
     #[test]
     fn the_cache_state_counts_the_folder() {
-        let dir = std::env::temp_dir().join(format!("waits-cache-{}", crate::unique_tag()));
+        let dir = std::env::temp_dir().join(format!("waits-cache-{}", ob_core::unique_tag()));
         std::fs::create_dir_all(dir.join("sub")).unwrap();
         std::fs::write(dir.join("track-L4RA.nfc"), vec![0u8; 600_000]).unwrap();
         std::fs::write(dir.join("wgpu_pipeline_cache_vulkan_1_2"), vec![0u8; 250_000]).unwrap();

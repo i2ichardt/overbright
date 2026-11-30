@@ -45,9 +45,9 @@
 //! rollers, 0x56D1B0, only follow the wheel speeds +0x330..).
 use glam::{Mat4, Quat, Vec3};
 
-use crate::car::Car;
+use ob_assets::car::Car;
 use crate::drive::{AiControls, CarField, CarState, Input, Racer, step_cars_posting};
-use crate::world::World;
+use ob_assets::world::World;
 
 /// The manager's frame, s (inferred: one world frame).
 pub const FRAME: f32 = 1.0 / 60.0;
@@ -107,9 +107,6 @@ pub struct DynoPull {
     rest: (f32, Quat, [f32; 4]),
 }
 
-/// The rollers' model (0x56D060: 0x637DC0 with the hash of the name at
-/// 0x79DC24), a solid of the dyno region's own stream (L4RG).
-pub use crate::world::DYNO_ROLLER_MODEL as ROLLER_MODEL;
 /// 0x56D1B0: each wheel's roller sits this far ahead of (wheels 0 and 2)
 /// or behind (1 and 3) the wheel's centre along the car, m.
 const ROLLER_SPLIT: f32 = 0.26;
@@ -145,7 +142,7 @@ pub struct Rollers {
 impl Rollers {
     /// 0x56D1B0 for `car` with its centre of mass at `com` (world) and
     /// its body turned by `turn`; `ground` is the floor query 0x5E72F0.
-    pub fn place(car: &crate::car::CarType, com: Vec3, turn: Quat, ground: impl Fn(Vec3) -> Option<f32>) -> Rollers {
+    pub fn place(car: &ob_assets::car::CarType, com: Vec3, turn: Quat, ground: impl Fn(Vec3) -> Option<f32>) -> Rollers {
         let c = Vec3::from(car.handling.centre_of_mass);
         let (fwd, up) = (turn * Vec3::X, turn * Vec3::Z);
         let centres = std::array::from_fn(|i| {
@@ -230,7 +227,7 @@ impl DynoPull {
         // The reset's hold (0x56D350 → 0x599210(1)): no aero.
         state.aero_off = true;
         if let Some(d) = state.drivetrain.as_mut() {
-            d.gear = crate::handling::NEUTRAL;
+            d.gear = ob_assets::handling::NEUTRAL;
         }
         let mut pull = DynoPull {
             car,
@@ -254,11 +251,11 @@ impl DynoPull {
         // prov: inferred dyno.new
         // (**inferred** equivalent; it changes nothing the chart reads).
         for _ in 0..SETTLE_FRAMES {
-            let input = Input::Ai(AiControls { steer_degrees: 0.0, gas: 0.0, brake: 0.0, handbrake: 0.0, gear: crate::handling::NEUTRAL as i32, nitrous: false, mover_held: false });
+            let input = Input::Ai(AiControls { steer_degrees: 0.0, gas: 0.0, brake: 0.0, handbrake: 0.0, gear: ob_assets::handling::NEUTRAL as i32, nitrous: false, mover_held: false });
             pull.step_car(input);
         }
         if let Some(d) = pull.state.drivetrain.as_mut() {
-            d.gear = crate::handling::NEUTRAL;
+            d.gear = ob_assets::handling::NEUTRAL;
         }
         pull.state.velocity = Vec3::ZERO;
         pull.state.set_exported_forward_speed(0.0); // native dyno reset 56D3D2
@@ -299,7 +296,7 @@ impl DynoPull {
 
     /// The car's gear (+0x434: 0 reverse, 1 neutral, 2 first, …).
     pub fn gear(&self) -> usize {
-        self.state.drivetrain.as_ref().map_or(crate::handling::NEUTRAL, |d| d.gear)
+        self.state.drivetrain.as_ref().map_or(ob_assets::handling::NEUTRAL, |d| d.gear)
     }
 
     /// The car's shown rpm (+0x440, 0x4018C0; `CarState::shown_rpm`).

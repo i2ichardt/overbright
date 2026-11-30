@@ -5,8 +5,8 @@ use std::path::Path;
 
 use glam::{Vec2, Vec3};
 
-use crate::formats::bundle::{chunks, read_f32, read_u16, read_u32};
-use crate::formats::hash::bin_hash;
+use ob_formats::formats::bundle::{chunks, read_f32, read_u16, read_u32};
+use ob_formats::formats::hash::bin_hash;
 use crate::frontend::career::routes::load_markers;
 
 /// A trigger the player drives into: its name, position, the box it
@@ -99,16 +99,16 @@ pub const NEIGHBOURHOODS: [(&str, u32); 13] = [
 /// name, then `bin_hash("NEIGHBOURHOOD_%s")` by 0x50B9C0); 0 when the
 /// name is not in the table.
 pub fn neighbourhood_hash(name: u32) -> u32 {
-    use crate::formats::hash::bin_hash;
+    use ob_formats::formats::hash::bin_hash;
     NEIGHBOURHOODS.iter().find(|n| bin_hash(n.0) == name).map_or(0, |n| bin_hash(&format!("NEIGHBOURHOOD_{}", n.0)))
 }
 
 impl RouteTriggers {
     pub fn load(root: &Path) -> RouteTriggers {
-        let file = crate::game_fs::list_paths(root, "TRACKS/ROUTESL4RA").and_then(|d| {
+        let file = ob_core::game_fs::list_paths(root, "TRACKS/ROUTESL4RA").and_then(|d| {
             d.into_iter().find(|p| p.file_name().is_some_and(|n| n.to_string_lossy().to_ascii_lowercase().starts_with("paths")))
         });
-        let data = file.and_then(|f| crate::game_fs::read_file(&f).ok()).unwrap_or_default();
+        let data = file.and_then(|f| ob_core::game_fs::read_file(&f).ok()).unwrap_or_default();
         RouteTriggers {
             records: Self::parse(&data, 13..=15),
             tips: Self::parse(&data, 0x12..=0x12),
@@ -168,7 +168,7 @@ impl RouteTriggers {
     /// 15 kind-6 records and the one kind-0x14 zone around the dyno, the
     /// same chunk in every Paths47xx.bin of the region).
     pub fn load_kind_in(root: &Path, region: &str, kind: u32) -> Vec<Trigger> {
-        let data = crate::game_fs::read(root, &format!("TRACKS/ROUTES{region}/PathsFreeRoam.bin")).unwrap_or_default();
+        let data = ob_core::game_fs::read(root, &format!("TRACKS/ROUTES{region}/PathsFreeRoam.bin")).unwrap_or_default();
         Self::parse(&data, kind..=kind)
     }
 
@@ -179,7 +179,7 @@ impl RouteTriggers {
     /// one `kind` (the cover zones 0x61E710 tests: kinds 5 and 6, so a
     /// race's covered drift lot or speedway garage keeps out the rain).
     pub fn load_kind_for(root: &Path, region: &str, race_track: Option<u32>, kind: u32) -> Vec<Trigger> {
-        let own = race_track.and_then(|t| crate::game_fs::read(root, &format!("TRACKS/ROUTES{region}/Paths{t}.bin")).ok());
+        let own = race_track.and_then(|t| ob_core::game_fs::read(root, &format!("TRACKS/ROUTES{region}/Paths{t}.bin")).ok());
         match own {
             Some(data) => Self::parse(&data, kind..=kind),
             None => Self::load_kind_in(root, region, kind),
@@ -259,7 +259,7 @@ pub fn trigger_spot(root: &Path, name: u32) -> Option<Vec3> {
 // prov: inferred frontend.career.world_triggers
 /// the corners of the box it covers (**inferred** from the shops').
 pub fn world_triggers(root: &Path, region: &str) -> HashMap<u32, Trigger> {
-    let Ok(data) = crate::game_fs::read(root, &format!("TRACKS/{region}.BUN")) else {
+    let Ok(data) = ob_core::game_fs::read(root, &format!("TRACKS/{region}.BUN")) else {
         return HashMap::new();
     };
     chunks(&data, 0)
@@ -288,7 +288,7 @@ pub fn world_triggers(root: &Path, region: &str) -> HashMap<u32, Trigger> {
 /// Where explore mode starts: the free-roam grid (ROUTESL4RA
 /// TrackPosMarkersFreeRoam.bin, ForwardStartingPosition).
 pub fn free_roam_start(root: &Path) -> Option<(Vec3, f32)> {
-    let markers = load_markers(&crate::game_fs::path(root, "TRACKS/ROUTESL4RA/TrackPosMarkersFreeRoam.bin")).ok()?;
+    let markers = load_markers(&ob_core::game_fs::path(root, "TRACKS/ROUTESL4RA/TrackPosMarkersFreeRoam.bin")).ok()?;
     markers.iter().find(|m| m.name == bin_hash("ForwardStartingPosition")).map(|m| (m.position, m.heading))
 }
 

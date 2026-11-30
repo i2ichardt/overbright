@@ -96,7 +96,7 @@ impl Game {
         let mut menu = self.icon_menu(kind);
         settle_screen(&mut menu, now);
         self.fe.mc_under =
-            Some((Box::new(menu), kind.package(), now, (nfsu2::frontend::DIM_SCRIPT, nfsu2::frontend::UNDIM_SCRIPT)));
+            Some((Box::new(menu), kind.package(), now, (ob_menus::frontend::DIM_SCRIPT, ob_menus::frontend::UNDIM_SCRIPT)));
     }
 
     /// A save point (0x4A3100 operation 0x40) with no profile current:

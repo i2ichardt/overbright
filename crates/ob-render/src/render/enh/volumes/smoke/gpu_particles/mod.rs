@@ -1,6 +1,6 @@
 //! Particles High / Ultra (docs/notes/graphics/smoke.md "Particles High and Ultra: GPU particles and detailed smoke"; a **clone
 //! deviation**, opt-in; nothing here exists in SPEED2.EXE). The native
-//! particle system (`crate::particles`, 0x491E50 / 0x492E10 / 0x48BDF0)
+//! particle system (`ob_assets::particles`, 0x491E50 / 0x492E10 / 0x48BDF0)
 //! keeps running exactly as before: it decides where, when and how many
 //! particles the original spawns. With the Graphics row "Particles" on
 //! High or Ultra, each particle the native emitters spawn from a **smoke**
@@ -20,7 +20,7 @@
 //! queued per 1/60 s world update and replayed by [`Detail::prepare`] at the
 //! next draw), so the emit rules and timing stay native.
 
-use crate::particles::{Description, Library, Particle};
+use ob_assets::particles::{Description, Library, Particle};
 use crate::render::Gpu;
 use crate::render::camera::Camera;
 use glam::{Mat4, Vec3};
@@ -40,7 +40,7 @@ use gpu_smoke::*;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::particles::{Cubic, Emitter, System};
+    use ob_assets::particles::{Cubic, Emitter, System};
 
     fn smoke_library() -> Library {
         let mut d = Description { name: "XETT_RoadSk_SmkA".into(), ..Default::default() };

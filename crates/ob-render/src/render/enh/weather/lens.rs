@@ -176,8 +176,8 @@ impl LensSim {
         }
     }
 
-    pub fn drops(&self) -> impl Iterator<Item = crate::weather::LensDrop> + '_ {
-        self.drops.iter().map(|d| crate::weather::LensDrop {
+    pub fn drops(&self) -> impl Iterator<Item = ob_sim::weather::LensDrop> + '_ {
+        self.drops.iter().map(|d| ob_sim::weather::LensDrop {
             x: d.x,
             y: d.y,
             size: d.size,
@@ -249,7 +249,7 @@ pub fn lens_tick(rain: f32, covered: bool, clock: f32, speed: f32, on: bool, nex
 
 /// Lens Drops' extra drops as the last tick left them ("stepped" class:
 /// the draw reads, never steps; none with the row off: `on`).
-pub fn lens_frame(on: bool) -> Vec<crate::weather::LensDrop> {
+pub fn lens_frame(on: bool) -> Vec<ob_sim::weather::LensDrop> {
     if !on {
         return Vec::new();
     }

@@ -2,7 +2,7 @@
 
 /// The graphics cards the game rates (0x8005C0, 12-byte rows: PCI vendor,
 /// device, score 0–5; 0x5C0CE0 takes the first match, 1 for any other).
-static CARD_SCORES: crate::exe_tables::Table<[(u32, u32, u8); 120]> = crate::exe_tables::Table::new(|t| &t.card_scores);
+static CARD_SCORES: ob_formats::exe_tables::Table<[(u32, u32, u8); 120]> = ob_formats::exe_tables::Table::new(|t| &t.card_scores);
 
 /// The detail level the game picks on a fresh run and on "Default
 /// Settings" (0x5CECA0 → 0x5CDE50): 0.2 × the card's score + 0.8 × the

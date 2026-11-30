@@ -12,14 +12,14 @@ use glam::{Mat3, Vec3};
 fn placement_puts_the_centre_of_mass_on_the_point_at_any_heading() {
     let root = common::game_root();
     let root = std::path::Path::new(&root);
-    let world = nfsu2::world::World::load(root, "L4RA").unwrap();
-    let car = nfsu2::car::Car::load(root, "350Z").unwrap();
+    let world = ob_assets::world::World::load(root, "L4RA").unwrap();
+    let car = ob_assets::car::Car::load(root, "350Z").unwrap();
     let com = Vec3::from(car.car_type.handling.centre_of_mass);
     assert!(com.x.abs() > 0.1, "the 350Z's offset is not trivial: {com:?}");
     // The airport road (the kept place of the Wine run).
     for deg in [0.0f32, 90.0, -10.9, 180.0] {
         let at = Vec3::new(1695.25, -883.64, 24.11);
-        let s = nfsu2::drive::CarState::placed(&car.car_type, &world, at, deg.to_radians());
+        let s = ob_sim::drive::CarState::placed(&car.car_type, &world, at, deg.to_radians());
         let centre = s.position + Mat3::from_quat(s.orientation) * com;
         assert!((centre.truncate() - at.truncate()).length() < 1e-3, "heading {deg}: centre {centre:?}");
     }

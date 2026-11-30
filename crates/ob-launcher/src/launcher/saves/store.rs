@@ -34,7 +34,7 @@ use std::time::SystemTime;
 use sha2::{Digest, Sha256};
 
 use super::summary::{covers_of, dirs_in};
-use crate::formats::native_save::NativeSave;
+use ob_formats::formats::native_save::NativeSave;
 
 /// The profiles folder and the backups folder beside it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -47,12 +47,12 @@ impl Paths {
     /// The player's: `profiles::root()` and `qol::saves::backup_root()`
     /// (both follow `platform::dirs`: portable mode, locations.txt).
     pub fn player() -> Paths {
-        Paths { profiles: crate::frontend::profiles::root(), backups: crate::qol::saves::backup_root() }
+        Paths { profiles: ob_menus::frontend::profiles::root(), backups: ob_settings::qol::saves::backup_root() }
     }
 
     /// For tests: `<base>/NFS Underground 2` and its Backups beside it.
     pub fn under(base: &Path) -> Paths {
-        let f = crate::frontend::profiles::FOLDER;
+        let f = ob_core::platform::dirs::PROFILES_FOLDER;
         Paths { profiles: base.join(f), backups: base.join(format!("{f} Backups")) }
     }
 }
@@ -200,14 +200,14 @@ impl Files {
     /// Profile `name` (a folder under `root`, found as the game finds it)
     /// and, with `covers`, its saved covers.
     pub fn read(root: &Path, name: &str, covers: bool) -> Result<Files, String> {
-        let file = crate::frontend::profiles::find_in(root, name);
+        let file = ob_menus::frontend::profiles::find_in(root, name);
         let bytes = std::fs::read(&file).map_err(|e| format!("{}: {e}", file.display()))?;
-        let dir = crate::frontend::profiles::resolve_in(root, name);
+        let dir = ob_menus::frontend::profiles::resolve_in(root, name);
         let mut out = Files { profile: FileCopy { name: dir.clone(), bytes, mtime: mtime(&file) }, covers: Vec::new() };
         if covers {
             let dirs = dirs_in(root);
             for c in covers_of(&dir, &dirs) {
-                let f = crate::frontend::profiles::find_in(root, c);
+                let f = ob_menus::frontend::profiles::find_in(root, c);
                 if let Ok(b) = std::fs::read(&f) {
                     out.covers.push(FileCopy { name: c.clone(), bytes: b, mtime: mtime(&f) });
                 }
@@ -320,7 +320,7 @@ impl Why {
 }
 
 pub fn stamp_now() -> String {
-    crate::qol::saves::timestamp(SystemTime::now())
+    ob_core::log_file::timestamp(SystemTime::now())
 }
 
 /// A snapshot of profile `name` and its covers into
@@ -403,7 +403,7 @@ pub fn backups(p: &Paths, name: &str) -> Vec<Backup> {
     let mut v = Vec::new();
     for d in dirs_in(&p.backups).into_iter().filter(|d| d.eq_ignore_ascii_case(name)) {
         let dir = p.backups.join(&d);
-        for f in crate::qol::saves::list(&dir, &d) {
+        for f in ob_settings::qol::saves::list(&dir, &d) {
             let stamp = f.file_name().and_then(|n| n.to_str()).map_or(String::new(), |n| n[d.len() + 1..].to_string());
             v.push(Backup { path: f, name: d.clone(), stamp, why: None, covers: 0 });
         }
@@ -416,7 +416,7 @@ pub fn backups(p: &Paths, name: &str) -> Vec<Backup> {
             let from = lines.next().and_then(|l| l.strip_prefix("from ")).unwrap_or(&d).to_string();
             let inner = dirs_in(&snap);
             let covers = covers_of(&from, &inner).len();
-            if crate::frontend::profiles::find_in(&snap, &from).is_file() {
+            if ob_menus::frontend::profiles::find_in(&snap, &from).is_file() {
                 v.push(Backup { path: snap, name: from, stamp: stamp.to_string(), why: Some(why), covers });
             }
         }
@@ -474,13 +474,13 @@ pub struct Undo {
 /// Removes profile `name`'s file and folder and, with `covers`, its saved
 /// covers (each folder only when it is empty then).
 fn remove(p: &Paths, name: &str, covers: bool) -> Result<(), String> {
-    let dir = crate::frontend::profiles::resolve_in(&p.profiles, name);
-    let file = crate::frontend::profiles::find_in(&p.profiles, &dir);
+    let dir = ob_menus::frontend::profiles::resolve_in(&p.profiles, name);
+    let file = ob_menus::frontend::profiles::find_in(&p.profiles, &dir);
     let mut gone = vec![(file, p.profiles.join(&dir))];
     if covers {
         let dirs = dirs_in(&p.profiles);
         for c in covers_of(&dir, &dirs) {
-            gone.push((crate::frontend::profiles::find_in(&p.profiles, c), p.profiles.join(c)));
+            gone.push((ob_menus::frontend::profiles::find_in(&p.profiles, c), p.profiles.join(c)));
         }
     }
     for (f, d) in gone {
@@ -491,7 +491,7 @@ fn remove(p: &Paths, name: &str, covers: bool) -> Result<(), String> {
 }
 
 fn exists(p: &Paths, name: &str) -> bool {
-    crate::frontend::profiles::find_in(&p.profiles, name).is_file()
+    ob_menus::frontend::profiles::find_in(&p.profiles, name).is_file()
 }
 
 /// Delete: a snapshot (with the covers), then the files.
@@ -626,10 +626,10 @@ pub fn delete_backup(p: &Paths, b: &Backup) -> Result<(), String> {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::formats::native_save as ns;
+    use ob_formats::formats::native_save as ns;
 
     fn base(tag: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("ob-saves-{tag}-{}", crate::unique_tag()));
+        let d = std::env::temp_dir().join(format!("ob-saves-{tag}-{}", ob_core::unique_tag()));
         let _ = std::fs::remove_dir_all(&d);
         d
     }
@@ -760,8 +760,8 @@ pub(crate) mod tests {
 
         // The game's own pruning keeps the snapshot folders.
         let game_dir = p.backups.join("KIMMY");
-        crate::qol::saves::backup(&p.profiles.join("KIMMY/KIMMY"), &game_dir, 1).unwrap();
-        crate::qol::saves::backup(&p.profiles.join("KIMMY/KIMMY"), &game_dir, 1).unwrap();
+        ob_settings::qol::saves::backup(&p.profiles.join("KIMMY/KIMMY"), &game_dir, 1).unwrap();
+        ob_settings::qol::saves::backup(&p.profiles.join("KIMMY/KIMMY"), &game_dir, 1).unwrap();
         assert!(snap.is_dir());
         let all = backups(&p, "KIMMY");
         assert_eq!(all.iter().filter(|b| b.why.is_none()).count(), 1);

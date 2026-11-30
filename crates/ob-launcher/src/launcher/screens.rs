@@ -192,7 +192,7 @@ pub struct App<'e> {
     pub game_data_job: Option<super::game_data::Job>,
     /// Files being copied to a new folder on a worker.
     pub copy_job: Option<
-        std::sync::mpsc::Receiver<(crate::platform::dirs::Location, PathBuf, Result<super::transfer::Done, String>)>,
+        std::sync::mpsc::Receiver<(ob_core::platform::dirs::Location, PathBuf, Result<super::transfer::Done, String>)>,
     >,
     /// Keys are ignored until then (just after the system's folder dialog).
     pub keys_after: Option<std::time::Instant>,
@@ -444,7 +444,7 @@ pub fn build(b: &mut Builder, m: &Model, screen: Screen) {
         let name = m.mods.maps.iter().find(|r| &r.folder == f).map_or(f.as_str(), |r| r.name.as_str());
         b.dialog(
             words::DERIVED_TITLE,
-            &format!("{name}: {}", crate::tools::map::share::derived_warning(*n)),
+            &format!("{name}: {}", ob_map::tools::map::share::derived_warning(*n)),
             &[("map_export_cancel", words::CANCEL), ("map_export_yes", words::EXPORT_ANYWAY)],
         );
     }
@@ -1747,8 +1747,8 @@ pub const LOC_IDS: [(&str, &str, &str); 7] = [
 ];
 
 /// A folder's name on the Storage page.
-pub fn loc_name(l: crate::platform::dirs::Location) -> &'static str {
-    use crate::platform::dirs::Location as L;
+pub fn loc_name(l: ob_core::platform::dirs::Location) -> &'static str {
+    use ob_core::platform::dirs::Location as L;
     match l {
         L::Saves => "Saved games",
         L::Settings => "Settings",
@@ -3283,7 +3283,7 @@ impl<'e> App<'e> {
         }
         let notes = std::mem::take(&mut m.hud_parts.notes);
         m.hud_results = notes.into_iter().map(|t| (Mark::Error, t)).collect();
-        if let Some(t) = crate::hud_mod::waiting_line(&m.hud_parts) {
+        if let Some(t) = ob_assets::hud_mod::waiting_line(&m.hud_parts) {
             m.hud_results.push((Mark::Info, t));
             self.st.focus = Some("hud_add");
         }
@@ -3563,7 +3563,7 @@ impl<'e> App<'e> {
     }
 
     /// An import's results shown and the list read again.
-    pub fn finish_import(&mut self, out: Vec<crate::texture_mods::Outcome>) {
+    pub fn finish_import(&mut self, out: Vec<ob_assets::texture_mods::Outcome>) {
         self.model.mods.busy = None;
         self.model.mods.results =
             out.into_iter().map(|o| (if o.ok { Mark::Ok } else { Mark::Error }, o.line)).collect();
@@ -3574,7 +3574,7 @@ impl<'e> App<'e> {
     /// `d`), keeps the list and follows the moved package.
     fn edit_mods(
         &mut self,
-        f: impl Fn(&mut Vec<(crate::texture_mods::Entry, crate::texture_mods::Info)>, usize),
+        f: impl Fn(&mut Vec<(ob_assets::texture_mods::Entry, ob_assets::texture_mods::Info)>, usize),
         d: i32,
     ) {
         let m = &mut self.model.mods;
@@ -3627,7 +3627,7 @@ impl<'e> App<'e> {
             (Screen::Main | Screen::Mods, _) | (Screen::Browse, Some(BrowseFor::Packages | BrowseFor::HudMod)) => {
                 // A ZIP holding a TexWizard pack is a package, not the HUD mod.
                 let (hud, packs): (Vec<PathBuf>, Vec<PathBuf>) = paths.iter().cloned().partition(|p| {
-                    (archive(p) && !crate::texture_mods::zip_has_texwizard_pack(p))
+                    (archive(p) && !ob_assets::texture_mods::zip_has_texwizard_pack(p))
                         || (purpose == Some(BrowseFor::HudMod) && p.is_dir())
                 });
                 // A dropped folder that is no package: the TexWizard packs in it.
@@ -4050,7 +4050,7 @@ impl<'e> App<'e> {
     /// they are there.
     fn move_location(
         &mut self,
-        loc: crate::platform::dirs::Location,
+        loc: ob_core::platform::dirs::Location,
         to: PathBuf,
         plan: Option<super::transfer::Plan>,
         choice: super::transfer::Choice,
@@ -4068,7 +4068,7 @@ impl<'e> App<'e> {
             let to2 = to.clone();
             let spawned = std::thread::Builder::new().name("copy-folder".into()).spawn(move || {
                 let r = super::transfer::apply(&plan, choice).and_then(|n| {
-                    crate::platform::dirs::set_location(loc, Some(&to2)).map(|()| n).map_err(|e| e.to_string())
+                    ob_core::platform::dirs::set_location(loc, Some(&to2)).map(|()| n).map_err(|e| e.to_string())
                 });
                 let _ = tx.send((loc, to2, r));
             });
@@ -4085,7 +4085,7 @@ impl<'e> App<'e> {
 
     fn location_done(
         &mut self,
-        loc: crate::platform::dirs::Location,
+        loc: ob_core::platform::dirs::Location,
         to: &Path,
         r: Result<super::transfer::Done, String>,
     ) {
@@ -4216,7 +4216,7 @@ impl<'e> App<'e> {
         m.choices.graphics = Graphics::Original;
         if m.choices.fullscreen {
             m.choices.fullscreen = false;
-            m.choices.resolution = crate::render::display::fit_mode(&m.modes(), m.choices.resolution);
+            m.choices.resolution = ob_render::render::display::fit_mode(&m.modes(), m.choices.resolution);
         }
         m.choices.hud_mod = false;
         let list = self.env.mods();
@@ -4256,7 +4256,7 @@ impl<'e> App<'e> {
     /// The support file written (the failure's words and the game's last
     /// lines in it); its place shown with Open folder.
     fn save_support(&mut self) {
-        use crate::diag::support::SupportRequest;
+        use ob_menus::diag::support::SupportRequest;
         let reason = match self.screen {
             Screen::Recover => Some(Issue::StartUnfinished.words().title),
             Screen::Failure => self.model.failure.as_ref().map(|f| format!("{:?}: {}", f.kind, f.how)),
@@ -4281,7 +4281,7 @@ impl<'e> App<'e> {
             // window stays live ("Saving the support file…").
             let (tx, rx) = std::sync::mpsc::channel();
             let spawned = std::thread::Builder::new().name("support-file".into()).spawn(move || {
-                let _ = tx.send(crate::diag::support::write_support_file(&req).map_err(|e| e.to_string()));
+                let _ = tx.send(ob_menus::diag::support::write_support_file(&req).map_err(|e| e.to_string()));
             });
             if spawned.is_ok() {
                 self.model.support_busy = true;
@@ -4603,7 +4603,7 @@ impl<'e> App<'e> {
                 // game's Screen Mode row does (`display::fit_mode`).
                 let m = &mut self.model;
                 m.choices.fullscreen = !m.choices.fullscreen;
-                m.choices.resolution = crate::render::display::fit_mode(&m.modes(), m.choices.resolution);
+                m.choices.resolution = ob_render::render::display::fit_mode(&m.modes(), m.choices.resolution);
             }
             (Screen::Settings, Event::Step("resolution", d)) => {
                 let m = &mut self.model;
@@ -4619,7 +4619,7 @@ impl<'e> App<'e> {
                 let next = Self::step(&list, &now, *d);
                 // English is the default: nothing is kept for it.
                 m.choices.language =
-                    if next.eq_ignore_ascii_case(crate::game_assets::DEFAULT_LANGUAGE) { String::new() } else { next };
+                    if next.eq_ignore_ascii_case(ob_settings::qol::language::DEFAULT_LANGUAGE) { String::new() } else { next };
             }
             (Screen::Settings, Event::Step("graphics", d)) => {
                 self.model.choices.graphics = Self::step(&GRAPHICS, &self.model.choices.graphics, *d)
@@ -4797,7 +4797,7 @@ impl<'e> App<'e> {
                 let m = &mut self.model;
                 if m.choices.fullscreen {
                     m.choices.fullscreen = false;
-                    m.choices.resolution = crate::render::display::fit_mode(&m.modes(), m.choices.resolution);
+                    m.choices.resolution = ob_render::render::display::fit_mode(&m.modes(), m.choices.resolution);
                 }
                 if self.save() {
                     return Outcome::Play;

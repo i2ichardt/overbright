@@ -2,7 +2,7 @@
 
 use glam::Vec2;
 
-use crate::formats::hash::fe_hash;
+use ob_formats::formats::hash::fe_hash;
 use crate::frontend::ScreenState;
 
 /// The text list's vertical scroll bar (0x542AD0 finds SideScroll_Backing,

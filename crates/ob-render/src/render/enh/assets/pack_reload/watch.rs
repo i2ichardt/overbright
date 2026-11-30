@@ -278,7 +278,7 @@ impl Watcher {
     /// car packs'.
     fn roots(&self) -> [Vec<PathBuf>; 3] {
         let ui = if HD_REQUESTED.load(Ordering::Relaxed) {
-            crate::hd_ui_pack::candidate_root().map(Path::to_path_buf)
+            ob_assets::hd_ui_pack::candidate_root().map(Path::to_path_buf)
         } else {
             None
         };
@@ -300,7 +300,7 @@ impl Watcher {
         let mut soon = false;
         let full = FULL.swap(false, Ordering::Relaxed);
         if full {
-            crate::hd_ui_pack::recheck();
+            ob_assets::hd_ui_pack::recheck();
             for w in self.folders.values_mut() {
                 w.scanner = Scanner::default();
             }
@@ -310,8 +310,8 @@ impl Watcher {
         }
         // A generated pack being written: wait for the generator to finish.
         if matches!(
-            crate::upscale_pack::job_status(),
-            crate::upscale_pack::JobStatus::Running(_) | crate::upscale_pack::JobStatus::Cancelling
+            ob_assets::upscale_pack::job_status(),
+            ob_assets::upscale_pack::JobStatus::Running(_) | ob_assets::upscale_pack::JobStatus::Cancelling
         ) {
             return false;
         }
@@ -392,9 +392,9 @@ impl Watcher {
         if hd_meta || first {
             let was = self.hd_installed;
             if !first {
-                crate::hd_ui_pack::recheck();
+                ob_assets::hd_ui_pack::recheck();
             }
-            let now = crate::hd_ui_pack::installed();
+            let now = ob_assets::hd_ui_pack::installed();
             self.hd_installed = Some(now);
             if was.is_some_and(|w| w != now) || (hd_meta && !first) {
                 changed |= UI;

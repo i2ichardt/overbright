@@ -1,5 +1,5 @@
 use crate::drive::*;
-use crate::fxhash::FxHashMap as HashMap;
+use ob_core::fxhash::FxHashMap as HashMap;
 
 /// A resolved contact of a car on the BeltMover (0x5F4970 → the racer
 /// controller's 0x402450): it leaves mode 4, so the physics mover runs it
@@ -166,7 +166,7 @@ fn motion_frames(
         let c = &mut cars[i];
         c.state.frame_dt = dt;
         c.state.restep = false;
-        crate::handling::with_world_rng(&mut field.rng, || c.state.simulate(c.car, world, c.input, dt, contacts));
+        ob_assets::handling::with_world_rng(&mut field.rng, || c.state.simulate(c.car, world, c.input, dt, contacts));
         post_motion(i, c);
         c.state.restep = true;
         c.state.since_collision += dt;
@@ -487,7 +487,7 @@ fn resolve_event(
             starts[i] = c.state.pose();
             spans[i] = t;
             if t > 0.0 {
-                crate::handling::with_world_rng(&mut field.rng, || c.state.simulate(c.car, world, c.input, t, true));
+                ob_assets::handling::with_world_rng(&mut field.rng, || c.state.simulate(c.car, world, c.input, t, true));
             }
             // The body sweeps again (0x5FFC78 → 0x5B23C0).
             resweep(cars, field, world, radii, starts, spans, track_cache, &[i]);
@@ -524,7 +524,7 @@ fn resolve_event(
                 spans[k] = t;
                 if t > 0.0 {
                     let c = &mut cars[k];
-                    crate::handling::with_world_rng(&mut field.rng, || c.state.simulate(c.car, world, c.input, t, true));
+                    ob_assets::handling::with_world_rng(&mut field.rng, || c.state.simulate(c.car, world, c.input, t, true));
                 }
             }
             // A, then B (0x5FFC78).
@@ -543,7 +543,7 @@ fn resolve_event(
                 spans[k] = t;
                 if t > 0.0 {
                     let c = &mut cars[k];
-                    crate::handling::with_world_rng(&mut field.rng, || c.state.simulate(c.car, world, c.input, t, true));
+                    ob_assets::handling::with_world_rng(&mut field.rng, || c.state.simulate(c.car, world, c.input, t, true));
                 }
                 resweep(cars, field, world, radii, starts, spans, track_cache, &[k]);
                 props.sweep(world, cars);

@@ -29,9 +29,9 @@ impl Default for Pattern {
 /// The dispatch 0x46FA30 selects by the pending pattern (ctx +0xC4): IDs
 /// 2..=15 their own banks, any other ID (1 included) the default bank 1.
 pub fn table(id: i32) -> &'static [(u16, u8)] {
-    // Banks 1..=15 at 0x7F0070..0x7F08F8 ([`crate::exe_tables::Tables::patterns`]).
+    // Banks 1..=15 at 0x7F0070..0x7F08F8 ([`ob_formats::exe_tables::Tables::patterns`]).
     let k = if (2..=15).contains(&id) { id as usize } else { 1 };
-    &crate::exe_tables::tables().patterns[k - 1]
+    &ob_formats::exe_tables::tables().patterns[k - 1]
 }
 
 impl Pattern {

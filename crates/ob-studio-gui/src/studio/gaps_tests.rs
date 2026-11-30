@@ -16,8 +16,10 @@ use super::shot::frames;
 use super::workspace::Workspace;
 use super::world_tests::studio as world_studio;
 use crate::testkit::Scratch;
-use crate::tools::map::history::{self, History};
-use crate::tools::map::{MapMod, store};
+use ob_studio::history;
+use ob_studio::history::History;
+use ob_map::tools::map::format::MapMod;
+use ob_map::tools::map::store;
 
 const BROKEN: &str = "overbright-map 1\nname = Broken\n\n[race]\nid = s1\ntrack = 4001\nmode = sprint\nlaps = 3\n";
 

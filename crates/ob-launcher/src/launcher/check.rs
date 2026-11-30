@@ -5,8 +5,8 @@
 //! verdict, at most three short summary rows, the per-area details. The
 //! command line's and the support file's wording stays `check_lines`.
 
-use crate::game_assets::{Group, GroupCount, Report};
-use crate::qol::setup;
+use ob_assets::game_assets::{Group, GroupCount, Report};
+use ob_assets::qol::setup;
 
 use super::ui::Mark;
 
@@ -66,8 +66,8 @@ pub enum CheckState {
 
 /// The check's summary from the file check and the fingerprint (None:
 /// a quick check without hashes, judged by sizes and XXH3 alone).
-pub fn summarize(c: &setup::Check, fp: Option<&crate::fingerprint::Fingerprint>) -> CheckSummary {
-    use crate::fingerprint::{EXE, Verdict};
+pub fn summarize(c: &setup::Check, fp: Option<&ob_core::fingerprint::Fingerprint>) -> CheckSummary {
+    use ob_core::fingerprint::{EXE, Verdict};
     let release = match fp.map(|f| (f, f.verdict_skipping(c.verdict_skip()))) {
         Some((_, Verdict::Known(_))) => Release::Known,
         Some((f, Verdict::Unknown(files))) => {
@@ -89,11 +89,11 @@ pub fn summarize(c: &setup::Check, fp: Option<&crate::fingerprint::Fingerprint>)
         files_missing: c.missing.clone(),
         release,
         groups: a.map(Report::group_counts).unwrap_or_default(),
-        movies_folder: a.is_none_or(|a| a.edition.layout != crate::game_assets::Layout::NoMovies),
+        movies_folder: a.is_none_or(|a| a.edition.layout != ob_assets::game_assets::Layout::NoMovies),
         languages: a.map(|a| a.edition.languages.clone()).unwrap_or_default(),
-        language: if c.language.is_empty() { crate::game_assets::DEFAULT_LANGUAGE.into() } else { c.language.clone() },
+        language: if c.language.is_empty() { ob_settings::qol::language::DEFAULT_LANGUAGE.into() } else { c.language.clone() },
         text_unverified: !c.unverified.is_empty(),
-        movie_language: a.and_then(Report::movie_language).filter(|l| crate::game_assets::language_suffix(l).is_some()),
+        movie_language: a.and_then(Report::movie_language).filter(|l| ob_assets::game_assets::language_suffix(l).is_some()),
         music: c.music.clone(),
         music_source: c.music_source.clone(),
     }
@@ -167,7 +167,7 @@ impl CheckSummary {
     /// The text file the game reads is not there; the languages the copy
     /// has instead.
     pub fn no_text(&self) -> Option<Vec<String>> {
-        let file = crate::game_assets::text_file_of(&self.language);
+        let file = ob_settings::qol::language::text_file_of(&self.language);
         self.files_missing.iter().any(|f| f.eq_ignore_ascii_case(&file)).then(|| {
             self.languages
                 .iter()

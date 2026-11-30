@@ -4,8 +4,8 @@ use std::sync::Arc;
 use glam::Vec3;
 
 use crate::collision::{Collision, Source};
-use crate::formats::solid::Solid;
-use crate::formats::texture::Texture;
+use ob_formats::formats::solid::Solid;
+use ob_formats::formats::texture::Texture;
 
 use super::*;
 
@@ -32,7 +32,7 @@ impl World {
     pub fn light_placements_in(&self, sections: &[u32], out: &mut Vec<usize>) {
         out.clear();
         let by_section = self.light_by_section.get_or_init(|| {
-            let mut m: crate::fxhash::FxHashMap<u32, Vec<usize>> = Default::default();
+            let mut m: ob_core::fxhash::FxHashMap<u32, Vec<usize>> = Default::default();
             for &i in self.light_placements() {
                 m.entry(self.placements[i].section).or_default().push(i);
             }
@@ -211,7 +211,7 @@ impl World {
     }
 
     /// World Detail Extreme (clone deviation, docs/notes/graphics/assets-distance.md):
-    /// the sections the look-ahead adds within [`crate::qol::FAR_RING`] of
+    /// the sections the look-ahead adds within [`ob_settings::qol::FAR_RING`] of
     /// the eye beyond `drawn` (the main list), which the main view draws
     /// with their lowest LOD. None when the option is off (`far_draw`: as
     /// the moment that asks took it, a frame's or a tick's settings).
@@ -235,7 +235,7 @@ impl World {
                 let centre = outline.map_or(position.truncate(), |(_, b)| {
                     b.points.iter().copied().sum::<glam::Vec2>() / b.points.len().max(1) as f32
                 });
-                let f = self.lookahead_sections(section, centre, crate::qol::FAR_RING);
+                let f = self.lookahead_sections(section, centre, ob_settings::qol::FAR_RING);
                 if outline.is_some() {
                     *self.lookahead.far.lock().unwrap() = Some((section, f.clone()));
                 }
@@ -330,7 +330,7 @@ impl World {
     /// making it on first use.
     pub fn collision_ahead(&self) {
         if !self.collision_faces.is_empty() {
-            let _t = crate::prof::span("collision ahead");
+            let _t = ob_core::prof::span("collision ahead");
             let _ = self.collision();
         }
     }

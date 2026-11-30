@@ -4,7 +4,7 @@
 
 use glam::Vec3;
 use ob_assets::world::{CollisionOrigin, HIDDEN_FLAG, Placement, World, face_key};
-use ob_map::tools::map::collision::{self, Counts, Layer, Mine};
+pub use ob_map::tools::map::collision::{self, Counts, Layer, Mine};
 
 /// What the layer shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]

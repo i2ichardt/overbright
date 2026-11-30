@@ -27,11 +27,11 @@ pub(crate) struct SimSession {
     /// menu's Replay.
     pub(crate) replay: Option<Race>,
     /// The race difficulty 0x89E7F4 and the AI racers' throttle level
-    /// 0x89E804 as the last set-up left them (`nfsu2::difficulty`). The
+    /// 0x89E804 as the last set-up left them (`ob_sim::difficulty`). The
     /// difficulty is read by the skill rows (0x4FED00, 0x5261F0), the
     /// Quick Race catch-up scale, the drift assist, the AI's drift rate,
     /// the drift board and the drag shift window.
-    pub(crate) race_globals: nfsu2::difficulty::RaceGlobals,
+    pub(crate) race_globals: ob_sim::difficulty::RaceGlobals,
     /// The game clock (0x865188) in ms: it runs in free roam only.
     pub(crate) clock_ms: f32,
     /// The region's route triggers (event markers, shops, photo spots).
@@ -43,7 +43,7 @@ pub(crate) struct SimSession {
     /// The free-roam racer's style manager, the total already turned into
     /// nitrous (racer +0x194) and its clock; dropped when a race starts
     /// (**inferred**: the free-roam racer is set up again after a race).
-    pub(crate) roam_style: Option<(nfsu2::drift::StyleManager, f32, f32, nfsu2::style::Misc)>,
+    pub(crate) roam_style: Option<(ob_sim::drift::StyleManager, f32, f32, ob_sim::style::Misc)>,
     /// The player's camera director's event cameras in free roam (race
     /// status 4 there, so Car_Crash's crash camera and the jump camera of
     /// 0x604750 run as in a race); a new director per free-roam start
@@ -61,7 +61,7 @@ pub(crate) struct SimSession {
     /// View 1's lens drops as the start-up drew them (0x5C2FA0 →
     /// 0x61E160 → 0x6140A0; [`Game::boot_draws`]), handed to every world's
     /// weather object.
-    pub(crate) lens: nfsu2::weather::LensSetup,
+    pub(crate) lens: ob_sim::weather::LensSetup,
     /// The traffic models' paint counts (0x412840's draws).
     pub(crate) traffic_paints: Vec<u32>,
     /// The main menu's car render info draw is still to come
@@ -69,11 +69,11 @@ pub(crate) struct SimSession {
     pub(crate) menu_car_pending: bool,
     /// The contact sounds (impacts, scrape pushes) the physics
     /// posted, waiting for the audio's `impact_sounds` (were process-wide
-    /// queues in `nfsu2::audio`); the tick's come in `TickEvents::contacts`.
-    pub(crate) contact_sounds: nfsu2::drive::ContactSounds,
+    /// queues in `ob_audio::audio`); the tick's come in `TickEvents::contacts`.
+    pub(crate) contact_sounds: ob_sim::drive::ContactSounds,
     /// The map editor's custom race being raced (its route in place of
     /// its base track's, `Game::map_race_route`); None outside one.
-    pub(crate) map_race: Option<nfsu2::tools::map::CustomRace>,
+    pub(crate) map_race: Option<ob_map::tools::map::format::CustomRace>,
 }
 
 impl SimSession {

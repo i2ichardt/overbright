@@ -7,7 +7,7 @@
 
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
-use crate::render::RenderOptions;
+use ob_render::render::RenderOptions;
 
 /// The resolution scale of the weak view (the picture is drawn this fraction of the window's pixels, then
 /// stretched).

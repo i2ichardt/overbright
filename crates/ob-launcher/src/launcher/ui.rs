@@ -71,8 +71,8 @@ pub struct TextBox {
 pub use ob_look::lamp::Mark;
 
 /// The shared look's lamp for a setup line's mark.
-pub fn lamp(m: crate::qol::setup::Mark) -> Mark {
-    use crate::qol::setup::Mark as M;
+pub fn lamp(m: ob_assets::qol::setup::Mark) -> Mark {
+    use ob_assets::qol::setup::Mark as M;
     match m {
         M::Ok => Mark::Ok,
         M::Warn => Mark::Warn,

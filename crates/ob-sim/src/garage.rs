@@ -27,18 +27,18 @@ use std::path::Path;
 use anyhow::{Context, Result};
 use glam::{Mat4, Vec2, Vec3};
 
-use crate::car::Wheel;
-use crate::formats::bundle::{chunks, walk};
-use crate::formats::hash::bin_hash;
-use crate::formats::texture::Texture;
-use crate::world::{Placement, World};
+use ob_assets::car::Wheel;
+use ob_formats::formats::bundle::{chunks, walk};
+use ob_formats::formats::hash::bin_hash;
+use ob_formats::formats::texture::Texture;
+use ob_assets::world::{Placement, World};
 
 /// The platform `name`'s file, FRONTEND/PLATFORMS/<name>.BIN (its name
 /// matched without case), which [`Platform::load`] reads.
 pub fn platform_file(root: &Path, name: &str) -> Result<std::path::PathBuf> {
     let want = format!("{name}.BIN");
-    crate::game_fs::find_in(root, "FRONTEND/PLATFORMS", &want)
-        .with_context(|| format!("no {want} in {}", crate::game_fs::path(root, "FRONTEND/PLATFORMS").display()))
+    ob_core::game_fs::find_in(root, "FRONTEND/PLATFORMS", &want)
+        .with_context(|| format!("no {want} in {}", ob_core::game_fs::path(root, "FRONTEND/PLATFORMS").display()))
 }
 
 /// The platform scenes by number (0x7F60E8; 0x4A7180 loads
@@ -54,7 +54,7 @@ pub const DISCS: [Vec3; 3] = [Vec3::new(0.0, 5.4, 0.0), Vec3::new(4.7, -2.7, 0.0
 pub const TYRE_HEIGHT: f32 = 0.15;
 
 // The record type sits with the engine's tables (`exe_tables::records`).
-pub use crate::exe_tables::records::Shot;
+use ob_formats::exe_tables::records::Shot;
 
 pub const SHOTS: [Shot; 2] = [
     Shot { car_angle: 305.772_9, steer: 30.0, fov: 32.0, target: Vec3::new(0.0, 4.0, 1.3), eye: Vec3::new(0.0, -4.0, 1.3997) },
@@ -68,17 +68,17 @@ pub const SHOTS: [Shot; 2] = [
 /// +0x10 steer, +0x14 field of view, +0x18 target, +0x24 eye; +0x30 and
 /// +0x34 are zero) and +0x38 a float (20, or 170 for the front bumper)
 /// that 0x4A55E0 keeps at +0x23C+0x30 (**not traced** further).
-pub static SLOT_SHOTS: crate::exe_tables::Table<[[(u32, Shot); 42]; 2]> = crate::exe_tables::Table::new(|t| &t.slot_shots);
+pub static SLOT_SHOTS: ob_formats::exe_tables::Table<[[(u32, Shot); 42]; 2]> = ob_formats::exe_tables::Table::new(|t| &t.slot_shots);
 
 /// 0x7F5D00, "Engine": the view 0x4A5510 gives slots 0x0D, 0x9B and 0x44
 /// for an SUV when GarageMain +0x158 is set (the car type's +0x840 is 8,
 /// set by 0x4D82D0 when a car change ends).
-pub static SUV_ENGINE_SHOT: crate::exe_tables::Table<Shot> = crate::exe_tables::Table::new(|t| &t.suv_engine_shot);
+pub static SUV_ENGINE_SHOT: ob_formats::exe_tables::Table<Shot> = ob_formats::exe_tables::Table::new(|t| &t.suv_engine_shot);
 
 /// The vinyl views (0x7F5D40, 7 records a class): 0x4A5510 gives slots
 /// 0x40–0x43 the first for a vinyl of group 0x14 (part +5 & 0x1F) and
 /// record `group − 0x15` for groups 0x16–0x1B, else slot 0x40's.
-pub static VINYL_SHOTS: crate::exe_tables::Table<[[Shot; 7]; 2]> = crate::exe_tables::Table::new(|t| &t.vinyl_shots);
+pub static VINYL_SHOTS: ob_formats::exe_tables::Table<[[Shot; 7]; 2]> = ob_formats::exe_tables::Table::new(|t| &t.vinyl_shots);
 
 /// The view 0x4A5510(slot, suv, engine, part) finds: decal slots
 /// 0x22–0x2E share 0x22's, vinyl slots 0x40–0x43 go by the vinyl's group
@@ -657,7 +657,7 @@ const REFLECTION_ONLY: u16 = 0x62;
 /// instead of on every garage and shop entry (
 /// an 8 MB read and three walks). A failed read is not kept.
 struct GlobalbResident {
-    emitters: crate::particles::Library,
+    emitters: ob_assets::particles::Library,
     textures: Vec<Texture>,
 }
 
@@ -689,13 +689,13 @@ fn front_end_pack_picks(root: &Path, wanted: &[u32]) -> Option<std::sync::Arc<Ve
 /// [`front_end_pack_picks`] without the memo: FrontB.lzc read, decompressed
 /// and walked.
 fn front_end_pack_scan(root: &Path, wanted: &[u32]) -> Option<Vec<Texture>> {
-    let raw = crate::game_fs::read(root, "FRONTEND/FrontB.lzc").ok()?;
-    let front = if raw.starts_with(b"JDLZ") { crate::formats::jdlz::decompress(&raw) } else { Ok(raw) }.ok()?;
+    let raw = ob_core::game_fs::read(root, "FRONTEND/FrontB.lzc").ok()?;
+    let front = if raw.starts_with(b"JDLZ") { ob_formats::formats::jdlz::decompress(&raw) } else { Ok(raw) }.ok()?;
     FRONT_PACK_READS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let mut picked = Vec::new();
     walk(chunks(&front, 0), &mut |c| {
         if c.id == 0xB330_0000
-            && let Ok(ts) = crate::formats::texture::parse_texture_pack(c)
+            && let Ok(ts) = ob_formats::formats::texture::parse_texture_pack(c)
         {
             picked.extend(ts.into_iter().filter(|t| wanted.contains(&t.hash)));
         }
@@ -727,21 +727,21 @@ impl GlobalbResident {
     }
 
     fn parse(root: &Path) -> Option<GlobalbResident> {
-        let globalb = crate::game_fs::read(root, "GLOBAL/GLOBALB.BUN").ok()?;
+        let globalb = ob_core::game_fs::read(root, "GLOBAL/GLOBALB.BUN").ok()?;
         GLOBALB_RESIDENT_PARSES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let mut emitters = crate::particles::Library::default();
+        let mut emitters = ob_assets::particles::Library::default();
         emitters.add(&globalb);
         emitters.add_templates(&globalb);
         // NEONBLUR, the cars' neon tubes (render info +0x348): GLOBALB
         // is resident in the front end too; so are the glow sprites'
         // textures the FE car's light flares take in the Lights list
-        // (0x61ACF0, `crate::glow::texture_hashes`).
-        let neon = bin_hash(crate::shadow::NEON_TUBE_TEXTURE);
-        let glows = crate::glow::texture_hashes();
+        // (0x61ACF0, `ob_assets::glow::texture_hashes`).
+        let neon = bin_hash(ob_assets::shadow::NEON_TUBE_TEXTURE);
+        let glows = ob_assets::glow::texture_hashes();
         let mut textures = Vec::new();
         walk(chunks(&globalb, 0), &mut |c| {
             if c.id == 0xB330_0000
-                && let Ok(ts) = crate::formats::texture::parse_texture_pack(c)
+                && let Ok(ts) = ob_formats::formats::texture::parse_texture_pack(c)
             {
                 textures.extend(ts.into_iter().filter(|t| t.hash == neon || glows.contains(&t.hash)));
             }
@@ -758,20 +758,20 @@ impl Platform {
     /// these is 0x4A7330's m22 = −1).
     pub fn load(root: &Path, name: &str) -> Result<Platform> {
         let path = platform_file(root, name)?;
-        let data = crate::game_fs::read_file(&path)?;
+        let data = ob_core::game_fs::read_file(&path)?;
         let mut solids = Vec::new();
         let mut textures = HashMap::new();
         let mut faces: [Option<Texture>; 6] = Default::default();
         let mut error = None;
         walk(chunks(&data, 0), &mut |c| match c.id {
-            0x8013_4000 => match crate::formats::solid::parse_solid_list(c) {
+            0x8013_4000 => match ob_formats::formats::solid::parse_solid_list(c) {
                 Ok(s) => solids.extend(s),
                 Err(e) => error = Some(e),
             },
-            0xB330_0000 => match crate::formats::texture::parse_texture_pack(c) {
+            0xB330_0000 => match ob_formats::formats::texture::parse_texture_pack(c) {
                 Ok(ts) => {
                     for t in ts {
-                        match crate::formats::magazines::ENVMAP_FACES.iter().position(|f| bin_hash(f) == t.hash) {
+                        match ob_formats::formats::magazines::ENVMAP_FACES.iter().position(|f| bin_hash(f) == t.hash) {
                             Some(i) => {
                                 faces[i].get_or_insert(t);
                             }
@@ -796,7 +796,7 @@ impl Platform {
         // (0x4D82D0) runs them (Particles_Update 0x492E10 with the frame's
         // dt) and the frame draws them (0x48BDF0). Their textures come from
         // the front end's resident pack FrontB.lzc (SFX_SMOKE_B_CS).
-        let mut emitters = crate::particles::Library::default();
+        let mut emitters = ob_assets::particles::Library::default();
         if let Some(resident) = GlobalbResident::get(root) {
             emitters = resident.emitters.clone();
             for t in &resident.textures {
@@ -806,8 +806,8 @@ impl Platform {
         emitters.add(&data);
         let mut placed_emitters = Vec::new();
         walk(chunks(&data, 0), &mut |c| {
-            if c.id == crate::particles::PLACED_EMITTERS {
-                placed_emitters.extend(crate::particles::parse_placed(c.aligned(16)));
+            if c.id == ob_assets::particles::PLACED_EMITTERS {
+                placed_emitters.extend(ob_assets::particles::parse_placed(c.aligned(16)));
             }
         });
         // Also the car effects' (GLOBALB's emitter records, cloned by

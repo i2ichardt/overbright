@@ -4,8 +4,8 @@ use crate::{
     traffic_lift_cars,
 };
 use glam::{Vec2, Vec3};
-use nfsu2::chase::ChaseCamera;
-use nfsu2::render::Camera;
+use ob_sim::chase::ChaseCamera;
+use ob_render::render::Camera;
 
 impl Session<'_> {
     /// A replay's frame; always ends the update (`RaceTick::Stop`, or
@@ -79,10 +79,10 @@ impl Session<'_> {
         replay_camlog(&play, d, race);
         // An extra camera (index 6 on, Replay Cameras
         // "Extended") replaces the chase view's.
-        if let Some(&extra) = play.camera.index.checked_sub(6).and_then(|i| nfsu2::replay_cams::EXTRAS.get(i))
+        if let Some(&extra) = play.camera.index.checked_sub(6).and_then(|i| ob_sim::replay_cams::EXTRAS.get(i))
             && !play.paused
         {
-            let target = nfsu2::replay_cams::Target { transform: d.state.transform(), velocity: d.state.velocity };
+            let target = ob_sim::replay_cams::Target { transform: d.state.transform(), velocity: d.state.velocity };
             // Replay time (still between the slow frames).
             let t = rec.frames[..play.at.min(rec.frames.len())].iter().map(|f| f.dt).sum::<f32>();
             d.camera = play.extra.camera(extra, &target, Some(&race.route.road), race.racers.me.along, t);
@@ -117,7 +117,7 @@ fn replay_direct(
     rec: &Recording,
     d: &mut Drive,
     race: &Race,
-    rng: &mut nfsu2::opponents::GameRng,
+    rng: &mut ob_core::game_rng::GameRng,
     dt: f32,
 ) {
     if !play.paused && play.skip.is_none() {
@@ -126,7 +126,7 @@ fn replay_direct(
         let was = play.track.shot.is_some() || play.typed_shot.is_some();
         // The view showing, as 0x448280 reads it (camera
         // +0x1E0: the eye's velocity over the frame).
-        let view = nfsu2::track_camera::View {
+        let view = ob_sim::track_camera::View {
             eye: d.camera.position,
             forward: d.camera.forward(),
             fov: d.camera.game_fov.unwrap_or(d.camera.fov_y),
@@ -201,10 +201,10 @@ fn replay_track(
     play: &mut Playback,
     d: &Drive,
     race: &Race,
-    rng: &mut nfsu2::opponents::GameRng,
+    rng: &mut ob_core::game_rng::GameRng,
     gate: Option<bool>,
     was: bool,
-    view: &nfsu2::track_camera::View,
+    view: &ob_sim::track_camera::View,
     sim: f32,
     dt: f32,
 ) -> Option<Camera> {
@@ -212,7 +212,7 @@ fn replay_track(
         let dr: &Drive = d;
         // The world list's other cars the car test sees (active, +0x550):
         // the rivals and the race's drawn traffic.
-        let others: Vec<nfsu2::chase::LiftCar> = race
+        let others: Vec<ob_sim::chase::LiftCar> = race
             .racers.rivals
             .iter()
             .filter_map(|r| lift_car(&r.car, &r.state))
@@ -232,7 +232,7 @@ fn replay_track(
             }
         }
         // A typed shot runs while its entry is a camera.
-        let mut cam = play.typed_shot.and_then(|t| nfsu2::track_camera::follow_typed(&play.typed, &t, sim, car));
+        let mut cam = play.typed_shot.and_then(|t| ob_sim::track_camera::follow_typed(&play.typed, &t, sim, car));
         if cam.is_none() {
             play.typed_shot = None;
             // 0x44FE80 → 0x44F9A0: the route groups
@@ -260,22 +260,22 @@ fn replay_track(
                 &view,
                 may,
                 play.camera.fresh,
-                &mut |a, b| dr.sight_blocked(a, b) || nfsu2::track_camera::eye_in_car(b, &others),
+                &mut |a, b| dr.sight_blocked(a, b) || ob_sim::track_camera::eye_in_car(b, &others),
             );
             if cam.is_none() && may {
                 let input = replay_typed_input(d, play.typed_top, play.last_velocity, dt);
-                if let Some(t) = nfsu2::track_camera::draw_typed(
+                if let Some(t) = ob_sim::track_camera::draw_typed(
                     &play.typed,
                     &input,
                     &play.recent,
                     car,
                     &view,
                     &mut *rng,
-                    &mut |a, b| dr.sight_blocked(a, b) || nfsu2::track_camera::eye_in_car(b, &others),
+                    &mut |a, b| dr.sight_blocked(a, b) || ob_sim::track_camera::eye_in_car(b, &others),
                     sim,
                 ) {
                     play.typed_shot = Some(t);
-                    cam = nfsu2::track_camera::follow_typed(&play.typed, &t, sim, car);
+                    cam = ob_sim::track_camera::follow_typed(&play.typed, &t, sim, car);
                 }
             }
         }
@@ -311,11 +311,11 @@ fn replay_track(
 fn replay_road_record<'a>(
     d: &Drive,
     race: &Race,
-    routes: &'a nfsu2::ai::route::AiRoutes,
-) -> Option<&'a nfsu2::formats::ai_routes::RouteRecord> {
+    routes: &'a ob_sim::ai::route::AiRoutes,
+) -> Option<&'a ob_formats::formats::ai_routes::RouteRecord> {
     let h = d.state.heading();
     let (record, _, _) = race.autopilot.as_ref().and_then(|a| a.route.as_ref()).and_then(|r| r.node()).or_else(|| {
-        nfsu2::ai::route::RacerRoute::find_flagged(
+        ob_sim::ai::route::RacerRoute::find_flagged(
             routes,
             d.state.position,
             Vec2::new(h.cos(), h.sin()),
@@ -343,7 +343,7 @@ fn replay_camlog(play: &Playback, d: &Drive, race: &Race) {
                 .or(play.typed_shot.map(|t| format!("t{}:{}{}", t.group, t.track, if t.mirror { "m" } else { "" })))
                 .unwrap_or_else(|| "-".to_string());
             let routes = race.racers.ai_routes.as_ref();
-            let group = nfsu2::track_camera::route_group_of(
+            let group = ob_sim::track_camera::route_group_of(
                 &play.tracks,
                 routes.and_then(|r| replay_road_record(d, race, r)),
                 routes.is_some_and(|r| r.race_coords),

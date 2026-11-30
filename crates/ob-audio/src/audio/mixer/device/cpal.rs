@@ -118,8 +118,8 @@ fn open_stream(mix: &Arc<Mutex<Mix>>, rate: Option<u32>, beat: &Beat) -> Option<
             // `fact` line is written whatever RUST_LOG filters).
             let line = format!("{} output: {what}", host.id().name());
             log::debug!("audio: {line}");
-            crate::qol::log_file::fact(&format!("audio: {line}"));
-            crate::qol::crash::set_audio_output(line);
+            ob_core::log_file::fact(&format!("audio: {line}"));
+            ob_settings::qol::crash::set_audio_output(line);
             return Some((stream, rate));
         }
     }

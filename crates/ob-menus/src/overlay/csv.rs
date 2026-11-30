@@ -136,7 +136,7 @@ pub fn default_path() -> std::path::PathBuf {
     if let Some(p) = std::env::var_os("NFSU2_PERF_CSV") {
         return p.into();
     }
-    crate::platform::dirs::perf().join(format!("overbright-{}.csv", crate::qol::saves::timestamp(std::time::SystemTime::now())))
+    ob_core::platform::dirs::perf().join(format!("overbright-{}.csv", ob_core::log_file::timestamp(std::time::SystemTime::now())))
 }
 
 #[cfg(test)]
@@ -196,7 +196,7 @@ mod tests {
 
     #[test]
     fn the_log_file_gets_the_header_and_rows() {
-        let dir = std::env::temp_dir().join(format!("overlay-csv-{}", crate::unique_tag()));
+        let dir = std::env::temp_dir().join(format!("overlay-csv-{}", ob_core::unique_tag()));
         let path = dir.join("sub/log.csv");
         let mut log = CsvLog::create(&path).unwrap();
         log.row(&Snapshot::default(), &FrameSummary::default());

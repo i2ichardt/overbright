@@ -22,7 +22,7 @@ impl Game {
             list.extend(
                 p.resources
                     .iter()
-                    .filter(|r| matches!(r.kind, nfsu2::frontend::feng::ResourceKind::Texture))
+                    .filter(|r| matches!(r.kind, ob_menus::frontend::feng::ResourceKind::Texture))
                     .filter_map(|r| assets.texture_for(&r.name)),
             );
         }
@@ -71,7 +71,7 @@ impl Game {
         self.profile
             .as_ref()
             .and_then(|p| p.installed.get(&0xA3).and_then(|&h| self.game_data.parts.find(&p.car, 0xA3, Some(h), None)))
-            .and_then(|part| self.game_data.parts.attribute(part, nfsu2::formats::hash::bin_hash("HUDINDEX")))
+            .and_then(|part| self.game_data.parts.attribute(part, ob_formats::formats::hash::bin_hash("HUDINDEX")))
             .unwrap_or(0)
     }
 
@@ -119,8 +119,8 @@ impl Game {
             max_rpm: h.engine.max_rpm,
             turbo: h.engine.curve_334.values.iter().fold(0.0f32, |m, &v| m.max(v)) > 0.0,
             boost: train.map_or(0.0, |t| t.turbo.boost),
-            gear: train.map_or(nfsu2::handling::NEUTRAL, |t| t.gear),
-            clutch_locked: train.is_none_or(|t| t.shift == nfsu2::handling::Shift::Locked),
+            gear: train.map_or(ob_assets::handling::NEUTRAL, |t| t.gear),
+            clutch_locked: train.is_none_or(|t| t.shift == ob_assets::handling::Shift::Locked),
             // Hidden while a gear change is under way: 0x4C784E calls
             // 0x5ECD80 (transmission +0x48, `Drivetrain::pending`; Wine,
             // 1 for 0.35–0.51 s per shift) and hides
@@ -224,7 +224,7 @@ impl Game {
                     hud::LeaderRow {
                         name: if i == 0 { input.name.clone() } else { r.racers.rivals[i - 1].name.clone() },
                         player: i == 0,
-                        gap: nfsu2::standings::gap(s, &standings[0], &r.reference, laps, r.timing.clock),
+                        gap: ob_sim::standings::gap(s, &standings[0], &r.reference, laps, r.timing.clock),
                         done: s.finished.map(|_| views::status_label(if i == 0 { &r.racers.me } else { &r.racers.rivals[i - 1].progress })),
                         points: None,
                     }
@@ -238,7 +238,7 @@ impl Game {
             // the nodes with the flag (+0x14).
             if !r.scoring.board.is_empty() {
                 input.racers = r.scoring.board.len() as u32;
-                input.place = nfsu2::drift::board_place(&r.scoring.board, 0).unwrap_or(1) as u32;
+                input.place = ob_sim::drift::board_place(&r.scoring.board, 0).unwrap_or(1) as u32;
                 input.leaders = r
                     .scoring.board
                     .iter()
@@ -252,7 +252,7 @@ impl Game {
                     })
                     .collect();
             }
-            if input.race == nfsu2::race::RaceMode::Drag {
+            if input.race == ob_core::race_mode::RaceMode::Drag {
                 input.drag = Some(hud::DragHud {
                     shift_quality: train.map_or(0.0, |t| t.shift_bonus),
                     // The tachometer's last gear (HUD +0x80) and the shown rpm.
@@ -306,7 +306,7 @@ impl Game {
     /// The tricks the player's style manager reported (0x56FD20
     /// → 0x4DA6F0), taken once, and the Race Breaker flag (0x89E7E7: 1 in
     /// free roam, observed). Called from `hud_update`.
-    pub(crate) fn style_reports_update(&mut self) -> (Vec<nfsu2::drift::TrickReport>, bool) {
+    pub(crate) fn style_reports_update(&mut self) -> (Vec<ob_sim::drift::TrickReport>, bool) {
         match &mut self.mode {
             Mode::Race(r) => {
                 (r.scoring.style.as_mut().map(|s| std::mem::take(&mut s.reports)).unwrap_or_default(), r.scoring.race_breaker)
@@ -411,7 +411,7 @@ impl Game {
                 // The Enhancements page's HUD Scale and the per-element
                 // scales and Reduced Flashing (clone deviations; native
                 // values leave the quads untouched).
-                nfsu2::extras::apply_hud(&mut quads);
+                ob_settings::extras::apply_hud(&mut quads);
                 quads
             }
         }
@@ -434,10 +434,10 @@ impl Game {
                 let cut = run.scene.marks[1] as f32;
                 let Some(t) = run.camera.as_ref() else { return Vec::new() };
                 let fraction = run.frame / cut.max(1.0);
-                let Some(i) = nfsu2::track_camera::entry_index(t, fraction).filter(|&i| t.entries[i].mover > 1) else {
+                let Some(i) = ob_sim::track_camera::entry_index(t, fraction).filter(|&i| t.entries[i].mover > 1) else {
                     return Vec::new();
                 };
-                return bars(nfsu2::track_camera::letterbox(t, i, fraction));
+                return bars(ob_sim::track_camera::letterbox(t, i, fraction));
             }
             _ => run.frame.min(run.scene.length),
         };
@@ -447,7 +447,7 @@ impl Game {
             if share <= 0.0 {
                 return Vec::new();
             }
-            let (w, h) = (nfsu2::frontend::CANVAS.x, nfsu2::frontend::CANVAS.y);
+            let (w, h) = (ob_menus::frontend::CANVAS.x, ob_menus::frontend::CANVAS.y);
             let bar = |y0: f32, y1: f32| Quad {
                 texture: None,
                 rect: [Vec2::new(0.0, y0), Vec2::new(w, y1)],

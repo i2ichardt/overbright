@@ -9,13 +9,13 @@ impl Session<'_> {
         if let Some(t) = race.racers.traffic.as_mut() {
             t.paused = false;
             if race.timing.clock < 0.0 {
-                let racers: Vec<nfsu2::ai::traffic::Other> =
+                let racers: Vec<ob_sim::ai::traffic::Other> =
                     race.racers.rivals.iter().map(|r| traffic_body(&r.car, &r.state)).collect();
                 traffic_coast(
                     &d.world,
                     t,
                     &d.state,
-                    nfsu2::ai::traffic::Other::half_box(&d.car.hull),
+                    ob_sim::ai::traffic::Other::half_box(&d.car.hull),
                     &racers,
                     1.0,
                     dt,

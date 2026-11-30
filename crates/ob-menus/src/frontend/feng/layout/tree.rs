@@ -9,7 +9,7 @@ pub(crate) struct TreeIndex {
     pub(crate) parents: Vec<Option<usize>>,
     pub(crate) order: Vec<usize>,
     /// Object index by guid (the last of equal guids, as `collect` keeps).
-    pub(crate) by_guid: crate::fxhash::FxHashMap<u32, usize>,
+    pub(crate) by_guid: ob_core::fxhash::FxHashMap<u32, usize>,
 }
 
 /// The package's [`TreeIndex`], from a small cache (the HUD and menus lay
@@ -27,7 +27,7 @@ pub(crate) fn tree_index(package: &Package) -> std::rc::Rc<TreeIndex> {
     if let Some(hit) = CACHE.with_borrow(|c| c.iter().find(|e| same(&e.0)).map(|e| e.1.clone())) {
         return hit;
     }
-    let by_guid: crate::fxhash::FxHashMap<u32, usize> =
+    let by_guid: ob_core::fxhash::FxHashMap<u32, usize> =
         package.objects.iter().enumerate().map(|(i, o)| (o.guid, i)).collect();
     let parents: Vec<Option<usize>> = package
         .objects
@@ -40,7 +40,7 @@ pub(crate) fn tree_index(package: &Package) -> std::rc::Rc<TreeIndex> {
     // list in the package's order, **inferred**).
     let mut order = vec![usize::MAX; package.objects.len()];
     {
-        let mut children: crate::fxhash::FxHashMap<usize, Vec<usize>> = Default::default();
+        let mut children: ob_core::fxhash::FxHashMap<usize, Vec<usize>> = Default::default();
         let mut roots = Vec::new();
         for (i, o) in package.objects.iter().enumerate() {
             match o.parent.and_then(|p| by_guid.get(&p)).copied().filter(|&p| p != i) {

@@ -117,7 +117,7 @@ mod tests {
 /// game's window last chose it on this machine (`game --prepare` makes its
 /// programs for it: it has no window to ask).
 fn window_format_file() -> Option<std::path::PathBuf> {
-    Some(crate::cache::dir()?.join("window-format.txt"))
+    Some(ob_core::cache::dir()?.join("window-format.txt"))
 }
 
 /// Keeps `format` as the window's ([`recorded_window_format`]); written
@@ -168,7 +168,7 @@ fn prepared_machine(info: &wgpu::AdapterInfo) -> String {
 }
 
 fn prepared_file() -> Option<std::path::PathBuf> {
-    Some(crate::cache::dir()?.join("prepared.txt"))
+    Some(ob_core::cache::dir()?.join("prepared.txt"))
 }
 
 /// Writes [`prepared_stamp`] into the cache folder.
@@ -178,7 +178,7 @@ pub fn write_prepared_stamp(info: &wgpu::AdapterInfo, programs: u64) {
         let _ = std::fs::create_dir_all(dir);
     }
     // Whole or not at all (`cache::replace_file`).
-    let _ = crate::cache::replace_file(&path, prepared_stamp(info, programs).as_bytes());
+    let _ = ob_core::cache::replace_file(&path, prepared_stamp(info, programs).as_bytes());
 }
 
 /// The program key of the cache folder's prepare stamp when the stamp is

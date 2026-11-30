@@ -192,7 +192,7 @@ pub fn run_findings(rec: &Recording, cx: &Context) -> RunFindings {
 
     // Most of the racers driving against the route: the direction is wrong,
     // not the cars.
-    let wrong: Vec<&crate::runs::format::Event> = rec
+    let wrong: Vec<&ob_map::tools::map::sim::format::Event> = rec
         .events
         .iter()
         .filter(|e| e.kind == EventKind::WrongWay && racers.contains(&e.car))

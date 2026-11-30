@@ -1506,7 +1506,7 @@ const NAMED: &[(u32, &str, Hash)] = &[
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::formats::hash::{bin_hash, fe_hash};
+    use ob_formats::formats::hash::{bin_hash, fe_hash};
 
     #[test]
     fn constants_match_their_names() {

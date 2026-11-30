@@ -14,7 +14,7 @@
 
 pub mod edit;
 // The map data without a world (crates/ob-map), at its old paths.
-pub use ob_map::tools::map::{draw, format, link, ops, race, share, sim, store};
+use ob_map::tools::map::{format, ops, store};
 
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};

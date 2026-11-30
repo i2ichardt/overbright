@@ -10,8 +10,8 @@ impl Settings {
     /// options (registry values in the original, 0x5BEA30) and the key map
     /// (DirectInput's own, not the profile's) stay in options.txt; the
     /// controller maps are the profile's (0xD254, `pad_blocks`).
-    pub fn apply_native(&mut self, s: &crate::formats::native_save::NativeSave) {
-        use crate::formats::native_save::*;
+    pub fn apply_native(&mut self, s: &ob_formats::formats::native_save::NativeSave) {
+        use ob_formats::formats::native_save::*;
         let v = |i: usize| s.f32(VOLUMES + 4 * i).clamp(0.0, 1.0);
         (self.master, self.speech, self.menu_music, self.game_music, self.effects, self.engine, self.tires) =
             (v(0), v(1), v(2), v(3), v(4), v(5), v(6));
@@ -35,10 +35,10 @@ impl Settings {
             p.force = s.f32(o + 0x24).clamp(0.0, 1.0);
         }
         self.trax_random = s.u32(TRAX_MODE) != 0;
-        self.pad_blocks = (0..crate::pad::RECORDS)
+        self.pad_blocks = (0..ob_sim::pad::RECORDS)
             .filter_map(|k| {
-                let o = CONTROLLER_MAPS + k * crate::pad::BLOCK_LEN;
-                let b: [u8; crate::pad::BLOCK_LEN] = s.payload.get(o..o + crate::pad::BLOCK_LEN)?.try_into().ok()?;
+                let o = CONTROLLER_MAPS + k * ob_sim::pad::BLOCK_LEN;
+                let b: [u8; ob_sim::pad::BLOCK_LEN] = s.payload.get(o..o + ob_sim::pad::BLOCK_LEN)?.try_into().ok()?;
                 (b[..16] != [0; 16] && b[..16] != GUID_SYS_KEYBOARD).then_some(b)
             })
             .collect();
@@ -67,8 +67,8 @@ impl Settings {
     }
 
     /// [`Self::apply_native`]'s fields written into a native profile.
-    pub fn write_native(&self, s: &mut crate::formats::native_save::NativeSave) {
-        use crate::formats::native_save::*;
+    pub fn write_native(&self, s: &mut ob_formats::formats::native_save::NativeSave) {
+        use ob_formats::formats::native_save::*;
         // What the file holds as the clone reads it: a record or a player's
         // settings the clone did not change keep the original's bytes
         // (e.g. Free Run's record has 0 laps, which the clone reads as 1).
@@ -120,14 +120,14 @@ impl Settings {
         // order (the keyboard's first, kept as the file has it), zeros
         // past them. Untouched while the clone has none.
         if self.pad_blocks != was.pad_blocks {
-            let n = crate::pad::BLOCK_LEN;
-            let keyboard = (0..crate::pad::RECORDS)
+            let n = ob_sim::pad::BLOCK_LEN;
+            let keyboard = (0..ob_sim::pad::RECORDS)
                 .map(|k| CONTROLLER_MAPS + k * n)
                 .find(|&o| s.payload.get(o..o + 16) == Some(&GUID_SYS_KEYBOARD[..]))
                 .map(|o| s.payload[o..o + n].to_vec());
             let mut blocks: Vec<Vec<u8>> = keyboard.into_iter().collect();
             blocks.extend(self.pad_blocks.iter().map(|b| b.to_vec()));
-            for k in 0..crate::pad::RECORDS {
+            for k in 0..ob_sim::pad::RECORDS {
                 let o = CONTROLLER_MAPS + k * n;
                 let b = blocks.get(k).cloned().unwrap_or_else(|| vec![0; n]);
                 if let Some(dst) = s.payload.get_mut(o..o + n) {

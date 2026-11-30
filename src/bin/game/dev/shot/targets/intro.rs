@@ -469,8 +469,8 @@ pub(super) fn introlot(game: &mut Game, cx: &ShotCtx) -> Result<Mode> {
         }
     );
     if let Some(d) = game.sim.drive.as_mut() {
-        game.render.world = Some(WorldRenderer::new(&gpu, &d.world, format, &nfsu2::render::RenderOptions::in_force()));
-        game.render.cars.set(&d.car_id, CarRenderer::new(&gpu, &d.car, format, &nfsu2::render::RenderOptions::in_force()));
+        game.render.world = Some(WorldRenderer::new(&gpu, &d.world, format, &ob_render::render::RenderOptions::in_force()));
+        game.render.cars.set(&d.car_id, CarRenderer::new(&gpu, &d.car, format, &ob_render::render::RenderOptions::in_force()));
     }
     // NFSU2_SHOT_MS counts from the dialog's opening.
     match &mut game.mode {

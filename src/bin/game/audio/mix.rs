@@ -6,7 +6,8 @@ impl Game {
     /// camera and the player's car), the player, the AI racers and the
     /// traffic; the player's slots go to its sound objects this frame.
     pub(crate) fn mix_sounds(&mut self, dt: f32) {
-        use nfsu2::audio::mixmap::{self, Scene};
+        use ob_audio::audio::mixmap;
+        use ob_audio::audio::mixmap::Scene;
         // A race's ending scene keeps the world's sounds running behind the
         // post-race screens (observed under Wine: the player's and every
         // racer's CAR, FX_ROADNOISE, FX_WIND, … instances stay alive), heard
@@ -29,7 +30,7 @@ impl Game {
         let scene_view = self
             .scenes.shop
             .as_ref()
-            .is_some_and(|r| !matches!(r.scene.kind, nfsu2::shop_scene::SceneKind::Intro(_)) || r.holds_cars());
+            .is_some_and(|r| !matches!(r.scene.kind, ob_sim::shop_scene::SceneKind::Intro(_)) || r.holds_cars());
         // The dyno's race status (0x890118, read under Wine with
         // race type 8): 2 through DynoEnter, 4 on the dyno screens after
         // it with the NIS objects gone. SFXObj_NISStream's f5 (+0x18,
@@ -42,7 +43,7 @@ impl Game {
         // only.
         let on_dyno = self.dyno.tuning_session && self.on_dyno_track();
         let dyno_scene = on_dyno
-            && self.scenes.shop.as_ref().is_some_and(|r| r.scene.kind == nfsu2::shop_scene::SceneKind::DynoEnter);
+            && self.scenes.shop.as_ref().is_some_and(|r| r.scene.kind == ob_sim::shop_scene::SceneKind::DynoEnter);
         let dyno_screen = on_dyno && self.scenes.shop.is_none();
         let root = self.game_data.root.clone();
         let Some(a) = self.audio.as_mut() else { return };
@@ -137,8 +138,9 @@ impl Game {
         free_traffic: Option<&Traffic>,
         m_in: &MixIn,
         dt: f32,
-    ) -> (nfsu2::audio::mixmap::Scene, Vec<(u64, [f32; 2])>, Vec<nfsu2::audio::collision::Impact>) {
-        use nfsu2::audio::mixmap::{self, Listener, Scene};
+    ) -> (ob_audio::audio::mixmap::Scene, Vec<(u64, [f32; 2])>, Vec<ob_audio::audio::collision::Impact>) {
+        use ob_audio::audio::mixmap;
+        use ob_audio::audio::mixmap::{Listener, Scene};
         let MixIn { view_id, scene_view, dyno_scene, ending, master_vol, player_vols, ambience, speech } = *m_in;
         a.mix_slew = mixmap::view_slew(a.mix_slew, view_id);
         let mut scene = Scene {
@@ -207,7 +209,7 @@ impl Game {
         // copies until their envelopes are over (0.3 s: the events' 267 ms).
         let em = settings.effects * settings.master;
         for (j, i) in impacts.iter().enumerate() {
-            for (f, v) in nfsu2::audio::collision::mix_fields(i, d.state.position, em) {
+            for (f, v) in ob_audio::audio::collision::mix_fields(i, d.state.position, em) {
                 scene.sfx.push((5, scrape_points.len() + j, f, v));
             }
         }
@@ -248,9 +250,9 @@ impl Game {
     fn mix_levels(
         a: &mut Audio,
         d: &Drive,
-        scene: &nfsu2::audio::mixmap::Scene,
+        scene: &ob_audio::audio::mixmap::Scene,
         scrape_points: &[(u64, [f32; 2])],
-        impacts: &[nfsu2::audio::collision::Impact],
+        impacts: &[ob_audio::audio::collision::Impact],
         dt: f32,
     ) {
         if let Some((_, m)) = a.mix.as_mut() {
@@ -306,7 +308,7 @@ impl Game {
             if let Some(c) = a.collision.as_mut() {
                 // (impact, start volume, layers); a water drum's object is
                 // queued for its splash even without a layer.
-                let objects: Vec<(usize, i32, Vec<nfsu2::audio::collision::Voice>)> = impacts
+                let objects: Vec<(usize, i32, Vec<ob_audio::audio::collision::Voice>)> = impacts
                     .iter()
                     .enumerate()
                     .map(|(j, i)| {
@@ -331,14 +333,14 @@ impl Game {
                 let queued = objects.iter().map(|o| (impacts[o.0].at.distance(d.state.position), o.2.clone())).collect();
                 let mixer = &a.mixer;
                 let mut handles = Vec::new();
-                nfsu2::audio::mixer::stems::set("collision");
+                ob_audio::audio::mixer::stems::set("collision");
                 let started =
                     a.impact_pool.flush_started(queued, &mut |id| mixer.playing(id), &mut |id| mixer.stop(id), &mut |v| {
                         let h = mixer.play_handle_after(&v.0, v.1, v.2, v.3);
                         handles.push(h);
                         h
                     });
-                nfsu2::audio::mixer::stems::clear();
+                ob_audio::audio::mixer::stems::clear();
                 // The started objects in start order, each its layers'
                 // handles; a drum's splash rides on the start (0x4818A6 →
                 // 0x46AE00) at the object's +0xC0.
@@ -389,8 +391,8 @@ fn dir(v: Vec3) -> [f32; 2] {
 }
 
 /// A car's mix-map fields (`mix_scene`).
-fn car_fields(car: &Car, st: &CarState, slew: i32, skid: i32) -> nfsu2::audio::mixmap::CarFields {
-    use nfsu2::audio::mixmap::CarFields;
+fn car_fields(car: &Car, st: &CarState, slew: i32, skid: i32) -> ob_audio::audio::mixmap::CarFields {
+    use ob_audio::audio::mixmap::CarFields;
         // SFXCTL_3DRightWheelPos / LeftWheelPos (0x100B0 / 0x100C0)
         // point at SFXCTL_Wheel's +0xD0 / +0xC0, which its update
         // (0x46EA50 → 0x46E8B0) sets each frame to the car's position
@@ -423,11 +425,11 @@ fn car_fields(car: &Car, st: &CarState, slew: i32, skid: i32) -> nfsu2::audio::m
 /// the frame asks every frame, so a missing or broken file is read once
 /// until the race kind changes (`FailedLoads`, one kept).
 pub(crate) fn load_mix(
-    failed: &mut nfsu2::failed_load::FailedLoads<usize>,
+    failed: &mut ob_core::failed_load::FailedLoads<usize>,
     root: &std::path::Path,
     k: usize,
-) -> Option<(usize, nfsu2::audio::mixmap::Mix)> {
-    use nfsu2::audio::mixmap::{Mix, MixMap};
+) -> Option<(usize, ob_audio::audio::mixmap::Mix)> {
+    use ob_audio::audio::mixmap::{Mix, MixMap};
     failed.load(k, "mix map", || {
         MixMap::load(root, k)
             .map(|m| (k, Mix::new(m)))
@@ -441,7 +443,7 @@ mod failed_mix_tests {
     /// again once the race kind changes.
     #[test]
     fn a_missing_mix_map_is_read_once_until_the_race_kind_changes() {
-        let mut failed = nfsu2::failed_load::FailedLoads::new(1);
+        let mut failed = ob_core::failed_load::FailedLoads::new(1);
         let root = std::path::Path::new("/nonexistent/ob-failed-mix-map");
         for _ in 0..120 {
             assert!(super::load_mix(&mut failed, root, 0).is_none());

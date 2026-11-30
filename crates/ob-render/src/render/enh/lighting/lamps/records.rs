@@ -112,7 +112,7 @@ pub struct Occluder {
     pub min: Vec3,
     pub max: Vec3,
     /// docs/notes/graphics/car-look.md "Darkening settings against emissive light and the car's shadow": the light the car's underglow throws
-    /// on its footprint, 0..1 ([`crate::shadow::neon_light`]); the contact
+    /// on its footprint, 0..1 ([`ob_assets::shadow::neon_light`]); the contact
     /// shadow keeps 1 − glow of its depth, so it never dims the glow.
     pub glow: f32,
 }
@@ -151,7 +151,7 @@ pub struct Lamp {
 }
 
 /// The light packs' lamps: on, point or spot, not a sky light.
-pub fn lamps_of(packs: &[crate::formats::lights::LightPack]) -> Vec<Lamp> {
+pub fn lamps_of(packs: &[ob_formats::formats::lights::LightPack]) -> Vec<Lamp> {
     packs
         .iter()
         .flat_map(|p| p.lights.iter().map(move |l| (p.section, l)))

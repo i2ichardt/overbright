@@ -39,15 +39,15 @@ pub struct Picture {
 /// Reads the title picture from the player's game folder (None when it
 /// is not there or cannot be read: the fallback stays).
 pub fn load(root: &Path) -> Option<Picture> {
-    let path = crate::game_fs::path(root, "FRONTEND/FrontB.lzc");
-    let raw = crate::game_fs::read_file(&path).ok()?;
-    let data = if raw.starts_with(b"JDLZ") { crate::formats::jdlz::decompress(&raw).ok()? } else { raw };
-    let hash = crate::formats::hash::bin_hash(PICTURE);
+    let path = ob_core::game_fs::path(root, "FRONTEND/FrontB.lzc");
+    let raw = ob_core::game_fs::read_file(&path).ok()?;
+    let data = if raw.starts_with(b"JDLZ") { ob_formats::formats::jdlz::decompress(&raw).ok()? } else { raw };
+    let hash = ob_formats::formats::hash::bin_hash(PICTURE);
     let mut found = None;
-    crate::formats::bundle::walk(crate::formats::bundle::chunks(&data, 0), &mut |c| {
+    ob_formats::formats::bundle::walk(ob_formats::formats::bundle::chunks(&data, 0), &mut |c| {
         if found.is_none()
             && c.id == 0xB330_0000
-            && let Ok(ts) = crate::formats::texture::parse_texture_pack_where(c, &|h| h == hash)
+            && let Ok(ts) = ob_formats::formats::texture::parse_texture_pack_where(c, &|h| h == hash)
         {
             found = ts.into_iter().find(|t| t.hash == hash);
         }
@@ -64,7 +64,7 @@ pub fn load(root: &Path) -> Option<Picture> {
 pub fn soften(rgba: &[u8], w: u32, h: u32) -> Picture {
     let f = (w as f32 / 160.0).max(1.0);
     let (nw, nh) = (((w as f32 / f).round() as u32).max(1), ((h as f32 / f).round() as u32).max(1));
-    let small = crate::tpf_import::resample(rgba, w, h, nw, nh, false);
+    let small = ob_assets::tpf_import::resample(rgba, w, h, nw, nh, false);
     let mut px: Vec<[f32; 3]> =
         small.chunks_exact(4).map(|p| [f32::from(p[0]), f32::from(p[1]), f32::from(p[2])]).collect();
     for _ in 0..3 {

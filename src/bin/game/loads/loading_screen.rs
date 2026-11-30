@@ -72,7 +72,7 @@ impl BootLoading {
 /// The load's time for the performance overlay ("Last load").
 impl Drop for LoadingGate {
     fn drop(&mut self) {
-        nfsu2::overlay::record_load(self.since.elapsed().as_secs_f32() * 1000.0);
+        ob_menus::overlay::record_load(self.since.elapsed().as_secs_f32() * 1000.0);
     }
 }
 
@@ -113,7 +113,7 @@ pub(crate) fn present_loading(window: &mut Option<WindowState>, assets: &Assets,
         w.ui.render(&gpu, assets, &sdr, size, &quads, true);
         let h = w.hdr.as_mut().expect("hdr_frame comes with HDR Output on");
         let mut encoder = gpu.device.create_command_encoder(&Default::default());
-        h.transform.run(&gpu, &mut encoder, &sdr, None, &view, h.signal, &nfsu2::qol::hdr_calibration(), size);
+        h.transform.run(&gpu, &mut encoder, &sdr, None, &view, h.signal, &ob_settings::qol::hdr_calibration(), size);
         gpu.queue.submit([encoder.finish()]);
     } else {
         w.ui.render(&gpu, assets, &view, size, &quads, true);

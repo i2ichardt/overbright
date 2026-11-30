@@ -11,7 +11,7 @@ pub(crate) fn draw_garage(
     request: Option<GarageRequest>,
     root: &std::path::Path,
     caches: &Caches,
-    packages: &[nfsu2::performance::Package],
+    packages: &[ob_assets::performance::Package],
     garage: &mut Option<GarageScene>,
     gpu: &Gpu,
     format: wgpu::TextureFormat,
@@ -20,7 +20,7 @@ pub(crate) fn draw_garage(
     size: (u32, u32),
     t: f32,
     display: Display,
-    opts: &nfsu2::render::RenderOptions,
+    opts: &ob_render::render::RenderOptions,
     samples: u32,
     post: Option<&mut PostFx>,
 ) -> bool {
@@ -43,7 +43,7 @@ pub(crate) fn garage_scene_tick(
     request: Option<&GarageRequest>,
     root: &std::path::Path,
     caches: &Caches,
-    packages: &[nfsu2::performance::Package],
+    packages: &[ob_assets::performance::Package],
     garage: &mut Option<GarageScene>,
     gpu: Option<(&Gpu, wgpu::TextureFormat)>,
     display: Display,
@@ -77,8 +77,8 @@ pub(crate) fn garage_scene_tick(
         if let (Some(g), Some((gpu, format))) = (g.as_deref_mut(), gpu)
             && g.renderer.is_none()
         {
-            let _t = nfsu2::prof::span("garage: platform renderer");
-            g.renderer = Some(WorldRenderer::new(gpu, &g.platform.world, format, &nfsu2::render::RenderOptions::in_force()));
+            let _t = ob_core::prof::span("garage: platform renderer");
+            g.renderer = Some(WorldRenderer::new(gpu, &g.platform.world, format, &ob_render::render::RenderOptions::in_force()));
         }
         (g, job.and_then(|j| j.join().ok()))
     });
@@ -90,7 +90,7 @@ pub(crate) fn garage_scene_tick(
     // The FE car's renderer, made here rather than in the visit's first
     // draw (`garage_car_animate`; the same object).
     if let (Some((gpu, format)), Some((_, _, car, renderer @ None))) = (gpu, g.car.as_mut()) {
-        let _t = nfsu2::prof::span("garage: car renderer");
+        let _t = ob_core::prof::span("garage: car renderer");
         *renderer = Some(garage_car_renderer(gpu, car, format, env_rate, g.platform.envmap.as_deref()));
     }
     garage_preview_log(g, request);
@@ -103,13 +103,13 @@ pub(crate) fn garage_scene_tick(
 /// Draws GarageMain's scene as the tick left it (`garage_scene_tick`): the
 /// camera, the car's angle and its steer are the request's view (the
 /// constructor's record 0, 0x445500 with 0x7F6094, until a part view
-/// blends them, `nfsu2::garage::View::at` the request's time), the platform
+/// blends them, `ob_sim::garage::View::at` the request's time), the platform
 /// turned by a car change; otherwise GarageMain turns the car only on the
 /// right stick (+0x248, 0x4A5D90) or in its idle camera tour (after 300 s,
 /// 0x7F45D4), neither of which the clone has. 0x4D82D0 moves the camera to
 /// record 1 for an SUV only when a car change's platform turn ends (not
 /// ported). The FE car's hood, trunk and doors open as the request asks
-/// (`nfsu2::part_anim`). Only the renderers (GPU caches) are written. True
+/// (`ob_assets::part_anim`). Only the renderers (GPU caches) are written. True
 /// when it drew. `drawn`: the frame's values between two ticks
 /// (`Game::frame_garage`), drawn in place of the tick's view, car place,
 /// wheel drops, part poses, camber, flares and particles; None: the tick's.
@@ -126,7 +126,7 @@ pub(crate) fn render_garage(
     size: (u32, u32),
     t: f32,
     display: Display,
-    opts: &nfsu2::render::RenderOptions,
+    opts: &ob_render::render::RenderOptions,
     samples: u32,
     post: Option<&mut PostFx>,
     drawn: Option<&crate::garage::snapshot::GarageDrawn>,
@@ -135,7 +135,7 @@ pub(crate) fn render_garage(
     let Some(g) = garage.as_mut().filter(|g| g.platform.name == request.platform) else { return false };
     // The drive's ticks (published when a shop or the crib opens over
     // free roam) are not this scene's: its effects step per draw.
-    let _drive_ticks = nfsu2::render::enh::tick_views::SetAside::new();
+    let _drive_ticks = ob_render::render::enh::tick_views::SetAside::new();
     let renderer = g.renderer.get_or_insert_with(|| WorldRenderer::new(gpu, &g.platform.world, format, opts));
     // Full Screen Anti-Aliasing: the game's back buffer is multisampled
     // (0x5B9B3B), so the front end's scene is too.
@@ -164,7 +164,7 @@ pub(crate) fn render_garage(
         // The garage scenes have no fog maps: 0x5CAAE0's constants from
         // 0x614310's output 0x89E850 as the last game session left it (the
         // zero struct only before any, `Fog::frontend`).
-        fog: Some(nfsu2::fog::Fog::frontend()),
+        fog: Some(ob_assets::fog::Fog::frontend()),
         time: t,
         road_reflections: true,
         road_reflection_plane: None,
@@ -230,7 +230,7 @@ fn garage_load<'a>(
     garage: &'a mut Option<GarageScene>,
 ) -> Option<&'a mut GarageScene> {
     if garage.as_ref().is_none_or(|g| g.platform.name != request.platform) {
-        let _t = nfsu2::prof::span("garage: platform");
+        let _t = ob_core::prof::span("garage: platform");
         *garage = garage_platform(root, &request.platform).map(GarageScene::new);
     }
     garage.as_mut()
@@ -276,7 +276,7 @@ fn garage_take_built(g: &mut GarageScene, request: &GarageRequest, display: Disp
     // one too, as a step on the way), then the latest change started.
     if g.car_job.as_ref().is_some_and(|j| j.handle.is_finished()) {
         let job = g.car_job.take().unwrap();
-        let _t = nfsu2::prof::span("garage: car swap");
+        let _t = ob_core::prof::span("garage: car swap");
         let old = match job.handle.join().ok().flatten() {
             Some((car, r)) => {
                 let old_perf = std::mem::replace(&mut g.car_perf, job.key.2);
@@ -329,7 +329,7 @@ fn garage_car_change(
     g: &mut GarageScene,
     request: &GarageRequest,
     root: &std::path::Path,
-    packages: &[nfsu2::performance::Package],
+    packages: &[ob_assets::performance::Package],
     gpu: Option<(&Gpu, wgpu::TextureFormat)>,
     asynchronous: bool,
     env_rate: u8,
@@ -365,7 +365,7 @@ fn garage_car_change(
                     k.0 == *name && k.1 == request.installed && k.2 == request.perf && *rate == env_rate
                 }) =>
         {
-            let _t = nfsu2::prof::span("garage: car swap (built ahead)");
+            let _t = ob_core::prof::span("garage: car swap (built ahead)");
             let at = g
                 .ready
                 .iter()
@@ -426,7 +426,7 @@ fn garage_car_change(
                 || g.car_perf != request.perf)
                 && !g.car_failed.remembers(&(name.clone(), request.installed.clone(), request.perf.clone())) =>
         {
-            let _t = nfsu2::prof::span("garage: car");
+            let _t = ob_core::prof::span("garage: car");
             g.car_job = None;
             let perf = &request.perf;
             // NFSU2_PREVIEW_LOG (a test aid, the maintainer's preview_xtest.sh): the
@@ -462,7 +462,7 @@ fn garage_car_hold(
     request: &GarageRequest,
     key: GarageCarKey,
     root: &std::path::Path,
-    packages: &[nfsu2::performance::Package],
+    packages: &[ob_assets::performance::Package],
     gpu: Option<(&Gpu, wgpu::TextureFormat)>,
     asynchronous: bool,
     env_rate: u8,
@@ -512,7 +512,7 @@ fn garage_car_swap_in(
     renderer: Option<CarRenderer>,
     env_rate: u8,
 ) {
-    let _t = nfsu2::prof::span("garage: car swap (turn)");
+    let _t = ob_core::prof::span("garage: car swap (turn)");
     if let Some(o) = g.outgoing.take() {
         keep_built(g, o.key, o.car, o.renderer, env_rate);
     }
@@ -524,8 +524,8 @@ fn garage_car_swap_in(
     let Some((n, installed, old, old_r)) = g.car.replace((key.0, key.1, car, renderer)) else { return };
     let old_key = (n, installed, old_perf);
     if request.view.at(request.now).outgoing().is_some() {
-        let poses = poses.unwrap_or_else(|| nfsu2::part_anim::Channels::default().poses(old.animations.as_ref(), request.now));
-        let camber = nfsu2::car::camber_angle(&|id| old_key.2.contains(&id));
+        let poses = poses.unwrap_or_else(|| ob_assets::part_anim::Channels::default().poses(old.animations.as_ref(), request.now));
+        let camber = ob_assets::car::camber_angle(&|id| old_key.2.contains(&id));
         g.outgoing = Some(OutgoingCar { key: old_key, car: old, renderer: old_r, corner, drops, poses, camber });
     } else {
         keep_built(g, old_key, old, old_r, env_rate);
@@ -551,7 +551,7 @@ fn garage_outgoing_animate(
     root: &std::path::Path,
     caches: &Caches,
     f: &GarageFrame,
-    garage_view: &nfsu2::garage::View,
+    garage_view: &ob_sim::garage::View,
 ) -> Option<CarDraw> {
     let GarageFrame { gpu, format, display, t, .. } = *f;
     let table = garage_view.outgoing()?;
@@ -562,7 +562,7 @@ fn garage_outgoing_animate(
     let renderer = o.renderer.get_or_insert_with(|| garage_car_renderer(gpu, car, format, display.env_rate, envmap));
     renderer.prepare_reflection(gpu);
     let steer = garage_view.steer.to_radians();
-    let wheels: [nfsu2::car::WheelPose; 4] = std::array::from_fn(|i| nfsu2::car::WheelPose {
+    let wheels: [ob_assets::car::WheelPose; 4] = std::array::from_fn(|i| ob_assets::car::WheelPose {
         steer: if i < 2 { steer } else { 0.0 },
         lift: -o.drops[i],
         tilt: o.camber,
@@ -579,8 +579,8 @@ fn garage_outgoing_animate(
 /// trunk's open fractions.
 struct CarDraw {
     world: glam::Mat4,
-    wheels: [nfsu2::car::WheelPose; 4],
-    rig: [nfsu2::render::lighting::RigLight; 3],
+    wheels: [ob_assets::car::WheelPose; 4],
+    rig: [ob_render::render::lighting::RigLight; 3],
     open_fraction: [Option<f32>; 2],
 }
 
@@ -610,7 +610,7 @@ fn garage_prefetch(
     g: &mut GarageScene,
     request: &GarageRequest,
     root: &std::path::Path,
-    packages: &[nfsu2::performance::Package],
+    packages: &[ob_assets::performance::Package],
     gpu: Option<(&Gpu, wgpu::TextureFormat)>,
     asynchronous: bool,
     env_rate: u8,
@@ -664,7 +664,7 @@ fn garage_prefetch(
 /// doors asked as the request says and their poses settled at the
 /// request's time (`Channels::poses` settles an open or shut channel, as
 /// the game's draw does every frame); what `garage_car_animate` draws.
-fn garage_car_tick(g: &mut GarageScene, request: &GarageRequest, table: &nfsu2::garage::Turntable) {
+fn garage_car_tick(g: &mut GarageScene, request: &GarageRequest, table: &ob_sim::garage::Turntable) {
     let GarageScene { car, hydro, hydro_sounds, channels, applied, car_world, car_poses, .. } = g;
     *car_world = None;
     *car_poses = None;
@@ -685,9 +685,9 @@ fn garage_car_animate(
     root: &std::path::Path,
     caches: &Caches,
     f: &GarageFrame,
-    garage_view: &nfsu2::garage::View,
+    garage_view: &ob_sim::garage::View,
     drawn: Option<&crate::garage::snapshot::GarageDrawn>,
-) -> (Option<(glam::Mat4, [nfsu2::car::WheelPose; 4], [nfsu2::render::lighting::RigLight; 3])>, [Option<f32>; 2]) {
+) -> (Option<(glam::Mat4, [ob_assets::car::WheelPose; 4], [ob_render::render::lighting::RigLight; 3])>, [Option<f32>; 2]) {
     let GarageFrame { gpu, format, display, t, .. } = *f;
     // The FE car's pose and lighting, for the floor reflection and the
     // main view.
@@ -699,7 +699,7 @@ fn garage_car_animate(
     };
     if let (Some((_, _, car, car_renderer)), Some(world), Some(poses), Some(drops)) = (g.car.as_mut(), world, poses, drops) {
         let car_renderer = car_renderer.get_or_insert_with(|| {
-            let _t = nfsu2::prof::span("garage: car renderer");
+            let _t = ob_core::prof::span("garage: car renderer");
             garage_car_renderer(gpu, car, format, display.env_rate, g.platform.envmap.as_deref())
         });
         car_renderer.prepare_reflection(gpu);
@@ -709,7 +709,7 @@ fn garage_car_animate(
         let steer = garage_view.steer.to_radians();
         // The front rims' x-turn (camber, `Car::camber`); the brakes' is
         // set per draw below (0x620AF0 turns their frames in place).
-        let wheels: [nfsu2::car::WheelPose; 4] = std::array::from_fn(|i| nfsu2::car::WheelPose {
+        let wheels: [ob_assets::car::WheelPose; 4] = std::array::from_fn(|i| ob_assets::car::WheelPose {
             steer: if i < 2 { steer } else { 0.0 },
             lift: -drops[i],
             tilt: camber,
@@ -731,10 +731,10 @@ fn garage_car_animate(
 /// time (at most 10 s of it at once), their sounds queued (played by the
 /// next tick's input phase). Called from `garage_car_tick` (on the tick).
 fn garage_hydraulics_update<'a>(
-    hydro: &'a mut Option<(nfsu2::hydraulics::Garage, f32)>,
+    hydro: &'a mut Option<(ob_sim::hydraulics::Garage, f32)>,
     hydro_sounds: &mut Vec<u8>,
     request: &GarageRequest,
-) -> &'a nfsu2::hydraulics::Garage {
+) -> &'a ob_sim::hydraulics::Garage {
     let (level, lowering) = request.hydraulics;
     let (hy, last) =
         hydro.get_or_insert_with(|| (Default::default(), request.now - (request.now - request.asked).clamp(0.0, 10.0)));
@@ -760,14 +760,14 @@ fn garage_hydraulics_update<'a>(
 /// menu's request, 0x434190 at the draw): the channels asked to open or
 /// shut as the request says. Called from `garage_car_tick`.
 fn part_anim_update(
-    channels: &mut nfsu2::part_anim::Channels,
+    channels: &mut ob_assets::part_anim::Channels,
     applied: &mut [bool; 4],
     car: &Car,
     request: &GarageRequest,
 ) {
     for c in 0..4 {
         if request.open[c] != applied[c] {
-            if request.open[c] || channels.state(c) != nfsu2::part_anim::State::Shut {
+            if request.open[c] || channels.state(c) != ob_assets::part_anim::State::Shut {
                 channels.request(car.animations.as_ref(), &car.part_styles, c, request.open[c], 1.0, request.asked);
             }
             applied[c] = request.open[c];
@@ -784,7 +784,7 @@ fn garage_draw_car(
     f: &GarageFrame,
     encoder: &mut wgpu::CommandEncoder,
     params: &FrameParams,
-    car_draw: Option<(glam::Mat4, [nfsu2::car::WheelPose; 4], [nfsu2::render::lighting::RigLight; 3])>,
+    car_draw: Option<(glam::Mat4, [ob_assets::car::WheelPose; 4], [ob_render::render::lighting::RigLight; 3])>,
     open_fraction: [Option<f32>; 2],
     outgoing: Option<CarDraw>,
     post: Option<&mut PostFx>,
@@ -808,12 +808,12 @@ fn garage_draw_car(
     // the original's main menu shows them at 1× the camber in the floor
     // reflection and 2× in the car view (apitrace: 3.5° and 7.0°).
     let draws = std::cell::Cell::new(0u32);
-    let brakes_turned = |wheels: &[nfsu2::car::WheelPose; 4], n: u32| {
-        wheels.map(|w| nfsu2::car::WheelPose { brake_tilt: w.tilt * n as f32, ..w })
+    let brakes_turned = |wheels: &[ob_assets::car::WheelPose; 4], n: u32| {
+        wheels.map(|w| ob_assets::car::WheelPose { brake_tilt: w.tilt * n as f32, ..w })
     };
     renderer.render_with_reflection(gpu, encoder, view, depth, size, params, &mut |encoder, color, depth| {
         if let (Some(cr), Some((world, wheels, rig))) = (car_renderer, car_draw.as_ref()) {
-            let mirrored = nfsu2::garage::reflected_car_world(*world);
+            let mirrored = ob_sim::garage::reflected_car_world(*world);
             draws.set(draws.get() + 1);
             let wheels = &brakes_turned(wheels, draws.get());
             cr.render_reflection(
@@ -833,7 +833,7 @@ fn garage_draw_car(
             gpu.queue.submit([done.finish()]);
         }
         if let Some((_, cr, d)) = out_car {
-            let mirrored = nfsu2::garage::reflected_car_world(d.world);
+            let mirrored = ob_sim::garage::reflected_car_world(d.world);
             out_draws.set(out_draws.get() + 1);
             let wheels = &brakes_turned(&d.wheels, out_draws.get());
             cr.render_reflection(
@@ -870,12 +870,12 @@ fn garage_draw_car(
             opts,
         );
         let positions = car.car_type.wheels.map(|w| w.position);
-        if let (true, Some(s)) = (display.shadows, nfsu2::shadow::car_shadow(d.world, car.shadow_box, positions, None)) {
+        if let (true, Some(s)) = (display.shadows, ob_assets::shadow::car_shadow(d.world, car.shadow_box, positions, None)) {
             shadows.extend(car_shadow_passes(
                 gpu,
                 renderer,
                 car,
-                s.toward_eye(camera.position, d.world.w_axis.truncate(), nfsu2::shadow::shadow_pull(None)),
+                s.toward_eye(camera.position, d.world.w_axis.truncate(), ob_assets::shadow::shadow_pull(None)),
                 "SHADOWFE",
                 t,
                 opts,
@@ -903,14 +903,14 @@ fn garage_draw_car(
         // disc tops (0.159 m), as the game's would.
         let wheels = car.car_type.wheels.map(|w| w.position);
         // g_CarShadowEnable (0x616D40).
-        if let (true, Some(s)) = (display.shadows, nfsu2::shadow::car_shadow(world, car.shadow_box, wheels, None)) {
+        if let (true, Some(s)) = (display.shadows, ob_assets::shadow::car_shadow(world, car.shadow_box, wheels, None)) {
             // The neon's clock in the front end: 0x8651A8 × 0.00025, here
             // the garage's time.
             shadows.extend(car_shadow_passes(
                 gpu,
                 renderer,
                 car,
-                s.toward_eye(camera.position, world.w_axis.truncate(), nfsu2::shadow::shadow_pull(None)),
+                s.toward_eye(camera.position, world.w_axis.truncate(), ob_assets::shadow::shadow_pull(None)),
                 "SHADOWFE",
                 t,
                 opts,
@@ -923,17 +923,17 @@ fn garage_draw_car(
         }
         // Depth of field (docs/notes/graphics/motionblur-dof.md): Cinematic depth of field on the
         // garage's turntable, the car in focus, before its glows.
-        if let Some(post) = post.filter(|_| nfsu2::render::blur_dof::dof_on(opts)) {
+        if let Some(post) = post.filter(|_| ob_render::render::blur_dof::dof_on(opts)) {
             let wheels = std::array::from_fn(|i| {
                 (car.car_type.wheels[i].position, car.car_type.wheels[i].radius, car.car_type.wheels[i].width * 0.5)
             });
-            let b = nfsu2::render::temporal::Car::new(0, world, car.shadow_box, wheels);
-            let focus = nfsu2::render::blur_dof::focus_band(camera.position, world, b.lo, b.hi);
+            let b = ob_render::render::temporal::Car::new(0, world, car.shadow_box, wheels);
+            let focus = ob_render::render::blur_dof::focus_band(camera.position, world, b.lo, b.hi);
             let post = post.stage();
             let format = post.scene_format();
-            let frame = nfsu2::render::blur_dof::DofFrame { camera, aspect, reversed: opts.reversed_z, focus };
+            let frame = ob_render::render::blur_dof::DofFrame { camera, aspect, reversed: opts.reversed_z, focus };
             post.blur_dof
-                .get_or_insert_with(|| nfsu2::render::blur_dof::BlurDof::new(gpu))
+                .get_or_insert_with(|| ob_render::render::blur_dof::BlurDof::new(gpu))
                 .dof(gpu, encoder, view, depth, samples, size, format, &frame);
         }
         // The neon tubes (0x61ACA0 → 0x615A20 → 0x60D800): in the front
@@ -951,16 +951,16 @@ fn garage_draw_car(
         // **Inferred**: drawn with the neon into the scene.
         if headlights {
             let axes = CameraAxes::look(camera.forward(), camera.up);
-            let view = nfsu2::glow::View {
+            let view = ob_assets::glow::View {
                 eye: camera.position,
                 right: axes.right,
                 down: axes.down,
                 forward: axes.forward,
                 view_projection: camera.view_projection(aspect),
-                scale: nfsu2::render::cull_scale(camera.game_fov.unwrap_or(camera.fov_y)),
+                scale: ob_render::render::cull_scale(camera.game_fov.unwrap_or(camera.fov_y)),
                 front_end: true,
             };
-            nfsu2::glow::car_sprites(&view, &car.light_flares, world, car.headlight_pool_color, false, &mut quads);
+            ob_assets::glow::car_sprites(&view, &car.light_flares, world, car.headlight_pool_color, false, &mut quads);
         }
     }
     // No shown car (an empty slot coming in): the outgoing car's shadow
@@ -981,14 +981,14 @@ fn garage_particles(
     f: &GarageFrame,
     encoder: &mut wgpu::CommandEncoder,
     drawn: Option<&crate::garage::snapshot::GarageDrawn>,
-    opts: &nfsu2::render::RenderOptions,
+    opts: &ob_render::render::RenderOptions,
 ) {
     let GarageFrame { gpu, view, depth, camera, .. } = *f;
     let renderer = g.renderer.as_mut().expect("the platform's renderer");
     let library = &g.platform.world.emitters;
     let Some(fx) = g.fx.as_ref() else { return };
     let axes = CameraAxes::look(camera.forward(), camera.up);
-    let pixels_per_metre = nfsu2::render::cull_scale(camera.game_fov.unwrap_or(camera.fov_y));
+    let pixels_per_metre = ob_render::render::cull_scale(camera.game_fov.unwrap_or(camera.fov_y));
     let quads = match drawn {
         Some(d) => fx.0.quads_scaled_where(&d.particles, &d.scale, library, camera.position, axes.right, -axes.down, axes.forward, pixels_per_metre, |_| true),
         None => fx.0.quads(library, camera.position, axes.right, -axes.down, axes.forward, pixels_per_metre),
@@ -1007,16 +1007,16 @@ fn garage_particles_update(g: &mut GarageScene, request: &GarageRequest, camera:
     {
         let library = &g.platform.world.emitters;
         let fx = g.fx.get_or_insert_with(|| {
-            let mut rng = nfsu2::particles::Rng(0x1234_5679);
+            let mut rng = ob_assets::particles::Rng(0x1234_5679);
             let mut placed = Vec::new();
             for p in g.platform.world.placed_emitters.iter().filter(|p| p.state <= 1 && p.switch == 0) {
                 let Some(d) = library.by_hash(p.description) else { continue };
-                let mut e = nfsu2::particles::Emitter::new(d, p.transform, (rng.next() * 4.0e9) as u32);
+                let mut e = ob_assets::particles::Emitter::new(d, p.transform, (rng.next() * 4.0e9) as u32);
                 e.on = p.state == 1;
                 e.start(library);
                 placed.push(e);
             }
-            (nfsu2::particles::System::default(), placed, request.now - (request.now - request.asked).clamp(0.0, 10.0))
+            (ob_assets::particles::System::default(), placed, request.now - (request.now - request.asked).clamp(0.0, 10.0))
         });
         fx.0.views = vec![camera.position];
         let mut left = (request.now - fx.2).clamp(0.0, 10.0);
@@ -1030,7 +1030,7 @@ fn garage_particles_update(g: &mut GarageScene, request: &GarageRequest, camera:
         while left > 0.0 {
             let dt = left.min(if purge.is_some() { 1.0 / 120.0 } else { 1.0 / 30.0 });
             if let Some((p, world)) = purge.as_ref() {
-                let mut rng = nfsu2::particles::Rng(0x1234_5679 ^ (fx.0.particles.len() as u32));
+                let mut rng = ob_assets::particles::Rng(0x1234_5679 ^ (fx.0.particles.len() as u32));
                 g.purge.burst(&mut fx.0, library, p, *world, Vec3::ZERO, 0, &mut rng);
             }
             for e in &mut fx.1 {

@@ -57,9 +57,9 @@ impl Game {
             MenuKind::PauseOptions(_) => {
                 let label = |h: u32| self.game_data.assets.strings.get(h).unwrap_or("").to_string();
                 let texts = vec![
-                    (nfsu2::formats::hash::fe_hash("Header_text"), label(0x1D7B_B6C9)),
-                    (nfsu2::formats::hash::fe_hash("Back_button"), label(0x933D_D695)),
-                    (nfsu2::formats::hash::fe_hash("Select_button"), label(0x8202_C364)),
+                    (ob_formats::formats::hash::fe_hash("Header_text"), label(0x1D7B_B6C9)),
+                    (ob_formats::formats::hash::fe_hash("Back_button"), label(0x933D_D695)),
+                    (ob_formats::formats::hash::fe_hash("Select_button"), label(0x8202_C364)),
                 ];
                 let mut m = IconMenu::new(kind.package(), None, screens::PAUSE_OPTIONS_MENU.to_vec(), now);
                 m.extra = vec![texts; screens::PAUSE_OPTIONS_MENU.len()];

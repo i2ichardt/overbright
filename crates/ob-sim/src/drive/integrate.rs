@@ -125,7 +125,7 @@ impl CarState {
     /// rear share: under 0.2 the rear, over 0.8 the front) then spin with
     /// it: forward · its velocity / radius, 0 under 0.03 m/s. Returns the
     /// new centre of mass.
-    pub(super) fn hold_spring(&mut self, h: &Handling, table: &[crate::car::Wheel; 4], com: Vec3, rows: Mat3, sub: f32) -> Vec3 {
+    pub(super) fn hold_spring(&mut self, h: &Handling, table: &[ob_assets::car::Wheel; 4], com: Vec3, rows: Mat3, sub: f32) -> Vec3 {
         let Some(hold) = self.hold.as_mut() else { return com };
         let push = if hold.last_force.dot(self.velocity) > 0.0 { hold.last_force } else { Vec3::ZERO };
         let f = push + (hold.target - hold.point) * 150.0 + hold.velocity * -15.0;

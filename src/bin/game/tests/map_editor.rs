@@ -32,10 +32,10 @@ fn the_free_camera_flies_and_puts_the_car_down() {
     use crate::enh::free_camera::{FOV_RANGE, SPEED_START};
     let mut game = free_roam("FREE_CAMERA_TEST");
     // Without --editor, F8 does nothing.
-    nfsu2::tools::map::set_editor_enabled(false);
+    ob_assets::tools::map::set_editor_enabled(false);
     press(&mut game, KeyCode::F8);
     assert!(game.free_camera.is_none() && matches!(game.mode, Mode::Explore));
-    nfsu2::tools::map::set_editor_enabled(true);
+    ob_assets::tools::map::set_editor_enabled(true);
     // Ctrl+F8 stays the support file's key.
     game.platform.keys.insert(KeyCode::ControlLeft);
     press(&mut game, KeyCode::F8);
@@ -75,7 +75,7 @@ fn the_free_camera_flies_and_puts_the_car_down() {
         press(&mut game, code);
     }
     assert!(game.free_camera.is_some());
-    assert!(!nfsu2::tools::map::store::maps_dir().join("my-map").exists(), "nothing saved");
+    assert!(!ob_map::tools::map::store::maps_dir().join("my-map").exists(), "nothing saved");
     // Esc: back to driving.
     press(&mut game, KeyCode::Escape);
     assert!(game.free_camera.is_none() && matches!(game.mode, Mode::Explore));
@@ -83,7 +83,7 @@ fn the_free_camera_flies_and_puts_the_car_down() {
     press(&mut game, KeyCode::F8);
     let fc = game.free_camera.as_mut().unwrap();
     let aim_at = car + Vec3::new(30.0, 0.0, 0.0);
-    fc.camera = nfsu2::render::Camera::looking_at(aim_at + Vec3::new(-6.0, 0.0, 6.0), aim_at);
+    fc.camera = ob_render::render::Camera::looking_at(aim_at + Vec3::new(-6.0, 0.0, 6.0), aim_at);
     let expect = {
         let d = game.sim.drive.as_ref().unwrap();
         crate::enh::free_camera::aim(&game.free_camera.as_ref().unwrap().camera, &d.world)
@@ -93,7 +93,7 @@ fn the_free_camera_flies_and_puts_the_car_down() {
     let now = game.sim.drive.as_ref().unwrap().state.position;
     assert!(now.truncate().distance(expect.truncate()) < 1.5, "{now} vs {expect}");
     assert!(now.truncate().distance(car.truncate()) > 20.0, "{car} -> {now}");
-    nfsu2::tools::map::set_editor_enabled(false);
+    ob_assets::tools::map::set_editor_enabled(false);
 }
 
 #[test]
@@ -112,7 +112,7 @@ fn a_custom_race_runs_its_own_route() {
     let number = event.races.first().map_or(event.track, |r| r.0);
     let track = game.game_data.career.tracks[&number].clone();
     let native = career::load_route(&game.game_data.root, &track, false).unwrap();
-    let mut race = nfsu2::tools::map::CustomRace::new("short", number, nfsu2::tools::map::RaceKind::Sprint);
+    let mut race = ob_map::tools::map::format::CustomRace::new("short", number, ob_map::tools::map::format::RaceKind::Sprint);
     race.checkpoints = native.checkpoints[..3].to_vec();
     game.sim.map_race = Some(race.clone());
     game.start_race(event.index, true, false).unwrap();

@@ -1,7 +1,7 @@
 //! #305: a controller reaches what the keyboard reaches in driving scenes.
 
 use super::*;
-use nfsu2::pad::host::Btn;
+use ob_sim::pad::host::Btn;
 
 fn pad_game() -> Game {
     crate::tests::testkit::game();
@@ -10,7 +10,7 @@ fn pad_game() -> Game {
     let mut profile = Profile::new("PADNAV");
     profile.skip_intro(&game.game_data.career, &game.game_data.root, "PEUGOT", &mut game.rng);
     game.profile = Some(profile);
-    game.platform.pads = nfsu2::pad::host::Host::scripted("0 connect 1 045e 0b12\n");
+    game.platform.pads = ob_sim::pad::host::Host::scripted("0 connect 1 045e 0b12\n");
     game.advance_for(1.0 / 60.0).unwrap();
     assert_eq!(game.platform.pads.devices.len(), 1);
     game
@@ -28,7 +28,7 @@ fn tick(game: &mut Game) {
 fn pad_engage_skips_the_race_start_scene() {
     let frame_after = |press: bool| {
         let mut game = pad_game();
-        game.rng = nfsu2::opponents::GameRng(4);
+        game.rng = ob_core::game_rng::GameRng(4);
         let event = game
             .game_data
             .career

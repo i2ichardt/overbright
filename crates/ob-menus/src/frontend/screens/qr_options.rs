@@ -2,7 +2,8 @@ use crate::frontend::fe_ids;
 use crate::frontend::career::CareerData;
 use crate::frontend::options::{Row, draw_rows};
 use crate::frontend::quick_race::race_setup::*;
-use crate::frontend::screens::{Key, QrMode};
+use crate::frontend::screens::QrMode;
+use ob_core::input::Key;
 use crate::frontend::{Assets, Quad, ScreenState, layout};
 
 /// What a key on UI_QRModeOptions asks of the game.

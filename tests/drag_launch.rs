@@ -4,14 +4,14 @@
 mod common;
 
 use glam::Vec3;
-use nfsu2::car::Car;
-use nfsu2::drive::{AiControls, CarField, CarState, Input, Racer, step_cars};
+use ob_assets::car::Car;
+use ob_sim::drive::{AiControls, CarField, CarState, Input, Racer, step_cars};
 
 fn skyline() -> Car {
     let root = common::game_root();
-    let career = nfsu2::formats::jdlz::decompress(&std::fs::read(root.join("GLOBAL/GlobalB.lzc")).expect("reading GLOBAL/GlobalB.lzc")).expect("decompressing GlobalB.lzc");
-    let group = nfsu2::formats::bundle::chunks(&career, 0).find(|c| c.id == 0x8003_4A10).expect("career chunk 0x34A10");
-    let packages = nfsu2::performance::parse(group.child(0x34A15).expect("performance packages (0x34A15)").body);
+    let career = ob_formats::formats::jdlz::decompress(&std::fs::read(root.join("GLOBAL/GlobalB.lzc")).expect("reading GLOBAL/GlobalB.lzc")).expect("decompressing GlobalB.lzc");
+    let group = ob_formats::formats::bundle::chunks(&career, 0).find(|c| c.id == 0x8003_4A10).expect("career chunk 0x34A10");
+    let packages = ob_assets::performance::parse(group.child(0x34A15).expect("performance packages (0x34A15)").body);
     Car::load_physics(&root, "SKYLINE", &packages, &|_| false, None).expect("loading the SKYLINE")
 }
 
@@ -19,13 +19,13 @@ fn ai(gas: f32, brake: f32, gear: i32) -> Input {
     Input::Ai(AiControls { steer_degrees: 0.0, gas, brake, handbrake: 0.0, gear, nitrous: false, mover_held: false })
 }
 
-fn frame(car: &Car, state: &mut CarState, world: &nfsu2::world::World, input: Input) {
+fn frame(car: &Car, state: &mut CarState, world: &ob_assets::world::World, input: Input) {
     step_cars(&mut [Racer { car, state, input }], &mut CarField::default(), world, 1.0 / 60.0);
 }
 
-fn start(car: &Car) -> (CarState, nfsu2::world::World) {
+fn start(car: &Car) -> (CarState, ob_assets::world::World) {
     let w = car.car_type.wheels[0];
-    (CarState::new(Vec3::new(-900.0, 0.0, w.radius - w.position.z), 0.0), nfsu2::world::World::flat(2000.0))
+    (CarState::new(Vec3::new(-900.0, 0.0, w.radius - w.position.z), 0.0), ob_assets::world::World::flat(2000.0))
 }
 
 /// A car braked to a stop has its front wheels locked (0x59D410); the
@@ -71,7 +71,7 @@ fn the_frame_that_engages_first_gear_still_holds_the_car() {
         let before = state.drivetrain.as_ref().unwrap().gear;
         frame(&car, &mut state, &world, ai(1.0, 0.0, 2));
         let after = state.drivetrain.as_ref().unwrap().gear;
-        if before == nfsu2::handling::NEUTRAL && after == 2 {
+        if before == ob_assets::handling::NEUTRAL && after == 2 {
             engaged = Some(f);
             assert_eq!(state.velocity, Vec3::ZERO, "the engaging frame moved the car");
             assert!(state.wheels.iter().all(|w| w.spin == 0.0));

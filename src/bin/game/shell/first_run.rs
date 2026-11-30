@@ -11,7 +11,7 @@ use crate::*;
 /// folder. Runs before any thread is started.
 pub(crate) fn game_folder(command: &super::command::Command) -> Result<bool> {
     use super::command::Command;
-    use nfsu2::qol::setup;
+    use ob_assets::qol::setup;
     use std::io::IsTerminal;
     let report = |root: &std::path::Path, c: &setup::Check| {
         println!("game folder: {}", root.display());
@@ -50,11 +50,11 @@ pub(crate) fn game_folder(command: &super::command::Command) -> Result<bool> {
     match command {
         Command::SetRoot(dir) => {
             let dir = std::path::PathBuf::from(dir.as_ref().context("--set-root <game folder>")?);
-            let dir = nfsu2::platform::paths::absolute(&dir);
+            let dir = ob_core::platform::paths::absolute(&dir);
             let c = setup::check(&dir, true);
             report(&dir, &c);
             anyhow::ensure!(c.ok(), "{}", setup::help(Some(&dir), Some(&c)));
-            nfsu2::qol::setup::save_root(&dir)?;
+            ob_assets::qol::setup::save_root(&dir)?;
             println!("kept in {}", setup::saved_root_file().display());
             return Ok(false);
         }
@@ -62,12 +62,12 @@ pub(crate) fn game_folder(command: &super::command::Command) -> Result<bool> {
             let dir = dir
                 .as_ref()
                 .map(std::path::PathBuf::from)
-                .or_else(nfsu2::qol::setup::find)
+                .or_else(ob_assets::qol::setup::find)
                 .context(setup::help(None, None))?;
             let c = setup::check(&dir, true);
             report(&dir, &c);
             // SHA-256 of the key files and the edition verdict.
-            let fp = nfsu2::fingerprint::compute(&dir);
+            let fp = ob_core::fingerprint::compute(&dir);
             print!("{}", fp.report());
             // L1: the same plain-words summary as the launcher's check screen.
             println!("summary:");
@@ -78,7 +78,7 @@ pub(crate) fn game_folder(command: &super::command::Command) -> Result<bool> {
                     setup::Mark::Info => "note",
                     setup::Mark::Error => "ERROR",
                 };
-                println!("  {tag}: {}", nfsu2::qol::crash::scrub(&line));
+                println!("  {tag}: {}", ob_core::log_file::scrub(&line));
             }
             // Every movie and menu file the game will look for.
             println!("game files the game looks for:");
@@ -89,7 +89,7 @@ pub(crate) fn game_folder(command: &super::command::Command) -> Result<bool> {
         }
         _ => {}
     }
-    let mut root = nfsu2::qol::setup::find();
+    let mut root = ob_assets::qol::setup::find();
     // No terminal prompt on Windows (the attached console belongs to the shell).
     if root.is_none() && !cfg!(windows) && std::io::stdin().is_terminal() {
         print!("{}\nGame folder: ", setup::help(None, None));
@@ -98,7 +98,7 @@ pub(crate) fn game_folder(command: &super::command::Command) -> Result<bool> {
         std::io::stdin().read_line(&mut line)?;
         let dir = std::path::PathBuf::from(line.trim());
         if !line.trim().is_empty() && setup::check(&dir, false).ok() {
-            nfsu2::qol::setup::save_root(&dir)?;
+            ob_assets::qol::setup::save_root(&dir)?;
             println!("kept in {}", setup::saved_root_file().display());
         }
         root = Some(dir);
@@ -108,8 +108,8 @@ pub(crate) fn game_folder(command: &super::command::Command) -> Result<bool> {
     // else English; one the game folder lacks or the engine cannot show is
     // English. Fixed before any thread reads it.
     let language = setup::choose_language(&root, super::cli::LANGUAGE_ARG.get().map(String::as_str));
-    nfsu2::game_assets::set_text_language(&language);
-    nfsu2::frontend::format::set_separators(&language);
+    ob_assets::game_assets::set_text_language(&language);
+    ob_menus::frontend::format::set_separators(&language);
     log::info!("text language {language}");
     // Sizes on every start; the hashes too when the folder was found
     // rather than given (a first run).
@@ -133,7 +133,7 @@ pub(crate) fn game_folder(command: &super::command::Command) -> Result<bool> {
 /// `game --verify-cache [track …]`: the asset cache against a fresh parse
 /// of the game's files (every cached track, or those named).
 pub(crate) fn verify_cache(names: &[String]) -> Result<()> {
-    for line in nfsu2::cache::verify(nfsu2::BUILD_ID, &nfsu2::game_root(), names)? {
+    for line in ob_render::cache::verify(nfsu2::BUILD_ID, &ob_core::game_root(), names)? {
         println!("{line}");
     }
     Ok(())

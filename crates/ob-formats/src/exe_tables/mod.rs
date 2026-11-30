@@ -70,7 +70,7 @@ impl<T: std::fmt::Debug + ?Sized + 'static> std::fmt::Debug for Table<T> {
 #[inline]
 pub fn tables() -> &'static Tables {
     static TABLES: LazyLock<Tables> = LazyLock::new(|| {
-        let _t = crate::prof::span("exe_tables::build");
+        let _t = ob_core::prof::span("exe_tables::build");
         Tables::builtin()
     });
     &TABLES

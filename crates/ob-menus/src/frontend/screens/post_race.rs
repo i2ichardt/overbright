@@ -104,11 +104,11 @@ impl PostRaceResults {
                             if n == 1 {
                                 assets.strings.get(fe_ids::NO_LAP_TIME).unwrap_or("--:--.--").to_string()
                             } else {
-                                signed_time(crate::standings::ticks(*time - leader))
+                                signed_time(ob_sim::standings::ticks(*time - leader))
                             }
                         } else {
                             // FormatRaceTime 0x577250 flags 0 on the ticks.
-                            crate::frontend::hud::time_text(crate::standings::ticks(*time))
+                            crate::frontend::hud::time_text(ob_sim::standings::ticks(*time))
                         };
                         state.text.insert(field("TIME"), shown);
                     }

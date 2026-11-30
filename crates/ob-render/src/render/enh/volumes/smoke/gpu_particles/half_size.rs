@@ -9,7 +9,7 @@ pub(super) const HALF_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16F
 /// `NFSU2_SMOKE_FULL=1` (the full-size draw, as before).
 pub fn half_size_on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| !crate::env_set!("NFSU2_SMOKE_FULL"))
+    *ON.get_or_init(|| !ob_core::env_set!("NFSU2_SMOKE_FULL"))
 }
 
 #[repr(C)]

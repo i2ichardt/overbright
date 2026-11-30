@@ -130,12 +130,12 @@ use anyhow::{Context, Result};
 use glam::{Mat4, Vec3};
 use wgpu::util::DeviceExt;
 
-use crate::fog::Fog;
+use ob_assets::fog::Fog;
 use crate::sky::{SKY_TABLE, SkyFrame};
-use crate::formats::hash::bin_hash;
-use crate::formats::solid::{MESH_FLAG_REFLECTIVE, Vertex};
-use crate::formats::texture::{Blend, PixelFormat, Scroll, Texture};
-use crate::world::World;
+use ob_formats::formats::hash::bin_hash;
+use ob_formats::formats::solid::{MESH_FLAG_REFLECTIVE, Vertex};
+use ob_formats::formats::texture::{Blend, PixelFormat, Scroll, Texture};
+use ob_assets::world::World;
 
 pub use camera::Camera;
 

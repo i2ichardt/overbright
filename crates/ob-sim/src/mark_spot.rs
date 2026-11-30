@@ -8,11 +8,10 @@
 
 use std::path::{Path, PathBuf};
 
-pub use crate::extras::MARK_KEYS as KEYS;
 
 /// Where the reports go: `platform::dirs::marks()` (`<data home>/overbright/marks/`).
 pub fn dir() -> PathBuf {
-    crate::platform::dirs::marks()
+    ob_core::platform::dirs::marks()
 }
 
 /// The camera: eye, a point 10 m ahead, the vertical FOV and the game
@@ -104,7 +103,7 @@ fn q(s: &str) -> String {
 /// as `~`).
 fn q_path(p: &Path) -> String {
     let mut s = p.to_string_lossy().into_owned();
-    for (h, token) in crate::platform::dirs::home_tokens(&|name| std::env::var(name).ok()) {
+    for (h, token) in ob_core::platform::dirs::home_tokens(&|name| std::env::var(name).ok()) {
         if let Some(rest) = s.strip_prefix(h.as_str()) {
             s = format!("{token}{rest}");
             break;
@@ -206,7 +205,7 @@ impl Spot {
         s += &format!("performance with these settings (the bench's own free-roam route, not this spot):\n  NFSU2_BENCH_CAR={car} {detail}NFSU2_BENCH_ENH={} game --bench explore 600\n", q(&shot_enh(&self.options)));
         s += "\noptions.txt:\n";
         s += &self.options;
-        crate::qol::crash::scrub(&s)
+        ob_core::log_file::scrub(&s)
     }
 }
 
@@ -215,7 +214,7 @@ impl Spot {
 pub fn write(spot: &Spot) -> std::io::Result<PathBuf> {
     let d = dir();
     std::fs::create_dir_all(&d)?;
-    let now = crate::qol::saves::timestamp(std::time::SystemTime::now());
+    let now = ob_core::log_file::timestamp(std::time::SystemTime::now());
     // A free name: two marks in one second get -2, -3 ….
     let mut stem = format!("mark-{now}");
     let mut n = 2;
@@ -231,7 +230,7 @@ pub fn write(spot: &Spot) -> std::io::Result<PathBuf> {
         None => None,
     };
     let path = d.join(format!("{stem}.txt"));
-    crate::qol::saves::write_atomic(&path, spot.report(&stem, save.as_deref(), &now).as_bytes(), false)?;
+    ob_core::platform::fs::write_atomic(&path, spot.report(&stem, save.as_deref(), &now).as_bytes(), false)?;
     Ok(path)
 }
 
@@ -305,7 +304,7 @@ mod tests {
         let fresh = std::env::temp_dir().join(format!("nfsu2-mark-{}-{:?}", std::process::id(), std::thread::current().id()));
         let _ = std::fs::remove_dir_all(&fresh);
         std::fs::create_dir_all(&fresh).unwrap();
-        crate::platform::dirs::set_thread_data_home(fresh);
+        ob_core::platform::dirs::set_thread_data_home(fresh);
         let mut s = spot();
         s.profile_save = Some(b"SAVE".to_vec());
         let a = write(&s).unwrap();

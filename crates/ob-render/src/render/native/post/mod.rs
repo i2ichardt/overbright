@@ -138,10 +138,10 @@ pub struct PostFx {
 #[derive(Default)]
 pub struct RainFrame {
     /// The tint pass's multiplier (0x5C7870 with slot 2), see
-    /// [`crate::weather::tint_multiplier`].
+    /// [`ob_sim::weather::tint_multiplier`].
     pub tint: Option<[f32; 3]>,
     /// The lens drops (0x5C7AC0).
-    pub drops: Vec<crate::weather::LensDrop>,
+    pub drops: Vec<ob_sim::weather::LensDrop>,
 }
 
 impl PostFx {
@@ -360,7 +360,7 @@ impl PostFx {
     #[allow(clippy::too_many_arguments)]
     /// The rain for the next [`PostFx::apply`] (taken by it); RAINDROPPC
     /// for the lens drops.
-    pub fn set_rain(&mut self, gpu: &Gpu, rain: RainFrame, raindrop: Option<&crate::formats::texture::Texture>) {
+    pub fn set_rain(&mut self, gpu: &Gpu, rain: RainFrame, raindrop: Option<&ob_formats::formats::texture::Texture>) {
         if !rain.drops.is_empty()
             && let Some(t) = raindrop
         {
@@ -1430,7 +1430,7 @@ mod tests {
         let mut post = PostFx::new(&gpu, wgpu::TextureFormat::Rgba8Unorm);
         let out = texture(&gpu, "out", (64, 48), wgpu::TextureFormat::Rgba8Unorm).create_view(&Default::default());
         for (hdr, samples, alpha_zero) in [(2u8, 1u32, false), (1, 4, true), (2, 4, false), (0, 1, false)] {
-            crate::qol::Enhancements { hdr_post: hdr, ..Default::default() }.apply();
+            ob_settings::qol::Enhancements { hdr_post: hdr, ..Default::default() }.apply();
             let opts = crate::render::RenderOptions::in_force();
             let scope = gpu.device.push_error_scope(wgpu::ErrorFilter::Validation);
             post.scene_view(&gpu, (64, 48), &opts);
@@ -1439,7 +1439,7 @@ mod tests {
             post.motion_blur(
                 &gpu,
                 &mut encoder,
-                crate::motion_blur::Blur { shift: [0.01, 0.0, 0.01, 0.0], factor: 128 },
+                ob_assets::motion_blur::Blur { shift: [0.01, 0.0, 0.01, 0.0], factor: 128 },
             );
             post.apply(
                 &gpu,
@@ -1455,7 +1455,7 @@ mod tests {
             gpu.queue.submit([encoder.finish()]);
             let error = pollster::block_on(scope.pop());
             assert!(error.is_none(), "hdr {hdr} samples {samples}: {error:?}");
-            let want = if hdr != 0 && crate::qol::hdr_active() {
+            let want = if hdr != 0 && ob_settings::qol::hdr_active() {
                 crate::render::HDR_FORMAT
             } else {
                 wgpu::TextureFormat::Rgba8Unorm
@@ -1463,10 +1463,10 @@ mod tests {
             assert_eq!(post.scene_format(), want);
             assert_eq!(
                 post.targets.as_ref().unwrap().streak.format(),
-                if hdr != 0 && crate::qol::hdr_active() { want } else { INTERMEDIATE }
+                if hdr != 0 && ob_settings::qol::hdr_active() { want } else { INTERMEDIATE }
             );
         }
-        crate::qol::Enhancements::default().apply();
+        ob_settings::qol::Enhancements::default().apply();
     }
 
     /// The blur where it can be lit draws what the full passes draw, byte
@@ -1505,9 +1505,9 @@ mod tests {
                 }
             }
             for hdr in [2u8, 1] {
-                crate::qol::Enhancements { hdr_post: hdr, ..Default::default() }.apply();
+                ob_settings::qol::Enhancements { hdr_post: hdr, ..Default::default() }.apply();
                 let opts = crate::render::RenderOptions::in_force();
-                if !crate::qol::hdr_active() {
+                if !ob_settings::qol::hdr_active() {
                     continue;
                 }
                 let mut frames = Vec::new();
@@ -1564,7 +1564,7 @@ mod tests {
                 assert!(px(&frames[0], 57, 32) > px(&frames[0], 30, 50), "scene {sw}x{sh} hdr {hdr}: no glow");
             }
         }
-        crate::qol::Enhancements::default().apply();
+        ob_settings::qol::Enhancements::default().apply();
     }
 
     #[test]
@@ -1613,7 +1613,7 @@ mod tests {
     fn resolved_chain_matches_the_scene_size_chain() {
         let _globals = crate::qol::test_globals();
         let gpu = pollster::block_on(Gpu::new(None, wgpu::Instance::default())).unwrap();
-        crate::qol::Enhancements { hdr_post: 2, ..Default::default() }.apply();
+        ob_settings::qol::Enhancements { hdr_post: 2, ..Default::default() }.apply();
         let opts = crate::render::RenderOptions::in_force();
         let (scene, screen) = ((128u32, 96u32), (64u32, 48u32));
         // `block` × `block` scene texels of one colour each.
@@ -1691,7 +1691,7 @@ mod tests {
         run(false, Switches { overbright: false, ..all }, false);
         run(false, Switches { light_streaks: false, ..all }, true);
         run(false, Switches { bleach_bypass: false, ..all }, false);
-        crate::qol::Enhancements::default().apply();
+        ob_settings::qol::Enhancements::default().apply();
     }
 
     #[test]

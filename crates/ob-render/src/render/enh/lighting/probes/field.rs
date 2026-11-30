@@ -253,7 +253,7 @@ pub fn ambient_terms(cube: &[Vec3; 6], native: &[Vec4; 10]) -> [Vec4; 10] {
 
 /// A region's route files: free roam first, then every race's forward file.
 pub fn region_routes(root: &std::path::Path, region: &str) -> Vec<RouteFile> {
-    let mut names: Vec<std::path::PathBuf> = crate::game_fs::list_paths(root, &format!("TRACKS/ROUTES{region}"))
+    let mut names: Vec<std::path::PathBuf> = ob_core::game_fs::list_paths(root, &format!("TRACKS/ROUTES{region}"))
         .unwrap_or_default()
         .into_iter()
         .filter(|p| {
@@ -261,8 +261,8 @@ pub fn region_routes(root: &std::path::Path, region: &str) -> Vec<RouteFile> {
         })
         .collect();
     names.sort();
-    names.insert(0, crate::game_fs::path(root, &format!("TRACKS/ROUTES{region}/RoutesFreeRoam.bin")));
-    names.iter().filter_map(|p| crate::game_fs::read_file(p).ok()).map(|d| RouteFile::parse(&d)).collect()
+    names.insert(0, ob_core::game_fs::path(root, &format!("TRACKS/ROUTES{region}/RoutesFreeRoam.bin")));
+    names.iter().filter_map(|p| ob_core::game_fs::read_file(p).ok()).map(|d| RouteFile::parse(&d)).collect()
 }
 
 /// `NFSU2_PROBE_LOG=1`: the bake and the cars' probe terms in the log (a

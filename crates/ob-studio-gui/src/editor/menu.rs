@@ -1463,11 +1463,11 @@ mod tests {
     }
 
     /// A world with one cone to select.
-    fn world() -> crate::world::World {
-        let mut w = crate::world::World::flat(500.0);
-        w.solids = vec![crate::formats::solid::Solid {
+    fn world() -> ob_assets::world::World {
+        let mut w = ob_assets::world::World::flat(500.0);
+        w.solids = vec![ob_formats::formats::solid::Solid {
             name: "XC_CONE_01".into(),
-            hash: crate::formats::hash::bin_hash("XC_CONE_01"),
+            hash: ob_formats::formats::hash::bin_hash("XC_CONE_01"),
             bbox_min: [-0.5, -0.5, 0.0],
             bbox_max: [0.5, 0.5, 1.0],
             textures: Vec::new(),
@@ -1480,7 +1480,7 @@ mod tests {
             markers: Vec::new(),
             light_markers: Vec::new(),
         }];
-        w.placements = vec![crate::world::Placement {
+        w.placements = vec![ob_assets::world::Placement {
             solid: 0,
             low_solid: None,
             mid_solid: None,
@@ -1497,9 +1497,9 @@ mod tests {
     /// every command is offered somewhere.
     #[test]
     fn every_command_offered_is_taken() {
-        use crate::editor::state::RacePoint;
-        use crate::tools::map::Spot;
-        use crate::tools::map::edit::RacePart;
+        use ob_map::tools::map::ops::RacePoint;
+        use ob_map::tools::map::format::Spot;
+        use ob_assets::tools::map::edit::RacePart;
 
         let dir = crate::testkit::Scratch::new("editor-commands");
         // Test race and Drive here save the mod first: a maps "folder" that
@@ -1528,7 +1528,7 @@ mod tests {
                     (s.mode, s.race) = (mode, Some(0));
                     let _ = view;
                     s.selection = vec![0];
-                    use crate::tools::map::ops::CollisionKey as Target;
+                    use ob_map::tools::map::ops::CollisionKey as Target;
                     s.wall = (c == Command::RemoveWall).then(|| crate::editor::collision::Picked {
                         key: Target::Drawn("wall-1".into()),
                         what: "Drawn wall wall-1".into(),

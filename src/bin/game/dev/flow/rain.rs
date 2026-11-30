@@ -10,7 +10,7 @@ use crate::*;
 /// 144.42 to 218.17. The original: target 0 at 143.79, 0.7 (amount 0.213)
 /// at 144.78; 0.7 at 217.86, 0 at 218.85.
 pub(crate) fn flow_rain(game: &mut Game) -> Result<()> {
-    let save = nfsu2::formats::native_save::NativeSave::parse(&crate::dev::private::require(
+    let save = ob_formats::formats::native_save::NativeSave::parse(&crate::dev::private::require(
         crate::dev::private::FINISHED_CAREER,
         "--flow rain (career_complete.sav)",
     )?)?;

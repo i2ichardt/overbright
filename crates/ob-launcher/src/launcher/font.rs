@@ -17,7 +17,6 @@ use ab_glyph::{Font, FontRef, PxScale, ScaleFont, point};
 
 // The faces and their licence are the shared look's (ob-look).
 use ob_look::fonts::{BODY, BODY_SEMI, LABEL_ITALIC, PLAY_ITALIC, TITLE_ITALIC};
-pub use ob_look::fonts::LICENCE;
 
 /// The launcher's faces (all Sofia Sans Semi Condensed).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

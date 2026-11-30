@@ -15,7 +15,7 @@ pub(crate) fn footer(state: &mut ScreenState, package: &crate::frontend::feng::P
                 state.hidden.insert(o.hash);
             }
             "Select Event" | "Select Car" | "Select" => {
-                state.text.insert(o.hash, format!("{}: {accept}", crate::pad::extras::accept_name()));
+                state.text.insert(o.hash, format!("{}: {accept}", ob_settings::pad::extras::accept_name()));
             }
             _ => {}
         }

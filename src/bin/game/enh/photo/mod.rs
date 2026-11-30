@@ -4,9 +4,10 @@
 //! updates run as before, only the menu's mouse is not fed); photo mode
 //! draws the world from its own camera with the HUD and the menu hidden,
 //! its help bar instead, and puts the game's camera and settings back after
-//! every frame. Logic without the GPU: `nfsu2::photo`.
+//! every frame. Logic without the GPU: `ob_sim::photo`.
 use crate::*;
-use nfsu2::photo::{self as ph, Look, Rig, Row};
+use ob_sim::photo as ph;
+use ob_sim::photo::{Look, Rig, Row};
 
 mod capture;
 mod ui;
@@ -39,7 +40,7 @@ pub(crate) struct Photo {
 
 /// What a photo frame changed for its draw, put back after it.
 pub(crate) struct Swapped {
-    camera: Option<nfsu2::render::Camera>,
+    camera: Option<ob_render::render::Camera>,
     mode: Option<Mode>,
     custom: [u8; 22],
     rear_view_on: bool,
@@ -64,7 +65,7 @@ impl Game {
         let Some(d) = self.sim.drive.as_ref() else { return };
         let aspect = self.platform.window.as_ref().map_or(4.0 / 3.0, |w| w.config.width as f32 / w.config.height.max(1) as f32);
         let rig = Rig::from_camera(&d.camera, car_centre(d), aspect);
-        let dir = nfsu2::platform::dirs::screenshots();
+        let dir = ob_core::platform::dirs::screenshots();
         self.photo = Some(Photo {
             rig,
             look: Look::default(),
@@ -88,7 +89,7 @@ impl Game {
                 let _ = written(h);
             }
         }
-        nfsu2::render::blur_dof::set_photo_mode(false);
+        ob_render::render::blur_dof::set_photo_mode(false);
         log::info!("photo mode closed");
     }
 
@@ -147,8 +148,8 @@ impl Game {
             turn.0 += dz(rx);
             turn.1 += dz(ry);
             // L1 / R1 (the FE map's [ / ]) as held buttons
-            dolly += f32::from(u8::from(d.inputs.buttons[nfsu2::pad::host::Btn::L1 as usize]))
-                - f32::from(u8::from(d.inputs.buttons[nfsu2::pad::host::Btn::R1 as usize]));
+            dolly += f32::from(u8::from(d.inputs.buttons[ob_sim::pad::host::Btn::L1 as usize]))
+                - f32::from(u8::from(d.inputs.buttons[ob_sim::pad::host::Btn::R1 as usize]));
         }
         // The mouse: a drag orbits (0.005 rad a pixel), the wheel dollies.
         let m = self.platform.mouse;
@@ -196,13 +197,13 @@ impl Game {
     /// The camera photo mode draws from: the rig held by the radius and
     /// the world's collision.
     #[cfg(any(test, feature = "dev-harness"))]
-    pub(crate) fn photo_camera(&self) -> Option<nfsu2::render::Camera> {
+    pub(crate) fn photo_camera(&self) -> Option<ob_render::render::Camera> {
         self.photo_camera_with(None)
     }
 
     /// [`Game::photo_camera`] from `rig` (the frame's, between
     /// the ticks), else photo mode's own.
-    pub(crate) fn photo_camera_with(&self, rig: Option<Rig>) -> Option<nfsu2::render::Camera> {
+    pub(crate) fn photo_camera_with(&self, rig: Option<Rig>) -> Option<ob_render::render::Camera> {
         let (p, d) = (self.photo.as_ref()?, self.sim.drive.as_ref()?);
         let rig = rig.unwrap_or(p.rig);
         let centre = car_centre(d);
@@ -227,8 +228,8 @@ impl Game {
         let camera = self.photo_camera_with(rig);
         let p = self.photo.as_ref()?;
         let look = p.look;
-        nfsu2::render::blur_dof::set_photo_mode(true);
-        nfsu2::render::blur_dof::set_photo_dof(look.focus, look.aperture);
+        ob_render::render::blur_dof::set_photo_mode(true);
+        ob_render::render::blur_dof::set_photo_dof(look.focus, look.aperture);
         let custom = self.settings.custom;
         if !look.car_shadow {
             self.settings.custom[2] = 0;

@@ -77,7 +77,7 @@ pub fn write_layer(dir: &Path, folder: &str, m: &MapMod) -> Result<(PathBuf, boo
     if std::fs::read(&path).is_ok_and(|old| old == text.as_bytes()) {
         return Ok((path, false));
     }
-    crate::platform::fs::write_atomic(&path, text.as_bytes(), false).with_context(|| format!("writing {}", path.display()))?;
+    ob_core::platform::fs::write_atomic(&path, text.as_bytes(), false).with_context(|| format!("writing {}", path.display()))?;
     Ok((path, true))
 }
 
@@ -118,7 +118,7 @@ pub fn move_old_sidecars(dir: &Path, folder: &str) -> Result<usize> {
 
 /// The map mods' folder in Overbright's data folder (portable-aware).
 pub fn maps_dir() -> PathBuf {
-    crate::platform::dirs::maps()
+    ob_core::platform::dirs::maps()
 }
 
 /// A map mod read from `path` (a `map.obmap`), refused cleanly when it is
@@ -260,7 +260,7 @@ pub fn import(dir: &Path, from: &Path) -> Result<String> {
     } else if from.extension().is_some_and(|e| e.eq_ignore_ascii_case("zip")) {
         let len = std::fs::metadata(from)?.len();
         ensure!(len <= 4 * MAX_FILE_BYTES, "{}: too large for a map mod archive", from.display());
-        let zip = crate::formats::zip::Zip::open(from)?;
+        let zip = ob_formats::formats::zip::Zip::open(from)?;
         let entry = zip
             .entries
             .iter()
@@ -303,7 +303,7 @@ pub fn export(dir: &Path, folder: &str, to: &Path) -> Result<()> {
 /// A ZIP archive of one deflated file.
 fn zip_one(name: &str, data: &[u8]) -> Vec<u8> {
     let body = miniz_oxide::deflate::compress_to_vec(data, 6);
-    let crc = crate::formats::tpf::zip_crc(data);
+    let crc = ob_formats::formats::tpf::zip_crc(data);
     let fields = |v: &mut Vec<u8>| {
         v.extend_from_slice(&8u16.to_le_bytes()); // deflate
         v.extend_from_slice(&[0; 4]); // time, date

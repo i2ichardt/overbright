@@ -4,7 +4,7 @@
 //! in the log.
 
 use super::music::{DecodeEnd, Mpf};
-use crate::formats::viv::{self, Viv};
+use ob_formats::formats::viv::{self, Viv};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 /// The start-up's line: `Ok` (an info line) when the music can play,
@@ -186,7 +186,7 @@ mod tests {
     #[test]
     #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
     fn the_game_folder_has_its_music() {
-        let root = crate::game_root();
+        let root = ob_core::game_root();
         let v = Viv::mount_game(&root).unwrap();
         let mpf = v.read("pfdata/MusicSFx.mpf").and_then(|d| Mpf::parse(&d)).unwrap();
         let l = start_line(&viv::music_files(&root), Some(&v), Some(&mpf)).unwrap();

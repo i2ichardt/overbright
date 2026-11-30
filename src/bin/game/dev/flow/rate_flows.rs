@@ -118,7 +118,7 @@ pub(crate) fn flow_garage(game: &mut Game) -> Result<()> {
         Ok(())
     };
     let hydro: fn(&mut Game) -> Result<()> = |g| {
-        nfsu2::frontend::career::UNLOCK_ALL.store(true, std::sync::atomic::Ordering::Relaxed);
+        ob_menus::frontend::career::UNLOCK_ALL.store(true, std::sync::atomic::Ordering::Relaxed);
         install_shot_hydraulics(g);
         g.mode = g.specialties_browser(5, Some(1));
         Ok(())

@@ -88,10 +88,10 @@ impl OptionsScreen {
     }
 
     /// The sound the list base handler 0x556030 plays for `key` on the
-    /// current row ([`crate::audio::fe_rules::list_screen`]): sliders are
+    /// current row ([`ob_audio::audio::fe_rules::list_screen`]): sliders are
     /// the 0x50D6F0 class, value rows the toggles, buttons the buttons.
     pub fn sound(&self, key: Key, s: &Settings, force_feedback: bool) -> Option<u8> {
-        use crate::audio::fe_rules::{RowClass, list_screen};
+        use ob_audio::audio::fe_rules::{RowClass, list_screen};
         let rows = rows_in(self.category, s, self.player, force_feedback, self.pause);
         let row = rows.get(self.selected).map(|r| {
             let class = match r.kind {
@@ -150,11 +150,11 @@ impl OptionsScreen {
                 OptionsKey::Button(RowId::UxGroup(g.step(key == Key::RTrigger)))
             }
             Key::Button1 if matches!(self.category, Category::Enhancements | Category::Settings(_) | Category::Advanced) => {
-                crate::qol::set_compare(!crate::qol::comparing());
+                ob_settings::qol::set_compare(!ob_settings::qol::comparing());
                 OptionsKey::Changed
             }
             Key::Left | Key::Right if rows.get(self.selected).is_some_and(|r| r.id == RowId::UxCompare) => {
-                crate::qol::set_compare(!crate::qol::comparing());
+                ob_settings::qol::set_compare(!ob_settings::qol::comparing());
                 self.blink = Some((key == Key::Right, now));
                 OptionsKey::Changed
             }
@@ -188,7 +188,7 @@ impl OptionsScreen {
                 // Starts or cancels the background run here (the
                 // game has nothing to switch to).
                 Some(r) if r.id == RowId::GenerateTexturePack => {
-                    crate::upscale_pack::toggle_job();
+                    ob_assets::upscale_pack::toggle_job();
                     OptionsKey::None
                 }
                 // A group page's reset.
@@ -319,7 +319,7 @@ impl OptionsScreen {
             detail_lines(package, &mut state, &text, visible, if visible == PAGE_VISIBLE { 4 } else { 2 });
         }
         // Compare's state in the title while it shows the original.
-        if matches!(self.category, Category::Enhancements | Category::Settings(_) | Category::Advanced) && crate::qol::comparing() {
+        if matches!(self.category, Category::Enhancements | Category::Settings(_) | Category::Advanced) && ob_settings::qol::comparing() {
             let title = state.text.get(&0x42AD_B44C).cloned().unwrap_or_default();
             state.text.insert(
                 fe_ids::UI_MAIN_TITLE,

@@ -14,30 +14,30 @@ pub(crate) struct Rival {
     pub(crate) block_row: usize,
     /// Its place on the AI route (FuturePoints), target speed state and
     /// low-level driver (0x425AB0), and the driver's last outputs.
-    pub(crate) route: Option<nfsu2::ai::route::RacerRoute>,
-    pub(crate) speed: nfsu2::ai::route::SpeedTarget,
-    pub(crate) driver: nfsu2::ai::driver::AiDriver,
-    pub(crate) controls: nfsu2::drive::AiControls,
+    pub(crate) route: Option<ob_sim::ai::route::RacerRoute>,
+    pub(crate) speed: ob_sim::ai::route::SpeedTarget,
+    pub(crate) driver: ob_sim::ai::driver::AiDriver,
+    pub(crate) controls: ob_sim::drive::AiControls,
     /// The racer's own random numbers (car +0xF8).
-    pub(crate) rng: nfsu2::opponents::GameRng,
+    pub(crate) rng: ob_core::game_rng::GameRng,
     /// The car's acceleration curve (perf object +0x55C) for the route's
     /// speed profile.
     pub(crate) accel: Box<dyn Fn(f32) -> f32>,
     /// Its GetUnstuck action (type 9).
-    pub(crate) unstuck: nfsu2::ai::driver::Unstuck,
+    pub(crate) unstuck: ob_sim::ai::driver::Unstuck,
     /// Its driving action and lane record (JustDrive / Pass / Block,
     /// controller +0x6F8 / +0x30C; see `ai::actions`).
-    pub(crate) actions: nfsu2::ai::actions::Actions,
+    pub(crate) actions: ob_sim::ai::actions::Actions,
     /// Its traffic lane in a drag race (the lane action, controller +0x30C).
-    pub(crate) lane: nfsu2::ai::drag::DragLane,
+    pub(crate) lane: ob_sim::ai::drag::DragLane,
     /// In a drift race: its driver is the DriftDriver (0x4260B0 builds
     /// 0x425E40 for every AI racer, controller type 3, with the drift flag
     /// and no drag flag), and it scores as the player does (0x5F7A10: a
     /// style manager and drift manager for owner kind 2 too, since
     /// 0x802228 is 1 and never written; 0x56D7E0 rate 0x79DAF0[difficulty]).
-    pub(crate) drift: Option<nfsu2::ai::driver::DriftDriver>,
-    pub(crate) style: Option<nfsu2::drift::StyleManager>,
-    pub(crate) scorer: Option<nfsu2::drift::DriftManager>,
+    pub(crate) drift: Option<ob_sim::ai::driver::DriftDriver>,
+    pub(crate) style: Option<ob_sim::drift::StyleManager>,
+    pub(crate) scorer: Option<ob_sim::drift::DriftManager>,
     /// The timed refill's last time (racer +0x28: the green light, then
     /// each refill) and road percent (+0x2C, 0 from 0x5FC4B4).
     pub(crate) refill: (f32, f32),
@@ -54,11 +54,11 @@ pub(crate) struct Rival {
     /// The controller's full-think schedule (0x42ABD0, owner class 2: the
     /// world update counter mod 8 = its place among the AI racers, 0.2 s
     /// since the last) and the action's output kept between full thinks.
-    pub(crate) think: nfsu2::ai::encounter_controller::ThinkSchedule,
-    pub(crate) retained: Option<nfsu2::ai::actions::Steer>,
+    pub(crate) think: ob_sim::ai::encounter_controller::ThinkSchedule,
+    pub(crate) retained: Option<ob_sim::ai::actions::Steer>,
 }
 
-/// A racer's BeltMover state (mode 4, `nfsu2::ai::belt`): the mover when
+/// A racer's BeltMover state (mode 4, `ob_sim::ai::belt`): the mover when
 /// on it, the controller's +0x730 timer (s; while it runs a loaded car on
 /// mode 4 is handed back, 0x42AC04), the time since its last full think
 /// (controller +0x778) and the speed above which the belt's acceleration
@@ -69,7 +69,7 @@ pub(crate) struct Rival {
 /// MIATA under Wine, `Handling::gearing_top_speed`).
 #[derive(Clone, Default)]
 pub(crate) struct BeltState {
-    pub(crate) belt: Option<nfsu2::ai::belt::Belt>,
+    pub(crate) belt: Option<ob_sim::ai::belt::Belt>,
     pub(crate) block: f32,
     pub(crate) since_think: f32,
     pub(crate) trap_speed: Option<f32>,
@@ -109,7 +109,7 @@ pub(crate) const DRAG_TARGET_SPEED: f32 = 1000.0;
 /// is not, so between calls it neither starts nor clears.
 pub(crate) fn ai_nitrous_wanted(
     r: &mut Rival,
-    tuning: &nfsu2::ai::route::AiTuning,
+    tuning: &ob_sim::ai::route::AiTuning,
     skill: usize,
     laps: u32,
     clock: f32,
@@ -147,7 +147,7 @@ pub(crate) fn ai_nitrous_wanted(
 /// and 0x40D850 failing (`ok` false) the shot ends (0x592510; slot +0xB4,
 /// 0x408430, always allows it in a drag race). Returns whether it ended
 /// (the caller stamps +0x7AC, slot +0xA8 0x41E500).
-pub(crate) fn drag_nitrous_end(tank: &mut nfsu2::nitrous::Tank, ok: bool) -> bool {
+pub(crate) fn drag_nitrous_end(tank: &mut ob_assets::nitrous::Tank, ok: bool) -> bool {
     if ok || tank.running.is_none() {
         return false;
     }

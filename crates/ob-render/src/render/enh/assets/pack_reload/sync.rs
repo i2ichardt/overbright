@@ -21,9 +21,9 @@ pub fn frame(hd_ui: bool, reload_packs: bool) -> bool {
     let mut last = LAST_HD.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner());
     if *last != Some(hd_ui) {
         *last = Some(hd_ui);
-        let before = crate::hd_ui_pack::active_root();
-        crate::hd_ui_pack::set_live(hd_ui);
-        if crate::hd_ui_pack::active_root() != before {
+        let before = ob_assets::hd_ui_pack::active_root();
+        ob_assets::hd_ui_pack::set_live(hd_ui);
+        if ob_assets::hd_ui_pack::active_root() != before {
             log::info!("texture packs: HD UI Art {}", if hd_ui { "on" } else { "off" });
             publish(ALL, None);
             MAP_DIRTY.store(true, Ordering::Relaxed);
@@ -43,13 +43,13 @@ impl crate::render::WorldRenderer {
     /// Left for a later frame while a render thread holds the core. True
     /// when textures changed. The textures added later (car shadows, the
     /// race start's characters) and Surface Detail maps keep theirs.
-    pub fn sync_texture_pack(&mut self, gpu: &crate::render::Gpu, world: &crate::world::World) -> bool {
+    pub fn sync_texture_pack(&mut self, gpu: &crate::render::Gpu, world: &ob_assets::world::World) -> bool {
         let (now, pending) = since(self.pack_seen, Domain::World);
         if !pending.any() {
             self.pack_seen = now;
             return false;
         }
-        let sources: Vec<Option<&crate::formats::texture::Texture>> =
+        let sources: Vec<Option<&ob_formats::formats::texture::Texture>> =
             self.pack_slots.iter().map(|h| h.and_then(|h| world.textures.get(&h))).collect();
         let hit: Vec<usize> = sources
             .iter()

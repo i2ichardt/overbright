@@ -7,7 +7,7 @@ use crate::*;
 /// static wheel places, not the suspension's), the ground the 0x5E72F0
 /// query finds (with its normal for a touch), the downforce (record +0x374
 /// + +0x378) × 0.3 × speed / mass.
-pub(crate) fn jump_flight(d: &Drive, window: f32) -> nfsu2::event_camera::Flight {
+pub(crate) fn jump_flight(d: &Drive, window: f32) -> ob_sim::event_camera::Flight {
     let s = &d.state;
     let h = &d.car.car_type.handling;
     // 0x5EC3E0 starts from the wheel matrices with their suspension
@@ -20,7 +20,7 @@ pub(crate) fn jump_flight(d: &Drive, window: f32) -> nfsu2::event_camera::Flight
         let n = d.world.road_below(Vec3::new(p.x, p.y, z + 0.5)).map_or(Vec3::Z, |(_, n)| n);
         (z, n)
     };
-    nfsu2::event_camera::predict_flight(start, s.velocity, speed, window, downforce, &ground, true)
+    ob_sim::event_camera::predict_flight(start, s.velocity, speed, window, downforce, &ground, true)
 }
 
 /// 0x5F1EF0, the crash camera's placement: on the car's route (car +0x2C,
@@ -39,14 +39,14 @@ pub(crate) fn jump_flight(d: &Drive, window: f32) -> nfsu2::event_camera::Flight
 /// a fresh list from the car's node instead (**inferred** equivalent).
 pub(crate) fn crash_route(
     d: &Drive,
-    routes: Option<&nfsu2::ai::route::AiRoutes>,
-) -> Option<(Vec<nfsu2::event_camera::NodeEdges>, usize)> {
+    routes: Option<&ob_sim::ai::route::AiRoutes>,
+) -> Option<(Vec<ob_sim::event_camera::NodeEdges>, usize)> {
     let routes = routes?;
     let centre = d.state.position + d.state.orientation * Vec3::from(d.car.car_type.handling.centre_of_mass);
     let f = d.state.forward();
-    let route = nfsu2::ai::route::RacerRoute::start_human(routes, centre, Vec2::new(f.x, f.y).normalize_or(Vec2::X))?;
+    let route = ob_sim::ai::route::RacerRoute::start_human(routes, centre, Vec2::new(f.x, f.y).normalize_or(Vec2::X))?;
     let nodes = route.node_edges(routes, 2.0);
-    let far = nfsu2::event_camera::far_node(&nodes)?;
+    let far = ob_sim::event_camera::far_node(&nodes)?;
     Some((nodes, far))
 }
 
@@ -63,7 +63,7 @@ pub(crate) fn crash_route(
 pub(crate) fn crash_camera(d: &mut Drive, race: &mut Race, dt: f32, crash_velocity: Option<Vec3>) {
     let road = &race.route.road;
     let locate = |p: Vec2| {
-        let mut loc = nfsu2::formats::roads::Locator::default();
+        let mut loc = ob_formats::formats::roads::Locator::default();
         road.locate(&mut loc, p);
         loc.t
     };
@@ -96,7 +96,7 @@ pub(crate) struct ShotRoad<'a> {
 pub(crate) fn event_shot(
     d: &mut Drive,
     cam: &mut RaceCamera,
-    routes: Option<&nfsu2::ai::route::AiRoutes>,
+    routes: Option<&ob_sim::ai::route::AiRoutes>,
     road: Option<ShotRoad>,
     clock: f32,
     dt: f32,
@@ -126,7 +126,7 @@ pub(crate) fn event_shot(
     if started == Some(6) {
         cam.shot = crash_route(d, routes).and_then(|(nodes, far)| {
             let velocity = crash_velocity.unwrap_or(d.state.velocity);
-            let mut shot = nfsu2::event_camera::plan_shot(&nodes, far, centre, velocity, &ground, &blocked)?;
+            let mut shot = ob_sim::event_camera::plan_shot(&nodes, far, centre, velocity, &ground, &blocked)?;
             // Record +0x0C / +0x10: the car's progress (+0x8F8, in a
             // race) and the eye's locator's +0x1C (0x5DEDA0); 0 and 1.0
             // outside a race.

@@ -88,8 +88,8 @@ pub const ENVMAP_FACES: [&str; 6] = ["XPOS", "XNEG", "YPOS", "YNEG", "ZPOS", "ZN
 pub fn load_envmap(root: &std::path::Path, name: &str) -> Option<Vec<crate::formats::texture::Texture>> {
     // The game opens "%s.BIN"; the files are "<name>.bin" (Windows paths
     // ignore case).
-    let file = crate::game_fs::find_in(root, "FRONTEND/ENVMAPS", &format!("{name}.bin"))?;
-    let data = crate::game_fs::read_file(&file).ok()?;
+    let file = ob_core::game_fs::find_in(root, "FRONTEND/ENVMAPS", &format!("{name}.bin"))?;
+    let data = ob_core::game_fs::read_file(&file).ok()?;
     let mut faces: [Option<crate::formats::texture::Texture>; 6] = Default::default();
     crate::formats::bundle::walk(crate::formats::bundle::chunks(&data, 0), &mut |c| {
         if c.id == 0xB330_0000
@@ -171,7 +171,7 @@ impl Magazines {
 
     /// Reads the chunk from FRONTEND/MAGAZINES_FRONTEND.BIN.
     pub fn load(root: &std::path::Path) -> Option<Magazines> {
-        let file = crate::game_fs::read(root, "FRONTEND/MAGAZINES_FRONTEND.BIN").ok()?;
+        let file = ob_core::game_fs::read(root, "FRONTEND/MAGAZINES_FRONTEND.BIN").ok()?;
         let r = Reader::new(&file);
         if r.u32_at(0).ok()? != CHUNK {
             return None;
@@ -199,7 +199,7 @@ impl Magazines {
     /// the four layer lists draws only with a count of 2 or more (else its
     /// first slot, which may be 0 = none), the camera list whenever its
     /// count is not 0, then the environment map list likewise.
-    pub fn pick(&self, cover: u32, rng: &mut crate::game_rng::GameRng) -> Option<CoverPicks> {
+    pub fn pick(&self, cover: u32, rng: &mut ob_core::game_rng::GameRng) -> Option<CoverPicks> {
         let setup = self.setup(cover)?;
         let mut layers = [0; 4];
         for (k, layer) in layers.iter_mut().enumerate() {
@@ -324,7 +324,7 @@ impl Showcase {
     }
 
     pub fn load(root: &std::path::Path) -> Option<Showcase> {
-        let file = crate::game_fs::read(root, "FRONTEND/MAGAZINES_SHOWCASE.BIN").ok()?;
+        let file = ob_core::game_fs::read(root, "FRONTEND/MAGAZINES_SHOWCASE.BIN").ok()?;
         let r = Reader::new(&file);
         if r.u32_at(0).ok()? != SHOWCASE_CHUNK {
             return None;
@@ -341,7 +341,7 @@ impl Showcase {
     /// 0x510680 with the game's generator: each list draws only with a
     /// count of 2 or more (the cameras' and +0x30's with any count not 0),
     /// else its first slot.
-    pub fn pick(&self, setup: usize, rng: &mut crate::game_rng::GameRng) -> ShowcasePicks {
+    pub fn pick(&self, setup: usize, rng: &mut ob_core::game_rng::GameRng) -> ShowcasePicks {
         let Some(s) = self.setups.get(setup) else { return ShowcasePicks::default() };
         let masthead = s.mastheads[if s.counts[0] < 2 { 0 } else { rng.below(s.counts[0]) as usize }.min(1)];
         let extra = s.extras[if s.counts[1] < 2 { 0 } else { rng.below(s.counts[1]) as usize }.min(0)];
@@ -382,7 +382,7 @@ pub fn load_layers(root: &std::path::Path, hashes: &[u32]) -> Vec<crate::formats
 pub fn load_layers_from(root: &std::path::Path, pack: &str, hashes: &[u32]) -> Vec<crate::formats::texture::Texture> {
     let mut found = Vec::new();
     for file in [pack] {
-        let Ok(data) = crate::game_fs::read(root, &format!("FRONTEND/{file}")) else { continue };
+        let Ok(data) = ob_core::game_fs::read(root, &format!("FRONTEND/{file}")) else { continue };
         crate::formats::bundle::walk(crate::formats::bundle::chunks(&data, 0), &mut |c| {
             if c.id == 0xB330_0000
                 && let Ok(ts) = crate::formats::texture::parse_texture_pack(c)
@@ -433,7 +433,7 @@ mod tests {
     #[test]
     fn game_rng_steps_from_the_games_seed() {
         // 0x43C1C0 from 0x12345678: 0x12345678 % 3, then the xor-shift.
-        let mut r = crate::game_rng::GameRng::default();
+        let mut r = ob_core::game_rng::GameRng::default();
         assert_eq!([r.below(3), r.below(5), r.below(7)], [0, 1, 3]);
         assert_eq!(r.0, 0x938B_47F6);
     }
@@ -452,7 +452,7 @@ mod tests {
             assert!(setup.cameras.iter().all(|h| s.camera(*h).is_some()));
         }
         // Their mastheads are in the LOW pack.
-        let t = load_layers_from(&crate::game_root(), "MAGAZINES_STREAMING_LOW.bin", &st.mastheads);
+        let t = load_layers_from(&ob_core::game_root(), "MAGAZINES_STREAMING_LOW.bin", &st.mastheads);
         assert_eq!(t.len(), 2);
         // Cycle Cameras wraps.
         let mut p = ShowcasePicks { index: 2, ..Default::default() };
@@ -486,13 +486,13 @@ mod tests {
         assert!(m.setups.iter().all(|s| s.envmaps.len() == 1 && m.envmap(s.envmaps[0]).is_some()));
         assert_eq!(m.envmap(cae.envmaps[0]).map(|e| e.name.as_str()), Some("Showroom"));
         for e in &m.envmaps {
-            let faces = load_envmap(&crate::game_root(), &e.name).expect("six faces");
+            let faces = load_envmap(&ob_core::game_root(), &e.name).expect("six faces");
             assert!(faces.iter().all(|f| f.width == f.height && f.width == faces[0].width), "{}", e.name);
         }
         assert_eq!(cae.layers[0][0], crate::formats::hash::bin_hash("CAE_BG_01"));
         assert_eq!(cae.layers[1][1], crate::formats::hash::bin_hash("CAE_MASTHEAD_02"));
         assert_eq!(cae.layers[3][0], crate::formats::hash::bin_hash("CAE_XT_01"));
-        let picked = load_layers(&crate::game_root(), &cae.layers[0]);
+        let picked = load_layers(&ob_core::game_root(), &cae.layers[0]);
         assert_eq!(picked.len(), 3);
         // An unknown cover falls back to the first setup.
         assert_eq!(m.setup(0).map(|s| s.hash), m.setups.first().map(|s| s.hash));

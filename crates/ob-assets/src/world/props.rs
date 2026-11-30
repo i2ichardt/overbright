@@ -3,8 +3,8 @@
 
 use glam::{Mat3, Mat4, Vec3};
 
-use crate::formats::collision::CollisionVolume;
-use crate::formats::smackable::{ObjectInfo, ObjectInstance, SceneryGroup};
+use ob_formats::formats::collision::CollisionVolume;
+use ob_formats::formats::smackable::{ObjectInfo, ObjectInstance, SceneryGroup};
 
 use super::World;
 
@@ -31,7 +31,7 @@ pub struct Prop {
     /// body's transform (0x5AFBB0 / 0x5AFF2A); empty for the box.
     pub raw_shape: Vec<Vec3>,
     /// The volume's vertex links (0x5AFBB0's climb); empty for the box.
-    pub links: crate::formats::collision::HullLinks,
+    pub links: ob_formats::formats::collision::HullLinks,
     /// The body's reach (0x5AE530): the farthest shape point, and the
     /// shape's height above and below the centre of mass plus 0.05 m.
     pub reach: f32,
@@ -116,7 +116,7 @@ impl Prop {
 }
 
 /// The x/y/z box of `solid`'s bounds at `t` (world axes).
-fn solid_box(solid: &crate::formats::solid::Solid, t: Mat4) -> (Vec3, Vec3) {
+fn solid_box(solid: &ob_formats::formats::solid::Solid, t: Mat4) -> (Vec3, Vec3) {
     let (lo, hi) = (Vec3::from(solid.bbox_min), Vec3::from(solid.bbox_max));
     (0..8)
         .map(|i| {
@@ -139,7 +139,7 @@ impl Prop {
     /// 0.14 m on average over L4RA's 514 props), each face as far off them
     /// as the stored box is at the old pose: the same box moved along for
     /// a move without a turn, the stored box itself for `t == rest`.
-    pub fn placed_at(&self, solid: &crate::formats::solid::Solid, t: Mat4) -> Prop {
+    pub fn placed_at(&self, solid: &ob_formats::formats::solid::Solid, t: Mat4) -> Prop {
         let (from_lo, from_hi) = solid_box(solid, self.rest);
         let (to_lo, to_hi) = solid_box(solid, t);
         let world_min = to_lo + (self.world_min - from_lo);
@@ -185,4 +185,4 @@ impl Prop {
 }
 
 // The world's cache keeps the props.
-crate::persist!(Prop { placement, scenery, info, shape, offset, raw_shape, links, reach, above, below, rest, world_min, world_max, radius });
+ob_core::persist!(Prop { placement, scenery, info, shape, offset, raw_shape, links, reach, above, below, rest, world_min, world_max, radius });

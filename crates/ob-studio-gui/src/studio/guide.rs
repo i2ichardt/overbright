@@ -305,8 +305,8 @@ use egui::{Rect, pos2, vec2};
 use glam::{Vec2, Vec3};
 
 use crate::editor::theme::{self as etheme, tokens};
-use crate::tools::map::PropEdit;
-use crate::tools::map::edit::ray_ground;
+use ob_map::tools::map::format::PropEdit;
+use ob_assets::tools::map::edit::ray_ground;
 
 use super::Studio;
 use super::draw::{self, Card};
@@ -386,8 +386,8 @@ impl Studio {
                 return (false, false);
             };
             let error =
-                s.session.issues.iter().any(|i| i.race == Some(k) && i.level == crate::editor::state::Level::Error);
-            let finish = r.finish.is_some() || r.kind != crate::tools::map::RaceKind::Sprint;
+                s.session.issues.iter().any(|i| i.race == Some(k) && i.level == ob_studio::session::Level::Error);
+            let finish = r.finish.is_some() || r.kind != ob_map::tools::map::format::RaceKind::Sprint;
             (r.start.is_some(), r.start.is_some() && r.checkpoints.len() >= 2 && finish && !error)
         });
         Facts {
@@ -417,7 +417,7 @@ impl Studio {
                 match a {
                     Act::TakeMeThere => {
                         let spot = Vec3::from(SPOT);
-                        s.camera = crate::draw::camera::Camera::looking_at(spot + Vec3::from(EYE_BACK), spot);
+                        s.camera = ob_core::draw::camera::Camera::looking_at(spot + Vec3::from(EYE_BACK), spot);
                         app.panels.viewport.set_look(s, "street");
                         s.status = words::t(words::HERE_STREET_LEVEL_A_PLACE_TO).into();
                     }
@@ -425,7 +425,7 @@ impl Studio {
                     Act::NewRace => {
                         let spot = Vec3::from(RACE_SPOT);
                         let look = spot + Vec3::from((Vec2::from(RACE_LOOK) * 30.0, 0.0));
-                        s.camera = crate::draw::camera::Camera::looking_at(spot + Vec3::from(RACE_EYE_BACK), look);
+                        s.camera = ob_core::draw::camera::Camera::looking_at(spot + Vec3::from(RACE_EYE_BACK), look);
                         app.panels.viewport.set_look(s, "street");
                         let mut races = app.panels.races.borrow_mut();
                         if s.session.map.races.is_empty() {

@@ -10,12 +10,13 @@ use super::matrix;
 use super::shot::{frames, raw_input};
 use super::workspace::Workspace;
 use crate::editor::app::App;
-use crate::editor::sim::record::Recording;
+use ob_studio::runs::record::Recording;
 use ob_studio::runs::fixtures::lines;
-use crate::editor::sim::{graphs, library, telemetry};
+use crate::editor::sim::graphs;
+use ob_studio::runs::{library, telemetry};
 use crate::testkit::Scratch;
-use crate::tools::map::{CustomRace, RaceKind};
-use crate::world::World;
+use ob_map::tools::map::format::{CustomRace, RaceKind};
+use ob_assets::world::World;
 
 /// A mod "harbour-edits" with the race "r" along the x axis (the recorded runs' race), kept runs `seed1` (a prop
 /// crash, as `lines(1, true, false)`) and `seed2` (a crash at the start), and Studio on it with the editor.
@@ -234,7 +235,7 @@ fn race_against_a_run_asks_for_a_complete_one_only() {
     let note = s.runs.note.clone().unwrap_or_default();
     assert!(note.starts_with("Cannot race against seed1") && note.contains("has no look"), "{note}");
     assert_eq!(take_ghost(&ctx), None, "the game is not asked");
-    use crate::editor::sim::format::{CarInfo, CarKind, CarLook, CarSample, Frame, Header, Line};
+    use ob_map::tools::map::sim::format::{CarInfo, CarKind, CarLook, CarSample, Frame, Header, Line};
     let car = |x: f32| CarSample {
         id: 0,
         kind: CarKind::Player,

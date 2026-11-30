@@ -7,7 +7,8 @@ use ob_studio::registry;
 
 use super::nav::{self, KEYS};
 use super::workspace::Workspace;
-use crate::editor::collision::{Draw, Show};
+use crate::editor::collision::Draw;
+use ob_studio::collision_view::Show;
 use crate::editor::menu::{Action, Command, Tool};
 use crate::editor::state::SnapMode;
 

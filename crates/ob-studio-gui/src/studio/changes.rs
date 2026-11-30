@@ -16,9 +16,11 @@ use ob_studio::changes::{self as model, Clash, From, Row, Show};
 use ob_studio::looks::{Looks, Origin};
 
 use crate::editor::theme::{self, LABEL, SEMI, TITLE, font, rgb, tokens};
-use crate::tools::map::history::{self, History, Outcome};
-use crate::tools::map::session::MapSession;
-use crate::tools::map::{MapMod, store};
+use ob_studio::history;
+use ob_studio::history::{History, Outcome};
+use ob_studio::session::MapSession;
+use ob_map::tools::map::format::MapMod;
+use ob_map::tools::map::store;
 
 use super::draw::{self, Source};
 use super::words;
@@ -1013,7 +1015,7 @@ impl Page {
         }
         let h = open_write(&self.maps, folder).map_err(|e| format!("{e:#}"))?;
         let m = MapMod::parse(h.doc(store::FILE).unwrap_or_default()).map_err(|e| e.to_string())?;
-        let mut s = MapSession::new("L4RA", folder, m, crate::world::World::default());
+        let mut s = MapSession::new("L4RA", folder, m, ob_assets::world::World::default());
         s.keep_in(h);
         let done = f(&mut s).map(|c| c.label);
         if let Some(h) = s.history.as_mut() {

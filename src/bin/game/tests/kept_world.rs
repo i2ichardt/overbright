@@ -16,7 +16,7 @@ fn frame(game: &mut Game) {
 fn picture(game: &mut Game) -> Vec<u8> {
     let w = game.platform.window.as_mut().unwrap();
     w.settle();
-    nfsu2::render::read_back(&w.gpu, w.offscreen.as_ref().unwrap(), SIZE.0, SIZE.1)
+    ob_render::render::read_back(&w.gpu, w.offscreen.as_ref().unwrap(), SIZE.0, SIZE.1)
 }
 
 /// Offscreen at the High preset (Lamp Shadows on) with Light Probes off
@@ -28,7 +28,7 @@ fn game_high() -> Game {
     profile.skip_intro(&game.game_data.career, &game.game_data.root, "PEUGOT", &mut game.rng);
     game.profile = Some(profile);
     super::tick_effects::offscreen_window(&mut game, SIZE.0, SIZE.1);
-    nfsu2::qol::Preset::Modern.apply(&mut game.settings.enh);
+    ob_settings::qol::Preset::Modern.apply(&mut game.settings.enh);
     game.settings.enh.light_probes = false;
     game.settings.apply_enhancements();
     assert!(game.settings.enh.lamp_shadows > 0, "Lamp Shadows on at High");
@@ -160,7 +160,7 @@ fn kept_and_afresh(what: &str, first: &dyn Fn(&mut Game), second: &dyn Fn(&mut G
 
 /// A Quick Race of `mode` on `track` with the PEUGOT.
 fn quick_race(game: &mut Game, mode: screens::QrMode, track: u16) {
-    let ty = nfsu2::frontend::quick_race::race_type(mode);
+    let ty = ob_menus::frontend::quick_race::race_type(mode);
     game.quick.tracks = game.quick_track_select(mode, 0.0);
     game.settings.qr[ty].track = track;
     game.settings.qr[ty].reversed = false;
@@ -288,7 +288,7 @@ fn probes_kept_and_afresh(first: &dyn Fn(&mut Game), second: &dyn Fn(&mut Game))
         }
         game.platform.window.as_mut().unwrap().settle();
         let released = game.render.world.as_ref().unwrap().probes_released().unwrap_or(0);
-        (released, nfsu2::render::probes::published_baked().expect("the probe field"))
+        (released, ob_render::render::probes::published_baked().expect("the probe field"))
     };
     let (released, kept) = run(false);
     let (_, afresh) = run(true);
@@ -378,13 +378,13 @@ fn light_probes_follow_a_kept_drives_barriers() {
 #[ignore = "a measuring aid (GPU timestamps); run with --ignored and NFSU2_ROOT"]
 fn light_probes_rebake_cost() {
     super::test_isolation::exclusive();
-    nfsu2::prof::gpu::want(true);
+    ob_render::prof::gpu::want(true);
     let probe_ms = |game: &mut Game| {
         // The frame's timing closed at its end.
         game.platform.window.as_mut().unwrap().settle();
         let gpu = &game.platform.window.as_ref().unwrap().gpu;
-        nfsu2::prof::gpu::finish(&gpu.device);
-        nfsu2::prof::gpu::take().into_iter().filter(|e| e.0 == "world: light probes").map(|e| e.1).sum::<f64>()
+        ob_render::prof::gpu::finish(&gpu.device);
+        ob_render::prof::gpu::take().into_iter().filter(|e| e.0 == "world: light probes").map(|e| e.1).sum::<f64>()
     };
     let cases: [(&str, (screens::QrMode, u16), (screens::QrMode, u16)); 4] = [
         ("URL 4701 -> 4703", (screens::QrMode::Url, 4701), (screens::QrMode::Url, 4703)),
@@ -396,7 +396,7 @@ fn light_probes_rebake_cost() {
         let mut game = game_probes();
         {
             let gpu = &game.platform.window.as_ref().unwrap().gpu;
-            assert!(nfsu2::prof::gpu::init(&gpu.device, &gpu.queue), "GPU timestamps on this device");
+            assert!(ob_render::prof::gpu::init(&gpu.device, &gpu.queue), "GPU timestamps on this device");
         }
         quick_race(&mut game, a.0, a.1);
         for _ in 0..60 {

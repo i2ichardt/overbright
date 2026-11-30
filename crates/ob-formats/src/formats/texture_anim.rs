@@ -61,4 +61,4 @@ pub fn parse_texture_animations(chunk: Chunk<'_>) -> Result<Vec<TextureAnimation
     Ok(out)
 }
 
-crate::persist!(TextureAnimation { name, hash, fps, frames });
+ob_core::persist!(TextureAnimation { name, hash, fps, frames });

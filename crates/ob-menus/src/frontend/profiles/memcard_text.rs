@@ -64,7 +64,7 @@ pub fn text(root: &Path, i: usize, arg: &str) -> String {
         "Save game deleted.",
         "Unable to delete %1.",
     ];
-    let loaded = crate::game_fs::read(root, &locale_file(crate::game_assets::text_language()))
+    let loaded = ob_core::game_fs::read(root, &locale_file(ob_assets::game_assets::text_language()))
         .map(|d| parse_loc(&d))
         .unwrap_or_default();
     let t = loaded.get(i).cloned().unwrap_or_else(|| fallback.get(i).unwrap_or(&"").to_string());

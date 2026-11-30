@@ -4,8 +4,8 @@
 
 use super::{LT_ARROW, MouseCtx, RT_ARROW, in_box};
 use crate::{Game, Menu, MenuKind, Mode};
-use nfsu2::frontend::mouse as fm;
-use nfsu2::frontend::screens::Key;
+use ob_menus::frontend::mouse as fm;
+use ob_core::input::Key;
 
 impl Game {
     // IconScrollerMenu (0x543D50 → its strip's 0x538B90): the

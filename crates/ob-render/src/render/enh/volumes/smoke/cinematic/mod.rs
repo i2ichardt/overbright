@@ -25,7 +25,7 @@
 //! shorter-lived, rising faster. The native quads of the smoke particles
 //! are not drawn (as High / Ultra); sparks, flames, markers stay native.
 
-use crate::particles::Library;
+use ob_assets::particles::Library;
 use crate::render::Gpu;
 use crate::render::camera::Camera;
 use crate::render::gpu_particles::{Birth, Feeder, MAX_BIRTHS, MAX_CARS, MAX_TICKS, Tick, TierParams, is_smoke};
@@ -152,7 +152,7 @@ mod tests {
     #[test]
     #[ignore = "requires a GPU adapter; run serially with --ignored"]
     fn gpu_spawn_update_and_draw() {
-        use crate::particles::{Cubic, Description};
+        use ob_assets::particles::{Cubic, Description};
         let gpu = pollster::block_on(Gpu::new(
             None,
             wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle()),
