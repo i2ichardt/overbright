@@ -27,9 +27,15 @@ fn tail(world: &World) -> Tail {
         .collect()
 }
 
-/// The knock-over props as the physics sees them.
-fn props_of(world: &World) -> Vec<(usize, [u32; 16])> {
-    world.smackables.iter().map(|p| (p.placement, p.rest.to_cols_array().map(f32::to_bits))).collect()
+/// The knock-over props as the physics sees them: placement, rest pose
+/// and the unhit body's world box (where a car wakes it).
+fn props_of(world: &World) -> Vec<(usize, [u32; 16], [u32; 6])> {
+    let bits = |a: Vec3, b: Vec3| [a.x, a.y, a.z, b.x, b.y, b.z].map(f32::to_bits);
+    world
+        .smackables
+        .iter()
+        .map(|p| (p.placement, p.rest.to_cols_array().map(f32::to_bits), bits(p.world_min, p.world_max)))
+        .collect()
 }
 
 /// Why an edit cannot be applied in place (None: it can). The run's own race (`race`, a race run's id) is
@@ -138,7 +144,7 @@ mod tests {
     /// for the scenery a drive's set-up hides, which a plain load has not
     /// done), the
     /// knock-over props' rest poses and the static collision's size.
-    fn world_of(w: &World) -> (Vec<(usize, [u32; 16], u16)>, Vec<(usize, [u32; 16])>, usize) {
+    fn world_of(w: &World) -> (Vec<(usize, [u32; 16], u16)>, Vec<(usize, [u32; 16], [u32; 6])>, usize) {
         (
             w.placements.iter().map(|p| (p.solid, p.transform.to_cols_array().map(f32::to_bits), p.flags & !nfsu2::world::HIDDEN_FLAG)).collect(),
             props_of(w),
@@ -337,6 +343,56 @@ mod tests {
             };
             assert!(run(true) == run(false), "{fps} fps: in place and fresh differ");
         }
+        nfsu2::tools::map::set_live(false);
+    }
+
+    /// A knock-over prop added from Studio in the road ahead of the car is
+    /// hit and knocked over there: applied live to the running test drive,
+    /// and on a fresh start of the drive with the mod.
+    #[test]
+    #[cfg_attr(
+        any(not(ob_game), not(feature = "dev-harness")),
+        ignore = "needs NFSU2_ROOT (the player's own game files) and the dev-harness test sandbox (it writes a map mod)"
+    )]
+    fn an_added_knock_over_prop_is_knocked_over_live_and_on_a_fresh_start() {
+        use winit::keyboard::KeyCode;
+        let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+        nfsu2::tools::map::set_live(true);
+        let mut game = Game::new().unwrap();
+        let (race, route) = sprint_mod(&game, FOLDER);
+        game.profile = None;
+        let at = route.grid.first().map(|g| g.0).unwrap_or(route.checkpoints[0].extend(0.0));
+        let t = crate::shell::cli::MapTest { folder: FOLDER.into(), at: Some((at, 90.0)), ..Default::default() };
+        let base = MapMod { name: "Test".into(), races: vec![race], ..Default::default() };
+        save(&base);
+        game.start_map_test(&t).unwrap();
+        let (region, solid, spot) = {
+            let d = game.sim.drive.as_ref().unwrap();
+            let k = d.world.smackables.iter().find(|p| p.info.break_impulse == 0.0 && p.info.mass < 0.3).expect("a light prop");
+            let solid = d.world.solids[d.world.placements[k.placement].solid].name.clone();
+            let f = d.state.forward();
+            let spot = d.state.position + Vec3::new(f.x, f.y, 0.0).normalize() * 12.0;
+            let z = d.world.road_height_below(spot + Vec3::Z * 2.0).unwrap_or(spot.z);
+            (d.region.clone(), solid, Vec3::new(spot.x, spot.y, z))
+        };
+        let added = MapMod {
+            props: vec![PropEdit::Add { id: "p1".into(), region, solid: solid.clone(), position: spot, rotation: Mat3::IDENTITY }],
+            ..base.clone()
+        };
+        let knocked = |game: &mut Game| {
+            game.platform.keys.insert(KeyCode::ArrowUp);
+            game.advance_for(3.0).unwrap();
+            game.platform.keys.clear();
+            let d = game.sim.drive.as_ref().unwrap();
+            let i = d.world.map_overlay.placement_of_add(FOLDER, "p1").expect("the add");
+            let k = d.world.smackables.iter().position(|p| p.placement == i).expect("the add is a knock-over prop");
+            d.props.knocked_poses(&d.world).iter().any(|(j, _)| *j == k)
+        };
+        save(&added);
+        game.apply_map_live(&base, &added, FOLDER, None).unwrap();
+        assert!(knocked(&mut game), "{solid} added live is knocked over");
+        game.restart_map_test(&t).unwrap();
+        assert!(knocked(&mut game), "{solid} on a fresh start is knocked over");
         nfsu2::tools::map::set_live(false);
     }
 

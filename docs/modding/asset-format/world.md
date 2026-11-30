@@ -870,12 +870,13 @@ is refused for now and is the subject of later minor versions (§9).
   **stays**: collision is baked per stream section with no link to placements ([collision.md](collision.md) §4); a
   pack that moves or disables a building therefore leaves its collision where the original has it (today's
   documented limit, docs/modding/map-editor.md "Limits").
-- **Moved**: the placement takes the new transform; a knock-over prop standing in for it takes it as its rest pose
-  (`set_placement_transform`). `bbox_min`/`bbox_max` and the original's unread scenery chunks are not updated (the
-  engine reads neither).
+- **Moved**: the placement takes the new transform; a knock-over prop standing in for it takes it as its rest pose,
+  and its world box (`prop_instance` `bbox_min`/`bbox_max`, where a car wakes it) goes with it: the solid's bounds at
+  the new pose, each face as far off them as the stored box is at the old one (`Prop::placed_at`). The placement's
+  own `bbox_min`/`bbox_max` and the original's unread scenery chunks are not updated (the engine reads neither).
 - **Added**: the engine makes one placement from the entry: drawn solid `solid`, `lod_b`/`lod_c`, the transform,
   the stream section that holds `scenery`, `flags`, cull radius `radius_m + 6`, and a knock-over prop of kind `prop`
-  at the same pose when given. Added placements have no static collision ([collision.md](collision.md) §4).
+  at the same pose when given, its world box placed there as for a move. Added placements have no static collision ([collision.md](collision.md) §4).
 - A merge of `key = "<pack>:<id>"` addresses another pack's addition. Only the adding pack defines that key, so a
   pack that merges it MUST list the adding pack in its `[dependencies]` (which keeps it below and enabled, `ORD.2`;
   layering.md §3.1 "Pack-scoped keys"), and the item MUST exist there (`MRG.1`). A higher pack that merely happens
