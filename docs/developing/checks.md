@@ -857,7 +857,11 @@ and our Xvfb (by PID) are stopped.
   (tests/launcher_start.sh under Wine: the failure screen after a crashing start, launcher.log, a panic in the window reported with exit code 101), `l_mouse`
   (tests/launcher_mouse.sh under Wine: the folder browser, This PC and the drives, a game folder and a package
   by the mouse alone, docs/launcher.md "The mouse"), `l_play` (the launcher with
-  "Start the game directly" starts `game.exe` beside it: the game's log reaches the title screen).
+  "Start the game directly" starts `game.exe` beside it: the game's log reaches the title screen), `l_update`
+  (the updater against a fake newer release on 127.0.0.1, scripts/checks/update_fake_release.py, with the build's
+  developer-harness launcher `overbright.exe` beside `game.exe` and its `--update-test` steps: find, download, checksum, unpack beside the running
+  old folder, old kept until the new has started once, removed after, the way back, a wrong checksum refused;
+  `WINE_ONLY=update` runs only this step).
 - The map editor (`overbright-editor.exe` beside the build's programs, `WINE_EDITOR=` to name one; a build made
   here must have it, with `WINE_EXE` and none found it is skipped; `LINUX_EDITOR` draws the references):
   `e_start` (`--shot` with no map mod open, 1280×720), `e_props` (a map mod made here open on the city, the

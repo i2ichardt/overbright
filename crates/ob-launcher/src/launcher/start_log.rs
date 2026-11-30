@@ -44,7 +44,9 @@ static PANIC: Mutex<Option<String>> = Mutex::new(None);
 pub fn window_run(args: &[String]) -> bool {
     const TOOLS: [&str; 8] =
         ["--render", "--version", "--list-screens", "--list-folder", "--add-packages", "--add-hud-mod", "-h", "--help"];
-    !args.iter().take_while(|a| *a != "--").any(|a| TOOLS.contains(&a.as_str()))
+    // The developer harness's updater steps are tools too (`update_drive`); the shipping launcher has no such flag.
+    let dev = |a: &str| cfg!(feature = "dev-harness") && a == "--update-test";
+    !args.iter().take_while(|a| *a != "--").any(|a| TOOLS.contains(&a.as_str()) || dev(a))
 }
 
 /// The log's path for this run (where [`start`] put it), or where it would

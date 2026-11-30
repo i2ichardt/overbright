@@ -457,3 +457,30 @@ fn the_screens_for_the_update_state_say_it_in_words() {
     assert!(text("update-rollback").contains("Go back to Overbright 0.6.2"));
     assert!(!text("main").contains("available"), "no notice by default");
 }
+
+/// The test hook of the developer harness: the shipping launcher ignores `OVERBRIGHT_UPDATE_TEST_URL` and the
+/// harness one takes it only for a plain-HTTP loopback address.
+#[test]
+fn the_test_url_is_ignored_by_the_shipping_launcher_and_loopback_only_in_the_harness() {
+    let local = "http://127.0.0.1:8080/good/releases".to_string();
+    if cfg!(feature = "dev-harness") {
+        assert_eq!(uc::releases_url_from(Some(local.clone())), local);
+        for other in [
+            "http://127.0.0.1.example.org:80/releases",
+            "http://127.0.0.1:80@example.org/releases",
+            "http://127.0.0.1/releases",
+            "http://127.0.0.1:/releases",
+            "http://localhost:8080/releases",
+            "http://10.0.0.1:8080/releases",
+            "https://127.0.0.1:8080/releases",
+            "https://example.org/releases",
+        ] {
+            assert_eq!(uc::releases_url_from(Some(other.into())), RELEASES_URL, "{other}");
+        }
+    } else {
+        assert_eq!(uc::releases_url_from(Some(local.clone())), RELEASES_URL);
+        assert!(!uc::loopback_test(&local));
+        assert!(fake_release("9.9.9").page.starts_with("https://github.com/"));
+    }
+    assert_eq!(uc::releases_url_from(None), RELEASES_URL);
+}
