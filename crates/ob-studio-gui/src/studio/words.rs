@@ -914,3 +914,9 @@ mod tests {
         assert_eq!(v.len(), n, "a word is in the table twice");
     }
 }
+
+/// Puts the words of `language` (the game's, `qol::setup::language_in_use`) in force from the mounted mod packs'
+/// `text/<language>/words.toml` (docs/modding/translations.md); every word the table lacks stays English.
+pub fn install_language(language: &str) {
+    ob_look::words::set_table(ob_assets::words_table::load(language, &ob_assets::mod_packs::roots()));
+}

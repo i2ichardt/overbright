@@ -1,4 +1,5 @@
 use super::*;
+use crate::hud_layout;
 
 /// 0x4C6B80 → 0x4AA160: 104° at no boost, −14° (written 374°) at −1,
 /// 222° at 1; the drag range runs backwards.
@@ -478,4 +479,112 @@ fn gps_ring_stops_when_the_gps_reads_off() {
     view.gps = gps.ring_point();
     minimap(&mut s, &package, &|_| true, &view);
     assert!(s.shown.contains(&fe_ids::GPS));
+}
+
+/// The HUD with a layout in force (`ob_assets::hud_layout`): the quads of a fixed scripted run over every mode.
+fn layout_run(assets: &Assets) -> Vec<Vec<Quad>> {
+    let mut out = Vec::new();
+    let mut hud = Hud::default();
+    let mut count = 0;
+    for mode in [
+        crate::race::RaceMode::FreeRoam,
+        crate::race::RaceMode::Drag,
+        crate::race::RaceMode::Drift,
+        crate::race::RaceMode::StreetX,
+        crate::race::RaceMode::Url,
+    ] {
+        for step in 0..12 {
+            let mut input = Input {
+                race: mode,
+                racing: step % 3 != 0,
+                racers: 6,
+                career: step % 2 == 0,
+                speed: step as f32,
+                rpm: step as f32 * 180.0,
+                clock: step as f32 - 3.0,
+                turbo: step % 2 == 0,
+                ..Default::default()
+            };
+            input.drag = (mode == crate::race::RaceMode::Drag && step % 2 == 0).then(DragHud::default);
+            out.push(hud.quads(assets, &input, count as f32 * 16.0));
+            count += 1;
+        }
+    }
+    out
+}
+
+fn bits(q: &Quad) -> Vec<u32> {
+    q.rect.iter().chain(&q.uv).flat_map(|v| v.to_array()).chain(q.color).chain([q.z, q.angle]).map(f32::to_bits).collect()
+}
+
+/// The native layout as data: a layout that names every object of every HUD package with no change draws exactly the
+/// quads of no layout at all.
+#[test]
+#[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
+fn the_native_layout_as_data_draws_as_the_package_alone() {
+    let _lock = crate::mod_packs::test_lock();
+    let assets = Assets::load(&crate::testkit::game_root()).unwrap();
+    hud_layout::set(Default::default());
+    let native = layout_run(&assets);
+    let mut l = hud_layout::HudLayout::default();
+    for name in ["HUD_SingleRace", "HUD_Drag", "HUD_Drift", "HUD_Short_Track"] {
+        let p = assets.package(name).unwrap();
+        l.objects.insert(name.into(), p.objects.iter().map(|o| (o.guid, hud_layout::Adjust::default())).collect());
+    }
+    hud_layout::set(l);
+    let with_data = layout_run(&assets);
+    hud_layout::set(Default::default());
+    assert_eq!(native.len(), with_data.len());
+    for (a, b) in native.iter().zip(&with_data) {
+        assert_eq!(a.len(), b.len());
+        for (x, y) in a.iter().zip(b) {
+            assert_eq!(x.texture, y.texture);
+            assert_eq!(bits(x), bits(y));
+        }
+    }
+    assert!(native.iter().any(|f| !f.is_empty()), "the run draws something");
+}
+
+/// A mod's layout moves an element, hides one, and leaves the others where they are.
+#[test]
+#[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
+fn a_mod_layout_moves_hides_and_scales_an_element() {
+    let _lock = crate::mod_packs::test_lock();
+    let assets = Assets::load(&crate::testkit::game_root()).unwrap();
+    hud_layout::set(Default::default());
+    let native = layout_run(&assets);
+    let package = assets.package("HUD_SingleRace").unwrap();
+    // The first object whose change shows in the free-roam frames: try objects in order.
+    let frames = |l: hud_layout::HudLayout| {
+        hud_layout::set(l);
+        let r = layout_run(&assets);
+        hud_layout::set(Default::default());
+        r
+    };
+    let one = |id: u32, a: hud_layout::Adjust| {
+        let mut l = hud_layout::HudLayout::default();
+        l.objects.entry("HUD_SingleRace".into()).or_default().insert(id, a);
+        l
+    };
+    let mut moved = None;
+    for o in &package.objects {
+        let got = frames(one(o.guid, hud_layout::Adjust { dx: 40.0, dy: -25.0, ..Default::default() }));
+        if got.iter().zip(&native).any(|(a, b)| a.len() == b.len() && a.iter().zip(b).any(|(x, y)| bits(x) != bits(y))) {
+            moved = Some((o.guid, got));
+            break;
+        }
+    }
+    let (id, got) = moved.expect("an object whose offset shows");
+    // Only HUD_SingleRace's frames (free roam, the first twelve) may differ; the other packages are as native.
+    for (i, (a, b)) in got.iter().zip(&native).enumerate() {
+        if i >= 12 {
+            assert!(a.iter().zip(b).all(|(x, y)| bits(x) == bits(y)), "frame {i} of another package");
+        }
+    }
+    let hidden = frames(one(id, hud_layout::Adjust { hidden: true, ..Default::default() }));
+    let fewer = hidden.iter().zip(&native).any(|(a, b)| a.len() < b.len());
+    let scaled = frames(one(id, hud_layout::Adjust { scale: 2.0, ..Default::default() }));
+    let bigger = scaled.iter().zip(&native).any(|(a, b)| a.iter().zip(b).any(|(x, y)| bits(x) != bits(y)));
+    assert!(fewer, "hiding takes the object's quads out");
+    assert!(bigger, "scaling changes its quads");
 }

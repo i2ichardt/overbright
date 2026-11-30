@@ -79,9 +79,9 @@ pub use ob_core::{input, race_mode};
 pub mod game_assets;
 pub mod world;
 pub use ob_assets::{
-    car, car_smooth, character, collision, fog, glow, ground, handling, hd_ui_pack, horizon_fog, hud_mod, mod_packs,
+    car, car_smooth, character, collision, fog, glow, ground, handling, hd_ui_pack, horizon_fog, hud_layout, hud_mod, mod_packs,
     model_fixes, motion_blur, movie, narrow, neon_quality, nitrous, obpack, part_anim, particles, performance, race,
-    shadow, surface_maps, texture_mods, texwizard_import, tpf_import, tuning, upscale, upscale_pack,
+    shadow, surface_maps, texture_mods, texwizard_import, tpf_import, tuning, upscale, upscale_pack, words_table,
 };
 // The settings store and the extras' options, crates/ob-settings (`qol::setup` is the asset crate's).
 pub use ob_settings::extras;

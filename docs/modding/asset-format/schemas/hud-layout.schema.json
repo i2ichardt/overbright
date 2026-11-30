@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "hud-layout.schema.json",
+  "title": "Overbright asset format: a HUD layout (ob.hud-layout)",
+  "description": "ui.md section 3.6. frontend/ui/hud-layout.toml: per HUD object an offset, a size factor and a hide flag.",
+  "type": "object",
+  "properties": {
+    "schema": { "type": "string", "pattern": "^ob\\.hud-layout/1\\.[0-9]+$" },
+    "object": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[A-Za-z0-9_]{1,59}/0[xX][0-9A-Fa-f]{1,8}$" },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "dx": { "type": "number", "minimum": -4096, "maximum": 4096 },
+          "dy": { "type": "number", "minimum": -4096, "maximum": 4096 },
+          "scale": { "type": "number", "minimum": 0.05, "maximum": 20 },
+          "hidden": { "type": "boolean" }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["schema"],
+  "additionalProperties": false
+}

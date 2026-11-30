@@ -19,7 +19,7 @@ pub(crate) mod prof {
 }
 pub(crate) use ob_formats::{exe_tables, formats};
 pub(crate) use ob_settings::extras;
-pub(crate) use ob_assets::{car, game_assets, handling, hd_ui_pack, mod_packs, performance, qol, race, tuning, upscale_pack};
+pub(crate) use ob_assets::{car, game_assets, handling, hd_ui_pack, hud_layout, mod_packs, performance, qol, race, tuning, upscale_pack};
 pub(crate) use ob_sim::{ai, drift, dyno, latency, mark_spot, opponents, outrun, pad, standings};
 pub(crate) use ob_audio::audio;
 pub(crate) use ob_render::render;
