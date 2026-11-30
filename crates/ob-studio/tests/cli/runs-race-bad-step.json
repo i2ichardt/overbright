@@ -1,0 +1,11 @@
+{
+  "command": "runs.race",
+  "error": {
+    "kind": "failed",
+    "message": "no race from line: a step of 5 m is not 50..2000 m",
+    "reason": "no_race"
+  },
+  "exit": 1,
+  "format": 1,
+  "ok": false
+}

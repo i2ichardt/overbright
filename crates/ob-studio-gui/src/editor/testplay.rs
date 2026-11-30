@@ -55,12 +55,13 @@ pub fn game_exe() -> PathBuf {
 /// mod's texture folder `looks` (`<mod>/textures`; watched in that run, so a
 /// texture painted while it runs shows too).
 pub fn args(file: &Path, target: &Target, result: &Path, looks: &Path, link: &Path, focus: &link::Focus) -> Vec<String> {
-    run_args(file, target, result, looks, link, focus, None, None)
+    run_args(file, target, result, looks, link, focus, None, None, None)
 }
 
 /// [`args`] for a run that is kept (Drive to record): the game also writes its run file to `record`, with the
 /// drive channels and the state hash of every tick (`--record`, `--run-channels`, docs/modding/studio.md, "Runs");
-/// and for a run raced against, `ghost` is the run file the game shows as a see-through car (`--ghost`).
+/// and for a run raced against, `ghost` is the run file the game shows as a see-through car (`--ghost`);
+/// `telemetry` is a local address the game sends each tick's channels to (`--telemetry`).
 pub fn run_args(
     file: &Path,
     target: &Target,
@@ -70,6 +71,7 @@ pub fn run_args(
     focus: &link::Focus,
     record: Option<&Path>,
     ghost: Option<&Path>,
+    telemetry: Option<std::net::SocketAddr>,
 ) -> Vec<String> {
     let mut a = vec!["--map-file".to_string(), file.display().to_string()];
     match target {
@@ -85,6 +87,9 @@ pub fn run_args(
     }
     if let Some(g) = ghost {
         a.extend(["--ghost".to_string(), g.display().to_string()]);
+    }
+    if let Some(t) = telemetry {
+        a.extend(["--telemetry".to_string(), t.to_string()]);
     }
     a
 }
@@ -263,6 +268,7 @@ impl TestPlay {
                 &s.run_focus,
                 recording.as_ref().map(|r| r.0.as_path()),
                 ghost,
+                s.run_telemetry,
             ))
             .args(link::mem_cap_args())
             .env("NFSU2_ROOT", &s.root)
@@ -581,6 +587,10 @@ impl TestPanel {
         let restart = super::menu::take(&ctx, super::menu::Command::RestartTest);
         let record = super::menu::take(&ctx, super::menu::Command::RecordDrive);
         let ghost = take_ghost(&ctx);
+        s.run_telemetry = super::run_race::telemetry(&ctx);
+        if let Some(ask) = super::run_race::take(&ctx) {
+            super::run_race::make(s, &ask);
+        }
         if ghost.is_some() && self.test.is_some() {
             s.status = "A test is open: close its game window, then Race against a run starts a new one".into();
             return;
@@ -899,9 +909,21 @@ mod tests {
         let plain = args(f, &Target::Race("dock".into()), r, l, k, &link::Focus::default());
         assert!(!plain.iter().any(|a| a.starts_with("--record")), "a test that is not recorded has no flag");
         let rec = Path::new("/m/m/.editor/runs/drive-dock.obrun");
-        let a = run_args(f, &Target::Race("dock".into()), r, l, k, &link::Focus::default(), Some(rec), None);
+        let a = run_args(f, &Target::Race("dock".into()), r, l, k, &link::Focus::default(), Some(rec), None, None);
         assert_eq!(a[..plain.len()], plain[..], "the same test");
         assert_eq!(a[plain.len()..], ["--record", "/m/m/.editor/runs/drive-dock.obrun", "--run-channels", "drive,hash"]);
+    }
+
+    #[test]
+    fn telemetry_is_a_local_flag_only_when_asked_for() {
+        let (r, f) = (Path::new("/m/m/.editor/test-result.txt"), Path::new("/m/m/.editor/run/map.obmap"));
+        let (l, k) = (Path::new("/m/m/textures"), Path::new("/m/m/.editor/link"));
+        let plain = args(f, &Target::Race("dock".into()), r, l, k, &link::Focus::default());
+        assert!(!plain.iter().any(|a| a == "--telemetry"), "off unless asked");
+        let to = "127.0.0.1:9000".parse().unwrap();
+        let a = run_args(f, &Target::Race("dock".into()), r, l, k, &link::Focus::default(), None, None, Some(to));
+        assert_eq!(a[..plain.len()], plain[..], "the same test");
+        assert_eq!(a[plain.len()..], ["--telemetry", "127.0.0.1:9000"]);
     }
 
     #[test]
@@ -911,7 +933,7 @@ mod tests {
         let plain = args(f, &Target::Race("dock".into()), r, l, k, &link::Focus::default());
         assert!(!plain.iter().any(|a| a == "--ghost"), "no ghost unless asked");
         let run = Path::new("/m/m/.editor/runs/drive-dock.obrun");
-        let a = run_args(f, &Target::Race("dock".into()), r, l, k, &link::Focus::default(), None, Some(run));
+        let a = run_args(f, &Target::Race("dock".into()), r, l, k, &link::Focus::default(), None, Some(run), None);
         assert_eq!(a[..plain.len()], plain[..], "the same test");
         assert_eq!(a[plain.len()..], ["--ghost", "/m/m/.editor/runs/drive-dock.obrun"]);
     }

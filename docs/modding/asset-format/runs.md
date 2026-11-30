@@ -168,7 +168,39 @@ is refused when the run is not complete, when its header's race is not the test'
 the test's track. It is drawn by the car renderer with the screen-door share the traffic's fade uses, at 45 %
 (`enh::ghost::SHARE`). The ghost's car is built from the run's `L` look (model, parts, camber).
 
-### 3.6 Example
+### 3.6 Live telemetry
+
+`--telemetry <port>` (a simulation's, `--simulate`, or the window's test run) sends the player's car of each tick
+as one JSON line in one UDP datagram to `127.0.0.1:<port>`, as the tick is written. `<address>:<port>` is taken when
+the address is this computer's own (127.0.0.0/8, `::1`, `localhost`); any other address is refused when the flag is
+read, and the sender refuses one again. Off unless asked; a send that fails (nobody listening) is dropped, so the
+run never waits on it. Studio's Send telemetry sets it for its test runs (docs/modding/studio.md, "Runs").
+
+A line has `tick`, `time` (3 decimals), `car` (0), `x`, `y`, `z` (2), `speed` (2), `lap`, `checkpoint`, `place`, and
+the drive channels `gear`, `rpm` (0 decimals), `throttle`, `brake`, `handbrake`, `steer` (3) and `nitrous` (0 or 1),
+then `hash`: the state hash after the tick (3.2) as 16 hex digits, the `H` line's value for that tick. The values
+are the run file's, rounded the same way, so a recording written with `--run-channels drive,hash` and the lines
+received agree tick for tick, one line per `F` line of the player's car. The drive channels are read for the lines
+whether or not the file asks for them; the file is written as it would be without telemetry (same bytes), and the
+simulation is the same (the state hash and the player's car bit for bit, at any display rate).
+
+### 3.7 A race from a line
+
+Studio's Make a race and `runs race` turn a complete run's player line into a custom race
+(`ob_map::tools::map::sim::to_race`): the line is the player's poses from the first tick whose clock is 0 or more
+to the last tick the car moved above 1 m/s, thinned to points a metre apart. Under 100 m is no race. The race has the
+run's base track (its header; a free-roam run needs one given), the track's side of the source race when the mod has
+it, a start at the first point facing the line's first 10 m, and a default grid behind it. A run that ends within
+40 m of where it began (and over 400 m long) is a circuit with the run's laps and no finish; any other is a sprint
+with a finish at the last point facing the line's last 10 m; the mode can be given. Checkpoints start at the start,
+then (junction mode) at each junction of the base track's road that the line passes within 15 m (a segment end with
+two exits or more, inferred as the road's branching: not a native rule), no two closer than 50 m and none within 50 m
+of the finish (a circuit's last checkpoint stays 50 m short of the start), with extra ones evenly spaced so no gap
+exceeds 400 m; or every N m (50 to 2000). A sprint's last checkpoint is the finish. With the road at hand the race
+must build on it (`race::check`) and every driven point must be within 25 m of the route; otherwise the race is
+refused. The race goes in as one group step: a new race, then the whole race put in place.
+
+### 3.8 Example
 
 [`examples/runs/race.obrun`](examples/runs/race.obrun): a two-car race's first two ticks;
 [`examples/runs/drive.obrun`](examples/runs/drive.obrun): a recorded drive's first ticks with the drive channels
@@ -217,6 +249,8 @@ minor version adds records, trailing fields and event words; a change in what a 
 - A ghost is the player's car (0); another car of the run cannot be chosen yet, and a ghost is not drawn in the
   game's still pictures.
 
+- Telemetry lines carry the player's car only, and no pedal is sent when a car has none (null); there is no
+  receiver in the game and no resend of a lost datagram.
 - The spinners' own turn is not in a run yet.
 - A recording does not carry the player's raw device (the key or the wheel): the pedals and steering are as the car
   took them.

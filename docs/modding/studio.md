@@ -290,7 +290,7 @@ leaves room for.
   the race (or "free roam"), the seed, how it ended and how big it is. A simulation that ends (Simulate in the
   toolbar) is kept there by itself as `sim-<race>-seed<n>`; a run file put in that folder shows up too. Enter (A)
   opens the row in the view, paused at the start: scrub, play, step, change the speed and ride with a car as for any
-  run, at any display rate. Under the row the cursor is on: Compare, Rename and Delete (C, F2, Delete). Rename
+  run, at any display rate. Under the row the cursor is on: Open, Compare, Race against it, Make a race, Rename and Delete (Enter, C, G, M, F2, Delete). Rename
   never replaces another run; Delete asks first (Enter deletes, Esc keeps). The pad's D-pad moves over the rows, A
   opens, X's menu has the rest.
 - Telemetry. For the car chosen (the one followed, else the first racer): its speed over the run's time, and how
@@ -324,10 +324,29 @@ leaves room for.
   `runs check` says whether a run is complete and can be raced against; the game's own flag is
   `game … --ghost <file>` (docs/modding/map-editor.md).
 
-Runs only reads the files (and keeps, renames or deletes them). Telemetry to a port and a race from a driven line
-are not in it yet.
+- Make a race. The button under the row (M; X's menu on the pad) turns the line the run drove into a race of the
+  open mod, as one step (Ctrl+Z takes it back) that opens in Races: the start where the run began, the finish where it
+  ended (a run that came back to its start is a circuit that runs on from it, with the run's laps), and checkpoints
+  along the line at the road's junctions the line passes (at least 50 m apart, one at least every 400 m), in the
+  direction the run went. A run of a race takes that race's track and side; a free-roam run has no track, so the
+  command line's `--track` names one. It is an ordinary race: move, add or delete its points in Races as for any
+  other. With the game's road at hand the race is checked to build on it and to follow the line (a driven point
+  more than 25 m from its route is refused, "not on this track's road"); without the road (the game's files not
+  found) the checkpoints are every 200 m. A run that is not complete, is shorter than 100 m, or whose line the
+  base track's road does not carry is refused with the reason. `runs race` does the same on the command line, and
+  takes `--every <m>` for a checkpoint every so many metres instead of at junctions.
+- Send telemetry. The tick box and port under Drive to record (off every time Studio starts; port 9000 first) make
+  the game of the next test run send, each 60 Hz tick, one JSON line over UDP to that port on this computer, so a
+  dashboard, a logger or a script can read the drive live: `tick`, `time`, `x`, `y`, `z`, `speed`, `lap`,
+  `checkpoint`, `place`, `gear`, `rpm`, `throttle`, `brake`, `handbrake`, `steer`, `nitrous` and `hash` (the state
+  hash after the tick, as the run file's `H` line has it), rounded as the run file rounds them
+  (docs/modding/asset-format/runs.md, 3.6). Nothing leaves the computer: the game takes only 127.0.0.0/8, `::1` and
+  `localhost` and refuses any other address. The game's own flag is `game … --telemetry <port>`; telemetry
+  reads the run and changes nothing in it (the state hash is the same with and without it, at any display rate).
 
-**How Runs' output is checked.** `studio::runs_tests` draws the page at the six matrix sizes for the mouse, keys and pad, opens and compares runs in the editor's playback, checks that a run that is cut off is refused as a ghost and a complete one starts the game with it, checks the telemetry against the run file and keeps the list honest after a rename or delete; a run recorded in the game is the same with recording on or off (the frame-rate and parity checks).
+Runs only reads the files (and keeps, renames or deletes them), and makes a race of a line.
+
+**How Runs' output is checked.** `studio::runs_tests` draws the page at the six matrix sizes for the mouse, keys and pad, opens and compares runs in the editor's playback, checks that a run that is cut off is refused as a ghost and a complete one starts the game with it, checks the telemetry against the run file, makes a race from a run's line in one undo step (its checkpoints and route follow the line, a run that is too short or off the road is refused), and keeps the list honest after a rename or delete; a run recorded in the game is the same with recording on or off (the frame-rate and parity checks).
 
 ## The game link
 

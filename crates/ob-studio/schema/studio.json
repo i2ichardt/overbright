@@ -1826,6 +1826,61 @@
       ]
     },
     {
+      "name": "runs.race",
+      "kind": "edit",
+      "summary": "Make a race from a run's driven line: the start, checkpoints at the road's junctions (or every --every metres) and the finish, in the direction the run went, as one step (the race is then edited like any other)",
+      "args": [
+        {
+          "key": "run",
+          "type": "text",
+          "required": "yes",
+          "merge": false,
+          "label": "The run's name (`runs list`)"
+        },
+        {
+          "key": "id",
+          "type": "text",
+          "required": "no",
+          "merge": false,
+          "label": "Id (default from-<run>)"
+        },
+        {
+          "key": "name",
+          "type": "text",
+          "required": "no",
+          "merge": false,
+          "label": "The race's name (default From <run>)"
+        },
+        {
+          "key": "track",
+          "type": "u16",
+          "required": "no",
+          "merge": false,
+          "label": "Base track (default: the run's race's)"
+        },
+        {
+          "key": "kind",
+          "type": "enum",
+          "required": "no",
+          "merge": false,
+          "label": "Mode (default: a circuit when the run came back to its start, else a sprint)",
+          "enum": [
+            "circuit",
+            "sprint",
+            "streetx",
+            "drift"
+          ]
+        },
+        {
+          "key": "every",
+          "type": "f32",
+          "required": "no",
+          "merge": false,
+          "label": "A checkpoint every this many metres, 50 to 2000 (default: at the road's junctions)"
+        }
+      ]
+    },
+    {
       "name": "runs.rename",
       "kind": "run",
       "summary": "Rename a run (never over another run)",

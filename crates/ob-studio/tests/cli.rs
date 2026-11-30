@@ -181,6 +181,10 @@ fn golden(case: &str, words: &[&str], s: &Scratch, dir: &Path, env: &Env) -> i32
     code
 }
 
+fn text_of(dir: &Path) -> String {
+    text(dir)
+}
+
 fn text(dir: &Path) -> String {
     std::fs::read_to_string(dir.join(store::FILE)).unwrap()
 }
@@ -953,6 +957,45 @@ fn the_runs_commands_read_and_change_the_runs_the_window_lists() {
     assert_eq!(doc["speed"]["max"], 20.0);
     // Deleting left the other run alone.
     assert!(dir.join(store::EDITOR_DIR).join("runs").join("seed1.obrun").is_file());
+}
+
+/// A race from a run's line: one history step, a race that builds on the road and follows the line, the same
+/// for the window (`runs race` is the command the Runs workspace's Make a race stands for).
+#[test]
+fn runs_race_makes_a_race_from_a_driven_line_in_one_step() {
+    use ob_studio::runs::{fixtures, library};
+    let (s, dir) = fixture("cli-runs-race", false);
+    let e = env();
+    let runs = dir.join(store::EDITOR_DIR).join("runs");
+    let text = |length, track| -> String { fixtures::line(length, track).iter().map(|l| l.write() + "\n").collect() };
+    library::save(&runs, "line", &text(390.0, 4001)).unwrap();
+    library::save(&runs, "roam", &text(390.0, 0)).unwrap();
+    library::save(&runs, "short", &text(60.0, 4001)).unwrap();
+    let before = ob_map::tools::map::format::MapMod::parse(&text_of(&dir)).unwrap();
+    let cases: &[(&str, &[&str], i32)] = &[
+        ("runs-race", &["runs", "race", "--mod", "<mod>", "--run", "line", "--every", "100"], cli::OK),
+        ("runs-race-roam-needs-a-track", &["runs", "race", "--mod", "<mod>", "--run", "roam"], cli::FAILED),
+        ("runs-race-short", &["runs", "race", "--mod", "<mod>", "--run", "short"], cli::FAILED),
+        ("runs-race-missing", &["runs", "race", "--mod", "<mod>", "--run", "nothing"], cli::FAILED),
+        ("runs-race-bad-step", &["runs", "race", "--mod", "<mod>", "--run", "line", "--every", "5"], cli::FAILED),
+    ];
+    for (case, words, code) in cases {
+        assert_eq!(golden(case, words, &s, &dir, &e), *code, "{case}");
+    }
+    let after = ob_map::tools::map::format::MapMod::parse(&text_of(&dir)).unwrap();
+    assert_eq!(after.races.len(), before.races.len() + 1, "one race, nothing else");
+    let made = after.races.iter().find(|r| r.id == "from-line").expect("the race");
+    let xs: Vec<f32> = made.checkpoints.iter().map(|c| c.x).collect();
+    assert_eq!(xs, vec![0.0, 100.0, 200.0, 300.0, 390.0]);
+    assert_eq!((made.track, made.kind, made.name.as_str()), (4001, ob_map::tools::map::format::RaceKind::Sprint, "From line"));
+    // Without a step the road's junctions decide (this road has none): the start and the end.
+    let (code, out, _) = run(&["runs", "race", "--mod", "<mod>", "--run", "line", "--id", "plain", "--json"], &dir, &e);
+    assert_eq!(code, cli::OK, "{out}");
+    let after = ob_map::tools::map::format::MapMod::parse(&text_of(&dir)).unwrap();
+    assert_eq!(after.races.iter().find(|r| r.id == "plain").unwrap().checkpoints.len(), 2);
+    // A taken id is refused.
+    let (code, _, _) = run(&["runs", "race", "--mod", "<mod>", "--run", "line", "--id", "plain"], &dir, &e);
+    assert_eq!(code, cli::FAILED);
 }
 
 #[test]

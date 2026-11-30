@@ -478,6 +478,12 @@ test window write the same run file as you drive it, one frame per update at any
 the window closes or the run is started over by the link; `--run-channels` applies to it too. Studio's **Drive to
 record** starts the game this way (docs/modding/studio.md, "Runs"). Without the flag nothing is written.
 
+`--telemetry <port>` (with `--simulate`, `--simulate-world` or the test window) sends each update's player car, its
+gear, rpm, pedals and the state hash as one JSON line over UDP to `127.0.0.1:<port>`; the address may be given
+(`127.0.0.1:9000`, `[::1]:9000`, `localhost:9000`) but only this computer's own is taken, any other is a usage error.
+Off without the flag, and the run, its file and its state hash are the same with it
+(docs/modding/asset-format/runs.md, 3.6). Studio's **Send telemetry** in Runs sets it for its test runs.
+
 `--ghost <file>` (with `--map-file` or `--map-mod` and `--map-race` or `--map-at`, not with `--simulate`) shows the
 player's car of a recorded run as a see-through car in the test window, where it was at each tick of the race clock
 (of the update count in free roam), at any frame rate. The ghost only reads the file: it has no contact with any car

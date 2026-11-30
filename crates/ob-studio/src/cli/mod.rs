@@ -395,7 +395,9 @@ fn try_edit(line: &args::Line, cmd: &Command, env: &Env, m: &Mod) -> Result<Done
         (MapMod::default(), request)
     } else {
         let map = read_map(&h)?;
-        let request = if cmd.name == "data.set" || cmd.name == "data.import" {
+        let request = if cmd.name == "runs.race" {
+            runs::race_request(line, env, m, &map)?
+        } else if cmd.name == "data.set" || cmd.name == "data.import" {
             data::request(line, &map, &m.folder)?
         } else {
             ops::request(cmd.name, &line.args, &map, Path::new("")).map_err(|e| fail(USAGE, e))?

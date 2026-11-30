@@ -164,3 +164,31 @@ pub fn driven(seed: u64, parts_at: u64) -> Vec<Line> {
     r.push(Line::End("quit".into()));
     r
 }
+
+/// A complete recorded drive of the player's slot along y = 0 from x = 0 to x = `length` m at 20 m/s, the clock from 0
+/// (a race of track `track` when it is not 0): the line a race can be made from.
+pub fn line(length: f32, track: u16) -> Vec<Line> {
+    let race = if track == 0 { String::new() } else { "r".into() };
+    let mut r = vec![Line::Header(Header { version: 1, seed: 1, race, track, laps: 1, ..Default::default() })];
+    r.push(Line::Car(CarInfo { id: 0, kind: CarKind::Player, name: "Peugeot 206".into() }));
+    r.push(Line::Look(CarLook { id: 0, model: "PEUGOT206".into(), camber_bits: 0, parts: Vec::new() }));
+    let ticks = (length / 20.0 * 60.0) as u64;
+    for tick in 0..=ticks {
+        let t = tick as f32 / 60.0;
+        let car = CarSample {
+            id: 0,
+            kind: CarKind::Player,
+            position: Vec3::new(20.0 * t, 0.0, 0.0),
+            rotation: Quat::IDENTITY,
+            speed: 20.0,
+            lap: 0,
+            checkpoint: 0,
+            place: 1,
+            wheels: Some(Default::default()),
+            drive: None,
+        };
+        r.push(Line::Frame(Frame { tick, time: t, cars: vec![car] }));
+    }
+    r.push(Line::End("quit".into()));
+    r
+}

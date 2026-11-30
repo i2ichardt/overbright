@@ -47,9 +47,37 @@ pub struct Page {
     /// A key of the list the shell took from the editor (which would delete the selection on Delete): the row with
     /// the focus acts on it in the frame.
     pub key: Option<Key>,
+    /// Send telemetry: on, and the port as typed.
+    pub telemetry: (bool, String),
 }
 
+/// The port Send telemetry offers first.
+pub const TELEMETRY_PORT: u16 = 9000;
+
 impl Page {
+    /// The port typed, when it is one.
+    pub fn telemetry_port(&self) -> Option<u16> {
+        self.telemetry.1.trim().parse::<u16>().ok().filter(|p| *p != 0)
+    }
+
+    /// Send telemetry: a tick box and a port; the editor's test runs send to it while it is on (the game takes
+    /// only this computer's address).
+    fn telemetry_ui(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        if self.telemetry.1.is_empty() {
+            self.telemetry.1 = TELEMETRY_PORT.to_string();
+        }
+        ui.horizontal(|ui| {
+            ui.checkbox(&mut self.telemetry.0, words::SEND_TELEMETRY).on_hover_text(words::SEND_TELEMETRY_HOVER);
+            ui.label(egui::RichText::new(words::TELEMETRY_PORT).color(theme::dim()));
+            ui.add(egui::TextEdit::singleline(&mut self.telemetry.1).desired_width(52.0).font(font("body", 14.0)));
+        });
+        let port = self.telemetry_port();
+        if self.telemetry.0 && port.is_none() {
+            ui.label(egui::RichText::new(words::TELEMETRY_PORT_BAD).font(font("body", 13.0)).color(rgb(tokens().warn)));
+        }
+        crate::editor::run_race::set_telemetry(ctx, port.filter(|_| self.telemetry.0));
+    }
+
     /// The runs in `dir`, read again when the folder changed.
     pub fn refresh(&mut self, dir: &Path) {
         let now = std::fs::metadata(dir).and_then(|m| m.modified()).ok();
@@ -141,6 +169,19 @@ impl Page {
         }
     }
 
+    /// Make a race of run `name`'s line in the open mod (the editor takes the ask with its state: one undo step,
+    /// the race opened in Races). A run that is not complete is refused here with every reason.
+    pub fn make_race(&mut self, dir: &Path, ctx: &egui::Context, name: &str) {
+        let path = library::path(dir, name);
+        match std::fs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|t| GhostRun::read(&t)) {
+            Ok(_) => {
+                crate::editor::run_race::ask(ctx, crate::editor::run_race::RaceAsk { path, name: name.to_string() });
+                self.note = None;
+            }
+            Err(e) => self.note = Some(format!("{} {name}: {e}", words::CANNOT_MAKE_A_RACE)),
+        }
+    }
+
     /// Delete run `name`; one shown or compared stops showing.
     pub fn delete(&mut self, dir: &Path, sim: &Shared, name: &str) {
         match library::delete(dir, name) {
@@ -218,6 +259,7 @@ impl Page {
                 {
                     crate::editor::menu::post(&ctx, crate::editor::menu::Command::RecordDrive);
                 }
+                self.telemetry_ui(ui, &ctx);
                 if count == 0 {
                     ui.add_space(6.0);
                     ui.label(egui::RichText::new(crate::studio::words::NO_RUNS).color(rgb(t.ink)));
@@ -306,6 +348,7 @@ impl Page {
             act = match k {
                 Key::C => Some(("compare", name)),
                 Key::G => Some(("race", name)),
+                Key::M => Some(("make-race", name)),
                 Key::F2 => Some(("rename", name)),
                 Key::Delete => Some(("delete", name)),
                 Key::Enter => Some(("open", name)),
@@ -317,6 +360,7 @@ impl Page {
                 "open" => self.open(dir, sim, &ctx, &name),
                 "compare" => self.compare(dir, sim, &name),
                 "race" => self.race(dir, &ctx, &name),
+                "make-race" => self.make_race(dir, &ctx, &name),
                 "rename" => {
                     self.cursor = Some(name.clone());
                     self.rename = Some((name.clone(), name));
@@ -394,6 +438,9 @@ impl Page {
             }
             if ui.add(small_button(words::RACE_AGAINST_IT, false)).on_hover_text(words::START_A_TEST_RACE_WITH_THIS_RUN).clicked() {
                 *act = Some(("race", name.to_string()));
+            }
+            if ui.add(small_button(words::MAKE_A_RACE, false)).on_hover_text(words::MAKE_A_RACE_FROM_THIS_RUN).clicked() {
+                *act = Some(("make-race", name.to_string()));
             }
             if ui.add(small_button(words::RENAME, false)).on_hover_text("F2").clicked() {
                 *act = Some(("rename", name.to_string()));
