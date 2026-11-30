@@ -804,8 +804,8 @@ Open: the original's own pack build is not traced (the cell rule is read from th
 
 ## Limits
 
-- A solid the original gives no collision (benches, most signs) has none when added. A solid placed only once in
-  the original (the road, the terrain and other ground) takes no floor with it; the floors of a solid placed two or
+- A solid the original gives no collision (benches, most signs) has none when added. The road, the terrain and other ground are not scenery: they are placed once in
+  the original and take no floor with them; the floors of a solid placed two or
   more times go with it (see "Collision of edited scenery").
 - Overlays (route, checkpoints, handles, collision) are drawn over the world without depth.
 - Drawn ground is flat between its corners.

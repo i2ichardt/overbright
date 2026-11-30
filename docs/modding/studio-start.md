@@ -83,4 +83,4 @@ window, and draws the Browser dock at every size; the details are on the [Studio
 ## Problems
 
 Started from a terminal, Studio prints what went wrong there. Please report anything that looks wrong
-([Troubleshooting](../troubleshooting.md) says what a report needs); the open work is tracked in #82 and #182, and reports shape what comes next.
+([Troubleshooting](../troubleshooting.md) says what a report needs); the open work is tracked in #98, #414 and #419, and reports shape what comes next.

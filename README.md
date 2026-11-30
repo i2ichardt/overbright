@@ -188,14 +188,14 @@ original, with its switch, is in [docs/playing/native-deviations.md](docs/playin
 - Integrated GPUs run the original look well; the heavier upgrades want a dedicated GPU (each option shows
   its cost on the settings page).
 
-**Studio (preview, open work in #82 and #182)**
+**Studio (preview, open work in #98, #414 and #419)**
 
 - **Not there yet:** sharing a mod through a shared mod index (#98). Export is on the Mod page
   ([Studio](docs/modding/studio.md#the-mod-page)).
 - **Looks** is in Studio's window (Ctrl+6) and on the command line (`overbright-studio-cli`,
-  [docs/modding/studio-looks.md](docs/modding/studio-looks.md)). Its before / after view is one picture with a divider you drag (or move with the arrow keys or the pad); the rest of its work is in #69.
+  [docs/modding/studio-looks.md](docs/modding/studio-looks.md)). Its before / after view is one picture with a divider you drag (or move with the arrow keys or the pad).
 - **Automation** is in Studio's window (Ctrl+U) and on the command line: external tools, forms, templates and check rules a mod declares as files, and any history step as a command line you can copy and run
-  ([docs/modding/studio-automation.md](docs/modding/studio-automation.md)); extensions and the per-field merge are in #82.
+  ([docs/modding/studio-automation.md](docs/modding/studio-automation.md)). Extensions and the per-field merge with its Conflicts page are in the window too.
 - Tested on Linux; on Windows only under Wine.
 
 **Map editor** (in preview)

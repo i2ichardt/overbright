@@ -41,7 +41,7 @@ minutes against the original's 22.8 [15–32.7] over 10 boots, runs with a stuck
 stand) left out in both; in the drag with traffic 5.46 against 8.44 [0–40] (16 boots), the drag road's split,
 where this game's re-placed cars once ran into the barrier, 0.28 cars a race against 0.25 since its path build
 follows 0x41D530 / 0x415B70 ([traffic-stops-304.md](../../notes/parity/traffic-stops-304.md)). On 4014 the original's
-traffic stands longer at the first bend after the start (open, #206). Head-on stands at crossings while the player drives are inside the
+traffic stands longer at the first bend after the start (open, #420). Head-on stands at crossings while the player drives are inside the
 original's range, but ours stays above its mean.
 
 The original's AI counts frames, so its numbers change with its frame rate (a traffic car thinks
@@ -133,7 +133,7 @@ unknown frame rate: they are indicative only until they are measured again.
 | 0x41D530, 0x41D160 | AIPath_Build, AIPath_Reset | build the driver's path on the walk; reset | `ai/traffic/plan.rs:plan`, `update` | **PORTED** | traced | low |
 | 0x420D40 | AIAction_FollowLanePath | the lane path; keeps a traffic car's path front between thinks (+0x1D9) | `ai/traffic/plan.rs:plan` | **PORTED** | traced; +0x1D9 observed 1 for every traffic car | low |
 | 0x41BFE0 | AIDriver_NeedsReplan | re-plan when the kept path is more than 10 m off (1.5 m for racers) | `ai/traffic/plan.rs:plan` | **PORTED** | traced (`REPLAN`); with 1.5 m the bot jam share drops to 0.053 (experiment, not kept) | low |
-| 0x40FC80, 0x415B70, 0x415D50 | AILane_ClampOffset, AIRoute_LaneAtPoint, AIRoute_AddPathPoint | move the path toward the lane's offset at its rate; lane kept per point; add points | `ai/traffic/plan.rs:update`, `ai/traffic/walk.rs:keep_lane` | **PORTED** | traced; offsets p50 0.117 vs 0.086 m, p90 0.79 vs 0.80, wrong side 0.006 vs 0.0026 (stand); 0x415B70's offset on a lane change (kept on the first point, else the last point's lateral off the new lane plus the old) ported 2026-11-28 (#304: the drag split's first path point lands on the original's) | low |
+| 0x40FC80, 0x415B70, 0x415D50 | AILane_ClampOffset, AIRoute_LaneAtPoint, AIRoute_AddPathPoint | move the path toward the lane's offset at its rate; lane kept per point; add points | `ai/traffic/plan.rs:update`, `ai/traffic/walk.rs:keep_lane` | **PORTED** | traced; offsets p50 0.117 vs 0.086 m, p90 0.79 vs 0.80, wrong side 0.006 vs 0.0026 (stand); 0x415B70's offset on a lane change (kept on the first point, else the last point's lateral off the new lane plus the old) ported (#304: the drag split's first path point lands on the original's) | low |
 | 0x41FD50 (+0x40B1F0, 0x40B2A0, 0x40B780, 0x40B840) | AIRoute_SetLaneRoom | a walk point's room to the road edges | `ai/traffic/plan.rs:room` | **SIMPLIFIED** | traced except the room by the next point, **open** (garbled decompile) (`ai.traffic.room`); the margin's own-entry term (the car's half width, 0x41D530) ported 2026-11-28, observed at the drag road's split (#304) | low |
 | 0x411DD0 | — | speed at s along the walk | `ai/traffic/plan.rs:update` | **PORTED** | traced | low |
 | 0x41C380, 0x411FA0, 0x40C840 | —, —, Graph_EvalPairs | crest cap from the grade change ahead | `ai/traffic/plan.rs:crest_cap` | **PORTED** | traced; test `crest_cap_pulls_towards_10_ms` | low |
