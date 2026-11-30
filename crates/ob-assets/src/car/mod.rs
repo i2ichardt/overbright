@@ -405,6 +405,56 @@ mod shared_part_tests {
         assert!(car.parts.iter().filter(|p| p.is_wheel).all(|p| p.lods.is_some_and(|m| m & 0b1000 == 0)));
     }
 
+    /// 0x634810: a LOD whose solid is missing takes the LOD before it.
+    #[test]
+    fn a_missing_lod_model_takes_the_one_before() {
+        let find = |h: u32| (h < 100).then_some(h as usize);
+        assert_eq!(lod_solids(7, &[0, 11, 12, 13], find), [7, 11, 12, 13]);
+        assert_eq!(lod_solids(7, &[0, 11, 12, 500], find), [7, 11, 12, 12]);
+        assert_eq!(lod_solids(7, &[0, 500, 500, 13], find), [7, 7, 7, 13]);
+        assert_eq!(lod_solids(7, &[0, 11], find), [7, 11]);
+    }
+
+    /// The traffic cars' geometry has no `_BODY_D`; the part list names
+    /// it, so at LOD D (size < 10, past ~110 m) the original draws the C
+    /// body (0x634810) and no wheels: far traffic is a car, not only its
+    /// lights.
+    #[test]
+    #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
+    fn far_traffic_draws_its_c_body_at_lod_d() {
+        let root = crate::testkit::game_root();
+        for name in ["TAXI", "PICKUP", "BUS", "MINIVAN", "4DR_SEDAN"] {
+            let car = Car::load(&root, name).unwrap();
+            let at = |lod: u8| -> Vec<&CarPart> {
+                car.parts.iter().filter(|p| p.lods.is_none_or(|m| m >> lod & 1 != 0)).collect()
+            };
+            let d = at(3);
+            assert!(!d.is_empty(), "{name}: nothing drawn at LOD D");
+            assert!(d.iter().all(|p| !p.is_wheel), "{name}: wheels at LOD D");
+            let c: Vec<usize> = at(2).iter().filter(|p| !p.is_wheel).map(|p| p.solid).collect();
+            assert!(d.iter().all(|p| c.contains(&p.solid)), "{name}: LOD D draws the C models");
+        }
+    }
+
+    /// In game the spoiler and the mirrors are skipped at LOD D
+    /// (0x625A86), so a far racer is its `_BODY_D` alone, even where a
+    /// `_SPOILER_D` exists or a mirror's D falls back to its C.
+    #[test]
+    #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
+    fn far_racer_is_its_d_body_alone() {
+        let root = crate::testkit::game_root();
+        for name in ["RX8", "SKYLINE", "350Z"] {
+            let car = Car::load(&root, name).unwrap();
+            let d: Vec<&str> = car
+                .parts
+                .iter()
+                .filter(|p| p.lods.is_some_and(|m| m & 0b1000 != 0))
+                .map(|p| car.solids[p.solid].name.as_str())
+                .collect();
+            assert_eq!(d, [format!("{name}_KIT00_BODY_D")], "{name}");
+        }
+    }
+
     #[test]
     #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
     fn left_wheels_are_turned_not_mirrored() {

@@ -2026,3 +2026,37 @@ fn bumper_view_draws_no_neon_tubes_of_the_players_car_in_every_mode() {
         }
     }
 }
+
+/// Far traffic in Original graphics is a car, not only its lights. The
+/// frame draws traffic with the front-end LOD table, so past ~110 m (size
+/// < 10) a traffic car is at LOD D; the traffic models list `_BODY_D` but
+/// ship no such solid, and the original's model builder (0x634810) then
+/// gives LOD D the C body. Every free-roam traffic car seen from 130 m
+/// with the chase camera's lens: LOD D, and its body drawn there.
+#[test]
+#[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
+fn far_traffic_draws_its_body_in_original_graphics() {
+    let mut game = super::rivals_ahead::career_at(0, 0);
+    game.advance_for(5.0).unwrap();
+    // Original: no pop-free detail, native car detail distance.
+    let opts = ob_render::render::RenderOptions { car_detail: 1.0, ..Default::default() };
+    let fov = game.sim.drive.as_ref().unwrap().camera.game_fov;
+    assert!(fov.is_some(), "the chase camera's lens");
+    let t = game.sim.traffic.as_ref().expect("free-roam traffic");
+    let cars: Vec<_> = t.cars.iter().filter(|c| c.lane.is_some()).collect();
+    assert!(!cars.is_empty(), "no traffic car placed");
+    for c in cars {
+        let at = c.state.position;
+        let mut camera = ob_render::render::camera::Camera::look_at(
+            at + Vec3::new(130.0, 0.0, 2.0),
+            at,
+            Vec3::Z,
+            50f32.to_radians(),
+        );
+        camera.game_fov = fov;
+        let lod = car_lod(&camera, &game.settings, at, crate::render::frame::cars::DrawnKind::Traffic.lod(), &opts);
+        assert_eq!(lod, Some(3), "{}: LOD at 130 m", c.car.name);
+        let body = c.car.parts.iter().filter(|p| !p.is_wheel && p.lods.is_none_or(|m| m & 0b1000 != 0)).count();
+        assert!(body > 0, "{}: nothing but its lights drawn at LOD D", c.car.name);
+    }
+}
