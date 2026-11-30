@@ -29,6 +29,10 @@ pub enum Exposure {
 
 /// The exposure of `cmd`: the whole policy of what an agent may do.
 pub fn exposure(cmd: &Command) -> Exposure {
+    // A pasted line is the user's to run; an agent has each edit as its own tool.
+    if cmd.name == "script.run" {
+        return Exposure::Never;
+    }
     match cmd.kind {
         CommandKind::Read => Exposure::Read,
         CommandKind::Edit => Exposure::Write,

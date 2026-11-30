@@ -106,6 +106,13 @@ fn rpc_result(id: &Value, result: Value) -> Value {
     json!({ "jsonrpc": "2.0", "id": id, "result": result })
 }
 
+/// Whether `text` (a path, relative to `root` or absolute) is inside `root`, links followed.
+pub fn inside(root: &Path, text: &str) -> bool {
+    let p = Path::new(text);
+    let abs = if p.is_absolute() { p.to_path_buf() } else { root.join(p) };
+    resolved(&abs).starts_with(resolved(root))
+}
+
 /// `path` with `.` and `..` resolved by words, and links resolved for the part that exists.
 fn resolved(path: &Path) -> PathBuf {
     let mut done = PathBuf::new();

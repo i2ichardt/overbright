@@ -535,3 +535,22 @@ fn an_unchanged_mod_triggers_no_new_placement_run() {
     }
     assert_eq!(races.checks, done);
 }
+
+#[test]
+fn a_mods_check_rules_are_in_the_editors_checks() {
+    use super::validate::{Tested, quick};
+    let s = state(sprint(&[(20.0, 0.0), (380.0, 0.0)]));
+    let rules = s.maps.join("test").join("studio").join("rules");
+    std::fs::create_dir_all(&rules).unwrap();
+    std::fs::write(
+        rules.join("limits.toml"),
+        "[[rule]]\nid = \"laps\"\ntitle = \"No lap\"\nmeasure = \"race.laps\"\nmax = 0\ntext = \"Race {id} runs {value} lap\"\n\
+         [[rule]]\nid = \"grid\"\ntitle = \"A grid\"\nmeasure = \"race.checkpoints\"\nmin = 1\n",
+    )
+    .unwrap();
+    let found = quick(&s, &[4001], &Tested::default());
+    let rule: Vec<_> = found.iter().filter(|c| c.code == Some("rule")).collect();
+    assert_eq!(rule.len(), 2, "{rule:?}");
+    assert!(rule.iter().any(|c| !c.ok && c.text == "Race sprint runs 1 lap" && c.race == Some(0)), "{rule:?}");
+    assert!(rule.iter().any(|c| c.ok && c.text == "A grid"), "a rule that holds is listed as passed");
+}

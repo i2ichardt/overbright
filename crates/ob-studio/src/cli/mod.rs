@@ -16,6 +16,7 @@
 //! - **Checks**: `checks run` runs the map checks ([`crate::validate`]) and exits 3 when one finds an error.
 
 pub mod agents;
+pub mod automation;
 pub mod args;
 pub mod browser;
 pub mod collision;
@@ -36,6 +37,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
+use crate::automation::script;
 use crate::history::{self, History, Outcome, disk, inbox};
 use crate::placement_checks;
 use crate::registry::{self, Command, CommandKind};
@@ -106,6 +108,8 @@ pub struct Env {
     /// The author the steps this run makes carry in the mod's history ([`AUTHOR`] for the command line; the MCP
     /// adapter names the agent's program).
     pub author: std::cell::RefCell<String>,
+    /// Studio's own folder: the tools, forms, templates and rules every mod may use ([`crate::automation`]).
+    pub studio: PathBuf,
 }
 
 impl Env {
@@ -124,6 +128,7 @@ impl Env {
             assets: Box::new(|root| Box::new(GameAssets::new(root.to_path_buf()))),
             poll: Duration::from_millis(50),
             author: std::cell::RefCell::new(AUTHOR.to_string()),
+            studio: crate::automation::Roots::own_folder(),
         }
     }
 }
@@ -217,8 +222,11 @@ fn dispatch(line: &args::Line, env: &Env) -> Done {
         "vcs.status" => with_mod(line, vcs_status),
         "agents.show" | "agents.stop" | "agents.resume" | "agents.mode" | "suggestions.accept"
         | "suggestions.reject" => with_mod(line, |m| agents::run(cmd.name, line, env, &m.dir)),
+        "tools.list" | "tools.run" | "forms.list" | "forms.show" | "forms.check" | "templates.list" | "templates.show"
+        | "rules.list" => with_mod(line, |m| automation::run(cmd.name, line, env, m)),
+        "script.run" => with_mod(line, |m| automation::script_run(line, env, m)),
         "checks.run" => with_mod(line, |m| checks(line, env, m)),
-        "history.show" => with_mod(line, history_show),
+        "history.show" => with_mod(line, |m| history_show(line, m)),
         "pack.export" => with_mod(line, |m| export(line, m)),
         "modpack.export" => with_mod(line, |m| export_pack(line, m)),
         "modpack.convert" => convert_pack(line, env),
@@ -405,15 +413,7 @@ fn edit(line: &args::Line, cmd: &Command, env: &Env, m: &Mod) -> Done {
 
 fn try_edit(line: &args::Line, cmd: &Command, env: &Env, m: &Mod) -> Result<Done, Done> {
     let dry = line.switch("dry-run");
-    let wait = match line.flag("wait") {
-        None => WAIT,
-        Some(t) => Duration::from_secs_f64(
-            t.parse::<f64>()
-                .ok()
-                .filter(|s| s.is_finite() && *s >= 0.0)
-                .ok_or_else(|| fail(USAGE, format!("--wait: expected seconds, got `{t}`")))?,
-        ),
-    };
+    wait_of(line)?;
     let region = line.flag("region").unwrap_or(REGION).to_string();
     // A dry run only reads; an edit takes the mod for writing, unless another program has it.
     let mut h = if dry {
@@ -446,6 +446,10 @@ fn try_edit(line: &args::Line, cmd: &Command, env: &Env, m: &Mod) -> Result<Done
             runs::race_request(line, env, m, &map)?
         } else if cmd.name == "data.set" || cmd.name == "data.import" {
             data::request(line, &map, &m.folder)?
+        } else if cmd.name == "templates.apply" {
+            automation::template_request(line, env, m)?
+        } else if cmd.name == "forms.apply" {
+            automation::form_request(line, env, m, &map)?
         } else {
             ops::request(cmd.name, &line.args, &map, Path::new("")).map_err(|e| fail(USAGE, e))?
         };
@@ -523,8 +527,45 @@ fn try_edit(line: &args::Line, cmd: &Command, env: &Env, m: &Mod) -> Result<Done
         return Ok(Done { code: OK, doc, text });
     }
     let docs = BTreeMap::from([(store::FILE.to_string(), Some(after))]);
+    let words = script::words_of(cmd, &line.args);
+    make_step(line, env, m, &mut h, &change.label, docs, doc, summary, &words)
+}
+
+/// How long to wait for the program that has the mod open (`--wait`).
+fn wait_of(line: &args::Line) -> Result<Duration, Done> {
+    match line.flag("wait") {
+        None => Ok(WAIT),
+        Some(t) => Ok(Duration::from_secs_f64(
+            t.parse::<f64>()
+                .ok()
+                .filter(|s| s.is_finite() && *s >= 0.0)
+                .ok_or_else(|| fail(USAGE, format!("--wait: expected seconds, got `{t}`")))?,
+        )),
+    }
+}
+
+/// Make `docs` as one step of the mod's history named `label`: written by this program when it holds the mod, else
+/// asked of the program that has it open (Studio's inbox). `doc` and `summary` are what the command says of the
+/// edit; the step is recorded with `words`, the command that makes the same edit ([`script`]).
+#[allow(clippy::too_many_arguments)]
+fn make_step(
+    line: &args::Line,
+    env: &Env,
+    m: &Mod,
+    h: &mut History,
+    label: &str,
+    docs: BTreeMap<String, Option<String>>,
+    mut doc: Value,
+    summary: Vec<String>,
+    words: &[String],
+) -> Result<Done, Done> {
+    let wait = wait_of(line)?;
+    let mut text = Vec::new();
+    let keep = |seq: u64| {
+        let _ = script::record(&m.edir, seq, words);
+    };
     if h.writable() {
-        let seq = match h.transact(&env.author.borrow(), &change.label, None, &docs, None) {
+        let seq = match h.transact(&env.author.borrow(), label, None, &docs, None) {
             Ok(Outcome::Made(seq)) => seq,
             Ok(Outcome::Unchanged) => h.seq(),
             Ok(Outcome::Refused(why)) => return Err(fail(FAILED, format!("refused: {why}"))),
@@ -535,7 +576,8 @@ fn try_edit(line: &args::Line, cmd: &Command, env: &Env, m: &Mod) -> Result<Done
         doc["outcome"] = json!("made");
         doc["via"] = json!("file");
         doc["step"] = json!(seq);
-        text.push(format!("Made step {seq}: {}", change.label));
+        keep(seq);
+        text.push(format!("Made step {seq}: {label}"));
         text.extend(summary);
         return Ok(Done { code: OK, doc, text });
     }
@@ -552,7 +594,7 @@ fn try_edit(line: &args::Line, cmd: &Command, env: &Env, m: &Mod) -> Result<Done
     let req = inbox::Request {
         id: inbox::new_id(),
         author: env.author.borrow().clone(),
-        label: change.label.clone(),
+        label: label.to_string(),
         base: Some(h.seq()),
         docs,
     };
@@ -583,7 +625,8 @@ fn try_edit(line: &args::Line, cmd: &Command, env: &Env, m: &Mod) -> Result<Done
         inbox::Reply::Ok { seq } => {
             doc["outcome"] = json!("made");
             doc["step"] = json!(seq);
-            text.push(format!("Made step {seq} through {owner}: {}", change.label));
+            keep(seq);
+            text.push(format!("Made step {seq} through {owner}: {label}"));
             text.extend(summary);
             Ok(Done { code: OK, doc, text })
         }
@@ -854,7 +897,7 @@ fn level_word(l: Level) -> &'static str {
 }
 
 fn checks(line: &args::Line, env: &Env, m: &Mod) -> Done {
-    let (_, map) = match open_read(m) {
+    let (history, map) = match open_read(m) {
         Ok(x) => x,
         Err(d) => return d,
     };
@@ -918,6 +961,11 @@ fn checks(line: &args::Line, env: &Env, m: &Mod) -> Done {
         found.extend(report.findings);
         found.sort_by_key(|c| (std::cmp::Reverse(c.level), c.ok));
     }
+    // The mod's check rules ([`crate::automation::rules`]), beside the built-in ones.
+    let docs = |name: &str| history.doc(name).map(str::to_string);
+    let roots = crate::automation::Roots { mod_dir: Some(m.dir.clone()), studio: Some(env.studio.clone()) };
+    found.extend(crate::automation::rules::checks_of(&roots, &crate::automation::rules::Inputs { map: &map, doc: &docs }));
+    found.sort_by_key(|c| (std::cmp::Reverse(c.level), c.ok));
     let count = |l: Level| found.iter().filter(|c| c.level == l && !c.ok).count();
     let (errors, warnings) = (count(Level::Error), count(Level::Warning));
     let list: Vec<Value> = found
@@ -965,20 +1013,36 @@ fn checks(line: &args::Line, env: &Env, m: &Mod) -> Done {
     }
 }
 
-fn history_show(m: &Mod) -> Done {
+fn history_show(line: &args::Line, m: &Mod) -> Done {
     let (h, _) = match open_read(m) {
         Ok(x) => x,
         Err(d) => return d,
+    };
+    let scripts = if line.args.get("script").and_then(Value::as_bool).unwrap_or(false) {
+        Some(script::read(&m.edir))
+    } else {
+        None
     };
     let step = |s: &history::Step| {
         let mut o = json!({ "step": s.seq, "time_ms": s.at, "author": s.author, "label": s.label });
         if let Some(r) = &s.request {
             o["request"] = json!(r);
         }
+        if let Some(all) = &scripts {
+            o["script"] = all.get(&s.seq).map_or(Value::Null, |w| json!(script::display(w, &m.dir)));
+        }
         o
     };
-    let mut text: Vec<String> =
-        h.steps().iter().map(|s| format!("{:>4}  {}  ({})", s.seq, s.label, s.author)).collect();
+    let mut text: Vec<String> = Vec::new();
+    for s in h.steps() {
+        text.push(format!("{:>4}  {}  ({})", s.seq, s.label, s.author));
+        if let Some(all) = &scripts {
+            match all.get(&s.seq) {
+                Some(w) => text.push(format!("        {}", script::display(w, &m.dir))),
+                None => text.push("        (no command line: the edit was made in a panel of the window)".into()),
+            }
+        }
+    }
     if text.is_empty() {
         text.push("No steps kept yet.".into());
     }

@@ -34,6 +34,8 @@ image.workspace = true
 log.workspace = true
 env_logger.workspace = true
 toml.workspace = true
+# The automation page puts a form's values in a command's JSON.
+serde_json.workspace = true
 # The prop pictures' cache keys (the game's own cache hashes with it) and their mesh bytes.
 xxhash-rust.workspace = true
 bytemuck.workspace = true

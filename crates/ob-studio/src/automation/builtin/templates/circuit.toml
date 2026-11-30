@@ -1,0 +1,22 @@
+[template]
+title = "Circuit race"
+summary = "A circuit race on a base track with the laps you ask for."
+kind = "race"
+label = "New circuit {name}"
+form = "race"
+
+[[op]]
+op = "new_race"
+track = "{track}"
+kind = "circuit"
+id = "{id}"
+
+[[op]]
+op = "rename_race"
+race = "{id}"
+name = "{name}"
+
+[[op]]
+op = "set_laps"
+race = "{id}"
+laps = "{laps}"

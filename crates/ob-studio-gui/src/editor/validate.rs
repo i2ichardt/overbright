@@ -37,6 +37,13 @@ pub fn quick(s: &EditorState, region_tracks: &[u16], tested: &Tested) -> Vec<Che
     }
     // The props the mod added or moved: where they would pop in, and models a section cannot load (view-only).
     out.extend(ob_studio::world_checks::of(w));
+    // The check rules the mod and Studio's own folder declare (docs/modding/studio-automation.md).
+    let dir = s.maps.join(&s.session.folder);
+    let docs = |n: &str| s.session.history.as_ref().and_then(|h| h.doc(n)).map(str::to_string);
+    out.extend(ob_studio::automation::rules::checks_of(
+        &ob_studio::automation::Roots::of(&dir),
+        &ob_studio::automation::rules::Inputs { map: &s.session.map, doc: &docs },
+    ));
     out
 }
 

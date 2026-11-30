@@ -336,6 +336,13 @@ pub fn rail_icon(p: &Painter, w: Workspace, c: Pos2, col: Color32) {
             p.circle_filled(c + vec2(3.5, 2.0), 1.6, s.color);
             p.line_segment([c + vec2(0.0, -4.5), c + vec2(0.0, -9.0)], s);
         }
+        Workspace::Automation => {
+            // A gear: a ring with four teeth.
+            p.circle_stroke(c, 5.0, s);
+            for (dx, dy) in [(0.0, -1.0), (1.0, 0.0), (0.0, 1.0), (-1.0, 0.0)] {
+                p.line_segment([c + vec2(dx * 5.5, dy * 5.5), c + vec2(dx * 9.0, dy * 9.0)], s);
+            }
+        }
         Workspace::Races => {
             p.line_segment([c + vec2(-6.0, -9.0), c + vec2(-6.0, 9.0)], s);
             p.add(Shape::line(

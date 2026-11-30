@@ -194,6 +194,8 @@ original, with its switch, is in [docs/playing/native-deviations.md](docs/playin
   ([Studio](docs/modding/studio.md#the-mod-page)).
 - **Looks** is in Studio's window (Ctrl+6) and on the command line (`overbright-studio-cli`,
   [docs/modding/studio-looks.md](docs/modding/studio-looks.md)). Its before / after view is one picture with a divider you drag (or move with the arrow keys or the pad); the rest of its work is in #69.
+- **Automation** is in Studio's window (Ctrl+U) and on the command line: external tools, forms, templates and check rules a mod declares as files, and any history step as a command line you can copy and run
+  ([docs/modding/studio-automation.md](docs/modding/studio-automation.md)); extensions and the per-field merge are in #82.
 - Tested on Linux; on Windows only under Wine.
 
 **Map editor** (in preview)

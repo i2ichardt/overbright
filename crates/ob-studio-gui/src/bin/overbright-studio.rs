@@ -6,10 +6,10 @@
 //! overbright-studio [--mod <name|folder>] [--maps <dir>]  the window, with that mod open (its folder name in the
 //!                                                        mods folder, or its folder's path)
 //! overbright-studio --shot out.png [--size WxH] [--scale F] [--mod <folder>] [--maps <dir>]
-//!                   [--workspace home|world|races|looks|browser|runs|hud|mod|settings|changes|data|agents] [--input mouse|keyboard|xbox|playstation|deck]
+//!                   [--workspace home|world|races|looks|browser|runs|hud|mod|settings|changes|data|agents|automation] [--input mouse|keyboard|xbox|playstation|deck]
 //!                   [--focus rail|address|toolbar|left|view|right|bottom] [--drawer] [--access high-contrast,reduced-motion,perf,ui=150] [--files] [--warning] [--find] [--address]
 //!                   [--run NAME] [--compare NAME] [--car ID] [--at SECONDS] [--dyno CAR]
-//!                   [--select N] [--preview N] [--collision off|invisible|all] [--search WORDS] [--kind models|textures|sounds|strings (Browser) | placement|race|car|part|preset (Data)] [--row N] [--places] [--job WORDS] [--right-tab inspector|history|help|browser] [--editor-tab telemetry|performance] [--shading game|textured|unlit|vertex|wire] [--popout runs|log|browser|view] [--new-mod NAME]
+//!                   [--select N] [--preview N] [--collision off|invisible|all] [--search WORDS] [--kind models|textures|sounds|strings (Browser) | placement|race|car|part|preset (Data)] [--row N] [--places] [--job WORDS] [--right-tab inspector|history|help|browser] [--editor-tab telemetry|performance] [--shading game|textured|unlit|vertex|wire] [--popout runs|log|browser|view] [--open-row] [--new-mod NAME]
 //!                                   the whole window drawn off-screen into a PNG (no window)
 //! ```
 //! A `--shot` prints one line "studio layout: fits …" or "studio layout: clipped: …" (the clip and overlap check).
@@ -36,7 +36,7 @@ use winit::event::WindowEvent;
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::window::{Window, WindowId};
 
-const USAGE: &str = "usage: overbright-studio [--mod <folder>] [--maps <dir>]\n       overbright-studio --shot out.png [--size WxH] [--scale F] [--mod <folder>] [--maps <dir>] [--workspace home|world|races|looks|browser|runs|hud|mod|settings|changes|data|agents] [--input mouse|keyboard|xbox|playstation|deck] [--focus rail|address|toolbar|left|view|right|bottom] [--drawer] [--access high-contrast,reduced-motion,perf,ui=150] [--files] [--warning] [--find] [--address] [--select N] [--preview N] [--row N] [--places] [--job WORDS] [--right-tab inspector|history|help|browser] [--new-mod NAME] [--tutorial 1-6] [--race-tutorial 1-7] [--dyno CAR]";
+const USAGE: &str = "usage: overbright-studio [--mod <folder>] [--maps <dir>]\n       overbright-studio --shot out.png [--size WxH] [--scale F] [--mod <folder>] [--maps <dir>] [--workspace home|world|races|looks|browser|runs|hud|mod|settings|changes|data|agents|automation] [--input mouse|keyboard|xbox|playstation|deck] [--focus rail|address|toolbar|left|view|right|bottom] [--drawer] [--access high-contrast,reduced-motion,perf,ui=150] [--files] [--warning] [--find] [--address] [--select N] [--preview N] [--row N] [--places] [--job WORDS] [--right-tab inspector|history|help|browser] [--open-row] [--new-mod NAME] [--tutorial 1-6] [--race-tutorial 1-7] [--dyno CAR]";
 
 #[derive(Default)]
 struct Cli {
@@ -56,6 +56,8 @@ struct Cli {
     /// game's pixels up (`--warning`).
     files: bool,
     warning: bool,
+    /// Automation: Enter on the focused row (`--row`), so the form editor shows (a `--shot`).
+    open_row: bool,
     find: bool,
     address: bool,
     /// The placement selected in World; on Changes, the focused value row (a `--shot`).
@@ -164,6 +166,7 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Cli> {
             }
             "--files" => c.files = true,
             "--warning" => c.warning = true,
+            "--open-row" => c.open_row = true,
             "--find" => c.find = true,
             "--address" => c.address = true,
             "--select" => c.select = Some(val("--select")?.parse()?),
@@ -331,6 +334,10 @@ fn run_shot(cli: &Cli) -> Result<()> {
             let folder = s.open_mod().map(|m| m.folder.clone());
             s.agents.load(folder.as_deref());
         }
+        if w == Workspace::Automation {
+            let folder = s.open_mod().map(|m| m.folder.clone());
+            s.automation.load(folder.as_deref());
+        }
         if w == Workspace::Mod {
             let folder = s.open_mod().map(|m| m.folder.clone());
             s.mod_page.load(folder.as_deref());
@@ -400,6 +407,12 @@ fn run_shot(cli: &Cli) -> Result<()> {
     if let Some(i) = cli.row {
         // One frame draws the area's controls, then the focus on the one asked for.
         shot::frames(&mut s, size, scale, 1);
+        if s.nav.workspace == Workspace::Automation {
+            s.automation.focus = i;
+            if cli.open_row {
+                let _ = s.automation.activate();
+            }
+        }
         if let Some(a) = cli.focus {
             s.spots.set(a, i);
         }

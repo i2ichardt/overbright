@@ -208,6 +208,7 @@ impl MapSession {
         // Every request is the same JSON the command-line tool, an operations file and an agent send: each one
         // goes through it (a few microseconds), so a request the UI makes and JSON cannot carry fails its tests.
         let op = through_json(op);
+        let as_json = serde_json::to_value(&op).unwrap_or_default();
         let label = op.label(&self.map);
         let before = self.map.clone();
         let mut change = Change { label, ..Change::default() };
@@ -237,7 +238,19 @@ impl MapSession {
             return Err(e);
         }
         change.changed = self.commit(&change.label);
+        if change.changed {
+            self.keep_script_line(&as_json);
+        }
         Ok(change)
+    }
+
+    /// Record the command line that makes the same edit as the step just made ([`crate::automation::script`]).
+    fn keep_script_line(&self, op: &serde_json::Value) {
+        if let Some(h) = &self.history
+            && let Some(step) = h.steps().last()
+        {
+            let _ = crate::automation::script::record(h.editor_dir(), step.seq, &crate::automation::script::words_of_op(op));
+        }
     }
 
     /// Keep the steps in `history` from now on (the mod's own, opened on

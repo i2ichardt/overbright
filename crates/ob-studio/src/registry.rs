@@ -600,6 +600,82 @@ pub const COMMANDS: &[Command] = &[
         args: &[f("id", TEXT, Req::Yes, "The suggestion")],
     },
     Command {
+        name: "tools.list",
+        kind: CommandKind::Read,
+        summary: "The external tools the mod and Studio's own folder declare: what each works on, what it may read and write, its command line, and any tool file that does not read",
+        args: &[],
+    },
+    Command {
+        name: "tools.run",
+        kind: CommandKind::Run,
+        summary: "Run an external tool the user chose on the mod: its output is shown, or the documents it declares it writes are taken back as one history step; only a person starts a tool (it is never an agent's tool)",
+        args: &[
+            f("tool", TEXT, Req::Yes, "The tool (`tools list`)"),
+            f("selection", TEXT, Req::No, "What a tool on a selection works on (a prop's key, a race's id)"),
+        ],
+    },
+    Command {
+        name: "forms.list",
+        kind: CommandKind::Read,
+        summary: "The forms the mod and Studio's own folder declare: the fields of a record with their defaults and checks",
+        args: &[],
+    },
+    Command {
+        name: "forms.show",
+        kind: CommandKind::Read,
+        summary: "One form: each field's type, default, limits and help",
+        args: &[f("form", TEXT, Req::Yes, "The form (`forms list`)")],
+    },
+    Command {
+        name: "forms.check",
+        kind: CommandKind::Read,
+        summary: "Check values against a form as the window's form editor does: every problem with a field, or the values with the defaults put in",
+        args: &[f("form", TEXT, Req::Yes, "The form"), f("values", JSON, Req::No, "The values, as a JSON object by field key")],
+    },
+    Command {
+        name: "templates.list",
+        kind: CommandKind::Read,
+        summary: "The templates the mod and Studio's own folder declare (and Studio's built-in ones): a new race, prop or record, with the values each asks for",
+        args: &[],
+    },
+    Command {
+        name: "templates.show",
+        kind: CommandKind::Read,
+        summary: "One template: its fields with their defaults and limits, and how many edits it makes",
+        args: &[f("template", TEXT, Req::Yes, "The template (`templates list`)")],
+    },
+    Command {
+        name: "templates.apply",
+        kind: CommandKind::Edit,
+        summary: "Make a new race, prop or record from a template, as one undo step (values not given take the template's defaults; every value is checked first)",
+        args: &[
+            f("template", TEXT, Req::Yes, "The template"),
+            f("values", JSON, Req::No, "The values, as a JSON object by field key"),
+        ],
+    },
+    Command {
+        name: "forms.apply",
+        kind: CommandKind::Edit,
+        summary: "Change a record with a form's values, as the window's form editor does: the form's fields are the record's values (a race's name, id, track, mode, laps or direction), each checked by the form first; one undo step, and values the form does not name stay",
+        args: &[
+            f("form", TEXT, Req::Yes, "The form (its record kind is race)"),
+            f("record", TEXT, Req::Yes, "The record (a race's id)"),
+            f("values", JSON, Req::No, "The values to change, as a JSON object by field key"),
+        ],
+    },
+    Command {
+        name: "rules.list",
+        kind: CommandKind::Read,
+        summary: "The check rules the mod and Studio's own folder declare (they run with `checks run`), and the measures a rule can use",
+        args: &[],
+    },
+    Command {
+        name: "script.run",
+        kind: CommandKind::Edit,
+        summary: "Run a pasted command line (as `history show --script` or the window's Copy as script line gives it) on the mod as one history step; only an edit runs, and only on this mod",
+        args: &[f("line", TEXT, Req::Yes, "The command line")],
+    },
+    Command {
         name: "game.find",
         kind: CommandKind::Read,
         summary: "Show which game folder the tool uses and why (--game, NFSU2_ROOT or the launcher)",
@@ -904,8 +980,8 @@ pub const COMMANDS: &[Command] = &[
     Command {
         name: "history.show",
         kind: CommandKind::Read,
-        summary: "The pack's kept steps, with their authors",
-        args: &[],
+        summary: "The pack's kept steps, with their authors; with --script each step's command line (the same edit as a command, to copy and run again)",
+        args: &[f("script", Ty::Bool, Req::No, "Give each step's command line")],
     },
     Command { name: "schema.export", kind: CommandKind::Read, summary: "The kinds' and commands' schemas", args: &[] },
 ];

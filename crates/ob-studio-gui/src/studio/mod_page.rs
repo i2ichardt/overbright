@@ -144,6 +144,23 @@ fn run_checks(
     game: Option<&Path>,
     given: Option<GivenTracks>,
 ) -> Option<Vec<ob_studio::validate::Check>> {
+    // The mod's check rules need no game: they come first, the road checks follow when the game is at hand.
+    let docs = |n: &str| std::fs::read_to_string(dir.join(n)).ok();
+    let mut found = ob_studio::automation::rules::checks_of(
+        &ob_studio::automation::Roots::of(dir),
+        &ob_studio::automation::rules::Inputs { map, doc: &docs },
+    );
+    found.extend(run_road_checks(map, dir, game, given)?);
+    Some(found)
+}
+
+/// The race checks of `map` (road networks from the game).
+fn run_road_checks(
+    map: &MapMod,
+    dir: &Path,
+    game: Option<&Path>,
+    given: Option<GivenTracks>,
+) -> Option<Vec<ob_studio::validate::Check>> {
     use ob_menus::tools::map::assets::GameAssets;
     if map.races.is_empty() {
         return Some(vec![]);

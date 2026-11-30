@@ -30,6 +30,7 @@ fn env() -> Env {
         poll: Duration::from_millis(5),
         author: std::cell::RefCell::new(cli::AUTHOR.to_string()),
         records: Box::new(|_, _| Ok(Vec::new())),
+        studio: PathBuf::from("no-studio-folder"),
     }
 }
 
@@ -100,14 +101,15 @@ fn kept(case: &str, now: &Value) {
 }
 
 /// The tools a server offers, computed from the registry by the policy the docs state: every `read` command is
-/// a tool, every `edit` command is one when the agent may edit, and a `run` or `destructive` command never is. A
-/// new command is checked against this, not against a kept list.
+/// a tool, every `edit` command is one when the agent may edit, and a `run` or `destructive` command never is; the
+/// one edit that is never a tool is `script run`, a line a person pasted (an agent has each edit as a tool). A new
+/// command is checked against this, not against a kept list.
 fn expected_tools(may_edit: bool) -> Value {
     let list: Vec<Value> = registry::COMMANDS
         .iter()
         .filter(|c| match c.kind {
             CommandKind::Read => true,
-            CommandKind::Edit => may_edit,
+            CommandKind::Edit => may_edit && c.name != "script.run",
             CommandKind::Run | CommandKind::Destructive => false,
         })
         .map(|c| json!({ "name": c.name.replace('.', "_"), "readOnly": c.kind == CommandKind::Read }))
@@ -297,7 +299,10 @@ fn the_schemas_are_well_formed_and_check_arguments() {
     assert!(schema::well_formed(&json!({ "type": "thing" }), "t").is_err());
     // The tools list says which commands exist: every read and edit command, and nothing else.
     let listed = rpc(&mut srv, 3, "tools/list", json!({}))["result"]["tools"].as_array().unwrap().len();
-    let want = registry::COMMANDS.iter().filter(|c| matches!(c.kind, CommandKind::Read | CommandKind::Edit)).count();
+    let want = registry::COMMANDS
+        .iter()
+        .filter(|c| matches!(c.kind, CommandKind::Read | CommandKind::Edit) && c.name != "script.run")
+        .count();
     assert_eq!(listed, want);
 }
 

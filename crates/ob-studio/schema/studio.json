@@ -2025,6 +2025,163 @@
       ]
     },
     {
+      "name": "tools.list",
+      "kind": "read",
+      "summary": "The external tools the mod and Studio's own folder declare: what each works on, what it may read and write, its command line, and any tool file that does not read",
+      "args": []
+    },
+    {
+      "name": "tools.run",
+      "kind": "run",
+      "summary": "Run an external tool the user chose on the mod: its output is shown, or the documents it declares it writes are taken back as one history step; only a person starts a tool (it is never an agent's tool)",
+      "args": [
+        {
+          "key": "tool",
+          "type": "text",
+          "required": "yes",
+          "merge": false,
+          "label": "The tool (`tools list`)"
+        },
+        {
+          "key": "selection",
+          "type": "text",
+          "required": "no",
+          "merge": false,
+          "label": "What a tool on a selection works on (a prop's key, a race's id)"
+        }
+      ]
+    },
+    {
+      "name": "forms.list",
+      "kind": "read",
+      "summary": "The forms the mod and Studio's own folder declare: the fields of a record with their defaults and checks",
+      "args": []
+    },
+    {
+      "name": "forms.show",
+      "kind": "read",
+      "summary": "One form: each field's type, default, limits and help",
+      "args": [
+        {
+          "key": "form",
+          "type": "text",
+          "required": "yes",
+          "merge": false,
+          "label": "The form (`forms list`)"
+        }
+      ]
+    },
+    {
+      "name": "forms.check",
+      "kind": "read",
+      "summary": "Check values against a form as the window's form editor does: every problem with a field, or the values with the defaults put in",
+      "args": [
+        {
+          "key": "form",
+          "type": "text",
+          "required": "yes",
+          "merge": false,
+          "label": "The form"
+        },
+        {
+          "key": "values",
+          "type": "json",
+          "required": "no",
+          "merge": false,
+          "label": "The values, as a JSON object by field key"
+        }
+      ]
+    },
+    {
+      "name": "templates.list",
+      "kind": "read",
+      "summary": "The templates the mod and Studio's own folder declare (and Studio's built-in ones): a new race, prop or record, with the values each asks for",
+      "args": []
+    },
+    {
+      "name": "templates.show",
+      "kind": "read",
+      "summary": "One template: its fields with their defaults and limits, and how many edits it makes",
+      "args": [
+        {
+          "key": "template",
+          "type": "text",
+          "required": "yes",
+          "merge": false,
+          "label": "The template (`templates list`)"
+        }
+      ]
+    },
+    {
+      "name": "templates.apply",
+      "kind": "edit",
+      "summary": "Make a new race, prop or record from a template, as one undo step (values not given take the template's defaults; every value is checked first)",
+      "args": [
+        {
+          "key": "template",
+          "type": "text",
+          "required": "yes",
+          "merge": false,
+          "label": "The template"
+        },
+        {
+          "key": "values",
+          "type": "json",
+          "required": "no",
+          "merge": false,
+          "label": "The values, as a JSON object by field key"
+        }
+      ]
+    },
+    {
+      "name": "forms.apply",
+      "kind": "edit",
+      "summary": "Change a record with a form's values, as the window's form editor does: the form's fields are the record's values (a race's name, id, track, mode, laps or direction), each checked by the form first; one undo step, and values the form does not name stay",
+      "args": [
+        {
+          "key": "form",
+          "type": "text",
+          "required": "yes",
+          "merge": false,
+          "label": "The form (its record kind is race)"
+        },
+        {
+          "key": "record",
+          "type": "text",
+          "required": "yes",
+          "merge": false,
+          "label": "The record (a race's id)"
+        },
+        {
+          "key": "values",
+          "type": "json",
+          "required": "no",
+          "merge": false,
+          "label": "The values to change, as a JSON object by field key"
+        }
+      ]
+    },
+    {
+      "name": "rules.list",
+      "kind": "read",
+      "summary": "The check rules the mod and Studio's own folder declare (they run with `checks run`), and the measures a rule can use",
+      "args": []
+    },
+    {
+      "name": "script.run",
+      "kind": "edit",
+      "summary": "Run a pasted command line (as `history show --script` or the window's Copy as script line gives it) on the mod as one history step; only an edit runs, and only on this mod",
+      "args": [
+        {
+          "key": "line",
+          "type": "text",
+          "required": "yes",
+          "merge": false,
+          "label": "The command line"
+        }
+      ]
+    },
+    {
       "name": "game.find",
       "kind": "read",
       "summary": "Show which game folder the tool uses and why (--game, NFSU2_ROOT or the launcher)",
@@ -2869,8 +3026,16 @@
     {
       "name": "history.show",
       "kind": "read",
-      "summary": "The pack's kept steps, with their authors",
-      "args": []
+      "summary": "The pack's kept steps, with their authors; with --script each step's command line (the same edit as a command, to copy and run again)",
+      "args": [
+        {
+          "key": "script",
+          "type": "bool",
+          "required": "no",
+          "merge": false,
+          "label": "Give each step's command line"
+        }
+      ]
     },
     {
       "name": "schema.export",
