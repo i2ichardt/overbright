@@ -61,6 +61,7 @@ fn reset_globals() {
     ob_render::render::blur_dof::set_photo_mode(false);
     ob_render::render::probes::set_burst_serial(false);
     ob_render::render::probes::set_read_back_lag(false);
+    ob_render::render::probes::set_read_back_busy(0);
     ob_settings::qol::set_output_size((0, 0));
     ob_menus::frontend::career::UNLOCK_ALL.store(false, std::sync::atomic::Ordering::Relaxed);
     // A test's rain scene (`--shot explore_rain`'s clock): also put back

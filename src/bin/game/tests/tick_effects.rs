@@ -48,6 +48,14 @@ pub(super) fn offscreen_window(game: &mut Game, width: u32, height: u32) {
 /// tick, `ticks` ticks drawn at `hz` (0: uncapped); per tick a frame stepped to,
 /// the effects' digest after that frame.
 fn run(hz: f32, ticks: u64) -> std::collections::BTreeMap<u64, (u64, u64)> {
+    run_with(hz, ticks, 0).into_iter().map(|(t, (w, water, _))| (t, (w, water))).collect()
+}
+
+/// As [`run`], with each probe read-back seen pending at its first `busy`
+/// checks (`probes::set_read_back_busy`: a busy GPU); per tick also the
+/// light probes' published field (a digest of its baked cubes).
+fn run_with(hz: f32, ticks: u64, busy: u32) -> std::collections::BTreeMap<u64, (u64, u64, u64)> {
+    ob_render::render::probes::set_read_back_busy(busy);
     let mut game = Game::new().unwrap();
     let mut profile = Profile::new("TICK_EFFECTS_TEST");
     profile.skip_intro(&game.game_data.career, &game.game_data.root, "PEUGOT", &mut game.rng);
@@ -84,12 +92,13 @@ fn run(hz: f32, ticks: u64) -> std::collections::BTreeMap<u64, (u64, u64)> {
                     seen = tick;
                     let world = game.render.world.as_ref().map_or(0, ob_render::render::enh::tick_views::digest);
                     let water = game.sim.drive.as_ref().unwrap().effects.water.tick_digest();
-                    out.insert(tick - start, (world, water));
+                    out.insert(tick - start, (world, water, probe_digest()));
                 }
                 Ok(())
             })
             .unwrap();
     }
+    ob_render::render::probes::set_read_back_busy(0);
     let d = game.sim.drive.as_ref().unwrap();
     eprintln!("tick effects: {hz} Hz ({}): player at {:?} speed {:.1}, {} states", mode_name(&game.mode), d.state.position, d.state.velocity.length(), out.values().collect::<std::collections::BTreeSet<_>>().len());
     out
@@ -116,5 +125,43 @@ fn tick_stepped_effects_are_the_same_at_every_rate() {
         }
         assert!(common as u64 >= ticks / 3, "{hz} Hz: {common} ticks in common");
         eprintln!("tick effects: {hz} Hz identical to 60 Hz at {common} ticks");
+    }
+}
+
+/// The light probes' published field: its baked cubes, bit for bit.
+fn probe_digest() -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    for cube in ob_render::render::probes::published_baked().unwrap_or_default() {
+        cube.map(|c| c.map(|v| v.to_array().map(f32::to_bits))).hash(&mut h);
+    }
+    h.finish()
+}
+
+/// The light probes' one-a-tick bakes land on the tick after their draw
+/// whatever the GPU's pace: with every read-back still on the GPU at its
+/// first checks (a GPU busy with other work), the field at each tick is the
+/// idle GPU's at the same display rate (before, a busy GPU stored each probe
+/// a frame or more later and moved every probe after it: the cars' light
+/// differed run to run).
+#[test]
+#[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
+fn the_probe_field_does_not_depend_on_the_gpus_pace() {
+    testkit::game();
+    super::test_isolation::exclusive();
+    let ticks = 240;
+    // Pending for more frames than a tick spans at either rate.
+    for (hz, busy) in [(60.0, 3), (200.0, 8)] {
+        let idle = run_with(hz, ticks, 0);
+        let fields = idle.values().map(|v| v.2).collect::<std::collections::BTreeSet<_>>().len();
+        assert!(fields > 5, "{hz} Hz: the car's drive baked probes one a tick ({fields} distinct fields)");
+        let other = run_with(hz, ticks, busy);
+        assert_eq!(other.len(), idle.len(), "{hz} Hz: the same ticks drawn");
+        for (tick, v) in &other {
+            assert_eq!(
+                v.2, idle[tick].2,
+                "{hz} Hz, read-backs pending at their first {busy} checks: the probe field differs at tick {tick}"
+            );
+        }
     }
 }
