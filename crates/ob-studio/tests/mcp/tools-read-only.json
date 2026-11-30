@@ -4,6 +4,10 @@
     "readOnly": true
   },
   {
+    "name": "hud_export",
+    "readOnly": true
+  },
+  {
     "name": "looks_list",
     "readOnly": true
   },
@@ -37,6 +41,10 @@
   },
   {
     "name": "runs_telemetry",
+    "readOnly": true
+  },
+  {
+    "name": "runs_findings",
     "readOnly": true
   },
   {

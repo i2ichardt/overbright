@@ -88,6 +88,10 @@
     "readOnly": true
   },
   {
+    "name": "hud_export",
+    "readOnly": true
+  },
+  {
     "name": "pack_repair",
     "readOnly": false
   },
@@ -140,12 +144,20 @@
     "readOnly": true
   },
   {
+    "name": "runs_findings",
+    "readOnly": true
+  },
+  {
     "name": "runs_compare",
     "readOnly": true
   },
   {
     "name": "runs_check",
     "readOnly": true
+  },
+  {
+    "name": "runs_race",
+    "readOnly": false
   },
   {
     "name": "data_kinds",
