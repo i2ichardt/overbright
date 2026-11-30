@@ -653,6 +653,8 @@ fn quick_race_customize_back_without_a_profile_keeps_the_car() {
     let car = game.profile.as_ref().map(|p| p.car.clone()).unwrap();
     game.profile.as_mut().unwrap().installed.insert(0x17, 0x1234_5678);
     game.menu_key(Key::Back).unwrap();
+    // Back plays the Car Shop's FORWARD and leaves on its end (0x55E530).
+    game.icon_forward_finish();
     assert!(
         matches!(&game.mode, Mode::Menu(Menu::McMain(m)) if m.step == McStep::Ask && m.selected == 1),
         "the create question"

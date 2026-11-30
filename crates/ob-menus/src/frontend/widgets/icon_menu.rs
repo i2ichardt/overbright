@@ -19,10 +19,10 @@ pub struct IconMenu {
     pub opened: f32,
     /// The scroll offset's ease (0x574E40).
     scroll: ScrollEase,
-    /// Accept played the Event Handler's FORWARD (0xDE6EFF34) at this time
-    /// (ms): the option's action runs on its 0xE1FDE1D1 (see
-    /// [`forward_ms`]); keys wait for it.
-    pub forward: Option<(f32, Action)>,
+    /// Accept or Back played the Event Handler's FORWARD (0xDE6EFF34) at
+    /// this time (ms): the option's action (Some) or the screen's Back
+    /// (None) runs on its 0xE1FDE1D1 (see [`forward_ms`]); keys wait for it.
+    pub forward: Option<(f32, Option<Action>)>,
     /// Text the screen's code sets per option (object, text), by option.
     pub extra: Vec<Vec<(u32, String)>>,
     /// Objects the screen hides.

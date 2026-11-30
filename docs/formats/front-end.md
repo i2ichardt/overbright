@@ -3592,6 +3592,14 @@ follows from the selection alone). What each list's fill passes to it:
   0x50CA00), so only the PARTS_ICON clones show. Clone: `ScreenState::played`. Observed under Wine at 60 fps: the
   column comes in over about four frames (alpha 0.52, 0.72, 0.93, 1 of full on the frames after the key); nothing
   grows, and the bright spot left of the car is the garage's own light, there before the key.
+* **Back and the performance categories' accept (FORWARD), the list's close (ASS).** The shop strips' Back plays
+  the Event Handler's FORWARD and leaves (0x55BE00) on its 0xE1FDE1D1: UI_ChooseCustomizeCategory 0x55E530,
+  UI_ChooseVinylLayer 0x56AB10, UI_ChooseRimBrand 0x55F090, UI_ChoosePerformanceCategory 0x55C530 and
+  UI_ChoosePaintCategory 0x562C60 outside their question cases; UI_ChoosePerformanceCategory's accept plays FORWARD
+  from its code. Back in a body shop list (0x5671DA → 0x55EF90(1)) frees the column's clones (0x5385D0) and plays
+  ASS (fe_hash 0x9326): the column's frame, bar and arrows fade out over 100 ms. The option clones fade with their
+  template's answer to FORWARD's broadcast (OPTION_1's 0xBCBFCC87). Details, Wine frame comparison:
+  docs/notes/front-end/shop-animations.md. Clone: `Game::back_plays_forward`, `parts_browser::ASS_SCRIPT`.
 * **The selection glow** (CATEGORY_ONLY 0xDF422345) runs its looping Animate (1200 package ms: lit, fades out
   over 320, dark, back over 200) whatever the strip does; a step does not restart or hide it (Wine: a step at the
   end of the lit phase fades the glow while the strip slides, the pulse's own timing).

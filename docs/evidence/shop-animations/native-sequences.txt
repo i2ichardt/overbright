@@ -1,0 +1,97 @@
+## b_carshop_back
+f0095 luma  46.79 diff   1.47
+f0096 luma  45.58 diff   1.57
+f0097 luma  36.79 diff  12.81
+f0098 luma  31.68 diff   7.20
+f0099 luma  26.76 diff   7.32
+f0100 luma  21.64 diff   7.59
+f0105 luma  26.41 diff   5.58
+f0106 luma  31.17 diff   5.52
+f0107 luma  35.67 diff   5.24
+f0108 luma  40.17 diff   5.25
+f0109 luma  44.32 diff   4.86
+f0110 luma  48.68 diff   5.07
+f0111 luma  52.66 diff   4.80
+## f_list_back
+f0106 luma  51.36 diff   1.12
+f0107 luma  51.64 diff   1.02
+f0112 luma  52.83 diff   1.08
+f0113 luma  53.11 diff   1.04
+f0114 luma  53.40 diff   1.09
+f0115 luma  53.69 diff   1.08
+f0116 luma  53.98 diff   1.11
+f0123 luma  53.95 diff   1.11
+f0125 luma  53.94 diff   1.01
+f0126 luma  53.94 diff   1.11
+f0127 luma  53.93 diff   1.01
+f0128 luma  53.93 diff   1.15
+f0129 luma  53.92 diff   1.12
+f0130 luma  53.92 diff   1.06
+## h_perf_enter
+f0095 luma  49.55 diff   1.66
+f0096 luma  41.16 diff  12.39
+f0097 luma  36.11 diff   7.10
+f0098 luma  30.99 diff   7.50
+f0099 luma  25.32 diff   8.11
+f0100 luma  21.69 diff   3.63
+f0104 luma  25.80 diff   5.88
+f0105 luma  29.99 diff   5.83
+f0106 luma  33.98 diff   5.55
+f0107 luma  38.01 diff   5.57
+f0108 luma  41.80 diff   5.20
+f0109 luma  47.22 diff   6.77
+f0110 luma  50.75 diff   4.92
+## i_perfcat_accept
+f0095 luma  47.01 diff   1.71
+f0096 luma  38.73 diff  12.18
+f0097 luma  34.09 diff   6.67
+f0098 luma  29.54 diff   6.89
+f0099 luma  24.71 diff   7.26
+f0100 luma  21.69 diff   3.02
+f0102 luma  49.84 diff  40.48
+f0109 luma  53.51 diff   2.28
+## j_perfpkg_back
+f0096 luma  48.38 diff   6.82
+f0097 luma  39.19 diff  13.16
+f0099 luma  27.78 diff  15.82
+f0100 luma  21.69 diff   8.51
+f0105 luma  25.80 diff   5.88
+f0106 luma  29.99 diff   5.83
+f0107 luma  33.98 diff   5.55
+f0108 luma  38.01 diff   5.57
+f0110 luma  47.22 diff  11.98
+f0111 luma  50.75 diff   4.92
+## k_perfcat_back
+f0014 luma  47.55 diff   1.86
+f0097 luma  48.13 diff   1.48
+f0098 luma  48.30 diff   2.43
+f0099 luma  39.33 diff  12.86
+f0100 luma  33.73 diff   7.62
+f0101 luma  28.02 diff   8.06
+f0102 luma  21.69 diff   8.75
+f0107 luma  25.92 diff   6.01
+f0108 luma  30.22 diff   5.96
+f0109 luma  34.33 diff   5.69
+f0110 luma  38.48 diff   5.72
+f0111 luma  48.26 diff  12.61
+f0113 luma  51.84 diff   5.01
+## n_vinyl_back
+f0079 luma  54.10 diff   1.05
+f0080 luma  52.54 diff   1.82
+f0081 luma  41.78 diff  14.78
+f0082 luma  35.16 diff   8.69
+f0083 luma  28.64 diff   8.92
+f0084 luma  21.69 diff   9.42
+f0089 luma  25.57 diff   5.96
+f0090 luma  29.77 diff   5.91
+f0091 luma  33.79 diff   5.65
+f0092 luma  37.86 diff   5.68
+f0093 luma  41.71 diff   5.32
+f0094 luma  47.61 diff   7.32
+f0095 luma  51.13 diff   4.96
+## o_paint_back
+f0075 luma  49.04 diff   1.70
+f0097 luma  33.12 diff  24.18
+f0099 luma  27.47 diff   8.08
+f0100 luma  21.44 diff   8.54
+f0114 luma  51.45 diff  41.64
