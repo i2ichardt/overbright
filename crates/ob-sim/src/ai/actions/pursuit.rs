@@ -130,6 +130,7 @@ impl Actions {
             self.priority = -1;
             self.target = None;
             self.near = false;
+            self.nitrous_request = false;
         }
         self.goal = Goal::OffsetPursuit { target, distance, offset };
     }

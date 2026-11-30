@@ -242,8 +242,8 @@ fn race_ai_pass(
             scene_camera: race.scene_camera,
         };
         for (i, r) in race.racers.rivals.iter_mut().enumerate() {
-            let (loaded, plan) = rival_think(d, r, i, &f, &mut race.racers.cars, tick);
-            rival_after_think(d, r, i, &f, loaded, &plan, &mut rival_samples[i], tick);
+            let (loaded, plan, full) = rival_think(d, r, i, &f, &mut race.racers.cars, tick);
+            rival_after_think(d, r, i, &f, (loaded, full), &plan, &mut rival_samples[i], tick);
         }
         // Past the line the player's car is an AI racer's (0x606CC0 →
         // 0x5EBA40(3), see `Autopilot`).
@@ -321,7 +321,7 @@ fn rival_think(
     f: &RivalFrame,
     cars: &mut nfsu2::drive::CarField,
     tick: RaceTick,
-) -> (bool, (Vec<Vec3>, f32)) {
+) -> (bool, (Vec<Vec3>, f32), bool) {
     let RaceTick { clock, dt, .. } = tick;
     let RivalFrame { ai, routes, race_type, length, me_progress, human_speed, human_list, place, scale, .. } = *f;
     let (road_cars, rival_count) = (f.road_cars, f.rival_count);
@@ -482,7 +482,7 @@ fn rival_think(
             catch_up,
         },
     );
-    (loaded, plan)
+    (loaded, plan, full)
 }
 
 /// A rival's think after its driver: the full think's mover choice and
@@ -494,7 +494,7 @@ fn rival_after_think(
     r: &mut Rival,
     i: usize,
     f: &RivalFrame,
-    loaded: bool,
+    (loaded, full): (bool, bool),
     plan: &(Vec<Vec3>, f32),
     sample: &mut Option<nfsu2::drive::WorldVelocitySample>,
     tick: RaceTick,
@@ -543,53 +543,76 @@ fn rival_after_think(
         // waits 2 s after the reset (0x5ED590 > 2.0).
         r.unstuck.placed = Some(clock);
     }
-    // The racer's driving action (lane 0x4242D0, JustDrive
-    // 0x42B570, 0x42F5EE) asks the controller each frame (0x40E390,
-    // racers: car +0x14 → +4 = 2) through slot +0xA0 (0x416F70):
-    // in a drag race straight to 0x40D850. Its strategy in other
-    // races (timers +0x7A8 / +0x7AC / +0x7B0, skill row +0x568 …
-    // +0x574 and +0x589, the road ahead) is traced (formats.md,
-    // Difficulty) but not ported, so only drag racers fire it here.
+    rival_nitrous(r, f, full, clock, drag, dt);
+}
+
+/// A rival's nitrous after its think (traced: 0x40E390, 0x420810, the
+/// think's end tests 0x42AD24 / 0x42B0E6; formats "AI nitrous outside
+/// drag"). The think first ends a running shot: on its light path (every
+/// frame but the full think) when 0x40D850 fails, on the full think when
+/// slot +0xA0 fails, either only once slot +0xB4 allows (outside drag a
+/// shot run past +0x570 s, 0x408430; in drag always), stamping +0x7AC;
+/// an empty tank ends it whenever asked (0x59FA40). Then, on a frame its
+/// action updated (the full think, Block's update between thinks), the
+/// action's ask: an update that calls 0x40E390 (JustDrive 0x42B581, Pass
+/// within 5 m/s 0x42B9E3, AvoidAvoidable far 0x42F5EE, the drag lane
+/// action 0x424386) sets +0x1FF to "no shot runs and slot +0xA0 agrees"
+/// (0x416F70; in drag 0x40D850 straight), any other keeps the action's
+/// +0x1FF (clear when made, 0x423539); 0x420810 starts a shot when it is
+/// set and none runs. So a racer blocking, hit, recovering or getting
+/// unstuck starts none, and a shot starts only on its action's updates.
+fn rival_nitrous(r: &mut Rival, f: &RivalFrame, full: bool, clock: f32, drag: bool, dt: f32) {
+    let ai = f.ai;
     let h = &r.car.car_type.handling;
     let skill = r.speed.skill();
-    r.controls.nitrous =
-        drag && r.state.ai_nitrous_ok(h, ai.tuning.nitrous_seconds(skill), ai.tuning.nitrous_gear(skill, drag));
-    // The controller's think ends a running shot of any AI racer
-    // (car +0x14 → +4 = 2) once 0x40D850 fails (0x42AD24..0x42AD55 →
-    // 0x592510) and slot +0xB4 (0x408430) allows, which in a drag
-    // race (0x89E7D8) it always does; slot +0xA8 (0x41E500) stamps
-    // +0x7AC. The request (0x40D850 again) starts the next shot as
-    // soon as it passes: a drag rival's tank goes out in several
-    // shots (observed natively 24000 → 20137 → 14401 → 1465).
-    if drag && r.state.nitrous.as_mut().is_some_and(|t| drag_nitrous_end(t, r.controls.nitrous)) {
-        r.belt.nos_end = Some(clock);
+    let ok = r.state.ai_nitrous_ok(h, ai.tuning.nitrous_seconds(skill), ai.tuning.nitrous_gear(skill, drag));
+    let updated = std::mem::take(&mut r.actions.updated) && r.unstuck.since.is_none();
+    let asked = updated && r.actions.nitrous_query;
+    if drag {
+        // In drag slot +0xA0 is 0x40D850 and slot +0xB4 always allows:
+        // both end tests are "0x40D850 fails". The start goes through the
+        // physics' AI request (+0x1FF read by 0x420810 → 0x59FB00).
+        if r.state.nitrous.as_mut().is_some_and(|t| drag_nitrous_end(t, ok)) {
+            r.belt.nos_end = Some(clock);
+        }
+        if asked {
+            r.actions.nitrous_request = r.state.nitrous.as_ref().is_none_or(|t| t.running.is_none()) && ok;
+        }
+        r.controls.nitrous = updated && r.actions.nitrous_request;
+        return;
     }
-    if !drag {
-        // Outside drag (0x416F70 → 0x40E390 / 0x420810): the timer
-        // +0x7B0, then the request, which starts a shot whenever
-        // none runs; the think (0x42ABD0) ends one that has run
-        // +0x570 s once the request fails, and an empty tank ends it
-        // (0x59FA40); each end stamps +0x7AC.
-        let flat = r.route.as_ref().is_some_and(|x| x.nitrous_road().1);
-        r.belt.nos_flat = if flat { r.belt.nos_flat + dt } else { 0.0 };
-        let ok = r.state.ai_nitrous_ok(h, ai.tuning.nitrous_seconds(skill), ai.tuning.nitrous_gear(skill, false));
-        let wanted = ok && ai_nitrous_wanted(r, &ai.tuning, skill, f.laps, clock);
-        let min_run = ai.tuning.nitrous_seconds(skill);
-        if let Some(tank) = r.state.nitrous.as_mut().filter(|t| t.size > 0) {
-            match tank.running {
-                None if wanted => {
-                    tank.start();
-                }
-                Some(t) if tank.remaining() <= 0.0 || (t >= min_run && !wanted) => {
-                    tank.stop();
-                    r.belt.nos_end = Some(clock);
-                }
-                _ => {}
+    r.controls.nitrous = false;
+    let min_run = ai.tuning.nitrous_seconds(skill);
+    let Some(size) = r.state.nitrous.as_ref().map(|t| t.size) else { return };
+    if size == 0 {
+        return;
+    }
+    let running = r.state.nitrous.as_ref().and_then(|t| t.running);
+    if let Some(t) = running {
+        let empty = r.state.nitrous.as_ref().is_some_and(|t| t.remaining() <= 0.0);
+        // The full think asks slot +0xA0 only with a shot running
+        // (0x42B0F2), and only then (or in 0x40E390) does +0x7B0 move.
+        let agrees = if full { ai_nitrous_wanted(r, &ai.tuning, skill, f.laps, clock) && ok } else { ok };
+        if empty || (t > min_run && !agrees) {
+            if let Some(tank) = r.state.nitrous.as_mut() {
+                tank.stop();
             }
-            // The shot's clock where the physics mover does not run it.
-            if r.state.melo.is_some() || r.belt.belt.is_some() {
-                tank.advance(dt);
-            }
+            r.belt.nos_end = Some(clock);
+        }
+    }
+    let idle = r.state.nitrous.as_ref().is_some_and(|t| t.running.is_none());
+    if asked {
+        // 0x40E390: +0x1FF cleared, set when no shot runs and 0x416F70
+        // (its refusals, the +0x7B0 stamp, then 0x40D850) agrees.
+        r.actions.nitrous_request = idle && ai_nitrous_wanted(r, &ai.tuning, skill, f.laps, clock) && ok;
+    }
+    if let Some(tank) = r.state.nitrous.as_mut() {
+        if updated && r.actions.nitrous_request && tank.running.is_none() {
+            tank.start();
+        }
+        // The shot's clock where the physics mover does not run it.
+        if r.state.melo.is_some() || r.belt.belt.is_some() {
+            tank.advance(dt);
         }
     }
 }

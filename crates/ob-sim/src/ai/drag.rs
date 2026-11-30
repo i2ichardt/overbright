@@ -482,16 +482,23 @@ mod tests {
         let wall = DragTouch { wall: true, hard: &[] };
         let steer = a.drag_think(&route, &scene(&[]), &mut lane, &driven, &wall, &mut rng).expect("the wall action drives");
         assert_eq!((a.kind, a.priority), (Kind::DragWall, 300));
+        // The wall action's update asks no nitrous (0x4249C0).
+        assert!(a.updated && !a.nitrous_query);
         assert_eq!((lane.lane, lane.rate), (Some(near), AI_RATE));
         assert_eq!(steer.path, route.lane_path(&routes, here, near, AI_RATE, ROOM_MARGIN + 0.9));
         // No wall now: done, and the lane action drives the lane taken.
         assert!(a.drag_think(&route, &scene(&[]), &mut lane, &driven, &DragTouch::default(), &mut rng).is_none());
         assert_eq!((a.kind, a.priority, lane.lane), (Kind::DragLane, 0, Some(near)));
+        // The lane action's update asks (0x424386 → 0x40E390); a new action
+        // starts with its ask (+0x1FF) clear (0x423539).
+        assert!(a.nitrous_query);
+        a.nitrous_request = true;
         // A hard racer contact: the got-hit action, kept over a wall contact
         // while the racer stays in contact, done once it is not.
         let hard = DragTouch { wall: false, hard: &[2] };
         a.drag_think(&route, &scene(&[2]), &mut lane, &driven, &hard, &mut rng).expect("the got-hit action drives");
         assert_eq!((a.kind, a.priority, a.target), (Kind::DragHit, 400, Some(2)));
+        assert!(!a.nitrous_query && !a.nitrous_request);
         a.drag_think(&route, &scene(&[2]), &mut lane, &driven, &wall, &mut rng);
         assert_eq!(a.kind, Kind::DragHit);
         a.drag_think(&route, &scene(&[]), &mut lane, &driven, &wall, &mut rng);

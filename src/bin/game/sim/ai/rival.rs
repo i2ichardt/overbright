@@ -74,10 +74,11 @@ pub(crate) struct BeltState {
     pub(crate) since_think: f32,
     pub(crate) trap_speed: Option<f32>,
     /// AI nitrous outside drag (0x416F70): the race clock when the last
-    /// shot ended (controller +0x7AC; None before any) and how long the
-    /// road ahead has not slowed (+0x7B0).
+    /// shot ended (controller +0x7AC; None before any) and since when the
+    /// road ahead has not slowed (+0x7B0: stamped by a call of 0x416F70
+    /// that sees it flat, cleared by one that does not; None = clear).
     pub(crate) nos_end: Option<f32>,
-    pub(crate) nos_flat: f32,
+    pub(crate) nos_flat_since: Option<f32>,
 }
 
 /// A race clock in whole game ticks (1/4000 s): the original's race time
@@ -102,9 +103,12 @@ pub(crate) const DRAG_TARGET_SPEED: f32 = 1000.0;
 /// (+0x30C 2–5; the clone's road racers keep lane 0), when the speed is
 /// under 0.8 × the FuturePoint lane speed at the car, or when the lane
 /// speeds ahead have not dropped for more than 1 s. Race type 7's values
-/// (2 s, 1.0) are not used: the clone has no such race.
+/// (2 s, 1.0) are not used: the clone has no such race. The 1 s is a
+/// stamp (+0x7B0, 0x4171FF … 0x417298) that only a call past the
+/// refusals moves: set when unset and the road is flat, cleared when it
+/// is not, so between calls it neither starts nor clears.
 pub(crate) fn ai_nitrous_wanted(
-    r: &Rival,
+    r: &mut Rival,
     tuning: &nfsu2::ai::route::AiTuning,
     skill: usize,
     laps: u32,
@@ -130,9 +134,13 @@ pub(crate) fn ai_nitrous_wanted(
             }
         }
     }
-    let (lane_speed, _) = r.route.as_ref().map_or((None, false), |x| x.nitrous_road());
+    let (lane_speed, flat) = r.route.as_ref().map_or((None, false), |x| x.nitrous_road());
     let slow = lane_speed.is_some_and(|v| r.state.speed() / v < 0.8);
-    slow || r.belt.nos_flat > 1.0
+    let since = if flat { *r.belt.nos_flat_since.get_or_insert(clock) } else { clock };
+    if !flat {
+        r.belt.nos_flat_since = None;
+    }
+    slow || clock - since > 1.0
 }
 
 /// A drag rival's shot end (0x42AD24..0x42AD55): with a shot running

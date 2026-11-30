@@ -25,18 +25,18 @@ this map and have their own section.
 
 | Status | Rows |
 |---|---|
-| PORTED | 39 |
-| SIMPLIFIED | 11 |
+| PORTED | 45 |
+| SIMPLIFIED | 10 |
 | GUESSED | 8 |
-| MISSING | 11 |
+| MISSING | 6 |
 | NOT NEEDED | 6 |
 | **Total** | **75** |
 
 Launches, the countdown, the racing line, catch-up, the think schedule, Pass, Block, IJustGotHit,
 AvoidAvoidable, GetUnstuck and the junction odds (shortcuts) are traced and match the original in the
-harness runs. The gaps that remain sit in four places: the corner apex of a turn junction, the drag
-race's own hit and wall actions, the nitrous asks outside drag, and how free-roam encounter cars get
-past traffic.
+harness runs, and so do the drag race's own hit and wall actions, the actions' nitrous asks and how
+free-roam encounter cars get past traffic. The largest gap left is the corner apex of a turn
+junction.
 
 The original's AI counts frames, so its think rate and per-frame tests change with its frame rate.
 Native numbers marked "fixed 1/60" come from runs of the original at a fixed 1/60 s frame, this
@@ -96,7 +96,7 @@ rate"); older real-time runs on wined3d at an unknown frame rate are indicative 
 | Address | Name | What it does | Ours | Status | Evidence | Risk |
 |---|---|---|---|---|---|---|
 | 0x42B570, 0x4235A0 | — (JustDrive) | plain plan; hand-back of a pass / block offset when clear | `ai/actions/manager.rs:just_drive` | **PORTED** | traced | low |
-| 0x40E390 | AIDriver_NitrousRequest | nitrous ask in JustDrive, Pass and AvoidAvoidable (far) | `ai/actions/manager.rs` (JustDrive only) | **MISSING** | traced calls; not ported in Pass (target within 5 m/s) and AvoidAvoidable (far); the racers' nitrous outside drag is **open** | med: rivals pull away less on straights |
+| 0x40E390, 0x420810 | AIDriver_NitrousRequest | the action's nitrous ask +0x1FF (JustDrive 0x42B581, Pass within 5 m/s 0x42B9E3, AvoidAvoidable far 0x42F5EE, the drag lane action 0x424386): set when the car is a racer, no shot runs (0x59FA40) and slot +0xA0 (0x416F70; in drag 0x40D850) agrees; other updates keep it, a new action starts clear (0x423539); 0x420810 starts a shot after an action update when it is set | `ai/actions/manager.rs`, `ai/actions/drag.rs` (`nitrous_query`, `nitrous_request`), `sim/race/step.rs:rival_nitrous` | **PORTED** | traced (read from the disassembly, not observed under Wine: Quick Race rivals have no tank); before, race rivals asked every frame whatever their action, so they also fired while blocking, hit, recovering and between thinks. With the bench aid's 6 s tanks on the first stage-1 circuit (100 s) the rivals' tanks hold 1507 / 1870 / 1053 ticks at the end, 2278 / 2296 / 2320 before (the full think's end test now asks the strategy only every 0.2 s, and its flat-road timer is a stamp) | low |
 | 0x42B5B0, 0x429890, 0x41D2D0 | — (Pass proposal, plan beside, side) | find a racer ahead to pass; offset beside it | `ai/actions/plans.rs:find_pass`, `pass_plan`, `side` | **PORTED** | traced; observed Pass at rate 0.05, offsets ±4.0…6.2 m vs ours ±2.9…6.0 m | low |
 | 0x42B940, 0x42B7F0, 0x40E4A0 | — (Pass update, done, given up) | keep the side plan, retarget, end after 3 s | `ai/actions/manager.rs:pass` | **PORTED** | traced | low |
 | 0x403A40 | AI_CanReach | can the car reach a target: accelerations against the gap | `ai/actions/entries.rs:reachable` | **GUESSED** | traced formula; the accelerations are taken from the velocity change over a frame (**inferred**) | low |
@@ -131,9 +131,9 @@ rate"); older real-time runs on wined3d at an unknown frame rate are indicative 
 
 | Address | Name | What it does | Ours | Status | Evidence | Risk |
 |---|---|---|---|---|---|---|
-| 0x42D470 | AI_ChooseAction | GetUnstuck, type 0x12, wall hit 0xF, hit 0xC, AvoidAvoidable, else Drive Traffic Lane | `ai/drag.rs`, `ai/actions/drag.rs:drag_avoid` | **SIMPLIFIED** | traced list; GetUnstuck, AvoidAvoidable and the lane action ported; the chooser's tests for 0xF / 0xC / 0x12 not traced | med |
-| 0x403450, 0x4249C0 | — (wall hit in drag, 0xF) | after a wall contact: nearest lane, offset 0, rate 0.151 | — | **MISSING** | traced apply test and update; not ported | med: drag rival after a wall touch |
-| 0x403410, 0x424560 (0xC), 0x42DCB0 (0x12) | — (drag got-hit, type 0x12) | drag hit and type 0x12 actions | — | **MISSING**, in change | ctors traced only; update and end **open**. Observed at fixed 1/60 after a shove (9 runs): the original's rival is back within 0.5 m of a lane centre in 0.09 s (p50), is more than 1 m off a lane in 0.06 of moving samples, takes the got-hit action (0xC) in 8 % of the samples in the second after a contact (mostly it keeps the lane action 7 or AvoidAvoidable) and is never totaled. A port in change does not match yet (0.67 s, 0.15, 30 %, 0.9 totals per run): see gap 3 | med |
+| 0x42D470 | AI_ChooseAction | GetUnstuck, type 0x12, wall hit 0xF, hit 0xC, AvoidAvoidable, else Drive Traffic Lane | `ai/drag.rs`, `ai/actions/drag.rs:drag_think` | **PORTED** | traced list and tests: GetUnstuck, a live wall contact (0xF, 300), a racer record over 8.33 summed pushes (0xC, 400), AvoidAvoidable, else the lane action; type 0x12 never proposed (controller +0x780 stays 0); chosen on the full think | low |
+| 0x403450, 0x4249C0 | — (wall hit in drag, 0xF) | after a wall contact: nearest lane, offset 0, rate 0.151 | `ai/actions/drag.rs:drag_wall` | **PORTED** | traced apply test and update; chosen on the full think | low |
+| 0x403410, 0x424560 (0xC), 0x42DCB0 (0x12) | — (drag got-hit, type 0x12) | drag hit action (a racer record whose summed pushes +0x60 reach 8.33); type 0x12 needs controller +0x780, which only the constructors write (0), so it is never proposed | `ai/actions/drag.rs:drag_hit` | **PORTED** | traced; observed at fixed 1/60 after a shove (the shove read in the frame of the put; 6 native runs, 24 seeds): the rival's offset 1 s after the contact p50 0.51 m against 0.35 natively. Still **open**: this game's rivals are totaled 0.7 times a run in shove runs (none natively), traced to the player's car keeping the put speed longer (1.4 against 2.5 m/s slower than the rival), not to the rival AI | low |
 | 0x4242D0, 0x420ED0, 0x410CA0 | — (Drive Traffic Lane in drag) | the drag lane; target 1000 | `ai/drag.rs`, `ai/actions/drag.rs` | **PORTED** | observed target 1000; lane path steer within 0.03° | low |
 | — (drag shifts) | — | shift offset from the skill row, shown rpm, grade | `ai/drag.rs` | **PORTED** | traced and observed (drag shift sweep) | low |
 | — (Street X) | — | line rate 0.2, no Block, facing point 1 ahead, catch-up bytes 0 | `ai/route/path.rs:line_path`, `ai/actions/manager.rs` | **PORTED** | traced; observed steer within 0.05° for 4 frames | low |
@@ -147,7 +147,7 @@ rate"); older real-time runs on wined3d at an unknown frame rate are indicative 
 |---|---|---|---|---|---|---|
 | 0x4172D0 (race type 0) | — | free-roam encounter racers aim at 0.75 × their route speed | `sim/encounters/ai.rs:goal_speed`, `ai/encounter_controller.rs` | **GUESSED** | traced rule; the free-roam value is not read under Wine | low |
 | 0x42A5E0, 0x42A360, 0x42D6F0, 0x42DA70 | Outrun_PlaceOpponents, AI_FollowerUpdate, — | encounter placement, follower, chase and offset-pursuit choosers | `ai/outrun_search.rs`, `ai/actions/pursuit.rs`, `ai/encounter_controller.rs` | **PORTED** | traced and observed, see [outrun.md](../outrun.md) | low |
-| — (encounter cars passing traffic) | — | AvoidAvoidable and Pass against traffic cars | `ai/actions/` | **MISSING**, in change | observed at fixed 1/60 (16 vs 12 bot runs): encounter–traffic contacts 8.38 per 5 min vs 1.42, over 30 force: 3.06 vs 0.58; traffic tracks an encounter car in Avoid Cars 0.036 vs 0.019 of placed samples. A change in progress starts AvoidAvoidable's fallback path at the car (0x41BFE0 / 0x420D40, rate 999) and reaches 1.38 / 0.38, with belt share, Avoid share and metres per minute equal to the original's | med: traffic stopped for good, queues |
+| — (encounter cars passing traffic) | — | AvoidAvoidable and Pass against traffic cars | `ai/actions/` | **PORTED** | observed at fixed 1/60 (bot runs): encounter–traffic contacts per 5 min 1.4 against the original's 1.3 (8.4 before AvoidAvoidable's fallback path started at the car, 0x41BFE0 / 0x420D40, rate 999), with belt share, Avoid share and metres per minute equal to the original's | low |
 
 ## Functions with no earlier trace
 
@@ -161,7 +161,7 @@ above.
 | 0x402170, 0x402350, 0x404810, 0x405780, 0x405B30, 0x405B40, 0x405B50, 0x405B90, 0x408380, 0x408390, 0x409C50, 0x409F80, 0x40A210, 0x40CA70, 0x40CAB0, 0x40CF90, 0x40DA80, 0x40DAF0, 0x40DB20, 0x40DB70, 0x40DD90, 0x40FEA0, 0x4101E0, 0x4103A0, 0x411740, 0x411B50, 0x415DB0, 0x4169B0, 0x41BE00, 0x41BE90, 0x41C290, 0x41E480, 0x41E710, 0x420500, 0x420FD0, 0x422110, 0x422130, 0x423570, 0x4235D0, 0x4235E0, 0x4236D0, 0x4236E0, 0x423710, 0x423780, 0x423850, 0x423960, 0x423970, 0x4239A0, 0x423B60, 0x423CB0, 0x423D70, 0x423D80, 0x423DB0, 0x424200, 0x424290, 0x4244B0, 0x4244C0, 0x4244F0, 0x424600, 0x424610, 0x424640, 0x424980, 0x4249B0, 0x424B00, 0x424C40, 0x425100, 0x425590, 0x4255D0, 0x425630, 0x425860, 0x429B00 (71) | — | constructors, destructors, deleting stubs, type, name and priority getters, goal setters (0x429B00 sets controller +0x6FC to a goal of vtable 0x784AF8) | the clone's own types | **NOT NEEDED** | traced by shape: a vtable store with an exception frame, or at most four instructions | none |
 | 0x403780, 0x40F010, 0x40F070, 0x40F0D0, 0x414AF0, 0x414BF0, 0x414D20, 0x40EB60 (8) | — | debug markers drawn along the path (solid texture remap, bin hash) and GetUnstuck's debug tint | — | **NOT NEEDED** | traced by calls (0x488E20, 0x43DB50, 0x6147F0, 0x5ECF30) | none |
 | 0x405BE0, 0x407110 (2) | — | the human's input hooks (hydraulics) reached through the driver | human input | **NOT NEEDED** | traced by calls (0x407050) | none |
-| 0x4246B0, 0x4034A0 (2) | — | drag hit action's update (vtable 0x78588C slot 2) and drag wall contact test (0x5A0830, 0x5A0170) | — | **MISSING** | traced by calls; part of gap 3 | med |
+| 0x4246B0, 0x4034A0 (2) | — | drag hit action's update (vtable 0x78588C slot 2) and drag wall contact test (0x5A0830, 0x5A0170) | `ai/actions/drag.rs:drag_hit`, `drag_think` | **PORTED** | traced (see the drag got-hit row) | low |
 | 0x4233E0 | — | lane path when both entries exist, else the lane at the place (0x40F4A0 → 0x405410) | — | **MISSING** | traced in this map's trace; caller 0x42CDC0 | low |
 | 0x410120 | — | driver slot +0x84: a ±90° side (0x4000 / 0xC000) drawn on the world generator for a done racer | — | **MISSING** | traced in this map's trace; the reader is **open** (likely the pull-over after the finish) | low |
 | 0x4259C0 | AI_PredictOwnPath | the car's own predicted path over max(125 m, reach × speed) | `ai/actions/sweep.rs:predicted` | **PORTED** | traced call into 0x420B80 (traced in the sweep row) | low |
@@ -176,11 +176,11 @@ of the original under Wine (controllers found by vtable 0x785370; action +0x6F8 
 
 | # | Gap | Rows | What a player sees | How to verify |
 |---|---|---|---|---|
-| 1 | Encounter cars hit traffic about six times as often | Encounter cars passing traffic (MISSING, in change) | free-roam racers plough through traffic; traffic cars stand for good with queues behind | traffic harness `bot` at fixed 1/60 with the contact census: encounter–traffic contacts per 5 min 8.4 → about 1.4, over 30 force 3.1 → about 0.6, stops for good 4.4 → about 3.2 |
-| 2 | Corner apex at turn junctions not ported (apex insert, turn lane bend) | 0x41EE20 (SIMPLIFIED), 0x422780 / 0x419000 (MISSING) | rivals take turn junctions on the lane line instead of the apex | trace which walks meet bit-26 junctions; per-frame line comparison on a race that crosses one (rival lateral off the line, lap time) |
-| 3 | Drag race's own hit and wall actions | 0x42D470 (SIMPLIFIED), 0x403450 / 0x4249C0, 0x424560 / 0x42DCB0 (MISSING) | after touching a wall or a rival, a drag rival keeps its offset instead of going back to its lane; ours' rivals can be totaled by shoves the original's survive | traffic harness `qr:drag --shove` at fixed 1/60: return within 0.5 m (p50 about 0.1 s), off-lane share (about 0.06), got-hit share after a contact (about 8 %), totals (0). Before porting the action, compare the per-contact push sum (+0x60, got-hit fires at ≥ 8.333) with the original's: its got-hit fires about four times less often |
-| 4 | Nitrous asks in Pass and AvoidAvoidable | 0x40E390 (MISSING) | rivals use less nitrous when passing on straights | Wine: the rival's nitrous flag and amount during Pass; harness: speed on straights after a pass |
-| 5 | BeltMover hand-back to physics | 0x5A9040 / 0x59EC90 (SIMPLIFIED) | a rival far away can lose time on a barrier | first-lap times by row against the original (six seeds × 3 cars); belt contact records |
-| 6 | Reversing out past an edge (IJustGotHit and GetUnstuck tails) | 0x423E20 tail (MISSING), IJustGotHit (SIMPLIFIED) | a hit rival recovers differently off the road | Wine: target +0x1F0 after a hit near an edge |
-| 7 | Small untraced parts: start-hold number in career, the bend 0x419E10, reach term vt+0x60, sweep of a reversing car | GUESSED / SIMPLIFIED rows | rare differences in passes and start behaviour | harness Pass offsets and action counts per 20 s |
-| 8 | Helpers named in this map without a value-by-value check | Functions with no earlier trace (GUESSED, MISSING rows) | none expected | decompile each against its inlined port |
+| 1 | Corner apex at turn junctions not ported (apex insert, turn lane bend) | 0x41EE20 (SIMPLIFIED), 0x422780 / 0x419000 (MISSING) | rivals take turn junctions on the lane line instead of the apex | trace which walks meet bit-26 junctions; per-frame line comparison on a race that crosses one (rival lateral off the line, lap time) |
+| 2 | BeltMover hand-back to physics | 0x5A9040 / 0x59EC90 (SIMPLIFIED) | a rival far away can lose time on a barrier | first-lap times by row against the original (six seeds × 3 cars); belt contact records |
+| 3 | Reversing out past an edge (IJustGotHit and GetUnstuck tails) | 0x423E20 tail (MISSING), IJustGotHit (SIMPLIFIED) | a hit rival recovers differently off the road | Wine: target +0x1F0 after a hit near an edge |
+| 4 | Small untraced parts: start-hold number in career, the bend 0x419E10, reach term vt+0x60, sweep of a reversing car | GUESSED / SIMPLIFIED rows | rare differences in passes and start behaviour | harness Pass offsets and action counts per 20 s |
+| 5 | Helpers named in this map without a value-by-value check | Functions with no earlier trace (GUESSED, MISSING rows) | none expected | decompile each against its inlined port |
+
+Closed: encounter cars passing traffic (the fallback path from the car), the drag race's own hit and
+wall actions (and its chooser), the actions' nitrous asks (0x40E390 / 0x420810).
