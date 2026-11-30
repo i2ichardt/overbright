@@ -9,8 +9,7 @@ publish = false
 build = "build.rs"
 
 # Studio's operation layer (no window, no egui): what the window crate (crates/ob-studio-gui), the command-line tool
-# and the MCP adapter share. It names the game library only through `nfsu2::studio_api` and reaches the lower
-# layers through their own crates (scripts/checks/crate_layers.sh).
+# and the MCP adapter share. It reaches the lower layers through their own crates (scripts/checks/crate_layers.sh).
 [dependencies]
 ob-asset-format = { path = "../ob-asset-format" }
 ob-assets = { path = "../ob-assets" }

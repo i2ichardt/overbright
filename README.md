@@ -188,7 +188,7 @@ original, with its switch, is in [docs/playing/native-deviations.md](docs/playin
 - Integrated GPUs run the original look well; the heavier upgrades want a dedicated GPU (each option shows
   its cost on the settings page).
 
-**Studio (preview, open work in #66, #69, #82)**
+**Studio (preview, open work in #82 and #182)**
 
 - **Not there yet:** sharing a mod through a shared mod index (#98). Export is on the Mod page
   ([Studio](docs/modding/studio.md#the-mod-page)).

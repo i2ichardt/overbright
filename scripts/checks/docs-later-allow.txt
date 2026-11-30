@@ -34,9 +34,39 @@ README\.md	not yet on real hardware
 docs/modding/asset-format/ui\.md	planned as
 docs/modding/asset-format/versioning\.md	not yet a step of
 docs/modding/map-editor\.md	Not yet drawn from the stream
-docs/modding/studio-start\.md	These come in a later update
 docs/modding/studio\.md	tested mark comes later
 docs/playing/controller-support\.md	is to come
 docs/playing/modern-extras\.md	does not yet cover
 docs/playing/native-deviations\.md	is planned|optional smooth curve is planned
 docs/traffic-harness\.md	\(not yet\)
+# issue pending: wording the new phrases found without an issue; each gets an issue or other wording, then its line goes
+README\.md	no switch back to those rules yet
+README\.md	no program reads game data through it yet
+docs/developing/parity-harness\.md	no input yet
+docs/developing/provenance\.md	no tag yet
+docs/launcher\.md	not made yet
+docs/launcher\.md	No car yet
+docs/modding/README\.md	no program reads game data through it yet
+docs/modding/asset-format/README\.md	no program reads game data through it yet
+docs/modding/asset-format/collision\.md	no kind owns them yet
+docs/modding/asset-format/conventions\.md	no open alternative is decided yet
+docs/modding/asset-format/import\.md	still to do
+docs/modding/asset-format/layering\.md	no kind file yet
+docs/modding/asset-format/layering\.md	no kind has adopted it yet
+docs/modding/asset-format/layout\.md	no decoder reads yet
+docs/modding/asset-format/movies\.md	no open alternative is decided yet
+docs/modding/asset-format/parity\.md	no encoder exists yet
+docs/modding/asset-format/rationale\.md	no tool edits yet
+docs/modding/asset-format/residual\.md	no encoder exists yet
+docs/modding/asset-format/world\.md	no kind owns them yet
+docs/modding/asset-format/world\.md	no kind owns descriptions yet
+docs/modding/asset-format/world\.md	no kind owns them yet
+docs/modding/asset-format/world\.md	no kind file holds yet
+docs/modding/asset-format/world\.md	no file has it yet
+docs/modding/map-editor\.md	no names yet
+docs/modding/studio-start\.md	not there yet
+docs/modding/studio-start\.md	Not there yet
+docs/modding/studio-start\.md	in a later
+docs/playing/modern-extras\.md	still to do
+docs/playing/platform-windows\.md	still to be checked
+docs/traffic-harness\.md	no outrun session yet

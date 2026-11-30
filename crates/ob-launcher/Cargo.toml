@@ -10,8 +10,7 @@ build = "build.rs"
 links = "ob_launcher"
 
 # The launcher (`launcher`, docs/launcher.md) and its program, `overbright` (src/bin/overbright.rs): a CPU-drawn window (no GPU
-# needed, so it can report a broken driver). On the layers below it only; the game library (`nfsu2`) re-exports the
-# module at its old path (`nfsu2::launcher`). What it really uses of the layers: ob-core (folders, logs, console),
+# needed, so it can report a broken driver). On the layers below it only. What it really uses of the layers: ob-core (folders, logs, console),
 # ob-formats (zip, texwizard, native saves), ob-settings (the settings store), ob-assets (texture mods, packs, HUD mod,
 # the game data), ob-asset-format (the importer), ob-map (map mods), ob-menus (the profiles, the options, the game/launcher
 # contract, the support file) and ob-render (display facts, the window icon, the monitors). It names no ob-sim or ob-audio item itself (they come in through ob-menus).
