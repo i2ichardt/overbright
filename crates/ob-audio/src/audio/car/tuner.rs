@@ -141,17 +141,18 @@ pub fn id_max() -> i32 {
 pub fn install(root: &Path, car_types: &[&str], enabled: bool) {
     let data = if enabled { load(root, car_types) } else { None };
     if !enabled && plugin_present(root) {
-        log::info!(
+        // A `fact`: in the default log whatever `RUST_LOG` filters, as the `music:` line.
+        ob_core::log_file::fact(
             "car sounds: a Car Sound Tuner install is in the game folder; the 2004 car sounds are used (turn on \
-             \"Car Sound Tuner sounds\" in the launcher's Mods page to use it)"
+             \"Car Sound Tuner sounds\" in the launcher's Mods page to use it)",
         );
     }
     if let Some(d) = &data {
-        log::info!(
+        ob_core::log_file::fact(&format!(
             "car sounds: Car Sound Tuner data from {SCRIPTS}/CarSoundData ({} files; {} car types mapped)",
             d.files,
             d.types.iter().filter(|t| t.is_some()).count()
-        );
+        ));
     }
     set(data);
 }
@@ -176,7 +177,7 @@ pub fn load(root: &Path, car_types: &[&str]) -> Option<Data> {
         .and_then(|p| ob_core::game_fs::read_file(&p).ok())
         .map(|b| Ini::parse(&b));
     if settings.as_ref().is_some_and(|s| s.int("Main", "EnableCarSoundTuner", 1) != 1) {
-        log::info!("car sounds: Car Sound Tuner installed but switched off in its settings; built-in car sounds");
+        ob_core::log_file::fact("car sounds: Car Sound Tuner installed but switched off in its settings; built-in car sounds");
         return None;
     }
     let mut files = 0;
