@@ -438,22 +438,56 @@ impl Studio {
                         rgb(t.ink),
                     );
                 }
-                for i in issues {
-                    if y > r.bottom() {
-                        break;
-                    }
-                    let mark = match i.level {
-                        Level::Error => Mark::Error,
-                        Level::Warning => Mark::Warn,
-                        _ => Mark::Info,
-                    };
-                    draw::lamp(&p, pos2(r.left() + 8.0, y), 10.0, mark, time);
-                    p.text(pos2(r.left() + 24.0, y), Align2::LEFT_CENTER, &i.text, font("body", 15.0), rgb(t.ink));
-                    p.line_segment(
-                        [pos2(r.left(), y + 16.0), pos2(r.right(), y + 16.0)],
-                        Stroke::new(1.0, draw::rule()),
+                // Each finding with Show, the Validation tab's action (Tab and the arrows reach it, Enter or A takes it);
+                // a long list scrolls, a long line ends in an ellipsis.
+                let mut shown: Option<usize> = None;
+                ui.scope_builder(UiBuilder::new().max_rect(r), |ui| {
+                    ui.set_clip_rect(r);
+                    egui::ScrollArea::vertical().auto_shrink([false, false]).show_rows(
+                        ui,
+                        32.0,
+                        issues.len(),
+                        |ui, range| {
+                            for n in range {
+                                let i = &issues[n];
+                                let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), 32.0), egui::Sense::hover());
+                                let (left, y) = (row.left(), row.center().y);
+                                let p = ui.painter();
+                                let mark = match i.level {
+                                    Level::Error => Mark::Error,
+                                    Level::Warning => Mark::Warn,
+                                    _ => Mark::Info,
+                                };
+                                draw::lamp(p, pos2(left + 8.0, y), 10.0, mark, time);
+                                let button_w = if i.shows() { 72.0 } else { 0.0 };
+                                let text_w = row.width() - 24.0 - button_w - 16.0;
+                                let mut job = egui::text::LayoutJob::simple_singleline(
+                                    i.text.clone(),
+                                    font("body", 15.0),
+                                    rgb(t.ink),
+                                );
+                                job.wrap = egui::text::TextWrapping::truncate_at_width(text_w.max(40.0));
+                                let galley = ui.fonts_mut(|f| f.layout_job(job));
+                                p.galley(pos2(left + 24.0, y - galley.size().y / 2.0), galley, rgb(t.ink));
+                                if i.shows() {
+                                    let b = Rect::from_center_size(
+                                        pos2(row.right() - button_w / 2.0 - 4.0, y),
+                                        vec2(button_w, 26.0),
+                                    );
+                                    if ui.put(b, egui::Button::new(super::words::SHOW)).clicked() {
+                                        shown = Some(n);
+                                    }
+                                }
+                                ui.painter().line_segment(
+                                    [pos2(left, row.bottom()), pos2(row.right(), row.bottom())],
+                                    Stroke::new(1.0, draw::rule()),
+                                );
+                            }
+                        },
                     );
-                    y += 32.0;
+                });
+                if let (Some(n), Some(st)) = (shown, app.state.as_mut()) {
+                    crate::editor::validate::show_issue(st, &issues[n]);
                 }
             }
         }
@@ -463,6 +497,11 @@ impl Studio {
     pub(super) fn editor_view(&mut self, ui: &mut egui::Ui, l: &Layout) {
         let ctx = self.ctx.clone();
         let Some(app) = self.editor_app() else { return };
+        // The mod's checks run every frame the editor is open (not only while Races or Validation is drawn), so the
+        // status bar and the Problems dock count what they found, the placement run a few objects at a time.
+        if let Some(st) = app.state.as_mut() {
+            app.panels.races.borrow_mut().update(st);
+        }
         let mut view = l.view;
         let strip_r = |v: Rect| Rect::from_min_size(v.min, vec2(v.width(), STRIP_H));
         let fill = app::strip_frame().fill;

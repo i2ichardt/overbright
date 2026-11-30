@@ -112,6 +112,22 @@ pub struct Issue {
     pub race: Option<usize>,
     /// The spot to show.
     pub at: Option<Vec3>,
+    /// What Show selects besides the spot: a placement, a drawn wall or ground (its id), a race part.
+    pub prop: Option<usize>,
+    pub wall: Option<String>,
+    pub point: Option<ob_map::tools::map::ops::RacePoint>,
+}
+
+impl Issue {
+    /// An entry with nothing for Show to select but its spot.
+    pub fn at(level: Level, text: String, race: Option<usize>, at: Option<Vec3>) -> Issue {
+        Issue { level, text, race, at, prop: None, wall: None, point: None }
+    }
+
+    /// Whether Show has somewhere to go.
+    pub fn shows(&self) -> bool {
+        self.at.is_some() || self.point.is_some()
+    }
 }
 
 /// One map mod open on one region.

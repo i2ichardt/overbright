@@ -299,3 +299,150 @@ fn the_neighbourhood_under_the_camera_is_named_and_find_goes_to_each() {
     st.camera.position = glam::Vec3::new(5000.0, 0.0, 30.0);
     assert_eq!(st.place_name(), None);
 }
+
+/// Findings in the open mod's issues: one with a spot (Show goes there), one without.
+fn with_findings(s: &mut Studio) {
+    let st = s.editor.as_mut().unwrap().app.state.as_mut().unwrap();
+    st.session.issues = vec![
+        crate::tools::map::session::Issue::at(
+            crate::editor::state::Level::Warning,
+            "The added prop XO_Cone (cone-1) floats 4.0 m above the ground, a long line that goes on for the whole dock".into(),
+            None,
+            Some(glam::Vec3::new(300.0, 0.0, 0.0)),
+        ),
+        crate::tools::map::session::Issue::at(crate::editor::state::Level::Info, "Nothing to show here".into(), None, None),
+    ];
+}
+
+/// Where the text `word` was drawn: its centre.
+fn drawn_at(out: &egui::FullOutput, word: &str) -> Option<egui::Pos2> {
+    fn walk(s: &egui::Shape, word: &str) -> Option<egui::Pos2> {
+        match s {
+            egui::Shape::Text(t) if t.galley.text() == word => Some(t.pos + t.galley.rect.center().to_vec2()),
+            egui::Shape::Vec(list) => list.iter().find_map(|s| walk(s, word)),
+            _ => None,
+        }
+    }
+    out.shapes.iter().find_map(|c| walk(&c.shape, word))
+}
+
+/// The Problems dock lists the findings with Show, as the Validation tab does; clicking it takes the camera there.
+#[test]
+fn the_problems_dock_shows_a_finding_like_validation_does() {
+    let sc = Scratch::new("studio-problems-show");
+    let mut s = studio(&sc);
+    s.nav.workspace = Workspace::World;
+    s.bottom_tab = super::shell::BottomTab::Problems;
+    let size = (1280, 800);
+    frames(&mut s, size, 1.0, 2);
+    with_findings(&mut s);
+    let (out, _) = frames(&mut s, size, 1.0, 2);
+    let at = drawn_at(&out, super::words::SHOW).expect("Show is drawn");
+    let before = s.editor.as_ref().unwrap().app.state.as_ref().unwrap().camera.position;
+    let ev = |pressed| egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
+    s.frame(raw_input(size, 1.0, 0, vec![egui::Event::PointerMoved(at)]));
+    s.frame(raw_input(size, 1.0, 0, vec![ev(true)]));
+    s.frame(raw_input(size, 1.0, 0, vec![ev(false)]));
+    let after = s.editor.as_ref().unwrap().app.state.as_ref().unwrap().camera.position;
+    assert_ne!(before, after, "Show moved the camera to the finding");
+    // Only the finding with a spot has Show.
+    let (out, _) = frames(&mut s, size, 1.0, 1);
+    fn count(s: &egui::Shape) -> usize {
+        match s {
+            egui::Shape::Text(t) => usize::from(t.galley.text() == super::words::SHOW),
+            egui::Shape::Vec(l) => l.iter().map(count).sum(),
+            _ => 0,
+        }
+    }
+    let n: usize = out.shapes.iter().map(|c| count(&c.shape)).sum();
+    assert_eq!(n, 1);
+}
+
+/// The Problems dock with findings at the six review sizes, mouse, keys and pad: nothing leaves the dock.
+#[test]
+fn the_problems_dock_with_findings_fits_every_review_size() {
+    let mut scratches = Vec::new();
+    let mut n = 0;
+    let drawn = matrix::page(
+        "Problems with findings",
+        3,
+        |size, input| {
+            n += 1;
+            let sc = Scratch::new(&format!("studio-problems-{}-{input:?}-{n}", size.label()));
+            let mut s = studio(&sc);
+            scratches.push(sc);
+            s.nav.workspace = Workspace::World;
+            s.bottom_tab = super::shell::BottomTab::Problems;
+            s
+        },
+        |s, l, size, _| {
+            with_findings(s);
+            let (out, l2) = frames(s, (size.w, size.h), matrix::scale_of(size), 2);
+            let mut bad = l2.problems();
+            let (Some(dock), Some(at)) = (l.bottom, drawn_at(&out, super::words::SHOW)) else { return bad };
+            if !dock.expand(1.0).contains(at) {
+                bad.push(format!("Show at {at:?} is outside the dock {dock:?} at {}", size.label()));
+            }
+            bad
+        },
+    );
+    assert!(drawn >= 12, "{drawn}");
+}
+
+/// The Validation tab (the editor's tab in the bottom dock) with the race's own findings at the six review sizes:
+/// its rows and Show buttons stay in the dock.
+#[test]
+fn the_validation_tab_with_findings_fits_every_review_size() {
+    let mut scratches = Vec::new();
+    let mut n = 0;
+    let drawn = matrix::page(
+        "Validation with findings",
+        3,
+        |size, input| {
+            n += 1;
+            let sc = Scratch::new(&format!("studio-validation-{}-{input:?}-{n}", size.label()));
+            let mut s = studio(&sc);
+            scratches.push(sc);
+            s.nav.workspace = Workspace::World;
+            s
+        },
+        |s, l, size, _| {
+            s.bottom_tab = super::shell::BottomTab::Editor;
+            s.editor_pick_tab("validation");
+            // Two rails with a gap between their ends on a flat world: a finding with a place for Show.
+            let st = s.editor.as_mut().unwrap().app.state.as_mut().unwrap();
+            st.session.world = crate::world::World::flat(600.0);
+            let rail = |id: &str, a: f32, b: f32| crate::tools::map::format::CollisionEdit::Wall {
+                id: id.into(),
+                region: "L4RA".into(),
+                from: glam::Vec3::new(a, 30.0, 0.0),
+                to: glam::Vec3::new(b, 30.0, 0.0),
+                height: 2.0,
+                surface: 0,
+            };
+            st.session.map.collision = vec![rail("rail-a", 100.0, 110.0), rail("rail-b", 111.0, 120.0)];
+            let (out, l2) = frames(s, (size.w, size.h), matrix::scale_of(size), 2);
+            let mut bad = l2.problems();
+            // A dock too short for a row (the smallest window folds it down to its tabs) draws no body.
+            let Some(dock) = l.bottom.filter(|d| d.height() >= 90.0) else { return bad };
+            match drawn_at(&out, super::words::SHOW) {
+                None => {
+                    fn t(s: &egui::Shape, v: &mut Vec<String>) {
+                        match s {
+                            egui::Shape::Text(x) => v.push(x.galley.text().to_string()),
+                            egui::Shape::Vec(l) => l.iter().for_each(|s| t(s, v)),
+                            _ => {}
+                        }
+                    }
+                    let mut v = vec![];
+                    out.shapes.iter().for_each(|c| t(&c.shape, &mut v));
+                    bad.push(format!("no Show in the Validation tab at {}: {v:?}", size.label()))
+                }
+                Some(at) if !dock.expand(1.0).contains(at) => bad.push(format!("Show at {at:?} outside {dock:?}")),
+                Some(_) => {}
+            }
+            bad
+        },
+    );
+    assert!(drawn >= 12, "{drawn}");
+}

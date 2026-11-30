@@ -54,7 +54,15 @@ pub fn publish(
     out.sort_by_key(|c| (std::cmp::Reverse(c.level), c.ok));
     s.session.issues = out
         .iter()
-        .map(|c| Issue { level: c.level, text: c.text.clone(), race: c.race, at: c.at.map(|p| p.extend(ground(s, p))) })
+        .map(|c| Issue {
+            level: c.level,
+            text: c.text.clone(),
+            race: c.race,
+            at: c.at.map(|p| p.extend(ground(s, p))),
+            prop: c.prop,
+            wall: c.wall.clone(),
+            point: c.point,
+        })
         .collect();
     out
 }
@@ -113,6 +121,23 @@ pub fn show(s: &mut EditorState, c: &Check) {
         let look = crate::draw::camera::Camera::looking_at(eye, target);
         (s.camera.position, s.camera.yaw, s.camera.pitch) = (look.position, look.yaw, look.pitch);
     }
+}
+
+/// Show for an entry of the Problems dock: the same action as the Validation tab's Show.
+pub fn show_issue(s: &mut EditorState, i: &Issue) {
+    let c = Check {
+        level: i.level,
+        ok: false,
+        text: i.text.clone(),
+        race: i.race,
+        point: i.point,
+        at: i.at.map(|p| p.truncate()),
+        fix: None,
+        wall: i.wall.clone(),
+        prop: i.prop,
+        code: None,
+    };
+    show(s, &c);
 }
 
 /// The colour of a level (the launcher's semantic colours).

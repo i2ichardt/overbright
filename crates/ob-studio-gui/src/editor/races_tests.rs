@@ -489,3 +489,49 @@ fn a_cancelled_placement_run_says_partial() {
     races.recheck_placement(&mut s);
     assert!(races.placement_running());
 }
+
+/// A measurement, not a check: `Races::update` on an unchanged mod of 2000 added props, 600 frames
+/// (`cargo test -- --ignored --nocapture update_cost`).
+#[test]
+#[ignore = "a measurement"]
+fn update_cost_on_an_unchanged_mod() {
+    let mut s = walled();
+    s.session.map.props = (0..2000)
+        .map(|i| crate::tools::map::format::PropEdit::Add {
+            id: format!("p{i}"),
+            region: "L4RA".into(),
+            solid: "XO_Cone".into(),
+            position: Vec3::new(i as f32, 0.0, 0.0),
+            rotation: glam::Mat3::IDENTITY,
+        })
+        .collect();
+    let mut races = Races::new();
+    for _ in 0..50 {
+        races.update(&mut s);
+    }
+    let mut t: Vec<f64> = (0..600)
+        .map(|_| {
+            let t0 = std::time::Instant::now();
+            races.update(&mut s);
+            t0.elapsed().as_secs_f64() * 1e3
+        })
+        .collect();
+    t.sort_by(|a, b| a.total_cmp(b));
+    eprintln!("update on an unchanged 2000-prop mod: median {:.4} ms, p95 {:.4} ms", t[300], t[570]);
+}
+
+#[test]
+fn an_unchanged_mod_triggers_no_new_placement_run() {
+    let mut s = walled();
+    let mut races = Races::new();
+    for _ in 0..10 {
+        races.update(&mut s);
+    }
+    assert!(!races.placement_running());
+    let done = races.checks.clone();
+    for _ in 0..50 {
+        races.update(&mut s);
+        assert!(!races.placement_running(), "no run restarts while the mod stays as it is");
+    }
+    assert_eq!(races.checks, done);
+}
