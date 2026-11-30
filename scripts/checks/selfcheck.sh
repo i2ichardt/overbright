@@ -10,6 +10,8 @@
 # Prints one line per case ("ok   <case>: expected fail, got rc 1" / "BAD  ..."), the last line
 # "SELFCHECK: PASS (N cases)" or "SELFCHECK: FAIL (k of N cases: ...)". Exit status 0 only on PASS.
 set -u -o pipefail
+# The cases set their own scope; a CHECKS_SCOPE from the caller (the nightly forces "all") must not leak into them.
+unset CHECKS_SCOPE
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
 O=${1:?usage: selfcheck.sh OUTDIR [CASE_SUBSTRING]}; ONLY=${2:-}
