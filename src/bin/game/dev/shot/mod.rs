@@ -677,6 +677,7 @@ fn render_offscreen(game: &mut Game, s: &Setup, env: &ShotEnv) -> Result<Offscre
                 encounters: game.sim.encounters.as_ref(),
                 shop_scene: game.scenes.shop.as_ref(),
                 scene_crowd: game.scenes.crowd.as_ref(),
+                ghost: game.ghost.as_ref(),
                 settings: &game.settings,
             },
             encoder,

@@ -55,11 +55,12 @@ pub fn game_exe() -> PathBuf {
 /// mod's texture folder `looks` (`<mod>/textures`; watched in that run, so a
 /// texture painted while it runs shows too).
 pub fn args(file: &Path, target: &Target, result: &Path, looks: &Path, link: &Path, focus: &link::Focus) -> Vec<String> {
-    run_args(file, target, result, looks, link, focus, None)
+    run_args(file, target, result, looks, link, focus, None, None)
 }
 
 /// [`args`] for a run that is kept (Drive to record): the game also writes its run file to `record`, with the
-/// drive channels and the state hash of every tick (`--record`, `--run-channels`, docs/modding/studio.md, "Runs").
+/// drive channels and the state hash of every tick (`--record`, `--run-channels`, docs/modding/studio.md, "Runs");
+/// and for a run raced against, `ghost` is the run file the game shows as a see-through car (`--ghost`).
 pub fn run_args(
     file: &Path,
     target: &Target,
@@ -68,6 +69,7 @@ pub fn run_args(
     link: &Path,
     focus: &link::Focus,
     record: Option<&Path>,
+    ghost: Option<&Path>,
 ) -> Vec<String> {
     let mut a = vec!["--map-file".to_string(), file.display().to_string()];
     match target {
@@ -80,6 +82,9 @@ pub fn run_args(
     a.extend(focus.args());
     if let Some(r) = record {
         a.extend(["--record".to_string(), r.display().to_string(), "--run-channels".to_string(), "drive,hash".to_string()]);
+    }
+    if let Some(g) = ghost {
+        a.extend(["--ghost".to_string(), g.display().to_string()]);
     }
     a
 }
@@ -213,12 +218,12 @@ impl TestPlay {
     /// start the game with `exe`. The editor keeps its state, unsaved
     /// changes included; only the status changes.
     pub fn start(s: &mut EditorState, exe: &Path, target: Target) -> Result<TestPlay, String> {
-        TestPlay::start_run(s, exe, target, false)
+        TestPlay::start_run(s, exe, target, false, None)
     }
 
     /// [`TestPlay::start`], with `record` the drive is kept as a run in the mod's runs folder
     /// (`.editor/runs/drive-<race>.obrun`, never over another run).
-    pub fn start_run(s: &mut EditorState, exe: &Path, target: Target, record: bool) -> Result<TestPlay, String> {
+    pub fn start_run(s: &mut EditorState, exe: &Path, target: Target, record: bool, ghost: Option<&Path>) -> Result<TestPlay, String> {
         if let Some(why) = blocked(s, &target) {
             return Err(why);
         }
@@ -257,6 +262,7 @@ impl TestPlay {
                 &link,
                 &s.run_focus,
                 recording.as_ref().map(|r| r.0.as_path()),
+                ghost,
             ))
             .args(link::mem_cap_args())
             .env("NFSU2_ROOT", &s.root)
@@ -574,6 +580,11 @@ impl TestPanel {
         }
         let restart = super::menu::take(&ctx, super::menu::Command::RestartTest);
         let record = super::menu::take(&ctx, super::menu::Command::RecordDrive);
+        let ghost = take_ghost(&ctx);
+        if ghost.is_some() && self.test.is_some() {
+            s.status = "A test is open: close its game window, then Race against a run starts a new one".into();
+            return;
+        }
         if record && self.test.is_some() {
             // The game writes its run from its start: the open test stays as it is.
             s.status = "A test is open: close its game window, then Drive to record starts a new one".into();
@@ -645,7 +656,17 @@ impl TestPanel {
         if ask_loaded {
             s.status = "No test is running (F5 starts one)".into();
         }
-        let target = if race || record {
+        let target = if let Some(g) = &ghost {
+            // The race the run was made on, from its start; a free-roam run from the spot Drive here takes.
+            match &g.race {
+                Some(id) if s.session.map.races.iter().any(|r| &r.id == id) => Some(Target::Race(id.clone())),
+                Some(id) => {
+                    s.status = format!("The run is of the race {id}, which this mod does not have");
+                    None
+                }
+                None => Some(drive_spot(s)),
+            }
+        } else if race || record {
             match s.race.and_then(|k| s.session.map.races.get(k)) {
                 Some(r) => Some(Target::Race(r.id.clone())),
                 None if record => Some(drive_spot(s)),
@@ -660,7 +681,7 @@ impl TestPanel {
             None
         };
         if let Some(t) = target {
-            match TestPlay::start_run(s, &game_exe(), t, record) {
+            match TestPlay::start_run(s, &game_exe(), t, record, ghost.as_ref().map(|g| g.path.as_path())) {
                 Ok(t) => {
                     self.test = Some(t);
                     count_start(&ctx);
@@ -678,6 +699,29 @@ impl TestPanel {
 /// Whether an edit must wait: a race of the test with a blocking issue.
 fn blocked_now(s: &EditorState, t: &TestPlay) -> Option<String> {
     blocked(s, t.target())
+}
+
+/// A run to race against: Runs' "Race it" asks, the test panel starts the game with it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct GhostAsk {
+    /// The run file.
+    pub path: PathBuf,
+    /// The custom race it is of (None: free roam).
+    pub race: Option<String>,
+}
+
+fn ghost_id() -> egui::Id {
+    egui::Id::unique("editor.testplay.ghost")
+}
+
+/// Ask for a test race against `ask` (taken by the open editor's next frame).
+pub fn ask_ghost(ctx: &egui::Context, ask: GhostAsk) {
+    ctx.data_mut(|d| d.insert_temp(ghost_id(), ask));
+    ctx.request_repaint();
+}
+
+pub(crate) fn take_ghost(ctx: &egui::Context) -> Option<GhostAsk> {
+    ctx.data_mut(|d| d.remove_temp::<GhostAsk>(ghost_id()))
 }
 
 fn link_id() -> egui::Id {
@@ -855,9 +899,21 @@ mod tests {
         let plain = args(f, &Target::Race("dock".into()), r, l, k, &link::Focus::default());
         assert!(!plain.iter().any(|a| a.starts_with("--record")), "a test that is not recorded has no flag");
         let rec = Path::new("/m/m/.editor/runs/drive-dock.obrun");
-        let a = run_args(f, &Target::Race("dock".into()), r, l, k, &link::Focus::default(), Some(rec));
+        let a = run_args(f, &Target::Race("dock".into()), r, l, k, &link::Focus::default(), Some(rec), None);
         assert_eq!(a[..plain.len()], plain[..], "the same test");
         assert_eq!(a[plain.len()..], ["--record", "/m/m/.editor/runs/drive-dock.obrun", "--run-channels", "drive,hash"]);
+    }
+
+    #[test]
+    fn race_against_a_run_asks_the_game_for_its_ghost_and_nothing_else() {
+        let (r, f) = (Path::new("/m/m/.editor/test-result.txt"), Path::new("/m/m/.editor/run/map.obmap"));
+        let (l, k) = (Path::new("/m/m/textures"), Path::new("/m/m/.editor/link"));
+        let plain = args(f, &Target::Race("dock".into()), r, l, k, &link::Focus::default());
+        assert!(!plain.iter().any(|a| a == "--ghost"), "no ghost unless asked");
+        let run = Path::new("/m/m/.editor/runs/drive-dock.obrun");
+        let a = run_args(f, &Target::Race("dock".into()), r, l, k, &link::Focus::default(), None, Some(run));
+        assert_eq!(a[..plain.len()], plain[..], "the same test");
+        assert_eq!(a[plain.len()..], ["--ghost", "/m/m/.editor/runs/drive-dock.obrun"]);
     }
 
     #[test]
@@ -1062,7 +1118,7 @@ mod tests {
             let mut test = None;
             let mut tries = 0;
             loop {
-                match TestPlay::start_run(&mut s, &exe, Target::Race("dock".into()), true) {
+                match TestPlay::start_run(&mut s, &exe, Target::Race("dock".into()), true, None) {
                     Err(e) if e.contains("os error 26") && tries < 100 => {
                         tries += 1;
                         std::thread::sleep(std::time::Duration::from_millis(20));

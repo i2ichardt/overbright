@@ -44,6 +44,8 @@ pub(crate) struct Game {
     pub(crate) test_clock: Option<f32>,
     /// The run file a window test run writes as it is driven (`--record`, `enh::sim_stream`).
     pub(crate) recorder: Option<crate::enh::sim_stream::Recorder>,
+    /// The recorded run shown as a see-through car (`--ghost`, `enh::ghost`); read-only: not part of the run.
+    pub(crate) ghost: Option<crate::enh::ghost::GhostCar>,
     /// The front end's state between screens ([`menus::FeState`]).
     pub(crate) fe: menus::FeState,
     /// The save points and customize session ([`menus::save_flow::SaveFlow`]).
@@ -197,6 +199,7 @@ impl Game {
             quick: Default::default(),
             test_clock: None,
             recorder: None,
+            ghost: None,
             fe: menus::FeState::new(boot_profiles),
             save_flow: Default::default(),
             dyno: Default::default(),

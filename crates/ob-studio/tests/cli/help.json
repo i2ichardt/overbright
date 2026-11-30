@@ -884,6 +884,26 @@
       "words": "runs compare"
     },
     {
+      "command": "runs.check",
+      "flags": [
+        {
+          "flag": "--run",
+          "label": "The run's name (`runs list`)",
+          "needed": true,
+          "type": "text"
+        },
+        {
+          "flag": "--race",
+          "label": "The race of the test (default: the run's own; `-` for free roam)",
+          "needed": false,
+          "type": "text"
+        }
+      ],
+      "kind": "read",
+      "summary": "Whether a run file is complete (header, end, every tick, every channel it says it has) and can be raced against as a ghost in a race of the mod, with every reason when it is not",
+      "words": "runs check"
+    },
+    {
       "command": "runs.rename",
       "flags": [
         {

@@ -60,6 +60,7 @@ and its schema export (`crates/ob-studio/schema/studio.json`) use, so `help` is 
 | `runs show` | read | Open a run (`--run`): its race, seed, how it ended, the results and the problems it found |
 | `runs telemetry` | read | One car's telemetry in a run (`--run`, optional `--car`, default the player's slot 0): speed over time, distance from the racing line when the mod has the run's race, its events, and the gear, rpm and pedals of a run recorded with the drive channels |
 | `runs compare` | read | Compare a run with another (`--run`, `--with`, optional `--car`): the tick its state hashes part and when the car is over a metre from where the first has it |
+| `runs check` | read | Whether a run (`--run`) is complete and can be raced against as a ghost (optional `--race`, default the run's own, `-` for free roam): its header, end, every tick, its channels (drive, the state hash of every tick) and the cars' looks; a run that is not complete fails with every reason, one per line |
 | `runs rename` | run | Rename a run (`--run`, `--to`); never over another run |
 | `runs delete` | run | Delete a run file (`--run`); there is no dry run and no undo |
 | `data kinds` | read | The kinds the Data grid shows (placement, race) with their columns and row counts |
@@ -160,7 +161,7 @@ the same words give the same answer. On a near miss (`--filter barier`, `looks f
 `problems`. `runs telemetry` gives `speed` and, when the mod has the run's race, `lateral` (each `samples`, `min`, `max`,
 `mean`), the car's `events` and the whole `series` (time, value); a run recorded with the drive channels also has `gear`
 (-1 reverse, 0 neutral), `rpm`, `throttle`, `brake` and `steer` (null in a run without them). `runs compare` gives
-`same`, `hash_tick`, `time` and `apart`. A run that is not there fails with `error.reason` `no_run`, a car it does not have with `no_car`.
+`same`, `hash_tick`, `time` and `apart`. `runs check` gives `complete`, `frames`, `first_tick`, `last_tick`, `cars`, `drive`, `hash_every_tick`, `end`, `schema` and `ghost` (`ready`, `reason`); a run that is not complete fails with `error.reason` `incomplete` and `error.refusals`. A run that is not there fails with `error.reason` `no_run`, a car it does not have with `no_car`.
 
 `data kinds` gives `kinds` (each `kind`, `rows`, `columns`). `data show` gives `kind`, `total`, `count`, `columns` (`field`,
 `label`, `type`, `editable`) and `rows`: each `key` and `cells` by column, each cell `text`, `from` (`original`, `yours` or

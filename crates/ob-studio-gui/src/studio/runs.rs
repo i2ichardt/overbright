@@ -17,6 +17,7 @@ use crate::editor::sim::library::{self, Entry};
 use crate::editor::sim::panel::{Shared, ghost_colour, load_recording};
 use crate::editor::theme::{self, LABEL, font, rgb, tokens};
 use super::words;
+use ob_map::tools::map::sim::ghost::GhostRun;
 
 /// A run's row (points): its name, and what it is under it.
 pub const ROW_H: f32 = 46.0;
@@ -122,6 +123,21 @@ impl Page {
             self.note = Some(words::THAT_RUN_IS_THE_ONE_SHOWN.into());
         } else {
             self.note = s.set_ghost(&library::path(dir, name)).err();
+        }
+    }
+
+    /// Race against run `name`: the game starts a test race with it as a see-through car (the test panel takes the
+    /// ask). A run that is not complete, or has no player's car, is refused here with every reason.
+    pub fn race(&mut self, dir: &Path, ctx: &egui::Context, name: &str) {
+        let path = library::path(dir, name);
+        let run = std::fs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|t| GhostRun::read(&t));
+        match run {
+            Ok(g) => {
+                let race = (!g.header.race.is_empty()).then(|| g.header.race.clone());
+                crate::editor::testplay::ask_ghost(ctx, crate::editor::testplay::GhostAsk { path, race });
+                self.note = None;
+            }
+            Err(e) => self.note = Some(format!("{} {name}: {e}", words::CANNOT_RACE_AGAINST)),
         }
     }
 
@@ -289,6 +305,7 @@ impl Page {
         {
             act = match k {
                 Key::C => Some(("compare", name)),
+                Key::G => Some(("race", name)),
                 Key::F2 => Some(("rename", name)),
                 Key::Delete => Some(("delete", name)),
                 Key::Enter => Some(("open", name)),
@@ -299,6 +316,7 @@ impl Page {
             match what {
                 "open" => self.open(dir, sim, &ctx, &name),
                 "compare" => self.compare(dir, sim, &name),
+                "race" => self.race(dir, &ctx, &name),
                 "rename" => {
                     self.cursor = Some(name.clone());
                     self.rename = Some((name.clone(), name));
@@ -373,6 +391,9 @@ impl Page {
             let cmp = if ghost { words::STOP_COMPARING } else { words::COMPARE };
             if ui.add(small_button(cmp, ghost)).on_hover_text(words::DRAW_IT_AS_GHOSTS_OVER_THE).clicked() {
                 *act = Some(("compare", name.to_string()));
+            }
+            if ui.add(small_button(words::RACE_AGAINST_IT, false)).on_hover_text(words::START_A_TEST_RACE_WITH_THIS_RUN).clicked() {
+                *act = Some(("race", name.to_string()));
             }
             if ui.add(small_button(words::RENAME, false)).on_hover_text("F2").clicked() {
                 *act = Some(("rename", name.to_string()));

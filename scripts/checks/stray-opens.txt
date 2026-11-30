@@ -79,3 +79,4 @@ crates/ob-assets/src/upscale_pack.rs	5	the player's packs, mods and importers (u
 src/bin/game/shell/studio_link.rs	2	system files (/proc: the run's own resident memory for its memory cap) and the mod's own texture folders (the opt-in what-did-the-game-load count)
 crates/ob-launcher/src/launcher/update_check.rs	1	the program's own files: the downloaded archive is read to check its checksum
 crates/ob-launcher/src/launcher/update_swap.rs	6	the program's own install folders: the update notes beside the program, the copy of a portable install's data, the unpacked release
+src/bin/game/enh/ghost.rs	1	the run file named on the command line (--ghost): the player's own recording, not a game file

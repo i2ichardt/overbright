@@ -888,7 +888,12 @@ fn the_runs_commands_show_the_drive_channels_and_the_tick_two_runs_part_at() {
     let cases: &[(&str, &[&str], i32)] = &[
         ("runs-telemetry-drive", &["runs", "telemetry", "--mod", "<mod>", "--run", "drive1", "--car", "0"], cli::OK),
         ("runs-compare-tick", &["runs", "compare", "--mod", "<mod>", "--run", "drive1", "--with", "drive2"], cli::OK),
+        ("runs-check-drive", &["runs", "check", "--mod", "<mod>", "--run", "drive1"], cli::OK),
+        ("runs-check-other-race", &["runs", "check", "--mod", "<mod>", "--run", "drive1", "--race", "elsewhere"], cli::OK),
+        ("runs-check-incomplete", &["runs", "check", "--mod", "<mod>", "--run", "cut"], cli::FAILED),
     ];
+    let cut: String = text(4, 1000).lines().filter(|l| !l.starts_with("END")).map(|l| format!("{l}\n")).collect();
+    library::save(&runs, "cut", &cut).unwrap();
     for (case, words, code) in cases {
         assert_eq!(golden(case, words, &s, &dir, &e), *code, "{case}");
     }

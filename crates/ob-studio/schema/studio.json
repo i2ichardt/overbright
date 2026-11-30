@@ -1728,6 +1728,27 @@
       ]
     },
     {
+      "name": "runs.check",
+      "kind": "read",
+      "summary": "Whether a run file is complete (header, end, every tick, every channel it says it has) and can be raced against as a ghost in a race of the mod, with every reason when it is not",
+      "args": [
+        {
+          "key": "run",
+          "type": "text",
+          "required": "yes",
+          "merge": false,
+          "label": "The run's name (`runs list`)"
+        },
+        {
+          "key": "race",
+          "type": "text",
+          "required": "no",
+          "merge": false,
+          "label": "The race of the test (default: the run's own; `-` for free roam)"
+        }
+      ]
+    },
+    {
       "name": "runs.rename",
       "kind": "run",
       "summary": "Rename a run (never over another run)",

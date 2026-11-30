@@ -268,6 +268,7 @@ pub(crate) fn apply(
     }
     // A recording ends where the run is started over (its file stays as far as it got).
     game.end_recording("restart");
+    game.ghost_restart();
     game.restart_map_test(&t).map_err(|e| format!("{e:#}"))?;
     *test = t;
     *known = current_mod().map(|m| m.1);
