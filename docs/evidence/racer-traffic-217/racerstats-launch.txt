@@ -1,0 +1,39 @@
+# Street X (4602), 200 s: the original (10 new boots, fixed 1/60 s frames), this game before (master) and after, 16 seeds each
+== original: 10 runs
+  car contacts per run: median 8.5 range 2-12  [2, 2, 6, 6, 8, 9, 10, 11, 12, 12]
+  wall contacts per run: median 8.5 range 4-17  [4, 5, 5, 7, 8, 9, 9, 12, 16, 17]
+  car contact seconds per run: median 11.7 range 5.5-28.9
+  avoid episodes per rival-minute: median 1.88 range 0.41-3.96
+  lap time: median 24.3 s (n 195), p25 23.5, p75 24.9
+  speed at 1 s: median 6.7 m/s range 4.9-15.6
+  speed at 2 s: median 13.5 m/s range 9.6-16.8
+  speed at 3 s: median 16.3 m/s range 14.1-19.3
+== before: 16 runs
+  car contacts per run: median 6.0 range 2-15  [2, 2, 3, 4, 4, 4, 6, 6, 6, 8, 9, 10, 10, 11, 12, 15]
+  wall contacts per run: median 14.0 range 6-21  [6, 7, 9, 10, 12, 13, 13, 14, 14, 15, 15, 17, 17, 18, 18, 21]
+  car contact seconds per run: median 10.0 range 3.5-16.5
+  avoid episodes per rival-minute: median 1.88 range 0.41-3.86
+  lap time: median 24.2 s (n 337), p25 23.3, p75 24.8
+  speed at 1 s: median 5.8 m/s range 4.5-7.4
+  speed at 2 s: median 9.5 m/s range 8.4-11.8
+  speed at 3 s: median 14.0 m/s range 12.6-16.2
+== after: 16 runs
+  car contacts per run: median 8.5 range 0-16  [0, 4, 4, 4, 5, 6, 6, 7, 10, 10, 11, 12, 12, 12, 15, 16]
+  wall contacts per run: median 13.5 range 4-21  [4, 9, 10, 10, 11, 11, 12, 12, 15, 15, 17, 17, 18, 18, 19, 21]
+  car contact seconds per run: median 10.3 range 0.0-19.9
+  avoid episodes per rival-minute: median 2.13 range 0.81-3.05
+  lap time: median 24.1 s (n 336), p25 23.5, p75 24.9
+  speed at 1 s: median 5.8 m/s range 4.5-7.4
+  speed at 2 s: median 9.0 m/s range 8.2-11.8
+  speed at 3 s: median 13.5 m/s range 12.1-16.2
+
+# the first 60 s
+== original: 10 runs
+  car contacts per run: median 6.5 range 1-12  [1, 2, 2, 5, 6, 7, 7, 8, 11, 12]
+  wall contacts per run: median 4.0 range 2-7  [2, 2, 3, 3, 4, 4, 5, 5, 5, 7]
+== before: 16 runs
+  car contacts per run: median 4.5 range 0-12  [0, 1, 2, 2, 4, 4, 4, 4, 5, 6, 7, 9, 9, 10, 12, 12]
+  wall contacts per run: median 6.0 range 1-13  [1, 2, 2, 4, 4, 4, 5, 6, 6, 6, 6, 6, 7, 7, 9, 13]
+== after: 16 runs
+  car contacts per run: median 5.0 range 0-14  [0, 2, 2, 4, 4, 5, 5, 5, 5, 6, 7, 10, 11, 12, 12, 14]
+  wall contacts per run: median 4.0 range 1-9  [1, 2, 3, 4, 4, 4, 4, 4, 4, 5, 6, 6, 6, 6, 7, 9]

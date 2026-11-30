@@ -114,8 +114,8 @@ fn presets_fit_opponents() {
     let records = nfsu2::car::car_type_records(&globalb).unwrap();
     let stock = handling_score(&records[3].1, &bounds);
     assert!((0.03..=1.0).contains(&stock));
-    let low = fit_performance(&presets, &bounds, 3, 3, 0.0, &records[3].1, &data.packages, false);
-    let high = fit_performance(&presets, &bounds, 3, 3, 10.0, &records[3].1, &data.packages, false);
+    let low = fit_performance(&presets, &bounds, 3, 3, 0.0, &records[3].1, &data.packages, nfsu2::race::RaceMode::FreeRoam);
+    let high = fit_performance(&presets, &bounds, 3, 3, 10.0, &records[3].1, &data.packages, nfsu2::race::RaceMode::FreeRoam);
     assert!(high.len() > low.len(), "{low:?} {high:?}");
 }
 
@@ -137,11 +137,11 @@ fn drag_rivals_keep_the_nearest_preset() {
     let skyline = index("SKYLINE");
     for (name, rating) in [("COROLLA", 397.45), ("PEUGOT", 398.39), ("RX7", 402.36)] {
         let car = index(name);
-        let fitted = fit_performance(&presets, &bounds, car, skyline, 4.0, &records[car].1, &data.packages, true);
+        let fitted = fit_performance(&presets, &bounds, car, skyline, 4.0, &records[car].1, &data.packages, nfsu2::race::RaceMode::Drag);
         let preset = presets.0[car].iter().find(|p| p.parts == fitted).unwrap();
         assert!((preset.rating - rating).abs() < 0.05, "{name}: {}", preset.rating);
         // Outside a drag race the second fit moves it.
-        let street = fit_performance(&presets, &bounds, car, skyline, 4.0, &records[car].1, &data.packages, false);
+        let street = fit_performance(&presets, &bounds, car, skyline, 4.0, &records[car].1, &data.packages, nfsu2::race::RaceMode::FreeRoam);
         assert_ne!(street, fitted, "{name}");
     }
 }

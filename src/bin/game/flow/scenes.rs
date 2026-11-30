@@ -300,13 +300,16 @@ impl Game {
         // copy xored with the track before, which never moved the stream).
         let rng = &mut self.rng;
         let forced = debug_env().intro_nis.clone().and_then(|v| v.parse::<u8>().ok());
+        // A forced scene (a developer aid) still takes the draw, so the
+        // stream after it is the same as unforced.
+        let drawn = picks.get(rng.below(picks.len().max(1) as u32) as usize).copied();
         let pick = match forced {
             Some(n) => picks
                 .iter()
                 .copied()
                 .find(|&k| IntroTable::scene_number(table.race_list[k].hash) == Some(n))
                 .or_else(|| table.race_list.iter().position(|e| IntroTable::scene_number(e.hash) == Some(n)))?,
-            None => *picks.get(rng.below(picks.len().max(1) as u32) as usize)?,
+            None => drawn?,
         };
         let entry = table.race_list[pick];
         let n = IntroTable::scene_number(entry.hash)?;

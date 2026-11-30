@@ -3104,7 +3104,17 @@ draws nothing there).
     around it (`Presets::nearest`); every part comes off (+0x330 = state
     +0x50), the preset's bits go on, 0x5B4DD0 sets the car up (mode 3, 2
     or 10 by the online / race flags, else 0). With score ≥ 0, once more
-    at rating + 150 × (score − 0x5B54A0 of the fitted car).
+    at rating + 150 × (score − 0x5B54A0 of the fitted car). 0x5B4DD0 ends
+    with the race's tune on the tuning block (mode 3 0x5A7760, 10 / 5
+    0x5A77D0, 2 0x5A7840), and 0x5B54A0 reads that block (+0x30 on), so
+    in a drift, Street X or drag race the fitted car is scored on its
+    tuned mass, grip, downforce, balance and drive split (**verified**,
+    decompile of 0x5B6AE0 / 0x5B4DD0 / 0x5B54A0). The human's score is
+    the same tuned reading: under Wine the player's racer info +0x50 holds
+    the Street X tune's values (front grip 1.45 → 1.566, +0x270 2.22 →
+    2.042 on the stock PEUGOT) and the original's Street X COROLLA rival
+    took the 175.9 preset that only both tuned scores give (untuned 189.2,
+    the AI's alone tuned 151.0; **observed**, `fitted_score`).
   * 0x5B7580(human, nitrous, offline; ECX the AI's performance object):
     0x5B6AE0(human +8, 0, offline ? human's 0x5B54A0 : −1), then with
     `nitrous` 0x5A64B0(ftol(human +0x2E8 + 0.5), 2) — the human's nitrous

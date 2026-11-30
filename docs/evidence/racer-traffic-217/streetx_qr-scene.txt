@@ -1,0 +1,21 @@
+# streetx_qr_scene (IntroNis12 in both games, the original's handed over): frame 0 = the start scene's first frame
+# original / clone (after the fixes); cars c1 MIATA, c2 COROLLA (upgraded), c3 240SX; ticks = the update before the record
+197 st 2 tk 60 | c1 0 cut 0 | c2 0 | c3 0 | br 0 cl 0	|| st 2 c1 83.776 cut 0 c2 83.776 c3 83.776 br 1 cl 1.0000
+198 st 2 tk 60 | c1 0 cut 0 | c2 0 | c3 0 | br 0 cl 0	|| st 2 c1 83.776 cut 0 c2 83.776 c3 83.776 br 1 cl 1.0000
+199 st 3 tk 61 | c1 0 cut 0 | c2 0 | c3 0 | br 0 cl 0	|| st 2 c1 83.776 cut 0 c2 83.776 c3 83.776 br 1 cl 1.0000
+200 st 3 tk 29 | c1 92.6827 cut 0 | c2 92.071 | c3 92.8249 | br 1 cl 1	|| st 3 c1 92.683 cut 0 c2 92.071 c3 92.825 br 1 cl 1.0000
+201 st 3 tk 31 | c1 102.339 cut 0 | c2 101.027 | c3 102.577 | br 1 cl 1	|| st 3 c1 102.339 cut 0 c2 101.027 c3 102.577 br 1 cl 1.0000
+202 st 3 tk 30 | c1 111.821 cut 0 | c2 109.784 | c3 112.094 | br 1 cl 1	|| st 3 c1 111.821 cut 0 c2 109.784 c3 112.094 br 1 cl 1.0000
+203 st 3 tk 29 | c1 121.116 cut 0 | c2 118.334 | c3 121.369 | br 1 cl 1	|| st 3 c1 121.116 cut 0 c2 118.334 c3 121.369 br 1 cl 1.0000
+204 st 3 tk 31 | c1 131.194 cut 0 | c2 127.565 | c3 131.364 | br 1 cl 1	|| st 3 c1 131.194 cut 0 c2 127.565 c3 131.364 br 1 cl 1.0000
+441 st 3 tk 31 | c1 780.162 cut 0 | c2 831.797 | c3 731.621 | br 1 cl 1	|| st 3 c1 780.162 cut 0 c2 831.798 c3 731.621 br 1 cl 1.0000
+442 st 3 tk 30 | c1 776.645 cut 1 | c2 828.204 | c3 728.66 | br 1 cl 1	|| st 3 c1 776.645 cut 1 c2 828.204 c3 728.660 br 1 cl 1.0000
+443 st 3 tk 29 | c1 779.693 cut 0 | c2 831.184 | c3 725.785 | br 1 cl 1	|| st 3 c1 779.693 cut 0 c2 831.184 c3 725.785 br 1 cl 1.0000
+444 st 3 tk 31 | c1 776.06 cut 1 | c2 827.473 | c3 722.701 | br 1 cl 1	|| st 3 c1 776.060 cut 1 c2 827.473 c3 722.701 br 0 cl 1.0000
+445 st 4 tk 30 | c1 779.221 cut 0 | c2 830.566 | c3 732.808 | br 0 cl 1	|| st 4 c1 779.221 cut 0 c2 830.566 c3 732.808 br 0 cl 1.0000
+446 st 4 tk 29 | c1 777.624 cut 0 | c2 828.935 | c3 719.887 | br 0 cl 0.9275	|| st 4 c1 777.624 cut 0 c2 828.935 c3 719.887 br 0 cl 0.9275
+447 st 4 tk 31 | c1 771.98 cut 0 | c2 823.272 | c3 714.43 | br 0 cl 0.824167	|| st 4 c1 771.980 cut 0 c2 823.272 c3 714.430 br 0 cl 0.8242
+448 st 4 tk 30 | c1 766.491 cut 0 | c2 817.772 | c3 709.12 | br 0 cl 0.724167	|| st 4 c1 766.491 cut 0 c2 817.772 c3 709.120 br 0 cl 0.7242
+# before the fixes (the same native record, the clone without them): c2 COROLLA 200-202 = 92.597 / 102.127 / 111.451 (preset 189.2, torque +21.2 %), against the original's 92.071 / 101.027 / 109.784 (preset 175.9, +14.0 %);
+# the green one update early: clone status 4 at 444 (brake 0, w 776.060), clutch release from 445 (0.925), the original's from 446 (0.9275).
+# second boot (IntroNis13): cd_start 29579 = the tick of the first status-3 record (179), step 0.944444; status 4 at 350 in both after the fix.

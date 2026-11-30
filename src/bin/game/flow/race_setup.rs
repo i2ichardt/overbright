@@ -399,6 +399,7 @@ impl Game {
         if let Some(run) = self.scenes.shop.as_ref() {
             let [green, cut] = run.scene.marks.map(|m| m as f32);
             race.timing.countdown_step = (green - cut) / nfsu2::shop_scene::FPS / 3.0;
+            race.timing.countdown_start = None;
             race.scene_end = (run.scene.length - green) / nfsu2::shop_scene::FPS;
             race.timing.origin = -green / nfsu2::shop_scene::FPS;
         }
@@ -594,7 +595,7 @@ impl Game {
         ai: &AiData,
         player: (usize, f32),
         quick: bool,
-        drag: bool,
+        mode: RaceMode,
         limit: usize,
         rng: &mut nfsu2::opponents::GameRng,
     ) -> (Vec<nfsu2::opponents::Entrant>, Vec<RivalKey>) {
@@ -616,14 +617,14 @@ impl Game {
                     e.car = i;
                 }
                 if !quick && lineup.len() < limit {
-                    fits.push(self.rival_fit(&e, quick, drag, ai, player.0, rng));
+                    fits.push(self.rival_fit(&e, quick, mode, ai, player.0, rng));
                 }
                 lineup.push(e);
             }
         }
         if quick {
             let n = lineup.len().min(limit);
-            fits = self.rival_fits(&lineup[..n], quick, drag, ai, player.0, rng);
+            fits = self.rival_fits(&lineup[..n], quick, mode, ai, player.0, rng);
         }
         (lineup, fits)
     }
@@ -634,12 +635,12 @@ impl Game {
         &self,
         lineup: &[nfsu2::opponents::Entrant],
         quick: bool,
-        drag: bool,
+        mode: RaceMode,
         ai: &AiData,
         player_car: usize,
         rng: &mut nfsu2::opponents::GameRng,
     ) -> Vec<RivalKey> {
-        lineup.iter().map(|e| self.rival_fit(e, quick, drag, ai, player_car, rng)).collect()
+        lineup.iter().map(|e| self.rival_fit(e, quick, mode, ai, player_car, rng)).collect()
     }
 
     /// One entrant's car: its performance and its looks (a preset's parts,
@@ -648,12 +649,12 @@ impl Game {
         &self,
         e: &nfsu2::opponents::Entrant,
         quick: bool,
-        drag: bool,
+        mode: RaceMode,
         ai: &AiData,
         player_car: usize,
         rng: &mut nfsu2::opponents::GameRng,
     ) -> RivalKey {
-        let human = self.human_perf(ai);
+        let human = self.human_perf_in(ai, mode);
         let player_perf = self.player_car().2;
         let player_nitrous =
             nfsu2::performance::state_float(&self.game_data.career.packages, &|id| player_perf.contains(&id), 2)
@@ -667,7 +668,7 @@ impl Game {
         let mut fitted = preset.map(|p| p.perf(packages)).unwrap_or_default();
         match (quick, e.source, human.as_ref()) {
             (true, _, Some(h)) | (false, 1, Some(h)) => {
-                fitted = nfsu2::ai::route::match_to_human(&ai.presets, &ai.bounds, e.car, h, record, packages)
+                fitted = nfsu2::ai::route::match_to_human(&ai.presets, &ai.bounds, e.car, h, record, packages, mode)
             }
             (false, 0 | 3, _) => {
                 fitted = nfsu2::ai::route::fit_performance(
@@ -678,7 +679,7 @@ impl Game {
                     e.skill,
                     record,
                     packages,
-                    drag,
+                    mode,
                 );
                 nfsu2::performance::refit(&mut fitted, packages, player_nitrous, &[2]);
                 nfsu2::performance::ai_refit(&mut fitted, packages);
@@ -735,7 +736,7 @@ impl Game {
         }
         let mut rng = nfsu2::opponents::GameRng(self.rng.0);
         let player = self.lineup_player(&d.car);
-        Some(self.lineup_dressed(event, ai, player, false, event.race_mode().drag(), usize::MAX, &mut rng).1)
+        Some(self.lineup_dressed(event, ai, player, false, event.race_mode(), usize::MAX, &mut rng).1)
     }
 
     /// The rivals' cars of the Quick Race set up in event slot `index`
@@ -763,7 +764,7 @@ impl Game {
         let index = self.game_data.car_types.iter().position(|t| t.name.eq_ignore_ascii_case(&car)).unwrap_or(0);
         let player = (index, handling.performance_rating);
         let mut rng = nfsu2::opponents::GameRng(self.rng.0);
-        Some(self.lineup_dressed(&event, ai, player, true, mode.drag(), usize::MAX, &mut rng).1)
+        Some(self.lineup_dressed(&event, ai, player, true, mode, usize::MAX, &mut rng).1)
     }
 
     /// A race over (paused for a Restart, or ended): its rivals' cars, each
@@ -800,7 +801,7 @@ impl Game {
         if race.field.lineup.is_empty() {
             let mut rng = nfsu2::opponents::GameRng(self.rng.0);
             let limit = race.route.grid.len().saturating_sub(1);
-            let (lineup, fits) = self.lineup_dressed(event, ai, player, quick, race.drag, limit, &mut rng);
+            let (lineup, fits) = self.lineup_dressed(event, ai, player, quick, mode, limit, &mut rng);
             race.field.lineup = lineup;
             dressed = Some(fits);
             self.rng = rng;
@@ -831,7 +832,7 @@ impl Game {
                 None => {
                     let mut rng = nfsu2::opponents::GameRng(self.rng.0);
                     let fits =
-                        self.rival_fits(&race.field.lineup[..entries], quick, race.drag, ai, player_car, &mut rng);
+                        self.rival_fits(&race.field.lineup[..entries], quick, mode, ai, player_car, &mut rng);
                     self.rng = rng;
                     fits
                 }
