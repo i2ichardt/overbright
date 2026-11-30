@@ -51,6 +51,8 @@ mod browser_tests;
 #[cfg(test)]
 mod docs_tests;
 #[cfg(test)]
+mod gaps_tests;
+#[cfg(test)]
 mod guide_tests;
 #[cfg(test)]
 mod inside_tests;

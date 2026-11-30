@@ -430,6 +430,8 @@ pub struct Card<'a> {
     pub line: &'a str,
     pub main: &'a str,
     pub second: &'a str,
+    /// The card is a warning (a damaged mod): its lamp is the warning's, not the check.
+    pub warn: bool,
 }
 
 /// The card's height at `width` (as high as its words).
@@ -469,6 +471,7 @@ pub fn card(
             p.circle_filled(lamp_c, 10.0, rgb(t.lime));
             p.text(lamp_c, Align2::CENTER_CENTER, n.to_string(), font(SEMI, 13.0), rgb(t.on_play));
         }
+        None if c.warn => lamp(p, lamp_c, 20.0, Mark::Warn, 0.0),
         None => check_lamp(p, lamp_c, 20.0),
     }
     p.text(pos2(card.left() + 48.0, top + 30.0), Align2::LEFT_CENTER, c.head, font(theme::TITLE, 22.0), rgb(t.ink));

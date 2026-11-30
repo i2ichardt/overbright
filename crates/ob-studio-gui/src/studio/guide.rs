@@ -478,6 +478,7 @@ impl Studio {
                 g.step.act().1
             },
             second: second_word(&g),
+            warn: false,
         };
         let h = draw::card_height(ui.painter(), &c, w);
         // Above the hint line under the editor's view.

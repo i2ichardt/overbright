@@ -12,7 +12,7 @@ overbright-studio --shot out.png [--size WxH] [--scale F] [--mod <folder>] [--ma
                   [--workspace home|world|races|looks|browser|runs|mod|settings|changes|data] [--input mouse|keyboard|xbox|playstation|deck]
                   [--focus rail|address|toolbar|left|view|right|bottom] [--drawer] [--files] [--warning]
                   [--find] [--address] [--select N] [--row N] [--places] [--job WORDS]
-                  [--right-tab inspector|history|help] [--new-mod NAME] [--tutorial N] [--race-tutorial N]
+                  [--right-tab inspector|history|help|browser] [--new-mod NAME] [--tutorial N] [--race-tutorial N]
                   [--collision off|invisible|all]
                   [--search WORDS] [--kind models|textures|sounds|strings]
                   [--run FILE] [--compare FILE] [--car N] [--at FRAME]
@@ -37,10 +37,10 @@ to a frame. The game folder is
 
 | Part | What it is |
 |---|---|
-| Menu bar | File, Edit, View, Go, Test, Mod, Help; back and forward (← →); the address bar; Find; the open mod's name with its lamp. Under 1100 points wide, Test and Mod sit in Go and File. |
-| Rail | Home at the top, then the workspaces that make things (MAKE) in the order they shipped, then Mod (SHARE) and Settings at the bottom. With names and Ctrl+number at 850 or more points high, icons only below (the name shows on hover). A workspace never moves and its Ctrl+number is never given to another. |
+| Menu bar | File, Edit, View, Go (every place, Changes and Data included), Test, Mod, Help; back and forward (← →); the address bar; Find; the open mod's name with its lamp. Under 1100 points wide, Test and Mod sit in Go and File. |
+| Rail | Home at the top, then the workspaces that make things (MAKE) in the order they shipped, then Mod (SHARE) and Settings at the bottom. With names and Ctrl+number at 850 or more points high, icons only below (the name shows on hover). A workspace never moves and its Ctrl+number is never given to another. Changes (Ctrl+D) and Data (Ctrl+G) are pages that open over World, not rail entries: the Go menu, Home's list of places and Find open them. |
 | Left panel | The workspace's own (World: the Mod tree). 270 points (230 under 1400 wide), dragged between 180 and 40 % of the width; folds to a 28-point strip under 1400 wide. |
-| Right dock | Inspector, History, Help. 320 points (300 under 1400 wide), 260 to 40 %; under 1180 wide a 28-point strip that opens a 340-point drawer over the view (Esc or B closes it). |
+| Right dock | Inspector, History, Help, Browser (the Mod page's dock holds the Browser only, open from 1400 wide, a drawer under that). 320 points (300 under 1400 wide), 260 to 40 %; under 1180 wide a 28-point strip that opens a 340-point drawer over the view (Esc or B closes it). |
 | Bottom dock | Problems, Log, Jobs, then the workspace's tabs. 20 % of the height (120 to 240); folded to its tab strip under 700 points high (Runs: open at any height, 36 % of it, for its graphs). It spans the view's width only. |
 | View | A tool workspace's 3D view, at least 480 × 270: when the docks would squeeze it, the right dock becomes a drawer first, then the left panel folds. On Home, Mod and Settings: the page, on a slab at most 1320 points wide. |
 | Legend row | The keys or buttons that matter in the focused area, right-aligned, as the launcher shows them. Hidden while the mouse is used; it comes back with the first key that moves focus or any pad button. |
@@ -94,7 +94,9 @@ The open mod's name; a card that says how it stands, with the next steps (Go to 
 its changes, whether it is in your game, how it is saved and whether this window may change it (another program
 that has the mod open keeps it; Studio then only looks). Beside them: your mods and something new to start. All of
 it is read from the mod's history, as the program that writes it has it. Under the rows, **What each place does**
-lists World, Races, Changes and Mod with their Ctrl+number and one line each; a row goes there. Over your mods,
+lists every place (World, Races, Browser, Runs, Data, Changes, Mod, Settings) with its Ctrl+number and one line each,
+as many as the window has room for (one line each when the tall rows do not fit); a row goes there. A mod whose file
+does not read and has a safe repair gets a card of its own with **Repair** (see [The Mod page](#the-mod-page)). Over your mods,
 **Start here** has the two tutorials, *Your first mod* and *Make your first race*. Rows that do not fit the window
 are left out (the Mod menu lists all your mods).
 
@@ -221,6 +223,12 @@ opens a texture with a stand-in program (a real one is never started), and `look
 window's watcher.
 
 ## Browser
+
+The Browser is also a tab of the right dock in World, Races and Runs, and the only tab of the Mod page's dock: the
+same search, chips and results, without the title line, so searching needs no page switch. F6 (RT) to the right dock,
+← → to the **Browser** tab, Enter (A) puts the keys and the pad into it (↑ ↓ and Enter as on the page, the typed
+letters in the search); Esc (B) goes back to the tabs. A click in it does the same. The dock and the page share one
+search.
 
 Ctrl+4 (MAKE ▸ Browser, `ob://<mod id>/@browser`) searches the game's assets of the region the open mod is edited
 on: its models (the solids the region draws) and its textures, by name across both kinds. Type words of a name (all
@@ -412,6 +420,13 @@ Ctrl+0 (SHARE ▸ Mod, `ob://<mod id>/@mod`) shows the open mod as you share it:
   files (`.editor/` and every other name starting with a dot) are never shared.
 - **Clashes**: the values another mod in your game gives too, each with who wins (read-only). Enter opens
   Changes on its Clashes view.
+- **Convert from** and **Convert**: type the folder or `.zip` of an older map mod or Overbright texture pack and
+  Convert makes a mod pack (`.obpk`) in the `exports` folder, as `overbright-studio-cli modpack convert` does. It
+  refuses the game's own folder, as the old mod and as where the pack goes. Textures made from the original game's
+  pixels need a second Convert as the yes. What the pack format has no place for is listed in the note.
+- **Edit report**: Enter shows what the open mod changes compared with the game, in words (its props, races,
+  textures, credits), as `modpack report` prints it. It is made from a scratch pack in the mod's `.editor` folder,
+  removed after; nothing is shared or written elsewhere.
 - **Ready to share**: the map checks pass (a mod with races needs the game's race tracks, from the game folder the
   launcher set), the mod has a name, and each texture of the mod's texture list is in the pack data as the picture
   the list names, in a size the game reads (else an error that stops the export; when all are, "N textures in
@@ -435,6 +450,10 @@ for an older map mod or texture pack: [Studio command-line tool](studio-cli.md))
 
 The command-line tool exports the same way: `overbright-studio-cli pack export --mod <dir> --to <file.zip>`
 (`--derived-ok` for textures from the original game's pixels; [Studio command-line tool](studio-cli.md)).
+
+A mod whose `map.obmap` does not read, and has a safe repair (a sprint or drift race with more than one lap, the
+known writer bug), shows **Repair** here and on Home instead of the page: it is `pack repair`, one undo step
+named "Repair mod", and the report says what was put right. A file with no safe repair is left as it is.
 
 **How the Mod page's output is checked.** `studio::mod_page_tests` draws it at the six matrix sizes for the mouse, keys and pad, keeps a detail as one step, and exports a pack and imports it again as the same mod.
 

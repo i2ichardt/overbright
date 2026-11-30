@@ -482,7 +482,40 @@ pub const COLLISION_ROAD_FLOOR: &str = "A road floor";
 pub const COLLISION_FLOOR_OFF: &str = "A floor that is not ground";
 
 
+pub const REPAIR: &str = "Repair";
+pub const REPAIR_TITLE: &str = "This mod needs a repair";
+pub const CANNOT_READ_TITLE: &str = "This mod does not read";
+pub const REPAIR_LINE: &str = "Repair puts the file right as one step you can undo; nothing else in the mod changes.";
+pub const REPAIRED_TITLE: &str = "Repaired";
+pub const REPAIR_REPORT: &str = "Repair report";
+pub const NOT_REPAIRED: &str = "Not repaired";
+pub const CONVERT_FROM: &str = "Convert from";
+pub const CONVERT_A_PACK: &str = "Convert";
+pub const CONVERT_OLD_MOD: &str = "Convert an old map mod or texture pack";
+pub const CONVERT_AGAIN: &str = "Convert again to convert them anyway.";
+pub const CONVERT_FROM_HINT: &str = "A folder or .zip of an old mod or pack";
+pub const CONVERT_NEEDS_FROM: &str = "Say what to convert: the folder or .zip of an old map mod or texture pack";
+pub const EDIT_REPORT: &str = "Edit report";
+pub const EDIT_REPORT_NOT_MADE: &str = "The edit report could not be made";
+pub const BROWSER_TAB_HINT: &str = "Press Enter to search the game's models and textures here";
+
 pub const ALL: &[&str] = &[
+    REPAIR,
+    REPAIR_TITLE,
+    CANNOT_READ_TITLE,
+    REPAIR_LINE,
+    REPAIRED_TITLE,
+    REPAIR_REPORT,
+    NOT_REPAIRED,
+    CONVERT_FROM,
+    CONVERT_A_PACK,
+    CONVERT_OLD_MOD,
+    CONVERT_AGAIN,
+    CONVERT_FROM_HINT,
+    CONVERT_NEEDS_FROM,
+    EDIT_REPORT,
+    EDIT_REPORT_NOT_MADE,
+    BROWSER_TAB_HINT,
     QUIT,
     STUDIO,
     TOO_SMALL,

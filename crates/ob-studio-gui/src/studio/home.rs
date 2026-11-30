@@ -44,6 +44,8 @@ pub struct ModSummary {
     pub read_only_by: Option<String>,
     /// The last kept step's words ("Move Dome roof").
     pub last_step: Option<String>,
+    /// The map file does not read and has a safe repair (Home's and the Mod page's Repair button).
+    pub repairable: bool,
 }
 
 impl ModSummary {
@@ -117,6 +119,7 @@ pub fn summary(maps: &Path, folder: &str) -> Result<ModSummary> {
         saved: saved_state,
         read_only_by,
         last_step,
+        repairable: false,
     };
     match MapMod::parse(text) {
         Ok(m) => {
@@ -138,7 +141,7 @@ pub fn summary(maps: &Path, folder: &str) -> Result<ModSummary> {
                 for f in ob_studio::writer_bugs::check(text, h.saved_by().as_ref()) {
                     why.push_str(&format!(". {}", f.sentence()));
                 }
-                why.push_str(&format!(". {}", ob_studio::cli::repair_hint(&s.dir)));
+                s.repairable = true;
             }
             s.saved = Saved::Error(why)
         }

@@ -20,6 +20,8 @@ pub enum RightTab {
     Inspector,
     History,
     Help,
+    /// The Browser as a dock tab (the Browser workspace's page in the dock; a tool workspace's right dock).
+    Browser,
 }
 
 /// One of the shell's own controls.

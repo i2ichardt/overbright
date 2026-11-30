@@ -33,8 +33,17 @@ use ob_studio::create::Template;
 /// The menus, left to right (Test and Mod fold into Go and File on narrow windows).
 const MENUS: [&str; 7] = [words::FILE, words::EDIT, words::VIEW, words::GO, words::TEST, words::MOD, words::HELP];
 /// Home's "what each place does" rows, in rail order.
-const PLACES: [Workspace; 5] =
-    [Workspace::World, Workspace::Races, Workspace::Looks, Workspace::Changes, Workspace::Mod];
+pub(super) const PLACES: [Workspace; 9] = [
+    Workspace::World,
+    Workspace::Races,
+    Workspace::Looks,
+    Workspace::Browser,
+    Workspace::Runs,
+    Workspace::Data,
+    Workspace::Changes,
+    Workspace::Mod,
+    Workspace::Settings,
+];
 /// The height of Home's "N more…" row under the mod rows.
 pub const MORE_H: f32 = 34.0;
 
@@ -135,11 +144,17 @@ pub struct Studio {
     pub find_focus: usize,
     /// The places list under ← (a right-click on it) is open.
     pub places_menu: bool,
+    /// What the last Repair said (Home shows it under the card): the lamp and the report's lines.
+    pub repair_report: Option<(Mark, Vec<String>)>,
+    /// The keys and the pad are in the Browser tab of the right dock (Enter on its tab; Esc / B back to the tabs).
+    pub browser_dock_in: bool,
 }
 
 /// What one of Home's controls does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HomeAct {
+    /// Repair the open mod's map file (the command line's `pack repair`).
+    Repair,
     GoToWorld,
     MakeARace,
     OpenAMod,
@@ -205,6 +220,8 @@ impl Studio {
             spots: Spots::default(),
             find_focus: 0,
             places_menu: false,
+            repair_report: None,
+            browser_dock_in: false,
         };
         let here = s.address();
         s.places.go(here);
@@ -324,6 +341,7 @@ impl Studio {
 
     pub(super) fn switch_mod(&mut self, i: usize) {
         self.open = Some(i);
+        self.repair_report = None;
         self.memories = Memories::load(&self.mods[i].dir);
         if self.nav.workspace == Workspace::Changes || self.nav.workspace == Workspace::Data {
             self.changes.ensure(Some(&self.mods[i].folder.clone()));
@@ -378,6 +396,7 @@ impl Studio {
             memory: self.memories.get(self.nav.workspace),
             drawer_open: self.nav.drawer_open,
             reading: self.nav.workspace == Workspace::Runs,
+            page_dock: self.nav.workspace == Workspace::Mod,
             ..Want::new(self.nav.workspace.kind())
         }
     }
@@ -404,6 +423,12 @@ impl Studio {
             Command::EditAddress => self.address_edit = self.address().to_string(),
             Command::Back if self.verdict.is_some() => {
                 self.verdict = None;
+                return;
+            }
+            // Out of the dock's Browser rows to its tabs.
+            Command::Back if self.in_browser_dock() && !self.nav.find_open && !self.nav.address_text => {
+                self.browser_dock_in = false;
+                self.nav.level = Level::Area;
                 return;
             }
             Command::Back if self.pick_armed() => {
@@ -760,6 +785,8 @@ impl Studio {
     pub fn home_targets(&self) -> Vec<HomeAct> {
         let mut v = match self.open_mod() {
             _ if self.guide.is_some() => vec![HomeAct::GuideMain, HomeAct::GuideSecond],
+            Some(m) if m.repairable => vec![HomeAct::Repair, HomeAct::OpenAMod],
+            Some(m) if matches!(m.saved, Saved::Error(_)) => vec![HomeAct::OpenAMod, HomeAct::NewMod],
             Some(_) => vec![HomeAct::GoToWorld, HomeAct::MakeARace],
             None => vec![HomeAct::OpenAMod, HomeAct::NewMod],
         };
@@ -789,6 +816,7 @@ impl Studio {
 
     pub(super) fn home_act(&mut self, a: HomeAct) {
         match a {
+            HomeAct::Repair => self.repair_open(),
             HomeAct::GoToWorld => self.workspace(Workspace::World),
             HomeAct::MakeARace => self.workspace(Workspace::Races),
             HomeAct::OpenAMod => self.find_mods(),
@@ -819,13 +847,25 @@ impl Studio {
 
     /// The Browser's lines have the keys (↑ ↓, Enter / A, ← → on its chips), the search field the typed letters.
     pub(super) fn on_browser_rows(&self) -> bool {
-        self.nav.workspace == Workspace::Browser
-            && self.nav.area == Area::View
+        (self.nav.workspace == Workspace::Browser && self.nav.area == Area::View || self.in_browser_dock())
             && self.nav.level != Level::Menu
             && !self.nav.find_open
             && !self.nav.address_text
             && self.verdict.is_none()
             && self.new_mod.is_none()
+    }
+
+    /// The keys and the pad are in the right dock's Browser tab.
+    pub(super) fn in_browser_dock(&self) -> bool {
+        self.browser_dock_in
+            && self.nav.area == Area::Right
+            && self.dock_tab() == RightTab::Browser
+            && (self.nav.workspace.kind() == Kind::Tool || self.nav.workspace == Workspace::Mod)
+    }
+
+    /// The right dock's tab now: the Mod page's dock holds the Browser only.
+    pub(super) fn dock_tab(&self) -> RightTab {
+        if self.nav.workspace == Workspace::Mod { RightTab::Browser } else { self.right_tab }
     }
 
     /// The Looks rows have the keys (↑ ↓, Enter / A), the search field the typed letters.
@@ -1077,6 +1117,19 @@ impl Studio {
     pub fn mod_act(&mut self, a: Act) {
         let Some(folder) = self.open_mod().map(|m| m.folder.clone()) else { return };
         match a {
+            Act::Repair => self.repair_open(),
+            Act::Convert => self.mod_page.convert(),
+            Act::Report => {
+                let hosted =
+                    self.editor.as_mut().filter(|h| h.app.state.as_ref().is_some_and(|s| s.session.folder == folder));
+                if let Some(h) = hosted
+                    && let Err(e) = h.app.save()
+                {
+                    self.mod_page.note = Some((ob_look::lamp::Mark::Error, format!("Could not save first: {e:#}")));
+                    return;
+                }
+                self.mod_page.make_report();
+            }
             Act::Go(a) => match Address::parse(&a) {
                 Ok(a) => self.verdict = self.go(&a).err(),
                 Err(e) => self.verdict = Some(e.to_string()),
@@ -1124,6 +1177,22 @@ impl Studio {
                 self.mod_page.export(derived_ok);
             }
         }
+    }
+
+    /// Repair the open mod's map file: the command line's `pack repair` (the same code, as one step of the mod's
+    /// history, "Repair mod"). What it says is kept for Home's rows; the mod's summary is read again.
+    pub fn repair_open(&mut self) {
+        let Some((folder, dir)) = self.open_mod().filter(|m| m.repairable).map(|m| (m.folder.clone(), m.dir.clone()))
+        else {
+            return;
+        };
+        // The map editor cannot have a file that does not read open, so Studio is not holding the mod's history.
+        let dir_text = dir.to_string_lossy().to_string();
+        let (code, lines) = ob_studio::cli::run_for_window(&["pack", "repair", "--mod", &dir_text]);
+        let ok = code == ob_studio::cli::OK;
+        self.repair_report = Some((if ok { Mark::Ok } else { Mark::Error }, lines));
+        self.mod_page.load(Some(&folder));
+        self.refresh_mod(&folder);
     }
 
     /// Read the mod's summary again (its name on Home and in the status bar).
@@ -1598,7 +1667,7 @@ impl Studio {
                 }
                 continue;
             }
-            if self.nav.workspace == Workspace::Browser {
+            if self.nav.workspace == Workspace::Browser || self.in_browser_dock() {
                 match key {
                     egui::Key::ArrowUp => {
                         self.browser.step_focus(-1);
@@ -1713,6 +1782,9 @@ impl Studio {
     /// One frame. Its texture changes are kept for the next paint (the output's `textures_delta` is left empty).
     pub fn frame(&mut self, mut raw: egui::RawInput) -> egui::FullOutput {
         self.sync_editor();
+        if self.browser_dock_in && !self.in_browser_dock() {
+            self.browser_dock_in = false;
+        }
         self.guide_frame();
         self.take_mouse_places(&mut raw);
         self.take_keys(&mut raw);
@@ -1771,7 +1843,12 @@ impl Studio {
         self.menu_bar(ui, &l);
         self.rail(ui, &l);
         match self.nav.workspace.kind() {
-            Kind::Page => self.page(ui, &l),
+            Kind::Page => {
+                self.page(ui, &l);
+                if self.nav.workspace == Workspace::Mod {
+                    self.right_area(ui, &l);
+                }
+            }
             Kind::Tool => self.tool(ui, &l),
         }
         self.guide_rect = None;
@@ -1868,7 +1945,8 @@ impl Studio {
                     }
                 });
                 ui.menu_button(words::GO, |ui| {
-                    for w in Workspace::ALL {
+                    // Every place: the rail's, then Changes and Data (the pages that open over World).
+                    for w in Workspace::ALL.into_iter().chain(Workspace::PAGES) {
                         if ui.add(egui::Button::new(w.name()).shortcut_text(format!("Ctrl+{}", w.ctrl_key()))).clicked()
                         {
                             self.workspace(w);
@@ -2222,34 +2300,7 @@ impl Studio {
             Workspace::Browser => {
                 let inner = slab.shrink2(vec2(20.0, 14.0));
                 let focused = self.nav.area == Area::View && self.nav.legend();
-                let typing = self.nav.area == Area::View
-                    && self.nav.level != Level::Menu
-                    && !self.nav.find_open
-                    && !self.nav.address_text
-                    && self.verdict.is_none()
-                    && self.new_mod.is_none();
-                let has_mod = self.open_mod().is_some();
-                let a = {
-                    let game = self.game.get_or_insert_with(ob_assets::qol::setup::game_root).clone();
-                    let Studio { editor, browser, .. } = self;
-                    match editor.as_ref().and_then(|h| h.app.state.as_ref().map(|s| (h, s))) {
-                        Some((h, s)) if has_mod => {
-                            let mut guard = h.app.panels.browser.borrow_mut();
-                            let src = browser::Source {
-                                region: &s.session.region,
-                                world: &s.session.world,
-                                mod_props: s.session.map.props.len(),
-                                thumbs: Some(&mut guard.thumbs),
-                                game: game.as_deref(),
-                            };
-                            browser.draw(ui, inner, focused, typing, Some(src))
-                        }
-                        _ => browser.draw(ui, inner, focused, typing, None),
-                    }
-                };
-                if let Some(a) = a {
-                    self.browser_act(a);
-                }
+                self.browser_draw(ui, inner, focused, false);
             }
             Workspace::Looks => {
                 let inner = slab.shrink2(vec2(20.0, 14.0));
@@ -2301,6 +2352,43 @@ impl Studio {
         }
     }
 
+    /// The Browser, drawn into `inner`: the Browser workspace's page and the Browser tab of the right dock draw the
+    /// same page (`compact`: in the dock, without its title line). What it asks for is taken at once.
+    fn browser_draw(&mut self, ui: &mut egui::Ui, inner: Rect, focused: bool, compact: bool) {
+        let here = if compact { self.browser_dock_in } else { self.nav.area == Area::View };
+        let typing = here
+            && self.nav.level != Level::Menu
+            && !self.nav.find_open
+            && !self.nav.address_text
+            && self.verdict.is_none()
+            && self.new_mod.is_none();
+        let has_mod = self.open_mod().is_some();
+        let a = {
+            let game = self.game.get_or_insert_with(ob_assets::qol::setup::game_root).clone();
+            let Studio { editor, browser, .. } = self;
+            browser.compact = compact;
+            let a = match editor.as_ref().and_then(|h| h.app.state.as_ref().map(|s| (h, s))) {
+                Some((h, s)) if has_mod => {
+                    let mut guard = h.app.panels.browser.borrow_mut();
+                    let src = browser::Source {
+                        region: &s.session.region,
+                        world: &s.session.world,
+                        mod_props: s.session.map.props.len(),
+                        thumbs: Some(&mut guard.thumbs),
+                        game: game.as_deref(),
+                    };
+                    browser.draw(ui, inner, focused, typing, Some(src))
+                }
+                _ => browser.draw(ui, inner, focused, typing, None),
+            };
+            browser.compact = false;
+            a
+        };
+        if let Some(a) = a {
+            self.browser_act(a);
+        }
+    }
+
     /// Settings ▸ World view: Auto, Full or Weak GPU, kept in the settings file.
     fn world_view_setting(&mut self, ui: &mut egui::Ui, at: egui::Pos2, width: f32) {
         use crate::editor::weak::{self, Pref};
@@ -2345,8 +2433,20 @@ impl Studio {
         // The verdict card (the launcher's Game check): lamp, title, its words, the actions; as high as its words.
         // While the tutorial runs, it is the tutorial's card.
         let guide = self.guide.clone();
+        let damage = self.open_mod().and_then(|m| match &m.saved {
+            Saved::Error(why) => Some((why.clone(), m.repairable)),
+            _ => None,
+        });
         let (head, line, go) = match self.open_mod() {
             None => (words::NO_MOD_TITLE.to_string(), words::NO_MOD_LINE.to_string(), None),
+            Some(_) if damage.is_some() => {
+                let (why, repairable) = damage.clone().unwrap_or_default();
+                if repairable {
+                    (words::REPAIR_TITLE.to_string(), format!("{why}. {}", words::REPAIR_LINE), None)
+                } else {
+                    (words::CANNOT_READ_TITLE.to_string(), why, None)
+                }
+            }
             Some(m) if m.read_only_by.is_some() => (
                 words::READ_ONLY_TITLE.to_string(),
                 format!(
@@ -2373,14 +2473,24 @@ impl Studio {
                 line: g.line(),
                 main: g.step.act().1,
                 second: guide::second_word(g),
+                warn: false,
             },
             None => Card {
                 step: None,
                 kicker: None,
                 head: &head,
                 line: &line,
-                main: if go.is_some() { words::GO_TO_WORLD } else { words::OPEN_A_MOD },
-                second: if go.is_some() { words::MAKE_A_RACE } else { words::NEW_MOD },
+                main: match (&damage, go.is_some()) {
+                    (Some((_, true)), _) => words::REPAIR,
+                    (_, true) => words::GO_TO_WORLD,
+                    _ => words::OPEN_A_MOD,
+                },
+                second: match (&damage, go.is_some()) {
+                    (Some((_, true)), _) => words::OPEN_A_MOD,
+                    (_, true) => words::MAKE_A_RACE,
+                    _ => words::NEW_MOD,
+                },
+                warn: damage.is_some(),
             },
         };
         // Home's controls (keyboard and pad focus): the ring on the focused one while a key or a pad is used.
@@ -2429,31 +2539,41 @@ impl Studio {
             ],
             None => vec![SummaryRow::new(Mark::Info, words::ROW_YOUR_MODS, home::plural(self.mods.len(), "mod", "mods"))],
         };
+        if let Some((mark, lines)) = &self.repair_report {
+            let label = if *mark == Mark::Ok { words::REPAIRED_TITLE } else { words::NOT_REPAIRED };
+            for (i, l) in lines.iter().take(4).enumerate() {
+                rows.push(SummaryRow::new(*mark, if i == 0 { label } else { "" }, l.clone()));
+            }
+        }
         if let Some(job) = self.jobs().first() {
             rows.push(SummaryRow::busy(words::JOBS, job.line()));
         }
         let label_w = (left.width() * 0.35).min(200.0);
         let mut y = draw::summary_rows(&p, left, card.bottom() + 10.0, &rows, label_w, self.time());
 
-        // What each place does: a row per workspace a mod is made in, as many as fit (left column).
+        // What each place does: a row per place, as many as fit (left column). Every place is listed (the rail's and
+        // Changes and Data); when the tall rows do not all fit they take one line each.
         y += 24.0;
         let mut places = 0;
-        if y + 22.0 + 46.0 <= inner.bottom() {
+        let tall = y + 22.0 + 46.0 * PLACES.len() as f32 <= inner.bottom();
+        let step = if tall { 46.0 } else { 28.0 };
+        if y + 22.0 + step <= inner.bottom() {
             p.text(pos2(left.left(), y), Align2::LEFT_TOP, words::PLACES, font("body", 12.0), rgb(t.dim));
             y += 22.0;
             for w in PLACES {
-                if y + 46.0 > inner.bottom() {
+                if y + step > inner.bottom() {
                     break;
                 }
                 places += 1;
-                let row = Rect::from_min_size(pos2(left.left(), y), vec2(left.width(), 44.0));
+                let row = Rect::from_min_size(pos2(left.left(), y), vec2(left.width(), step - 2.0));
                 let resp = ui.interact(row, egui::Id::unique(("home.place", w.name())), egui::Sense::click());
                 if resp.hovered() {
                     p.rect_filled(row, 6.0, theme::over(t.hover, t.slab.over(t.page)));
                 }
+                let (name_y, what_y) = if tall { (13.0, 32.0) } else { (row.height() / 2.0, row.height() / 2.0) };
                 draw::rail_icon(&p, w, pos2(row.left() + 16.0, row.center().y), rgb(t.lime));
                 p.text(
-                    pos2(row.left() + 40.0, row.top() + 13.0),
+                    pos2(row.left() + 40.0, row.top() + name_y),
                     Align2::LEFT_CENTER,
                     w.name(),
                     draw::label_font(16.0),
@@ -2461,7 +2581,7 @@ impl Studio {
                 );
                 let key = format!("Ctrl+{}", w.ctrl_key());
                 p.text(
-                    pos2(row.right() - 8.0, row.top() + 13.0),
+                    pos2(row.right() - 8.0, row.top() + name_y),
                     Align2::RIGHT_CENTER,
                     &key,
                     font("body", 12.0),
@@ -2469,15 +2589,18 @@ impl Studio {
                 );
                 let mut clip = p.clone();
                 clip.set_clip_rect(row);
+                let (what_x, what_w) =
+                    if tall { (40.0, row.width() - 48.0) } else { (130.0, row.width() - 130.0 - 76.0) };
+                let what = draw::elide(&p, w.what(), font("body", 13.0), what_w, false);
                 clip.text(
-                    pos2(row.left() + 40.0, row.top() + 32.0),
+                    pos2(row.left() + what_x, row.top() + what_y),
                     Align2::LEFT_CENTER,
-                    w.what(),
+                    what,
                     font("body", 13.0),
                     rgb(t.dim),
                 );
                 take(row, resp.clicked(), &mut target, &mut acted);
-                y += 46.0;
+                y += step;
             }
         }
         self.home_places = places;
@@ -2805,30 +2928,7 @@ impl Studio {
                 }
             }
         }
-        // Right dock, or its strip and drawer.
-        if let Some(r) = l.right {
-            p.rect_filled(r, 0.0, draw::panel_fill());
-            p.line_segment([r.left_top(), r.left_bottom()], Stroke::new(1.0, draw::rule()));
-            match l.right_dock {
-                Dock::Open(_) => self.right_dock(ui, &p, r),
-                _ => strip(&p, r, words::INSPECTOR),
-            }
-            if !matches!(l.right_dock, Dock::Open(_))
-                && ui.interact(r, egui::Id::unique("right-strip"), egui::Sense::click()).clicked()
-            {
-                if matches!(l.right_dock, Dock::Drawer { .. }) {
-                    self.nav.drawer_open = !self.nav.drawer_open;
-                } else {
-                    self.set_memory(|m| m.right_folded = Some(false));
-                }
-            }
-        }
-        if let Some(d) = l.drawer {
-            p.rect_filled(d.translate(vec2(-6.0, 0.0)), 0.0, Color32::from_black_alpha(90));
-            p.rect_filled(d, 0.0, rgb(t.dialog));
-            p.line_segment([d.left_top(), d.left_bottom()], Stroke::new(1.0, theme::over(t.dialog_edge, t.dialog)));
-            self.right_dock(ui, &p, d);
-        }
+        self.right_area(ui, l);
         let _ = base;
         // The docks' inner edges: drag to size them (kept per workspace, as the folds are).
         let side_max = l.size.x * layout::SIDE_MAX_FRAC;
@@ -2925,25 +3025,73 @@ impl Studio {
         }
     }
 
+    /// The right dock, or its strip and drawer (a tool workspace's, and the Mod page's Browser).
+    fn right_area(&mut self, ui: &mut egui::Ui, l: &Layout) {
+        let t = tokens();
+        let p = ui.painter().clone();
+        if let Some(r) = l.right {
+            p.rect_filled(r, 0.0, draw::panel_fill());
+            p.line_segment([r.left_top(), r.left_bottom()], Stroke::new(1.0, draw::rule()));
+            match l.right_dock {
+                Dock::Open(_) => self.right_dock(ui, &p, r),
+                _ => strip(&p, r, if self.nav.workspace == Workspace::Mod { words::BROWSER } else { words::INSPECTOR }),
+            }
+            if !matches!(l.right_dock, Dock::Open(_))
+                && ui.interact(r, egui::Id::unique("right-strip"), egui::Sense::click()).clicked()
+            {
+                if matches!(l.right_dock, Dock::Drawer { .. }) {
+                    self.nav.drawer_open = !self.nav.drawer_open;
+                } else {
+                    self.set_memory(|m| m.right_folded = Some(false));
+                }
+            }
+        }
+        if let Some(d) = l.drawer {
+            p.rect_filled(d.translate(vec2(-6.0, 0.0)), 0.0, Color32::from_black_alpha(90));
+            p.rect_filled(d, 0.0, rgb(t.dialog));
+            p.line_segment([d.left_top(), d.left_bottom()], Stroke::new(1.0, theme::over(t.dialog_edge, t.dialog)));
+            self.right_dock(ui, &p, d);
+        }
+    }
+
     fn right_dock(&mut self, ui: &mut egui::Ui, p: &egui::Painter, r: Rect) {
         let t = tokens();
-        let sel = match self.right_tab {
-            RightTab::Inspector => 0,
-            RightTab::History => 1,
-            RightTab::Help => 2,
+        let page = self.nav.workspace.kind() == Kind::Page;
+        let now = self.dock_tab();
+        let (all, names): (Vec<RightTab>, Vec<&str>) = if page {
+            (vec![RightTab::Browser], vec![words::BROWSER])
+        } else {
+            (
+                vec![RightTab::Inspector, RightTab::History, RightTab::Help, RightTab::Browser],
+                vec![words::INSPECTOR, words::HISTORY, words::HELP, words::BROWSER],
+            )
         };
-        let rects = tabs(p, r, &[words::INSPECTOR, words::HISTORY, words::HELP], sel, self.nav.area == Area::Right);
-        for (tab, tr) in [RightTab::Inspector, RightTab::History, RightTab::Help].into_iter().zip(rects) {
+        let sel = all.iter().position(|t| *t == now).unwrap_or(0);
+        let rects = tabs_fit(p, r, &names, sel, self.nav.area == Area::Right && !self.browser_dock_in);
+        for (tab, tr) in all.into_iter().zip(rects) {
             self.spot(p, Area::Right, Spot::RightTab(tab), tr, false);
             let i = tab as usize;
-            if ui.interact(tr, egui::Id::unique(("rtab", i)), egui::Sense::click()).clicked() {
+            if ui.interact(tr, egui::Id::unique(("rtab", i)), egui::Sense::click()).clicked() && !page {
                 self.right_tab = tab;
             }
         }
         let body = r.with_min_y(r.top() + 48.0).shrink2(vec2(14.0, 0.0));
         let mut clip = p.clone();
         clip.set_clip_rect(body);
-        match self.right_tab {
+        match now {
+            RightTab::Browser => {
+                // The same page as the Browser workspace's, below the tabs; a click in it puts the keys there.
+                let inner = body.expand2(vec2(6.0, 0.0)).with_min_y(body.top() + 4.0);
+                let focused = self.in_browser_dock() && self.nav.legend();
+                if ui.input(|i| i.pointer.primary_pressed())
+                    && ui.input(|i| i.pointer.interact_pos()).is_some_and(|at| inner.contains(at))
+                {
+                    self.nav.mouse();
+                    self.nav.area = Area::Right;
+                    self.browser_dock_in = true;
+                }
+                self.browser_draw(ui, inner, focused, true);
+            }
             RightTab::Inspector if self.editing() => self.editor_inspector(ui, body),
             RightTab::Inspector => {
                 clip.text(body.left_top(), Align2::LEFT_TOP, words::NOTHING_SELECTED, font(TITLE, 20.0), rgb(t.lime));
@@ -3070,6 +3218,8 @@ impl Studio {
             Some(Saved::Behind) => (Mark::Warn, words::SAVING_BEHIND.to_string()),
             Some(Saved::Error(e)) => (Mark::Error, e.clone()),
         };
+        // A long disk problem (a file that does not read) leaves room for the right side.
+        let text = draw::elide(&p, &text, f.clone(), r.width() * 0.5, false);
         draw::lamp(&p, pos2(r.left() + 14.0, cy), 10.0, mark, 0.0);
         let col = if mark == Mark::Error { rgb(t.err) } else { rgb(t.ink) };
         let mut x = p.text(pos2(r.left() + 26.0, cy), Align2::LEFT_CENTER, text, f.clone(), col).right();
@@ -3431,11 +3581,28 @@ impl Studio {
 /// A dock's tab strip at the top of `r`: the current tab filled (lime while the dock has focus).
 /// Returns the tabs' rectangles (the ones that fit), to click. A tab is 88 wide, wider for a longer name.
 fn tabs(p: &egui::Painter, r: Rect, names: &[&str], sel: usize, focused: bool) -> Vec<Rect> {
+    tabs_with(p, r, names, sel, focused, 24.0, 88.0)
+}
+
+/// Tabs for a dock with more of them: snugger, so every name fits the dock's width.
+fn tabs_fit(p: &egui::Painter, r: Rect, names: &[&str], sel: usize, focused: bool) -> Vec<Rect> {
+    tabs_with(p, r, names, sel, focused, 14.0, 0.0)
+}
+
+fn tabs_with(
+    p: &egui::Painter,
+    r: Rect,
+    names: &[&str],
+    sel: usize,
+    focused: bool,
+    pad: f32,
+    min_w: f32,
+) -> Vec<Rect> {
     let t = tokens();
     let mut out = vec![];
     let mut x = r.left() + 6.0;
     for (i, n) in names.iter().enumerate() {
-        let w = (p.layout_no_wrap(n.to_string(), draw::label_font(16.0), Color32::WHITE).size().x + 24.0).max(88.0);
+        let w = (p.layout_no_wrap(n.to_string(), draw::label_font(16.0), Color32::WHITE).size().x + pad).max(min_w);
         let tr = Rect::from_min_size(pos2(x, r.top() + 4.0), vec2(w, 28.0));
         x += w + 4.0;
         if tr.right() > r.right() {
