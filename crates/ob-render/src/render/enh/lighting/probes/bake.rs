@@ -86,6 +86,10 @@ pub(in crate::render) struct ProbeBaker {
     /// The last world tick a bake was planned at
     /// (`render::enh::tick_views`): at most one new probe a tick.
     gate: crate::render::enh::tick_views::TickGate,
+    /// A frame without a tick baked an arrival burst: the field's cubes and
+    /// rebake flag before it, put back when the next tick steps
+    /// ([`ProbeBaker::drop_preview`]).
+    preview: Option<(Vec<Option<[Vec3; 6]>>, bool)>,
 }
 
 /// The six face axes in world XYZ (`env_face_axes` of the enhanced cube).
@@ -105,9 +109,29 @@ pub(in crate::render) fn slot_of(forward: Vec3) -> usize {
     }
 }
 
+/// Where and with what a bake step draws: a world tick's player car,
+/// drawn sections and game clock (a draw without published ticks: the
+/// draw's own).
+pub(in crate::render) struct BakeAt {
+    /// The point the probes are planned round (the player's car; without
+    /// one, the eye).
+    pub(in crate::render) at: Vec3,
+    /// The sections a probe draws (`visible_sections`).
+    pub(in crate::render) visible: Vec<bool>,
+    /// The game clock the probe's scenery animates by.
+    pub(in crate::render) time: f32,
+}
+
 impl WorldRenderer {
-    /// Light Probes: bake the probes near the player's car (one a frame,
-    /// or a burst on arrival) and publish the field for the car lighting.
+    /// Light Probes: bake the probes near the player's car (one a world
+    /// tick, or a burst on arrival) and publish the field for the car
+    /// lighting.
+    ///
+    /// Each world tick the frame carries is one step, with that tick's car,
+    /// sections and clock (not the drawn, interpolated frame's): at 30 Hz a
+    /// frame steps two ticks, at 200 Hz most frames step none, so the field
+    /// at tick n is the same at every display rate. A draw without
+    /// published ticks (shots, the front end) steps once with its own.
     pub(in crate::render) fn bake_probes(&mut self, gpu: &Gpu, params: &FrameParams) {
         if !params.opts.light_probes {
             return;
@@ -116,26 +140,96 @@ impl WorldRenderer {
         if !self.ensure_probe_baker(gpu) {
             return;
         }
-        // Around the player's car (the first headlight pool; the
-        // probes light the car, `terms_at`), not the eye: a camera flying
-        // away from the car (replays, photo mode, the bench's fountain
-        // orbit) baked new probes every frame. Without a car: the eye.
-        let eye = params.headlight_pools.first().map_or(params.camera.position, |p| p.transform.w_axis.truncate());
-        let device = &gpu.device;
-        let _ = device.poll(wgpu::PollType::Poll);
+        let _ = gpu.device.poll(wgpu::PollType::Poll);
         let mut baker = self.probes.take().unwrap();
-        // A world tick (or a draw without published ticks) to step.
-        let due = match baker.gate.due(crate::render::enh::tick_views::frame().as_deref()) {
-            crate::render::enh::tick_views::Due::Draw => true,
-            crate::render::enh::tick_views::Due::Ticks(v) => !v.is_empty(),
+        let frame = crate::render::enh::tick_views::frame();
+        let at_tick = |v: &crate::render::enh::tick_views::TickView| BakeAt {
+            at: v.car.unwrap_or(v.camera.position),
+            visible: crate::render::native::world::plan::visible_of(v.sections.as_deref()),
+            time: v.time,
         };
+        let mut steps: Vec<BakeAt> = match baker.gate.due(frame.as_deref()) {
+            // Around the player's car (the first headlight pool; the
+            // probes light the car, `terms_at`), not the eye: a camera
+            // flying away from the car (replays, photo mode, the bench's
+            // fountain orbit) baked new probes every frame. Without a
+            // car: the eye.
+            crate::render::enh::tick_views::Due::Draw => vec![BakeAt {
+                at: params.headlight_pools.first().map_or(params.camera.position, |p| p.transform.w_axis.truncate()),
+                visible: crate::render::visible_sections(params),
+                time: params.time,
+            }],
+            crate::render::enh::tick_views::Due::Ticks(views) => views.iter().map(at_tick).collect(),
+        };
+        // A tick steps from the field the ticks left: a frame without a
+        // tick's arrival burst is given up first.
+        if !steps.is_empty() {
+            baker.drop_preview();
+        }
+        for step in &steps {
+            self.bake_step(gpu, &mut baker, params, step);
+        }
+        // A frame without a tick: only an arrival burst, round the car as
+        // the drive holds it now, and kept only until the next tick steps
+        // (which plans its own round the tick's car). Between two ticks the
+        // car and the field are as the newest tick's step left them, so
+        // this finds none; it runs after a change outside the ticks (a
+        // load, a reset), so a drive's first frame has its nearest probes
+        // whether or not a tick came before it, and the field at each tick
+        // is the same whether or not such a frame was drawn.
+        if steps.is_empty()
+            && let Some(live) = frame.as_deref().and_then(|f| f.live.as_ref())
+        {
+            let step = at_tick(live);
+            self.preview_burst(gpu, &mut baker, params, &step);
+            steps.push(step);
+        }
+        publish(Some(baker.field.clone()));
+        if log_on() {
+            let field = baker.field.read().unwrap();
+            let eye = steps.last().map_or(params.camera.position, |s| s.at);
+            let near = field.near(eye, 40.0);
+            log::warn!(
+                "light probes: {} placed, {} baked, eye {eye}, near {:?}",
+                field.positions.len(),
+                field.baked.iter().filter(|b| b.is_some()).count(),
+                near.iter().take(3).map(|(d, i)| (*d, field.baked[*i as usize])).collect::<Vec<_>>()
+            );
+        }
+        self.probes = Some(baker);
+    }
+
+    /// A frame without a tick: an arrival burst round `step.at` if one is
+    /// due and no probe is in flight, the field before it set aside
+    /// ([`ProbeBaker::drop_preview`] puts it back at the next tick).
+    fn preview_burst(&self, gpu: &Gpu, baker: &mut ProbeBaker, params: &FrameParams, step: &BakeAt) {
+        if baker.pending.is_some() {
+            return;
+        }
+        let plan = baker.field.read().unwrap().plan(step.at);
+        if let BakePlan::Burst(near) = plan {
+            if baker.preview.is_none() {
+                let field = baker.field.read().unwrap();
+                baker.preview = Some((field.baked.clone(), field.rebake));
+            }
+            self.burst(gpu, baker, params, step, near);
+        }
+    }
+
+    /// One bake step (a world tick): the last probe's read-back stored,
+    /// then the next probe (or an arrival burst) planned round `step.at` and
+    /// drawn.
+    fn bake_step(&self, gpu: &Gpu, baker: &mut ProbeBaker, params: &FrameParams, step: &BakeAt) {
+        let device = &gpu.device;
         // The last probe's read-back is stored on the next tick, waited for
         // there if the GPU has not finished it: when it lands then depends
         // on the ticks alone, not on how busy the GPU is (a busy GPU stored
         // it a tick or more later, and every probe after it moved too: the
         // cars' light at a tick differed run to run and across rates).
-        // Frames between two ticks leave it pending.
-        if due && let Some((probe, done)) = baker.pending.clone() {
+        // Frames between two ticks step nothing and leave it pending; a
+        // frame that steps two ticks (30 Hz) waits for the first tick's
+        // probe at the second, as a 60 Hz frame does a tick later.
+        if let Some((probe, done)) = baker.pending.clone() {
             // Held as still on the GPU (`read_back_lag`, a test aid: the
             // arrival burst below then meets a read-back in flight).
             let state = if read_back_lag() {
@@ -163,15 +257,14 @@ impl WorldRenderer {
         // again.
         if baker.reversed.is_some_and(|r| r != params.reversed) {
             let bounds = self.direction_switched_bounds();
-            self.release_probes(&mut baker, &bounds);
+            self.release_probes(baker, &bounds);
         }
         baker.reversed = Some(params.reversed);
-        publish(Some(baker.field.clone()));
-        let mut plan = baker.field.read().unwrap().plan(eye);
+        let mut plan = baker.field.read().unwrap().plan(step.at);
         // Arrival while the last single probe's read-back is still on the
         // GPU (a slow or busy GPU): that read-back is waited for here, so
-        // the burst runs in this frame as on a GPU that had finished it,
-        // instead of a frame or more later (the first frame of a drive or a
+        // the burst runs in this step as on a GPU that had finished it,
+        // instead of a tick or more later (the first frame of a drive or a
         // race would light the cars without their nearest probes).
         if matches!(plan, BakePlan::Burst(_))
             && let Some((probe, done)) = baker.pending.clone()
@@ -189,7 +282,7 @@ impl WorldRenderer {
                     baker.discard = false;
                 }
             }
-            plan = baker.field.read().unwrap().plan(eye);
+            plan = baker.field.read().unwrap().plan(step.at);
         }
         match plan {
             // Arrival: every unbaked probe within the burst radius now. Each
@@ -200,50 +293,44 @@ impl WorldRenderer {
             // of the GPU's queue when another program is drawing too). The
             // probes are drawn with the same commands in the same order and
             // stored in the same order, so the field is the same.
-            BakePlan::Burst(near) if baker.pending.is_none() => {
-                let serial = burst_serial();
-                let burst: Vec<(u32, wgpu::Buffer, Arc<MapFlag>)> = near
-                    .into_iter()
-                    .map(|i| {
-                        let readback = ProbeBaker::readback_buffer(device);
-                        let done = self.draw_probe(gpu, &baker, params, i, &readback);
-                        if serial {
-                            // The check aid: each probe waited for before the next.
-                            done.wait(64, || device.poll(wgpu::PollType::wait_indefinitely()).is_ok());
-                        }
-                        (i, readback, done)
-                    })
-                    .collect();
-                for (i, readback, done) in &burst {
-                    if done.wait(64, || device.poll(wgpu::PollType::wait_indefinitely()).is_ok()) != MapState::Ready {
-                        // Give up for this frame.
-                        warn_read_back_failed();
-                        break;
-                    }
-                    baker.store(*i, readback);
-                }
+            BakePlan::Burst(near) if baker.pending.is_none() => self.burst(gpu, baker, params, step, near),
+            // One probe a world tick (a draw without published ticks: one
+            // a draw).
+            BakePlan::One(i) if baker.pending.is_none() => {
                 baker.field.write().unwrap().rebake = false;
-            }
-            // One probe a world tick (a draw without published
-            // ticks: one a draw, as before).
-            BakePlan::One(i) if baker.pending.is_none() && due => {
-                baker.field.write().unwrap().rebake = false;
-                self.bake_one(gpu, &mut baker, params, i)
+                self.bake_one(gpu, baker, params, step, i)
             }
             BakePlan::Nothing => baker.field.write().unwrap().rebake = false,
             _ => {}
         }
-        if log_on() {
-            let field = baker.field.read().unwrap();
-            let near = field.near(eye, 40.0);
-            log::warn!(
-                "light probes: {} placed, {} baked, eye {eye}, near {:?}",
-                field.positions.len(),
-                field.baked.iter().filter(|b| b.is_some()).count(),
-                near.iter().take(3).map(|(d, i)| (*d, field.baked[*i as usize])).collect::<Vec<_>>()
-            );
+    }
+
+    /// An arrival burst: every probe of `near` drawn, read back and stored
+    /// now.
+    fn burst(&self, gpu: &Gpu, baker: &mut ProbeBaker, params: &FrameParams, step: &BakeAt, near: Vec<u32>) {
+        let device = &gpu.device;
+        let serial = burst_serial();
+        let burst: Vec<(u32, wgpu::Buffer, Arc<MapFlag>)> = near
+            .into_iter()
+            .map(|i| {
+                let readback = ProbeBaker::readback_buffer(device);
+                let done = self.draw_probe(gpu, baker, params, step, i, &readback);
+                if serial {
+                    // The check aid: each probe waited for before the next.
+                    done.wait(64, || device.poll(wgpu::PollType::wait_indefinitely()).is_ok());
+                }
+                (i, readback, done)
+            })
+            .collect();
+        for (i, readback, done) in &burst {
+            if done.wait(64, || device.poll(wgpu::PollType::wait_indefinitely()).is_ok()) != MapState::Ready {
+                // Give up for this step.
+                warn_read_back_failed();
+                break;
+            }
+            baker.store(*i, readback);
         }
-        self.probes = Some(baker);
+        baker.field.write().unwrap().rebake = false;
     }
 
     /// The probe field along the region's roads and its baker, made once
@@ -281,6 +368,7 @@ impl WorldRenderer {
             world.placements.iter().map(|p| (p.flags & ob_assets::world::HIDDEN_FLAG != 0, p.transform)).collect();
         let was = self.probe_scene.replace(now);
         let Some(mut baker) = self.probes.take() else { return };
+        baker.drop_preview();
         baker.released = 0;
         match &was {
             Some(was) => {
@@ -392,8 +480,8 @@ impl WorldRenderer {
     }
 
     /// Draw probe `i`'s six faces and start their read-back.
-    pub(super) fn bake_one(&self, gpu: &Gpu, baker: &mut ProbeBaker, params: &FrameParams, i: u32) {
-        let done = self.draw_probe(gpu, baker, params, i, &baker.readback);
+    pub(super) fn bake_one(&self, gpu: &Gpu, baker: &mut ProbeBaker, params: &FrameParams, step: &BakeAt, i: u32) {
+        let done = self.draw_probe(gpu, baker, params, step, i, &baker.readback);
         baker.pending = Some((i, done));
     }
 
@@ -405,11 +493,12 @@ impl WorldRenderer {
         gpu: &Gpu,
         baker: &ProbeBaker,
         params: &FrameParams,
+        step: &BakeAt,
         i: u32,
         readback: &wgpu::Buffer,
     ) -> Arc<MapFlag> {
         let centre = baker.field.read().unwrap().positions[i as usize];
-        let visible = crate::render::visible_sections(params);
+        let visible = &step.visible;
         let main_lod = if params.display.world_lod_b { crate::render::MAIN_LOD_B } else { crate::render::MAIN_LOD };
         let fog = params.fog.unwrap_or(crate::render::NO_FOG);
         let projection = glam::Mat4::perspective_rh(std::f32::consts::FRAC_PI_2, 1.0, 0.5, crate::render::ENV_FAR);
@@ -423,7 +512,7 @@ impl WorldRenderer {
         // The GPU's time timed from here (the submissions before excluded).
         crate::prof::gpu::mark(&mut encoder, crate::prof::gpu::GAP);
         let core = &self.core;
-        let groups = core.kept_groups(&visible, &cube, WorldView::Environment, params.reversed, false, None, main_lod);
+        let groups = core.kept_groups(visible, &cube, WorldView::Environment, params.reversed, false, None, main_lod);
         for (f, (r, d, fwd)) in face_axes().into_iter().enumerate() {
             let rotation =
                 glam::Mat4::from_cols(r.extend(0.0), (-d).extend(0.0), (-fwd).extend(0.0), Vec4::W).transpose();
@@ -434,7 +523,7 @@ impl WorldRenderer {
                 forward: fwd.extend(0.0).to_array(),
                 fog_value: [fog.value[0], fog.value[1], fog.value[2], 0.0],
                 fog_color: [fog.color[0], fog.color[1], fog.color[2], 1.0],
-                clip: [f32::MIN, params.time, 0.0, 0.0],
+                clip: [f32::MIN, step.time, 0.0, 0.0],
                 cull: [crate::render::cull_scale(std::f32::consts::FRAC_PI_2), 0.0, 0.0, 0.0],
                 headlight: [[0.0; 4]; 5],
                 wet: [0.0; 4],
@@ -453,7 +542,7 @@ impl WorldRenderer {
                 fades: None,
             };
             let order = core.group_order(&core.kept_groups(
-                &visible,
+                visible,
                 &cull,
                 WorldView::Environment,
                 params.reversed,
@@ -469,7 +558,7 @@ impl WorldRenderer {
                 &baker.frames[f].1,
                 &core.no_reflection,
                 &order,
-                params.time,
+                step.time,
                 None,
                 WorldView::Environment,
                 (0, 0),
@@ -553,6 +642,17 @@ impl ProbeBaker {
             reversed: None,
             released: 0,
             gate: Default::default(),
+            preview: None,
+        }
+    }
+
+    /// The field as the ticks left it: a frame without a tick's arrival
+    /// burst given up (the next tick plans its own round the tick's car).
+    pub(super) fn drop_preview(&mut self) {
+        if let Some((baked, rebake)) = self.preview.take() {
+            let mut field = self.field.write().unwrap();
+            field.baked = baked;
+            field.rebake = rebake;
         }
     }
 

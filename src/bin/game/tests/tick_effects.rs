@@ -48,13 +48,16 @@ pub(super) fn offscreen_window(game: &mut Game, width: u32, height: u32) {
 /// tick, `ticks` ticks drawn at `hz` (0: uncapped); per tick a frame stepped to,
 /// the effects' digest after that frame.
 fn run(hz: f32, ticks: u64) -> std::collections::BTreeMap<u64, (u64, u64)> {
-    run_with(hz, ticks, 0).into_iter().map(|(t, (w, water, _))| (t, (w, water))).collect()
+    run_with(hz, ticks, 0, true).into_iter().map(|(t, (w, water, _))| (t, (w, water))).collect()
 }
 
 /// As [`run`], with each probe read-back seen pending at its first `busy`
 /// checks (`probes::set_read_back_busy`: a busy GPU); per tick also the
-/// light probes' published field (a digest of its baked cubes).
-fn run_with(hz: f32, ticks: u64, busy: u32) -> std::collections::BTreeMap<u64, (u64, u64, u64)> {
+/// light probes' published field (a digest of its baked cubes). `trails`
+/// off: the Light Trails switch (custom 8) off, so no light-trail frame is
+/// drawn between the ticks of one 30 Hz frame (`render::streak`): that
+/// frame then steps both of its ticks itself.
+fn run_with(hz: f32, ticks: u64, busy: u32, trails: bool) -> std::collections::BTreeMap<u64, (u64, u64, u64)> {
     ob_render::render::probes::set_read_back_busy(busy);
     let mut game = Game::new().unwrap();
     let mut profile = Profile::new("TICK_EFFECTS_TEST");
@@ -63,6 +66,9 @@ fn run_with(hz: f32, ticks: u64, busy: u32) -> std::collections::BTreeMap<u64, (
     for line in ROWS.split(';') {
         let (k, v) = line.split_once(' ').unwrap();
         game.settings.enh.parse(k, v);
+    }
+    if !trails {
+        game.settings.custom[8] = 0;
     }
     game.settings.apply_enhancements();
     game.explore(None).unwrap();
@@ -152,15 +158,61 @@ fn the_probe_field_does_not_depend_on_the_gpus_pace() {
     let ticks = 240;
     // Pending for more frames than a tick spans at either rate.
     for (hz, busy) in [(60.0, 3), (200.0, 8)] {
-        let idle = run_with(hz, ticks, 0);
+        let idle = run_with(hz, ticks, 0, true);
         let fields = idle.values().map(|v| v.2).collect::<std::collections::BTreeSet<_>>().len();
         assert!(fields > 5, "{hz} Hz: the car's drive baked probes one a tick ({fields} distinct fields)");
-        let other = run_with(hz, ticks, busy);
+        let other = run_with(hz, ticks, busy, true);
         assert_eq!(other.len(), idle.len(), "{hz} Hz: the same ticks drawn");
         for (tick, v) in &other {
             assert_eq!(
                 v.2, idle[tick].2,
                 "{hz} Hz, read-backs pending at their first {busy} checks: the probe field differs at tick {tick}"
+            );
+        }
+    }
+}
+
+/// The light probes' field at a tick is a function of the world ticks
+/// alone: each tick bakes round the tick's car (not the drawn frame's
+/// interpolated one) and one probe a tick whatever the display rate (two
+/// in a 30 Hz frame, none in most 200 Hz frames), so the field after each
+/// tick is the 60 Hz one bit for bit at 30, 120 and 200 Hz (before, 200 Hz
+/// planned round the interpolated car and differed from tick 2; 30 Hz baked
+/// one a frame, half as many a tick).
+#[test]
+#[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
+fn the_probe_field_is_the_same_at_every_rate() {
+    testkit::game();
+    super::test_isolation::exclusive();
+    let ticks = 300;
+    // With Light Trails (a 60 Hz frame drawn between the ticks of a 30 Hz
+    // frame) and without (the 30 Hz frame steps both ticks).
+    for trails in [true, false] {
+        let reference = run_with(60.0, ticks, 0, trails);
+        assert!(reference.len() as u64 >= ticks, "60 Hz draws every tick");
+        let fields = reference.values().map(|v| v.2).collect::<std::collections::BTreeSet<_>>().len();
+        assert!(fields > 20, "the drive baked probes one a tick ({fields} distinct fields)");
+        for hz in [30.0, 120.0, 200.0] {
+            let other = run_with(hz, ticks, 0, trails);
+            let mut common = 0;
+            for (tick, v) in &other {
+                if let Some(r) = reference.get(tick) {
+                    assert_eq!(
+                        v.2, r.2,
+                        "{hz} Hz (trails {trails}): the probe field differs from 60 Hz at tick {tick}"
+                    );
+                    common += 1;
+                }
+            }
+            assert!(common as u64 >= ticks / 3, "{hz} Hz: {common} ticks in common");
+            let last = *reference.keys().max().unwrap();
+            assert_eq!(
+                other.get(&last).map(|v| v.2),
+                Some(reference[&last].2),
+                "{hz} Hz: the field after {last} ticks"
+            );
+            eprintln!(
+                "probe field: {hz} Hz (trails {trails}) identical to 60 Hz at {common} ticks ({fields} fields at 60 Hz)"
             );
         }
     }

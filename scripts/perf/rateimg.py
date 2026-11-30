@@ -5,7 +5,9 @@ tick-<n>.png at ticks ≡ 0 mod 6 from the schedule's start) compared against th
 usage: rateimg.py PIXDIFF CLASS REF_DIR HZ=DIR ...
 
 CLASS: orig (Original preset), step (Extreme with Anti-Aliasing 5 and no volumetric fog), hist (Extreme: its volumetric
-fog's history and every other per-tick history) — each AE 0 — or taa (Extreme with TAA: the temporal pass accumulates
+fog's history and every other per-tick history), trail0 (step with Light Trails off: no 60 Hz frame between the ticks
+of a 30 Hz frame, so the tick-stepped effects, the light probes' bakes among them, step both ticks in one frame) —
+each AE 0 — or taa (Extreme with TAA: the temporal pass accumulates
 drawn frames by nature, so the frames differ between rates; bounded: mean |Δ| <= TAA_MEAN/255 per frame, default
 2.5, the worst measured 1.8 at 30 Hz; p99.9 is not measured, pixdiff gives no histogram, so the line reports the max
 channel diff too). Prints one line:

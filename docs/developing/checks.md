@@ -698,12 +698,14 @@ counter); it and `fe` do not read the wall clock.
 **Images**: the racing bench at the numeric rates dumps its α = 0 frames at
 ticks ≡ 0 (mod 6) from the schedule's start (`NFSU2_RATE_DUMP`); `rateimg.py`
 compares them by tick against 60 Hz for `orig` (Original), `step`
-(Extreme with Anti-Aliasing 5 and no volumetric fog) and `hist` (Extreme),
-each AE 0, and `taa` (Extreme with TAA: mean |Δ| ≤ `TAA_MEAN`/255 per frame,
+(Extreme with Anti-Aliasing 5 and no volumetric fog), `hist` (Extreme) and
+`trail0` (`step` with Light Trails off: no 60 Hz frame is drawn between the
+ticks of a 30 Hz frame, so the tick-stepped effects, the light probes' bakes
+among them, step both ticks in one frame), each AE 0, and `taa` (Extreme with TAA: mean |Δ| ≤ `TAA_MEAN`/255 per frame,
 default 2.5; p99.9 is not measured, pixdiff gives no histogram, the max
 channel diff is reported). `images@CLASS fail` in `rate-columns.txt` makes a
 difference (for `taa`: one over its bound) a hard failure of the rate gate;
-all four count. **Audio**: each run's offline mix (`NFSU2_AUDIO_WAV`,
+all five count. **Audio**: each run's offline mix (`NFSU2_AUDIO_WAV`,
 rendered per tick after the tick's sounds: each tick its real-time
 length, 800 frames a RACE tick and 1600 a SCENE tick at 48 kHz, flows and
 benches alike, docs/original/uncapped-fps.md "Audio on ticks"; before: pumped per world update; the bench pumps 800 / 1600 samples per tick in a rate
