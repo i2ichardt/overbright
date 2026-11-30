@@ -33,7 +33,7 @@ Alt no longer changes snapping: **Alt + drag** an arrow copies the selection, as
 
 ## Select street
 
-**Edit ▸ Select street** selects the props along the street the first selected prop stands on, up to the junction at each end (a junction is where the road branches into more than one way on), within 14 m of the road's centre line. Duplicate, Move and Delete then work on the whole street. Where the game's road records give no connections (the free roam overview) the street is the single road piece the prop stands on.
+**Edit ▸ Select street** selects the props along the street the first selected prop stands on, up to the junction at each end (a junction is where the road branches into more than one way on), within 14 m of the road's centre line. Duplicate, Move and Delete then work on the whole street. What is read from the game's road data and what is guessed: the connections between road pieces and the end each one enters are read from the road records (the same ones the game's route search follows), and were checked against the real Bayview roads (five streets between junctions, a dead-end road and a loop). That a junction is a place where more than one way meets, and that a prop within 14 m of the street belongs to it, are our own reading. Where the game's road records give no connections (the free roam overview) the street is the single road piece the prop stands on.
 
 ## Typed values
 

@@ -2,6 +2,14 @@
 //! both ends, as one selection (then Duplicate, Move or Delete work on the whole street at once). A street is the
 //! road segment nearest the prop plus the segments that follow it while the road does not branch: at a junction
 //! (an end with more than one way on) the street stops, and so does a copy made from it.
+//!
+//! Traced from the data: a segment's connections at each end, and the direction byte of a connection naming the
+//! end of the next segment that is entered (0 the first node's end, 1 the last's; `formats::roads`, the game's
+//! 0x5D53E0 search), so a street walks on out of the other end. Checked on the real Bayview roads (the test
+//! `real_roads`: five streets between junctions on track 4044, a dead-end road on 4101, a loop on 4004): each
+//! connection inside a street joins the end the byte names, nearer than the other end.
+//! Inferred: that a junction is a place where an end, or the end entered, has more than one connection; that
+//! "street" means the segments joined by single connections; and the 14 m reach of the props selected along it.
 
 use glam::Vec2;
 use std::collections::HashSet;
@@ -172,5 +180,96 @@ mod tests {
         select_street(&mut s);
         assert!(s.selection.is_empty());
         assert_eq!(s.status, crate::studio::words::NO_STREET_HERE);
+    }
+}
+
+/// The real roads (game files present; skipped without).
+#[cfg(test)]
+mod real_roads {
+    use super::chain;
+    use crate::formats::roads::RoadNet;
+    use crate::tools::map::assets::{GameAssets, MapAssets};
+    use glam::Vec2;
+
+    /// The point at end `e` (0: first node, 1: last) of segment `k`.
+    fn end_at(net: &RoadNet, k: usize, e: usize) -> Vec2 {
+        let s = &net.segments[k];
+        net.nodes[if e == 0 { s.first } else { s.end - 1 }].0
+    }
+
+    /// What the data itself says about a street, independent of how `chain` walks it: every connection that stays
+    /// inside the street joins two points that are near each other on the map, nearer than the other end of the next segment (the direction byte names the end entered), and
+    /// every connection that leaves it is at a junction (more than one way on at this end or at the entered one); a dead end has no connection.
+    fn assert_street(net: &RoadNet, street: &[usize], what: &str) {
+        for &k in street {
+            for e in 0..2 {
+                let exits = &net.segments[k].exits[e];
+                for &(n, d) in exits {
+                    if street.contains(&n) {
+                        let (named, other) = (usize::from(d != 0), usize::from(d == 0));
+                        let (gap, wrong) = (
+                            end_at(net, k, e).distance(end_at(net, n, named)),
+                            end_at(net, k, e).distance(end_at(net, n, other)),
+                        );
+                        assert!(gap < 12.0 && gap < wrong, "{what}: segment {k} end {e} meets {n} direction {d}: {gap} m, the other end {wrong} m");
+                    }
+                }
+                for &(n, d) in exits.iter().filter(|x| !street.contains(&x.0)) {
+                    let meets = net.segments[n].exits[usize::from(d != 0)].len();
+                    assert!(exits.len() > 1 || meets > 1, "{what}: segment {k} end {e} leaves a plain join to {n}");
+                }
+            }
+        }
+    }
+
+    fn sorted(mut v: Vec<usize>) -> Vec<usize> {
+        v.sort();
+        v
+    }
+
+    /// Select street on Bayview's real road networks (L4RA; the segment ids are the network's own, found by
+    /// listing each network's chains): five streets between junctions, a dead end and a loop.
+    #[test]
+    #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
+    fn streets_stop_at_the_real_junctions() {
+        let a = GameAssets::new(crate::testkit::game_root());
+        let net = a.road_net(4044).expect("track 4044's roads");
+        // (a segment on the street, the street's segments): each runs from a junction to the next one.
+        let streets: [(usize, std::ops::RangeInclusive<usize>); 5] =
+            [(27, 23..=31), (46, 44..=48), (37, 36..=38), (85, 84..=86), (110, 109..=111)];
+        for (on, all) in streets {
+            let want: Vec<usize> = all.collect();
+            for &k in &want {
+                assert_eq!(sorted(chain(&net, k)), want, "street through {on}, started from {k}");
+            }
+            assert_eq!(sorted(chain(&net, on)), want);
+            assert_street(&net, &want, &format!("street {want:?}"));
+            // Both ends are junctions: the next segment out is entered where more than one way meets.
+            let (first, last) = (*want.first().unwrap(), *want.last().unwrap());
+            let junction = |k: usize| net.segments[k].exits.iter().any(|e| e.len() > 1)
+                || net.segments[k].exits.iter().flatten().any(|&(n, d)| {
+                    !want.contains(&n) && net.segments[n].exits[usize::from(d != 0)].len() > 1
+                });
+            assert!(junction(first) && junction(last), "{want:?} does not end at junctions");
+        }
+        // A loop: track 4004's circuit has no junction at all and closes on itself (the walk ends on the segment it began with).
+        let net = a.road_net(4004).expect("track 4004's roads");
+        let ring = sorted(chain(&net, 0));
+        assert!(ring.len() > 20, "{}", ring.len());
+        assert!(ring.iter().all(|&k| net.segments[k].exits.iter().all(|e| e.len() == 1)));
+        assert!(ring.iter().all(|&k| net.segments[k].exits.iter().flatten().all(|x| ring.contains(&x.0))), "closed");
+        assert_street(&net, &ring, "the loop");
+        for &k in ring.iter().step_by(5) {
+            assert_eq!(sorted(chain(&net, k)), ring);
+        }
+        // A dead end: track 4101's road starts at segment 0, whose first end has no way on; the street runs on to
+        // the other dead end.
+        let net = a.road_net(4101).expect("track 4101's roads");
+        assert!(net.segments[0].exits[0].is_empty());
+        let road = sorted(chain(&net, 0));
+        assert!(road.len() > 10 && road.contains(&0));
+        let dead: Vec<usize> = road.iter().copied().filter(|&k| net.segments[k].exits.iter().any(Vec::is_empty)).collect();
+        assert_eq!(dead.len(), 2, "two dead ends: {dead:?}");
+        assert_street(&net, &road, "the dead-end road");
     }
 }
