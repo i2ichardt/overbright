@@ -63,7 +63,7 @@ rate"); older real-time runs on wined3d at an unknown frame rate are indicative 
 | Address | Name | What it does | Ours | Status | Evidence | Risk |
 |---|---|---|---|---|---|---|
 | 0x42CDC0, 0x413590, 0x5E2E50 | — | road node search: race records by mask, coordinate range first | `ai/route/walk.rs:find`, `restart` | **SIMPLIFIED** | traced; the old-node direction blend is not used and the walk's start passes no race coordinate (the record decides in a race) | low |
-| 0x422220, 0x41EC20, 0x418C50, 0x418DA0, 0x41A180 | AIRoute_Walk, … | the racer's walk: points, 8 m fill points, Hermite bend of the lane offsets | `ai/route/walk.rs` | **PORTED** | traced; read under Wine (record 476 and 655 fill points) | low |
+| 0x422220, 0x41EC20, 0x418C50, 0x418DA0, 0x41A180 | AIRoute_Walk, … | the racer's walk: points, 8 m fill points, Hermite bend of the lane offsets | `ai/route/walk.rs`, `ai/route/path.rs:smooth` | **PORTED** | traced; read under Wine (record 476 and 655 fill points); the list's first run starts on the point's way back (vt+0x20), the Street X grid's driver paths equal the original's to 0.002 m (racer-traffic-217.md, round 4) | low |
 | 0x41EE20, 0x418A50, 0x40B0B0 | AIWalk_AddTurn | corner apex at a bit-26 junction: the list cut at the corner and filled every 3 m, the apex 3.54 m inside the edge, the target walked on to 3 m past it | `ai/route/turns.rs:add_turn` | **PORTED** | traced (disassembled end to end); observed under Wine, Quick Race 4014 forward: the rivals' turn record at 423 / 33 → 435 / 22 has the apex (−338.73, −315.53), inside right, the point before at +0x58 8.0 and the target at 1.5 in both games (test `the_4014_turn_matches_the_original`); with five turns registered 0x41A090 runs, a diagnostic walk whose results are discarded (traced; its no-store result observed in a live snapshot, docs/notes/outrun/follow-ups.md), so nothing is ported | low |
 | 0x422780, 0x41F8E0, 0x419000 | AIWalk_TurnSpeedLimits, AIWalk_TurnCornerPoints, AIWalk_BendTurnLanes | on every list update after the smoothing: the corner points at s_t ∓ 37.5 / ∓ 75, the racing line bent through them and the apex on four Hermite spans, the speed from the circle K1 – apex – K3, traffic lanes 6 m/s at the turn | `ai/route/turns.rs:turns`, `turn_lines` | **PORTED** | traced; observed: knots, spans and the bent line (+0x04 of the point before 10.88 natively, 10.87 here) match the original's turn record. Rivals taking the 4014 turn pass the apex at p50 1.9 m [0.5–7.0] (9 passes) against the original's 2.3 m [1.2–3.5] (4 passes, wined3d real time, indicative), 9.4 m [3.2–9.8] before | low |
 | 0x40A8C0, 0x411DD0 | — | lane speed bytes per point; speed at s | `ai/route/lane_speeds.rs`, `ai/route/query.rs` | **PORTED** | traced | low |
@@ -81,7 +81,7 @@ rate"); older real-time runs on wined3d at an unknown frame rate are indicative 
 | Address | Name | What it does | Ours | Status | Evidence | Risk |
 |---|---|---|---|---|---|---|
 | 0x425AB0 | CarDriver_Ctor | driver, throttle cap +0x22C by difficulty for class 2 | `ai/driver/mod.rs` | **PORTED** | traced (0x425B44–0x425B67) | low |
-| 0x421030 | AIDriver_Update | mode by mover, look-ahead, steering, pedals, countdown, nitrous hold | `ai/driver/car.rs` | **PORTED** | traced; observed frame 0 and 1 at the green match | low |
+| 0x421030 | AIDriver_Update | mode by mover, look-ahead, steering, pedals, countdown, nitrous hold | `ai/driver/car.rs` | **PORTED** | traced; observed frame 0 and 1 at the green match; the heading it reads is the car's 16-bit +0x40C (0x43C570 of the forward axis on full physics: e1 0x4054D0, the slip angle 0x59FA20 → 0x591DA0, the aim 0x403AF0), observed on the Street X grid, the rivals' gas then agrees through 12 s (racer-traffic-217.md, round 4) | low |
 | 0x409B50, 0x409DA0, 0x579F30, 0x576980 | — (adaptive PID, running mean) | steering and speed PIDs | `ai/driver/pid.rs` | **PORTED** | traced | low |
 | 0x41D8D0, 0x4183F0, 0x576BC0 | AIDriver_SpeedControl, — | speed control and its trackers | `ai/driver/car.rs` | **PORTED** | traced | low |
 | 0x43E6D0 | — (angles) | arcsine table angles | `ai/driver/math.rs:angle16` | **PORTED** | traced | low |
@@ -173,8 +173,8 @@ Ranked by what a player notices. Each fix is checked with the parity harness fro
 ([parity-harness.md](../../developing/parity-harness.md), statistics with `aistats`) or by memory reads
 of the original under Wine (controllers found by vtable 0x785370; action +0x6F8 → +0x200 / +0x204 /
 +0x218; lane record +0x54 +0x30C). All belong to #141, which is open. The latest racer measurements against the original are in
-[racer-traffic-217.md](../../notes/parity/racer-traffic-217.md) (Street X car contacts 8.5 against the original's 8.5
-in its latest boots).
+[racer-traffic-217.md](../../notes/parity/racer-traffic-217.md) (Street X wall contacts 12.5 against
+the original's 12.5 in ten new boots, 12.0 over 30, car contacts 6.5 against 6.0; the launch frame for frame through 12 s).
 
 | # | Gap | Rows | What a player sees | How to verify |
 |---|---|---|---|---|

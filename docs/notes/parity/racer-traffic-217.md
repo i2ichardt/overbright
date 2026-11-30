@@ -35,6 +35,14 @@ target speed's difference was the harness's unequal skill rows plus a real one, 
 the original takes the route speed without the jitter and the row's +0x540 ("The target speed").
 The traffic's look-ahead (0x402CC0) reads 0x591FD0's outputs as literally as the pinned
 steering; observed per call under Wine and ported ("The traffic look-ahead").
+The creep after the green was traced to two more differences and fixed: the racers' route
+smoothing started the list's first Hermite run on the travel direction where the original takes
+the way back (the grid's line up to 0.107 m off), and the driver read the forward axis' fine angle
+where the original reads the car's 16-bit heading, a coarse table arctangent (the launch's slip
+test then cut the gas frames early). The rivals now launch frame for frame through 12 s. The wall
+contacts are native: 12.5 a race against the original's 12.5 in ten new boots (12.0 over 30), the
+earlier 13.5 against 8.5 the original's spread between samples ("The creep after the green and the
+walls").
 
 ## Method
 
@@ -393,15 +401,67 @@ frame through the green), as noted earlier (**inferred**). The countdown change 
 these tables (they are byte for byte the same with and without the racers' green release on
 the light): the harness's races take the countdown without a start scene, which is unchanged.
 
+## The creep after the green and the walls (traced, fixed, measured)
+
+A start-scene boot of `streetx_qr_scene` (DXVK, fixed 1/60 s lockstep, the scene handed over) and a
+green-arm boot of `streetx_qr`, both games, frame by frame (`streetx_qr-scene-round4.txt`; the scene
+boot started at load 23.5 and ended at 28, which a lockstep record does not depend on):
+
+* **The line beside the grid (traced, fixed).** The rivals' driver paths at the green were 0.025–0.107 m
+  off the original's on the first three points, the same per walk point for every car, 0 from the third
+  on: the shape of a Hermite run with another start tangent. 0x41A180 takes the start tangent of a run
+  that begins at the list's first point from the point's vt+0x20 (0x41A4DF; lanes 0x41A567), the way
+  back against its travel (forward 0x40D090 → 0x401AA0: the previous control point's direction
+  reversed; backward 0x40D2C0, its own), the end's from vt+0x1C (0x41A6D4), the travel direction. The
+  racers' `RacerRoute::smooth` took the travel direction at both ends; the traffic walk's port already
+  had it right. Fixed: the points agree to 0.002 m.
+* **The heading the driver reads (traced, observed, fixed).** With equal paths, look-ahead points (to
+  0.1 mm), places and forward axes, the rivals still steered 5–10 angle units off at the green (8.4045°
+  against 8.3771° for the FOCUS). The steering's heading error (0x4054D0) does not take the forward
+  axis' angle but the car's 16-bit heading +0x40C, which the full-physics mover's export writes every
+  frame as the table arctangent 0x43C570 of the forward axis (0x5A562F..0x5A5645): 32-unit steps, a
+  component ratio under 1/256 reading 0. Read under Wine: 32768 / 32544 / 32736 where the fine angle
+  is 32800 / 32559 / 32720, each off by the steering's difference. The same field feeds the body slip
+  angle (0x59FA20 → 0x591DA0, the velocity through 0x43C570 too) and the aim without a path (0x403AF0).
+  That slip angle is the launch's traction test (0x410040: in the first 4 s the slip cap applies only
+  past 5°): the clone's FOCUS passed 5° three frames early, its gas was cut from frame 468 instead of
+  471 and came back 9 frames late (1.8 against 2.6 m/s at frame 486), the "wheel creep". Fixed
+  (`driver::heading16`, `slip_angle`, `drift::slip16`, the aim): the three rivals' gas agrees through
+  the 12 s record, their places within 0.2 m at 10 s (before 1.0 m), and the wheels stay straight in
+  the countdown as the original's (the fine-angle aim along a coarse heading steered 0.06° there). The
+  first difference left is one rival 12 s in, whose forward axis the harness hands over to six digits:
+  its heading's 1/256 step falls one frame apart (frame 464).
+* **The walls (measured, native).** Ten new boots of the original (each started below load 25, all frame
+  guards valid) and this game's 16 seeds before and after (`racerstats-round4.txt`):
+
+| per race (to 200 s) | before (16) | after (16) | original, these 10 | original, 30 boots |
+|---|---|---|---|---|
+| wall contact episodes | 14.5 [4–21] | **12.5 [5–24]** | **12.5 [7–24]** | 12.0 [4–25] |
+| … first 60 s | 4.0 [1–9] | 4.5 [1–9] | 6.0 [3–8] | |
+| car contact episodes | 7.0 [0–16] | 6.5 [3–17] | 8.0 [1–14] | 6.0 [1–14] |
+| car contact seconds | 11.6 [0.0–19.9] | 9.5 [3.6–17.3] | 10.2 [1.5–19.2] | |
+| AvoidAvoidable per rival-minute | 2.29 [0.81–4.88] | 1.98 [0.30–3.25] | 1.57 [0.30–2.74] | |
+| lap time, median | 24.2 s | 24.0 s | 23.8 s | |
+
+  The original's three rounds of ten boots gave 12.5, 8.5 and 12.5 wall contacts: the 13.5 against 8.5
+  of the last round was the original's spread between samples. Against all 30 boots this game's wall
+  contacts are not told apart (Mann-Whitney P(ours > original) = 0.56, p = 0.50; before the fixes 0.58,
+  p = 0.36), nor its car contacts (0.63, p = 0.15; before 0.68, p = 0.05). The wall contacts are
+  recorded **native**. The launch speeds of these tables now agree as well (ours 5.8 / 9.3 / 14.0 m/s at
+  1 / 2 / 3 s, the original's 5.4 / 10.6 / 14.8 in these boots, 6.7 / 13.5 / 16.3 in the last round's:
+  the gap noted there as a time base was mostly the original's spread). The drag with traffic's rival
+  table moves by one contact in 16 seeds (`racerstats-round4.txt`).
+
 ## What is open
 
-* The launch now agrees through the green; the first difference left is the rivals' wheel
-  creep about 1 s after it ("The launch: traced").
-* Street X over a whole race: car contacts 8.5 against the original's 8.5 in this round's boots
-  (3 [2–7] in the earlier 10 boots, 8.5 [2–12] in these 10); the original's own spread between
-  samples is as wide as the difference, so the contact count is not chased further as a parity
-  measure; wall contacts 13.5 against 8.5 ("Measured again (the launch)").
-* The Quick Race circuit's rival–traffic touches: 4.9 against the original's 2.9 (#252).
+* The full-physics heading is ported; the other movers' writers of +0x40C (the MeloMvr 0x5A2D43, the
+  TrafficMover 0x408B24, the NIS mover 0x5F88EC) are not compared and keep the forward axis' fine angle.
+  The physics' own reader of 0x591DA0 (the wheel hop's calm test, `drive::force`) still takes the fine
+  angles.
+* 0x43C390's sine and cosine (the aim along +0x40C) are taken exactly, not ported; the angle read back
+  agrees on the grid.
+* The Quick Race circuit's rival–traffic touches belong to #304 (racers touching same-way traffic,
+  [traffic-stops-304.md](traffic-stops-304.md)); the 4.9 against 2.9 in the tables above is from before its fixes.
 * The drag lane path (`RacerRoute::lane_path`) still takes the points past the car's distance;
   whether 0x41D530's start rule reaches it there is not traced (the drag numbers are unchanged
   by this fix and match the original's).
@@ -423,6 +483,7 @@ the light): the harness's races take the countdown without a start scene, which 
 * `lookaheadlog.py` / `lookaheadlog.s`: the original's 0x402CC0 calls logged in the game
   (`PARITY_LOOKAHEAD_LOG=1`, OUT/native-lookahead.tsv: the car, its frame, the object, the box
   halves, 0x591FD0's outputs, distance and time).
+* `racerstats-round4.txt` (this round's tables and the rank tests), `streetx_qr-scene-round4.txt`.
 * Parity fields `ai_row` (the skill row; `parity.py` hands the original's to the clone in a
   Quick Race) and `eng_cu` (engine +0x90); the clone side of `ai_jit` and of `ai_ent0_s` (its
   route distance); the scenario `streetx_qr_cd`.

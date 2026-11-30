@@ -572,6 +572,29 @@ or `scope: all (Cargo.lock (manifest, lock file or build script))`. A gate with 
 base or the candidate for the parity. `selfcheck.sh scope` has the cases (Studio only, a bottom crate, the safety triggers,
 the env switch).
 
+**What the scope saves (measured 2026-11-28).** One Studio-only change (a comment line in an `ob-studio` source
+file, committed on a scratch branch) gated four times on this machine against the same base, `gate.sh OUT BASE
+extreme` with `CHECKS=fast` through the shared gate queue, twice with its own scope (`ob-studio, ob-studio-gui
+(affected)`) and twice with `CHECKS_SCOPE=all`, alternating. Wall time from the slot to the `GATE:` line; bytes the
+gate wrote are its process tree's `write_bytes` (`/proc/PID/io` of the shell that reaped it: what reached the
+block layer, RAM folders not counted); the disk delta is `/proc/diskstats` for the whole disk over the same time,
+other units' builds and runs included, so it is an upper bound only.
+
+| run | scope | wall | checks | build | tests (binaries) | the gate wrote | read | whole disk | load (median / max) |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | affected | 148 s | 147 s | 73 s | 736 (24), 46 s | 0.38 GB | 0.03 GB | 5.3 GB | 21 / 24 |
+| 1 | all | 1449 s | 614 s | 1 s | 3442 (104), 538 s | 9.77 GB | 2.34 GB | 38.0 GB | 18 / 28 |
+| 2 | affected | 29 s | 28 s | 0 s | 736 (24), 18 s | 0.15 GB | 0.24 GB | 0.7 GB | 18 / 18 |
+| 2 | all | 1207 s | 551 s | 1 s | 3442 (104), 497 s | 9.77 GB | 1.24 GB | 29.4 GB | 8 / 15 |
+
+So a Studio-only gate takes 0.5–2.5 minutes instead of 20–24 and writes 0.15–0.4 GB instead of 9.8 GB: about 10–40×
+less time and 25–65× fewer bytes. The full run's extra time is the game's tests (about 9 minutes), the selftest,
+prepare, the fast shots, the flows and the playthrough (about 1.3 minutes together), then the parity (about 10–14
+minutes: the candidate's two release builds, the shots and dumps of both binaries and the rate gate); its writes
+are mostly those builds and the parity's dumps. Both full runs found the base binary in the base cache (0 s); a run
+without that hit adds about 4.5 minutes for the base build (the same change's first full run, stopped for a release
+gate, missed the cache: 260 s). The first affected run built the Studio crates (73 s); the second found them built.
+
 ## Self-test of the gates (`selfcheck.sh`)
 
 `scripts/checks/selfcheck.sh OUTDIR [case]` (part of `checks.sh full`, or

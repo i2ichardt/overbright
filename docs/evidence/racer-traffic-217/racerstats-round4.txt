@@ -1,0 +1,76 @@
+# Street X (4602), 200 s: the original (10 new boots, fixed 1/60 s, DXVK, every frame guard valid; started at loads 1.6-20.7), this game before (master e5b0e78b) and after (this branch), 16 seeds each
+== original: 10 runs
+  car contacts per run: median 8.0 range 1-14  [1, 2, 2, 6, 6, 10, 10, 10, 10, 14]
+  wall contacts per run: median 12.5 range 7-24  [7, 9, 11, 12, 12, 13, 13, 17, 19, 24]
+  car contact seconds per run: median 10.2 range 1.5-19.2
+  avoid episodes per rival-minute: median 1.57 range 0.30-2.74
+  lap time: median 23.8 s (n 212), p25 23.1, p75 24.5
+  speed at 1 s: median 5.4 m/s range 4.0-7.6
+  speed at 2 s: median 10.6 m/s range 7.1-14.0
+  speed at 3 s: median 14.8 m/s range 11.1-17.0
+== before: 16 runs
+  car contacts per run: median 7.0 range 0-16  [0, 3, 4, 4, 6, 6, 6, 7, 7, 11, 12, 12, 15, 16, 16, 16]
+  wall contacts per run: median 14.5 range 4-21  [4, 8, 9, 10, 11, 12, 12, 14, 15, 15, 15, 16, 17, 18, 18, 21]
+  car contact seconds per run: median 11.6 range 0.0-19.9
+  avoid episodes per rival-minute: median 2.29 range 0.81-4.88
+  lap time: median 24.2 s (n 336), p25 23.5, p75 24.9
+  speed at 1 s: median 5.8 m/s range 4.5-7.4
+  speed at 2 s: median 9.0 m/s range 8.2-11.8
+  speed at 3 s: median 13.5 m/s range 12.1-16.2
+== after: 16 runs
+  car contacts per run: median 6.5 range 3-17  [3, 3, 3, 4, 4, 5, 5, 6, 7, 9, 9, 11, 11, 12, 13, 17]
+  wall contacts per run: median 12.5 range 5-24  [5, 6, 8, 10, 11, 12, 12, 12, 13, 14, 14, 14, 15, 17, 21, 24]
+  car contact seconds per run: median 9.5 range 3.6-17.3
+  avoid episodes per rival-minute: median 1.98 range 0.30-3.25
+  lap time: median 24.0 s (n 337), p25 23.5, p75 24.6
+  speed at 1 s: median 5.8 m/s range 4.5-7.4
+  speed at 2 s: median 9.3 m/s range 8.2-11.8
+  speed at 3 s: median 14.0 m/s range 12.1-16.2
+
+# the first 60 s
+== original: 10 runs
+  car contacts per run: median 3.5 range 1-14  [1, 2, 2, 2, 3, 4, 6, 7, 9, 14]
+  wall contacts per run: median 6.0 range 3-8  [3, 4, 4, 5, 5, 7, 7, 7, 7, 8]
+== before: 16 runs
+  car contacts per run: median 5.0 range 0-14  [0, 2, 2, 4, 4, 5, 5, 5, 5, 6, 7, 10, 11, 12, 12, 14]
+  wall contacts per run: median 4.0 range 1-9  [1, 2, 3, 4, 4, 4, 4, 4, 4, 4, 5, 6, 6, 6, 6, 9]
+== after: 16 runs
+  car contacts per run: median 4.5 range 2-13  [2, 2, 3, 3, 4, 4, 4, 4, 5, 6, 6, 8, 8, 9, 9, 13]
+  wall contacts per run: median 4.5 range 1-9  [1, 2, 2, 3, 3, 3, 4, 4, 5, 6, 6, 7, 7, 7, 7, 9]
+
+# drag with traffic (4201), 50 s, this game before / after, 16 seeds
+== before: 16 runs
+  car contacts per run: median 0.0 range 0-2  [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2]
+  wall contacts per run: median 0.0 range 0-2  [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2]
+  car contact seconds per run: median 0.0 range 0.0-2.2
+  avoid episodes per rival-minute: median 2.35 range 0.00-6.20
+  speed at 1 s: median 5.4 m/s range 4.5-7.2
+  speed at 2 s: median 10.7 m/s range 8.2-13.0
+  speed at 3 s: median 15.1 m/s range 12.5-17.5
+== after: 16 runs
+  car contacts per run: median 0.0 range 0-2  [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2]
+  wall contacts per run: median 0.0 range 0-1  [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]
+  car contact seconds per run: median 0.0 range 0.0-0.9
+  avoid episodes per rival-minute: median 2.13 range 0.51-6.20
+  speed at 1 s: median 5.4 m/s range 4.5-7.2
+  speed at 2 s: median 10.8 m/s range 8.1-13.0
+  speed at 3 s: median 15.1 m/s range 12.0-17.4
+
+# Mann-Whitney U, Street X 200 s per race; original rounds: 1 = racerstats-after.txt, 2 = racerstats-launch.txt, 3 = racerstats-round4.txt
+walls: original 30 boots median 12.0 range 4 - 25
+walls, this game after (16) vs original 30: P(ours>orig)=0.56 z=0.67 p=0.50 (normal approx., ties corrected)
+walls, this game before (16) vs original 30: P(ours>orig)=0.58 z=0.92 p=0.36 (normal approx., ties corrected)
+walls, after vs round 3 alone: P(ours>orig)=0.48 z=-0.13 p=0.89 (normal approx., ties corrected)
+car contacts: original 30 median 6.0
+car contacts, after vs original 30: P(ours>orig)=0.63 z=1.44 p=0.15 (normal approx., ties corrected)
+car contacts, before vs original 30: P(ours>orig)=0.68 z=1.97 p=0.05 (normal approx., ties corrected)
+# original boot: # fps 60.6 rate 0.984 wall_fps 59.6 renderer dxvk load 10.9 fixed 60 valid 1
+# original boot: # fps 60.0 rate 0.982 wall_fps 58.9 renderer dxvk load 20.7 fixed 60 valid 1
+# original boot: # fps 60.0 rate 0.997 wall_fps 59.8 renderer dxvk load 13.2 fixed 60 valid 1
+# original boot: # fps 60.0 rate 1.0 wall_fps 60.0 renderer dxvk load 9.7 fixed 60 valid 1
+# original boot: # fps 61.2 rate 0.98 wall_fps 60.0 renderer dxvk load 9.4 fixed 60 valid 1
+# original boot: # fps 60.0 rate 0.989 wall_fps 59.3 renderer dxvk load 4.9 fixed 60 valid 1
+# original boot: # fps 60.0 rate 1.0 wall_fps 60.0 renderer dxvk load 2.9 fixed 60 valid 1
+# original boot: # fps 60.0 rate 0.998 wall_fps 59.9 renderer dxvk load 5.1 fixed 60 valid 1
+# original boot: # fps 60.0 rate 1.0 wall_fps 60.0 renderer dxvk load 1.6 fixed 60 valid 1
+# original boot: # fps 60.3 rate 0.993 wall_fps 59.9 renderer dxvk load 2.6 fixed 60 valid 1
