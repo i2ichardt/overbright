@@ -276,7 +276,13 @@ shows a busy line and greys the actions meanwhile; the page takes no input while
   pressed again), and a pad that reports more than three buttons held at
   once is not read correctly (a wired Switch Pro Controller on Windows
   without its driver): its input is ignored until they are let go, and the
-  log says so (`launcher::pad_filter`).
+  log says so (`launcher::pad_filter`). On Windows XInput's slots are
+  read beside gilrs, through the game's own slot reader
+  (`ob_sim::pad::xinput::SlotReader`): Xbox pads and Steam Input's virtual
+  pads (which may send nothing through Windows.Gaming.Input) drive the menus
+  through XInput, through the same filter, and the gilrs copy of such a pad
+  is left out; the log names the path (`gamepad: … read through XInput
+  slot N (Steam virtual pad)`).
 - Scale: unit u = min(w/960, h/720), at least 0.75 × the display scale
   (body text ≥ 14 px at 100 %); content at most 1100 u wide, centred; a
   screen that does not fit is rebuilt smaller down to that floor, then the

@@ -313,6 +313,12 @@ pub mod device {
         coop: bool,
     }
 
+    // SAFETY: DirectInput 8's objects are not tied to the thread or COM
+    // apartment that made them (DirectInput8Create is no COM activation);
+    // the device is opened on the force-feedback lookup's thread and from
+    // then on used by the game's thread alone, never by two at once.
+    unsafe impl Send for Device {}
+
     impl std::fmt::Debug for Device {
         fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
             f.debug_struct("dinput::Device").field("plan", &self.plan).field("coop", &self.coop).finish()

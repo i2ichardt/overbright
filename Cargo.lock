@@ -2044,6 +2044,7 @@ dependencies = [
  "ob-menus",
  "ob-render",
  "ob-settings",
+ "ob-sim",
  "ob-testkit",
  "rfd",
  "rustls",

@@ -2476,7 +2476,10 @@ the maintainer's probe `pad_probe` lists what the game sees.
   (0B43:0003, 0x8005B0) lX, lY, lZ, lRz all at 10000 read as 0. The two
   states are copied to 0x870760 +0. Clone deviation (hot-plug support):
   gilrs's Connected / Disconnected attach and detach at once (hot-plug),
-  and an attached pad gets the profile's block for its GUID.
+  and an attached pad gets the profile's block for its GUID. gilrs and
+  the force-feedback device lookup run off the game's thread (clone; the
+  original enumerates at start, 0x5CD200); the frame never waits for
+  either (docs/playing/controller-support.md, **How it works**).
 * **The record** (0x874C40, 0x370 bytes; keyboard 0x5C1090 type 0x13): +8 a
   64-bit action mask, active low; +0x10..+0x13 the analog bytes (throttle,
   brake, steering, combined); +0x18 / +0x98 / +0x118 / +0x198 four tables of

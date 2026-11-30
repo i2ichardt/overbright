@@ -55,3 +55,30 @@ fn pad_engage_skips_the_race_start_scene() {
     let (skipped, cut) = frame_after(true);
     assert!(skipped >= cut - 0.01, "d-pad up (Engage) skips to the cut: {skipped} of {cut}");
 }
+
+/// A controller map saved under the pad's earlier GUID (an Xbox-class pad
+/// read through Windows.Gaming.Input before, now through XInput) applies to
+/// the pad and is kept under its new GUID.
+#[test]
+#[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
+fn a_pad_map_saved_under_the_old_guid_carries_over() {
+    let mut game = pad_game();
+    let new_guid = game.platform.pads.devices[0].guid;
+    let old = [9u8; 16];
+    let map = game.platform.pads.devices[0].map.clone();
+    // Pause on a button it is not on by default.
+    let custom = (0..11)
+        .map(|b| {
+            let mut c = map.clone();
+            c.begin_capture(ob_sim::pad::act::PAUSE, 0);
+            c.bind_button(b);
+            c
+        })
+        .find(|c| c.to_block(&new_guid) != map.to_block(&new_guid))
+        .expect("a custom binding");
+    game.settings.pad_blocks = vec![custom.to_block(&old)];
+    game.platform.pads.devices[0].legacy_guid = Some(old);
+    game.apply_pad_maps();
+    assert_eq!(game.platform.pads.devices[0].map.to_block(&new_guid), custom.to_block(&new_guid));
+    assert_eq!(game.settings.pad_blocks, vec![custom.to_block(&new_guid)]);
+}

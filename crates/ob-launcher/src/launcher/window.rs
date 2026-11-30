@@ -36,6 +36,9 @@ struct Run<'e> {
     mods: ModifiersState,
     mouse: (f32, f32),
     pad: Option<gilrs::Gilrs>,
+    /// XInput's slots (Windows; `ob_sim::pad::xinput`): Xbox pads and
+    /// Steam Input's virtual pads, which may send nothing through gilrs.
+    xinput: Option<ob_sim::pad::xinput::SlotReader>,
     /// The pads' events as keys (settling after a connect, a pad read
     /// wrongly ignored, the held direction's repeat).
     nav: super::pad_filter::PadNav,
@@ -929,8 +932,15 @@ impl Run<'_> {
     }
 
     fn poll_pad(&mut self) {
-        let Some(g) = &mut self.pad else { return };
-        let name = g.gamepads().find(|(_, p)| p.is_connected()).map(|(_, p)| p.name().to_string());
+        if self.pad.is_none() && self.xinput.is_none() {
+            return;
+        }
+        let xi_name = self.xinput.as_ref().and_then(|x| x.pads().next()).map(|s| s.info.name.clone());
+        let name = self
+            .pad
+            .as_ref()
+            .and_then(|g| g.gamepads().find(|(_, p)| p.is_connected()).map(|(_, p)| p.name().to_string()))
+            .or(xi_name);
         if let Some(name) = self.pad_name.update(Instant::now(), &name, &self.app.model.controller) {
             self.app.model.controller = name;
             self.log_pad();
@@ -945,17 +955,39 @@ impl Run<'_> {
                 w.request_redraw();
             }
         }
-        let Some(g) = &mut self.pad else { return };
         let mut inputs = Vec::new();
         let now = Instant::now();
         let mut kind = None;
+        use super::pad_filter::PadEv;
+        // XInput's pads first; a gilrs pad an XInput slot reads is left out.
+        let mut hidden = Vec::new();
+        if let Some(x) = &mut self.xinput {
+            for (k, name, vid) in super::pad_filter::xinput_keys(x, &mut self.nav, now) {
+                kind = Some(deck::pad_kind(&name, Some(vid)));
+                inputs.push(Input::Key(k));
+            }
+            if let Some(g) = &self.pad {
+                let others: Vec<_> = g
+                    .gamepads()
+                    .filter(|(_, p)| p.is_connected())
+                    .map(|(id, p)| (usize::from(id), p.vendor_id().unwrap_or(0), p.product_id().unwrap_or(0)))
+                    .collect();
+                hidden = x.hidden(&others);
+            }
+        }
+        let Some(g) = &mut self.pad else {
+            self.pad_inputs(inputs, kind, now);
+            return;
+        };
         while let Some(ev) = g.next_event() {
             // The first events of the run, to see what a pad sends.
             if self.pad_events < 30 {
                 self.pad_events += 1;
                 log::info!("gamepad event {}: {:?}", self.pad_events, ev.event);
             }
-            use super::pad_filter::PadEv;
+            if hidden.contains(&usize::from(ev.id)) {
+                continue;
+            }
             let pe = match ev.event {
                 gilrs::EventType::Connected => PadEv::Connected,
                 gilrs::EventType::Disconnected => PadEv::Disconnected,
@@ -970,6 +1002,11 @@ impl Run<'_> {
                 inputs.push(Input::Key(k));
             }
         }
+        self.pad_inputs(inputs, kind, now);
+    }
+
+    /// The pads' keys of this poll, with the held direction's repeat.
+    fn pad_inputs(&mut self, mut inputs: Vec<Input>, kind: Option<InputKind>, now: Instant) {
         for n in self.nav.notes.drain(..) {
             log::info!("{n}");
         }
@@ -1397,6 +1434,7 @@ pub fn run_with_root(env: &dyn Env, start: Start) -> Result<Outcome, String> {
         None
     };
     log::info!("start: gamepads {}", if pad.is_some() { "on" } else { "off" });
+    let xinput = std::env::var_os("NFSU2_NO_PADS").is_none().then(ob_sim::pad::xinput::SlotReader::system).flatten();
     let probed_root = model_root.clone();
     let probe = start.probe.then(|| super::probe::spawn(start.game.exe.clone(), probed_root.clone()));
     let mut run = Run {
@@ -1408,6 +1446,7 @@ pub fn run_with_root(env: &dyn Env, start: Start) -> Result<Outcome, String> {
         mods: ModifiersState::empty(),
         mouse: (0.0, 0.0),
         pad,
+        xinput,
         pad_name: Default::default(),
         pad_at: None,
         pad_events: 0,

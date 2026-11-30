@@ -153,6 +153,32 @@ The rest of this page is for developers. The original's pad model and addresses 
 `pad_frame` / `controls`. Detection and hot-plug use gilrs, with the SDL_GameControllerDB built in and its
 filters off.
 
+gilrs runs on a reader thread of its own (`src/pad/worker.rs`): the device enumeration, hot-plug and the
+platform calls behind them (udev / evdev, Windows.Gaming.Input) never run on the game's thread, which only takes
+the reader's connect / disconnect notes and the newest inputs without waiting. The force-feedback device lookup
+of the driving pad (DirectInput8Create and EnumDevices on Windows, the evdev node on Linux) runs on a thread of
+its own as well: the pad's input is read from the first frame on, force feedback joins when the lookup answers
+within `host::FF_DEADLINE` (3 s), and otherwise it is skipped for that pad until it is plugged in anew, with
+one log line naming the pad and the reason (`pads: no force feedback for …`). Some virtual pads (Steam Input's
+Xbox 360 pad, 28DE:11FF) make that lookup take over half a second. Tests:
+`host::tests::input_never_waits_for_a_blocking_force_feedback_lookup` (a fake backend whose lookup blocks for
+3 s: input on every frame, frames under 4 ms) and `host::tests::force_feedback_lookup_once_per_hot_plug`.
+
+On Windows, XInput devices (Xbox pads and Steam Input's virtual pads, 28DE:11FF) are read through XInput slots
+0–3 beside gilrs (`src/pad/xinput.rs`), the path such virtual pads are made for; everything else (wheels,
+PlayStation and Switch pads read directly, generic pads) stays on Windows.Gaming.Input. A pad both list is
+attached once, through XInput: per connected slot one Windows.Gaming.Input pad with the slot's vendor / product
+id (from XInputGetCapabilitiesEx, else an Xbox 360 pad's 045E:028E is assumed and an Xbox-class pad matched) is
+left out. An empty slot is asked again once a second. Rumble on these pads goes through XInputSetState. Their
+profile GUID is made from the ids and the slot; a controller map saved under the nil GUID Windows.Gaming.Input gave
+Xbox-class pads before carries over and is kept under the new GUID. The log has one line per pad saying how it
+is read (`pads: "Steam Virtual Gamepad" (28de:11ff) read through XInput slot 0 (Steam virtual pad)`). Tests:
+`xinput::tests` (a fake slot source beside a fake Windows.Gaming.Input), `host::tests::
+a_map_saved_under_the_wgi_guid_carries_over_to_xinput`, `tests::pad_navigation::
+a_pad_map_saved_under_the_old_guid_carries_over`. The launcher reads XInput's slots through the same
+`xinput::SlotReader` and the same filter as its gilrs pads (docs/launcher.md; test
+`launcher::pad_filter::tests::a_steam_pad_through_xinput_navigates`).
+
 ### Traced in SPEED2.EXE
 
 - **Axis capture 0x5CA730 / 0x5B8260** (decompiled): every axis past the limit is handed to 0x5B8260, which
