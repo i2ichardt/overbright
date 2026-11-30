@@ -43,10 +43,18 @@ Scenarios (`--scen`):
 | `bot` | free roam, the scripted player on the route from that spot (`OUT/route.tsv`) | the same route, the same player rules |
 | `outrun` | (not yet) | an encounter car's challenge taken from free roam, the throttle held (see below) |
 | `qr:circuit`, `qr:sprint`, `qr:drag` | Quick Race of that mode, its first track, traffic level 3, from the green; the player holds the throttle (`TRAFH_DRIVER=auto` the autopilot), in a drag the drag bot | the same through the menus (the mode list position is assumed for sprint and drag; check `OUT/*.nav/menu-*.png`, `--menu` overrides) |
+| `qr:streetx` | Quick Race Street X, no traffic; `TRAFH_TRACK_ID=4602` takes the track the original's harness save opens on (Industrial Park Track 2; this game's fresh profile has it locked) | the same through the menus (Street X is the fifth mode; the run is refused unless race type 0x89E7B0 reads 1, as observed for Street X) |
 
 `--track N` picks a Quick Race's track: N Right presses on the track list (0 the first; with the
 harness's save, circuit 1 is 4001 Outer Ring, circuit 0 is 4014; `TRAFH_TRACK` on this game's side). The
 original's table header carries `trackpos=N`, this game's `track=<id>`.
+`TRAFH_TRACK_ID=<id>` picks a track by id on this game's side (opened if locked), `TRAFH_SAVE=<native
+save>` loads that save as the profile instead of a fresh one. A race's tables list the rivals' cars as
+`# rival` lines (model, performance rating and class, mass, upgrade state, hull half box), the
+original's also the racers' car pointers once (`# ptrs`), which its rivals' target column names.
+`tools/parity/racerstats.py` summarises the rivals of race tables (car / wall contact episodes,
+AvoidAvoidable episodes, lap times, speed at 1 / 2 / 3 s), rows thinned to one per 0.2 s so both
+games' polls count alike.
 
 `run` options: `--seeds` (`0-2`, `0,4,7`; 0 is the default stream, n the traffic seed knob
 `NFSU2_TRAFFIC_SEED`; a seed over 0 also seeds the shared generator as a boot of its own, so

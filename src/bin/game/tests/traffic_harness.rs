@@ -16,7 +16,9 @@
 //!   set every second 1/60 s tick), `TRAFH_AT` (`x,y,z,heading°`, the free-roam
 //!   stand and the route's start), `TRAFH_LEVEL` (3: a Quick Race's traffic
 //!   level), `TRAFH_TRACK` (0: a Quick Race's track, Right presses on the
-//!   track list), `TRAFH_DRIVER` (a race's player: `throttle`, `auto` the
+//!   track list), `TRAFH_TRACK_ID` (a Quick Race's track by id, set
+//!   before the menus, opened if locked), `TRAFH_SAVE` (a native save loaded as
+//!   the profile instead of a fresh one), `TRAFH_DRIVER` (a race's player: `throttle`, `auto` the
 //!   autopilot, `drag` the drag bot; default `drag` in a drag, else `throttle`).
 //!
 //! Writes `<dir>/ours-<scen>-s<seed>.tsv` and, for `bot`, `<dir>/route.tsv`
@@ -710,9 +712,18 @@ fn traffic_harness() {
         if seed > 0 && std::env::var("TRAFH_BOOT").map_or(true, |v| v != "0") {
             game.rng = nfsu2::opponents::GameRng::boot(seed.wrapping_mul(0x9E37_79B9));
         }
-        let mut profile = Profile::new("Trafh");
-        profile.skip_intro(&game.game_data.career, &game.game_data.root, "PEUGOT", &mut game.rng);
-        game.profile = Some(profile);
+        // `TRAFH_SAVE=<native save>`: the original's harness save as the profile (its career
+        // and options, as `--flow parity` loads it); else a fresh profile past the intro.
+        if let Ok(path) = std::env::var("TRAFH_SAVE") {
+            let bytes = std::fs::read(&path).unwrap();
+            let save = nfsu2::formats::native_save::NativeSave::parse(&bytes).unwrap();
+            crate::profiles::write("NAME", &save).unwrap();
+            game.mc_act(McAct::Load("NAME".into())).unwrap();
+        } else {
+            let mut profile = Profile::new("Trafh");
+            profile.skip_intro(&game.game_data.career, &game.game_data.root, "PEUGOT", &mut game.rng);
+            game.profile = Some(profile);
+        }
         let path = out.join(format!("ours-{}-s{seed}.tsv", scen.replace(':', "-")));
         let wall = std::time::Instant::now();
         let frames = (secs * 60.0) as u64;
@@ -739,6 +750,16 @@ fn traffic_harness() {
             game.mode = game.icon_menu(MenuKind::Main);
             game.act(Action::QuickRace, MenuKind::Main).unwrap();
             game.act(Action::QrMode(qr), MenuKind::QrMode).unwrap();
+            // `TRAFH_TRACK_ID=<id>`: that track picked on UI_QRTrackSelect, opened if this
+            // profile has it locked (the original's harness save has won events this fresh
+            // profile has not: its Street X list starts on Industrial Park Track 2, 4602).
+            if let Some(id) = std::env::var("TRAFH_TRACK_ID").ok().and_then(|v| v.parse::<u16>().ok()) {
+                let Mode::Menu(Menu::QuickRace(q)) = &mut game.mode else { panic!("no track select") };
+                let i = q.tracks.iter().position(|t| t.number == id).expect("TRAFH_TRACK_ID not in the mode's list");
+                q.tracks[i].locked = false;
+                q.selected = i;
+                game.settings.qr[ty].track = id;
+            }
             // `TRAFH_TRACK=n`: the mode's n-th track (n Right presses on UI_QRTrackSelect).
             for _ in 0..env_or::<u32>("TRAFH_TRACK", 0) {
                 game.menu_key(Key::Right).unwrap();
@@ -758,6 +779,11 @@ fn traffic_harness() {
                 if rc.reversed { "B" } else { "F" }
             );
             let mut tab = Table::create(&path, &meta);
+            // The racers' cars as the race set them up (the parity flow prints the same).
+            for (k, r) in rc.racers.rivals.iter().enumerate() {
+                let h = &r.car.car_type.handling;
+                writeln!(tab.w, "# rival\tR{}\t{}\trating={:.1}\tclass={}\tmass={:.1}\tstate={:?}\thalf={:?}", k + 1, r.car.car_type.name, h.performance_rating, h.performance_class, h.mass, h.upgrade_state, nfsu2::ai::traffic::Other::half_box(&r.car.hull)).unwrap();
+            }
             let mut live = HashMap::new();
             writeln!(tab.w, "# contacts").unwrap();
             let (mut on, mut shifts, mut last_tap, mut t0) = (false, 0usize, -10.0f32, None::<u64>);

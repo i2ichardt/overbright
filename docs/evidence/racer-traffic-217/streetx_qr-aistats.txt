@@ -1,0 +1,8 @@
+== par-sx4  (1201 / 1201 frames)
+car            side       v1s     v2s     v5s    dist   tgt6+ catch6+    acts   rev_s    drop
+COROLLA#1      native     5.4    10.9    12.8     116    11.2   1.000      10     5.1     9.4
+COROLLA#1      clone      5.4    10.0    21.8     356    19.2   0.829       5     0.0     2.9
+MIATA#2        native     4.6    10.3    17.1     346    20.2   0.833       7     0.0     2.6
+MIATA#2        clone      4.6    10.2    19.7     355    20.1   0.844       7     0.0     8.4
+PEUGOT#3       native     5.5    11.2    16.7     341    21.1   0.846       7     0.0    12.4
+PEUGOT#3       clone      5.5    12.5    19.8     353    20.7   0.853       9     0.0     9.6
