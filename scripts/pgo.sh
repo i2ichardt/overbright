@@ -13,6 +13,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 FRAMES=${1:-600}
+# The shipped profile only (thin LTO, one codegen unit): a fast-build environment (CARGO_PROFILE_RELEASE_*) would
+# train and optimise a different binary than the one released.
+unset CARGO_PROFILE_RELEASE_LTO CARGO_PROFILE_RELEASE_CODEGEN_UNITS CARGO_PROFILE_RELEASE_INCREMENTAL
 BASE=${CARGO_TARGET_DIR:-target}
 GEN=$BASE/pgo-gen
 OUT=$BASE/pgo
@@ -37,6 +40,20 @@ done
 "$GEN/release/game" --bench transitions > "$PROF/train-transitions.log" 2>&1 || { echo "bench transitions failed" >&2; exit 1; }
 
 "$PROFDATA" merge -o "$PROF/merged.profdata" "$PROF_ABS"/*.profraw
+
+# The game is spread over the workspace crates (crates/ob-*): -Cprofile-generate through RUSTFLAGS reaches every
+# crate of the build, and the merge reads every .profraw. Prove it: count each crate's profiled functions, and stop
+# when a crate the game cannot do without has none (a profile of the binary alone would silently lose most of the game).
+echo "== profile coverage (profiled functions per crate)"
+"$PROFDATA" show --all-functions --counts "$PROF/merged.profdata" > "$PROF/functions.txt"
+for d in crates/*/; do
+  c=$(basename "$d"); m=${c//-/_}
+  n=$(grep -cE "^  [^ ]*${m}[^ ]*:" "$PROF/functions.txt" || true)
+  printf '  %-16s %s\n' "$c" "$n"
+  case $c in ob-core|ob-formats|ob-assets|ob-sim|ob-render)
+    [ "$n" -gt 0 ] || { echo "no profile for crate $c: the training did not reach it" >&2; exit 1; } ;;
+  esac
+done
 
 echo "== optimised build"
 CARGO_TARGET_DIR=$OUT RUSTFLAGS="${RUSTFLAGS:-} -Cprofile-use=$PROF_ABS/merged.profdata" cargo build --release --bin game --features dev-harness

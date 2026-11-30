@@ -209,6 +209,24 @@ and loads (I/O, threads, allocation) are within noise. The frames are
 the same bytes (`drive` dumps every 100 frames: identical). Worth it for
 CPU-bound laptops as a release step; not needed for development builds.
 
+After the crate split the game lives in the `crates/ob-*` crates; `pgo.sh` profiles all of them (the
+instrumentation flag reaches every crate of the build) and prints the profiled functions per crate, failing if a
+core crate has none. Measured again on the full shipped profile (thin LTO, one codegen unit), `--bench explore`
+and `--bench race`, 1000 frames, 6 runs per side, interleaved (no PGO, PGO, no PGO, PGO, ...), headless, each run
+started only when the machine's 1-minute load was under 20 (measured load 18.7 to 22.0, mean 19.6, over the runs):
+
+| ms a frame, mean of 6 runs (sd) | explore normal | explore PGO | race normal | race PGO |
+|---|---|---|---|---|
+| draw CPU | 0.360 (0.033) | 0.328 (0.034), -8.8 % | 0.438 (0.041) | 0.382 (0.046), -12.9 % |
+| process CPU, all threads | 1.550 (0.165) | 1.462 (0.177), -5.7 % | 2.057 (0.195) | 1.860 (0.211), -9.6 % |
+| frame wall, median | 0.847 (0.127) | 0.845 (0.126), -0.2 % | 0.955 (0.134) | 0.927 (0.191), -3.0 % |
+
+PGO is faster in CPU work: about 9 % (explore) and 13 % (race) of the draw CPU, 6 % and 10 % of the whole
+process. The CPU gain is a little larger than the run-to-run spread; the wall-clock median moves by less than its
+spread, so the frame time itself is not shown to change. Mean and p99 frame times are dominated by a few slow
+frames (p99 sd 14 to 18 ms) and are as noisy as any effect, so no claim is made from them. Behaviour is the same:
+the state hash of every run is identical across all runs of both builds, in both scenes.
+
 ### Loading
 
 Loads are CPU-bound (the page cache serves the data at GB/s), so the
