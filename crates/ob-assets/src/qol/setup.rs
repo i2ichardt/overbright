@@ -383,7 +383,9 @@ pub fn check_lines(c: &Check, fp: Option<&ob_core::fingerprint::Fingerprint>) ->
         v.push((Mark::Warn, format!("No music: {m}")));
     }
     if let Some(s) = c.music_source.as_deref().filter(|s| *s != "the game folder") {
-        v.push((Mark::Info, format!("Music: from {s} (not in the game folder)")));
+        // Only a source outside the game folder (the game disc, the registry's drive) gets the note.
+        let outside = if s.contains("game folder") { "" } else { " (not in the game folder)" };
+        v.push((Mark::Info, format!("Music: from {s}{outside}")));
     }
     // The edition and the movies (not for a folder that is mostly not a
     // game: its error line says it).
