@@ -45,14 +45,16 @@ fn feng_debug() -> bool {
     false
 }
 
-/// The HUD layout in force: the mod packs' (`hud_layout::current`, process-wide). In this crate's unit tests a
-/// test's own layout ([`with_hud_layout`]) on its thread comes first, so no test puts one in force for the others
-/// that libtest runs beside it.
+/// The HUD layout in force: the mod packs' (`hud_layout::current`, process-wide). In this crate's unit tests only a
+/// test's own layout ([`with_hud_layout`], on its thread) is ever in force, so no test puts one in force for the
+/// others that libtest runs beside it; a process-wide one there fails the test ([`assert_hud_globals_native`]).
 fn in_force() -> Option<std::sync::Arc<ob_assets::hud_layout::HudLayout>> {
     #[cfg(test)]
-    if let Some(l) = TEST_LAYOUT.with_borrow(Clone::clone) {
-        return Some(l);
+    {
+        assert_hud_globals_native();
+        TEST_LAYOUT.with_borrow(Clone::clone)
     }
+    #[cfg(not(test))]
     ob_assets::hud_layout::current()
 }
 
@@ -62,8 +64,19 @@ thread_local! {
         const { std::cell::RefCell::new(None) };
 }
 
-/// Runs `f` with `l` as the HUD layout on this thread only (tests; the process-wide one stays untouched), the
-/// previous one back afterwards, also on a panic.
+/// Test builds: fails when the process-wide HUD state is not the native one, i.e. a test put a layout in force for
+/// the whole process (`hud_layout::set` / `mount`) instead of on its own thread with [`with_hud_layout`]. Every HUD
+/// layout of the unit tests checks it, and [`with_hud_layout`] before and after its test.
+#[cfg(test)]
+pub(crate) fn assert_hud_globals_native() {
+    assert!(
+        ob_assets::hud_layout::current().is_none(),
+        "a test left a HUD layout in force process-wide (hud_layout::set/mount); tests use feng::layout::with_hud_layout"
+    );
+}
+
+/// Runs `f` with `l` as the HUD layout on this thread only (tests; the process-wide one stays untouched, which it
+/// checks before and after), the previous one back afterwards, also on a panic.
 #[cfg(test)]
 pub(crate) fn with_hud_layout<R>(l: ob_assets::hud_layout::HudLayout, f: impl FnOnce() -> R) -> R {
     struct Restore(Option<std::sync::Arc<ob_assets::hud_layout::HudLayout>>);
@@ -72,8 +85,12 @@ pub(crate) fn with_hud_layout<R>(l: ob_assets::hud_layout::HudLayout, f: impl Fn
             TEST_LAYOUT.set(self.0.take());
         }
     }
-    let _restore = Restore(TEST_LAYOUT.replace(Some(std::sync::Arc::new(l))));
-    f()
+    assert_hud_globals_native();
+    let restore = Restore(TEST_LAYOUT.replace(Some(std::sync::Arc::new(l))));
+    let r = f();
+    drop(restore);
+    assert_hud_globals_native();
+    r
 }
 
 /// A mod pack's HUD layout changes for this package's objects, by object index (`ob_assets::hud_layout`). Empty with
