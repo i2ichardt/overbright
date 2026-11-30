@@ -184,6 +184,12 @@ pub fn decode(d: &[u8]) -> Option<Pcm> {
                     let u = dec[c].as_mut().unwrap();
                     let mut left = n;
                     while left > 0 {
+                        // A frame consumes at least a few bytes: a count that
+                        // keeps asking for frames after the block's data ran
+                        // out is a lie, so stop before decoding silence.
+                        if u.position() > data.len() + 16 {
+                            return None;
+                        }
                         let f = u.frame();
                         let k = left.min(f.len());
                         // A block's sample count is a file field: a decoded
