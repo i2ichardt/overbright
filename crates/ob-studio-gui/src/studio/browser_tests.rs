@@ -386,7 +386,7 @@ fn a_model_without_geometry_reads_as_a_helper_and_wears_the_no_picture_mark() {
     // The mark: words in a picture-sized box, a stroke in a list row's thumbnail.
     let shapes = |side: f32| {
         let ctx = egui::Context::default();
-        let out = ctx.run_ui(egui::RawInput::default(), |ui| {
+        let out = crate::editor::run_headless(&ctx, egui::RawInput::default(), |ui| {
             let p = ui.painter().clone();
             let r = egui::Rect::from_min_size(egui::pos2(10.0, 10.0), egui::vec2(side, side));
             super::browser::no_picture_mark(&p, r, egui::Color32::GRAY);

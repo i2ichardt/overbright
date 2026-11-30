@@ -1009,7 +1009,7 @@ mod tests {
     /// same texels (all three end-point orders), and non-opaque ones stay.
     #[test]
     fn opaque_dxt_to_bc1_is_lossless() {
-        let mut rgba: Vec<u8> = (0..32 * 16).flat_map(|i: u32| [(i * 7) as u8, (i * 3 + 40) as u8, (255 - i) as u8, 255]).collect();
+        let mut rgba: Vec<u8> = (0..32 * 16).flat_map(|i: u32| [(i * 7) as u8, (i * 3 + 40) as u8, (255 - i % 256) as u8, 255]).collect();
         // A flat block (equal end points) and a two-colour one.
         for y in 0..4 {
             for x in 0..4 {
@@ -1053,6 +1053,27 @@ mod tests {
             assert!(opaque_to_bc1(format, &a).is_none());
         }
         assert!(opaque_to_bc1(PixelFormat::Dxt1, &[0; 16]).is_none());
+    }
+
+    /// End-point and index edge values (0x0000 / 0xFFFF, all-ones and all-zero indices) convert without
+    /// overflow and keep every end point and index bit.
+    #[test]
+    fn opaque_to_bc1_keeps_edge_values() {
+        for (c0, c1, idx) in [(0u16, 0xFFFFu16, u32::MAX), (0xFFFF, 0, 0), (0, 0, u32::MAX), (0xFFFF, 0xFFFF, 1), (1, 0, 0xAAAA_AAAA), (0xFFFE, 0xFFFF, 0x5555_5555)] {
+            let mut b = [0u8; 16];
+            b[..8].fill(0xFF);
+            b[8..10].copy_from_slice(&c0.to_le_bytes());
+            b[10..12].copy_from_slice(&c1.to_le_bytes());
+            b[12..16].copy_from_slice(&idx.to_le_bytes());
+            let out = opaque_to_bc1(PixelFormat::Dxt3, &b).expect("opaque");
+            let (o0, o1) = (u16::from_le_bytes([out[0], out[1]]), u16::from_le_bytes([out[2], out[3]]));
+            assert_eq!((o0.max(o1), o0.min(o1)), (c0.max(c1), c0.min(c1)));
+            if c0 != c1 {
+                assert!(o0 > o1, "4-colour mode kept");
+                let o = u32::from_le_bytes([out[4], out[5], out[6], out[7]]);
+                assert_eq!(o, if c0 > c1 { idx } else { idx ^ 0x5555_5555 });
+            }
+        }
     }
 
     fn tex(name: &str, w: u32, h: u32, rgba: Vec<u8>, blend: Blend, alpha_test: bool) -> Texture {
