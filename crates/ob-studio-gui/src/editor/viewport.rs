@@ -1894,7 +1894,7 @@ mod tests {
         // Two frames: an area is sized in its first.
         let mut out = None;
         for _ in 0..2 {
-            out = Some(ctx.run_ui(egui::RawInput { screen_rect: Some(screen), ..Default::default() }, |ui| {
+            out = Some(crate::editor::run_headless(&ctx, egui::RawInput { screen_rect: Some(screen), ..Default::default() }, |ui| {
                 let layer = egui::LayerId::new(super::app::OVERLAY_ORDER, egui::Id::unique("test.overlay"));
                 let stroke = egui::Stroke::new(3.0, Color32::RED);
                 ui.ctx().layer_painter(layer).line_segment([Pos2::ZERO, Pos2::new(800.0, 400.0)], stroke);

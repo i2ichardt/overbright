@@ -306,7 +306,7 @@ mod tests {
         let wide = |s: &mut EditorState| {
             let mut layer = RoadLayer::default();
             let ctx = egui::Context::default();
-            let out = ctx.run_ui(egui::RawInput { screen_rect: Some(rect), ..Default::default() }, |ui| {
+            let out = crate::editor::run_headless(&ctx, egui::RawInput { screen_rect: Some(rect), ..Default::default() }, |ui| {
                 layer.paint(s, ui.painter(), &top, rect)
             });
             out.shapes
@@ -351,7 +351,7 @@ mod tests {
         let paint = |s: &mut EditorState| {
             let mut layer = RoadLayer::default();
             let ctx = egui::Context::default();
-            let out = ctx.run_ui(egui::RawInput { screen_rect: Some(rect), ..Default::default() }, |ui| {
+            let out = crate::editor::run_headless(&ctx, egui::RawInput { screen_rect: Some(rect), ..Default::default() }, |ui| {
                 layer.paint(s, ui.painter(), &top, rect)
             });
             out.shapes.len()
