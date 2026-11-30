@@ -17,6 +17,7 @@ pub mod roads;
 pub mod sim;
 pub mod state;
 pub mod street;
+pub mod target;
 pub mod run_race;
 pub mod testplay;
 pub mod theme;

@@ -18,6 +18,7 @@ use crate::editor::app::{self, App};
 use crate::editor::menu;
 use crate::editor::state::{EditorState, Focus, Level, Mode, RacePoint};
 use crate::tools::map::assets::Place;
+use crate::tools::map::store;
 use crate::editor::theme::{font, rgb, tokens};
 
 use super::Studio;
@@ -42,6 +43,14 @@ pub struct Hosted {
     seen_tab: &'static str,
     /// What each workspace had when it was left: its selection, camera and layers.
     kept: Vec<(Workspace, Kept)>,
+}
+
+/// What the Stack chip's counts were made from (so they are made again only when it changes).
+pub(super) struct StackFrom {
+    folder: String,
+    map: crate::tools::map::MapMod,
+    enabled: Vec<String>,
+    at: Instant,
 }
 
 /// A workspace's own view of the open mod, kept while another workspace shows.
@@ -114,19 +123,8 @@ impl Studio {
         if ws.kind() != Kind::Tool && !matches!(ws, Workspace::Browser | Workspace::Looks) && !mod_dock {
             return;
         }
-        let folder = self.open_mod().map(|m| m.folder.clone());
+        self.open_in_editor();
         let Some(h) = self.editor.as_mut() else { return };
-        if let Some(folder) = folder
-            && h.asked.as_deref() != Some(folder.as_str())
-        {
-            h.asked = Some(folder.clone());
-            h.kept.clear();
-            let open = h.app.state.as_ref().is_some_and(|s| s.session.folder == folder);
-            if !open && let Err(e) = h.app.open(&folder, None) {
-                self.verdict = Some(format!("Could not open the mod: {e:#}"));
-            }
-            h.tools_for = None;
-        }
         if let Some(s) = h.app.state.as_mut()
             && !matches!(ws, Workspace::Browser | Workspace::Looks)
             && ws != Workspace::Mod
@@ -179,6 +177,141 @@ impl Studio {
             if h.app.tab != "log" {
                 self.bottom_tab = super::shell::BottomTab::Editor;
             }
+        }
+    }
+
+    /// The open mod is open in the editor (once per mod: a mod that fails to open is not retried every frame).
+    pub(super) fn open_in_editor(&mut self) {
+        let folder = self.open_mod().map(|m| m.folder.clone());
+        let Some(h) = self.editor.as_mut() else { return };
+        if let Some(folder) = folder
+            && h.asked.as_deref() != Some(folder.as_str())
+        {
+            h.asked = Some(folder.clone());
+            h.kept.clear();
+            let open = h.app.state.as_ref().is_some_and(|s| s.session.folder == folder);
+            if !open && let Err(e) = h.app.open(&folder, None) {
+                self.verdict = Some(format!("Could not open the mod: {e:#}"));
+            }
+            h.tools_for = None;
+        }
+    }
+
+    /// F5 (Test): the test target that stays, tested again, from any workspace. In World and Races the editor's own
+    /// part takes it; elsewhere the mod is opened in the editor out of sight and the same part takes it, so every
+    /// workspace starts the same target.
+    pub(super) fn test_again(&mut self) {
+        if self.open_mod().is_none() {
+            self.verdict = Some(words::t(words::OPEN_A_MOD_TO_TEST).into());
+            return;
+        }
+        if !self.editing() {
+            self.open_in_editor();
+        }
+        if self.editor.as_ref().is_none_or(|h| h.app.state.is_none()) {
+            return;
+        }
+        menu::post(&self.ctx, menu::Command::TestAgain);
+    }
+
+    /// In the workspaces that do not show the editor: its hooks still run (a posted test, a running test game
+    /// polled and its end taken), and what it said goes to the status bar's own line.
+    pub(super) fn background_editor(&mut self, ui: &mut egui::Ui) {
+        if let Some(h) = self.editor.as_mut().filter(|h| h.app.state.is_some()) {
+            h.app.run_hooks(ui);
+        }
+    }
+
+    /// The test target as the status bar names it (None: nothing chosen yet). The open editor's, else the mod's own
+    /// kept one (read once per mod).
+    pub(super) fn target_words(&mut self, short: bool) -> Option<String> {
+        let folder = self.open_mod()?.folder.clone();
+        let live = self
+            .editor
+            .as_ref()
+            .and_then(|h| h.app.state.as_ref())
+            .filter(|s| s.session.folder == folder)
+            .map(|s| crate::editor::target::state_words(s, short));
+        if let Some(w) = live {
+            self.kept_target = None;
+            return w;
+        }
+        if self.kept_target.as_ref().is_none_or(|(f, _)| *f != folder) {
+            let view = crate::editor::app::ModView::read(&self.maps, &folder);
+            let map = store::read_file(&self.maps.join(&folder).join(store::FILE)).unwrap_or_default();
+            let name = |id: &str| map.races.iter().find(|r| r.id == id).map(|r| r.name.clone());
+            let of = |short| view.test.as_ref().map(|t| crate::editor::target::words(t, &view.focus, &name, short));
+            self.kept_target = Some((folder.clone(), (of(false), of(true))));
+        }
+        self.kept_target.as_ref().and_then(|(_, (full, short_words))| if short { short_words.clone() } else { full.clone() })
+    }
+
+    /// The Stack chip's counts for the Properties dock, kept current while the editor shows: made again when the
+    /// mod's last step, the open mod or the enabled mods changed (the enabled list is read every couple of seconds),
+    /// then published for the editor's parts ([`super::stack::publish`]).
+    pub(super) fn refresh_stack(&mut self) {
+        if !self.editing() {
+            return;
+        }
+        let Some(folder) = self.open_mod().map(|m| m.folder.clone()) else { return };
+        let Some(live) = self.editor.as_ref().and_then(|h| h.app.state.as_ref()).filter(|s| s.session.folder == folder)
+        else {
+            return;
+        };
+        let map = live.session.undo.current();
+        let due = self.stack_from.as_ref().is_none_or(|f| f.folder != folder || f.map != *map || f.at.elapsed().as_secs() >= 2);
+        if due {
+            let enabled = store::enabled(&self.maps);
+            let same = self.stack_from.as_ref().is_some_and(|f| f.folder == folder && f.map == *map && f.enabled == enabled);
+            if !same {
+                let mut mods: Vec<(String, crate::tools::map::MapMod)> = vec![];
+                for f in &enabled {
+                    if *f == folder {
+                        mods.push((f.clone(), map.clone()));
+                    } else if let Ok(m) = store::read_file(&self.maps.join(f).join(store::FILE)) {
+                        mods.push((f.clone(), m));
+                    }
+                }
+                if !enabled.contains(&folder) {
+                    mods.push((folder.clone(), map.clone()));
+                }
+                let clashes = ob_studio::changes::map::Game::new(&mods).clashes(&folder);
+                self.stack = std::sync::Arc::new(super::stack::Index::from_clashes(&clashes));
+            }
+            self.stack_from = Some(StackFrom { folder, map: map.clone(), enabled, at: Instant::now() });
+        }
+        super::stack::publish(&self.ctx, self.stack.clone());
+    }
+
+    /// The value whose stack the focus is on: the Changes row, the Data cell, or the selected prop's first value
+    /// that other mods change (None: this value has no stack).
+    pub(super) fn focused_stack(&self) -> Option<super::stack::Key> {
+        let (kind, key, field) = match self.nav.workspace {
+            Workspace::Changes => {
+                let (k, i, f, _) = self.changes.focused_stack()?;
+                (k, i, f)
+            }
+            Workspace::Data => {
+                let (k, i, f, _) = self.data.focused_stack()?;
+                (k, i, f)
+            }
+            _ => {
+                let s = self.editor.as_ref()?.app.state.as_ref().filter(|_| self.editing())?;
+                let r = s.session.world.placement_ref(&s.session.region, *s.selection.first()?)?;
+                let key = ob_studio::changes::map::placement_key(&r);
+                let (f, _) = self.stack.first_of(ob_studio::changes::map::PLACEMENT, &key)?;
+                (ob_studio::changes::map::PLACEMENT.to_string(), key, f.to_string())
+            }
+        };
+        Some(super::stack::Key { kind, key, field })
+    }
+
+    /// A Stack chip was used (or Show the stack): the value's rows on the Changes page, in Clashes, the value
+    /// focused.
+    pub(super) fn show_stack(&mut self, k: &super::stack::Key) {
+        self.workspace(Workspace::Changes);
+        if !self.changes.focus_value(&k.kind, &k.key, &k.field) {
+            self.verdict = Some(words::t(words::CHANGES_HAS_NO_ENTRY_FOR_THAT).into());
         }
     }
 

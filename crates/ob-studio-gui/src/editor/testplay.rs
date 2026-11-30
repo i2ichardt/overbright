@@ -30,6 +30,7 @@ use std::process::{Child, Command, Stdio};
 use glam::Vec3;
 
 use super::state::{EditorState, Level};
+use crate::studio::words;
 use crate::tools::map::link::{self, Aim, Op};
 use crate::tools::map::{CustomRace, MapMod, store};
 
@@ -49,6 +50,21 @@ pub enum Target {
 /// `OB_GAME_EXE` names another (tests).
 pub fn game_exe() -> PathBuf {
     crate::platform::dirs::game_exe()
+}
+
+fn exe_id() -> egui::Id {
+    egui::Id::unique("editor.testplay.exe")
+}
+
+/// The game this window starts: [`game_exe`], or the stand-in a test named ([`use_game`]).
+fn exe(ctx: &egui::Context) -> PathBuf {
+    ctx.data(|d| d.get_temp::<PathBuf>(exe_id())).unwrap_or_else(game_exe)
+}
+
+/// Start `exe` instead of the game in this window (tests: a stand-in that writes its arguments and a result).
+#[cfg(test)]
+pub(crate) fn use_game(ctx: &egui::Context, exe: PathBuf) {
+    ctx.data_mut(|d| d.insert_temp(exe_id(), exe));
 }
 
 /// The game's command line for a test run of the mod file `file`, with the
@@ -562,6 +578,7 @@ impl TestPanel {
     fn run(&mut self, s: &mut EditorState, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         let race = super::menu::take(&ctx, super::menu::Command::TestRace);
+        let again = super::menu::take(&ctx, super::menu::Command::TestAgain);
         let drive = super::menu::take(&ctx, super::menu::Command::DriveHere);
         if let Some(marked) = poll(s, &mut self.test) {
             if marked && let Some(r) = &self.races {
@@ -572,6 +589,8 @@ impl TestPanel {
         let ask_loaded = super::menu::take(&ctx, super::menu::Command::WhatLoaded);
         let without = super::menu::take(&ctx, super::menu::Command::TestWithout);
         let mut race = race;
+        // Test without selected props is for this one run: it never becomes the target F5 repeats.
+        let mut keeps_target = true;
         if without {
             let keys: Vec<_> = s.selection.iter().filter_map(|&i| s.session.key_of(i)).collect();
             let named = s.session.map.without(&keys).props.len() < s.session.map.props.len();
@@ -582,6 +601,7 @@ impl TestPanel {
             } else {
                 s.left_out = keys;
                 race = true;
+                keeps_target = false;
             }
         }
         let restart = super::menu::take(&ctx, super::menu::Command::RestartTest);
@@ -600,6 +620,24 @@ impl TestPanel {
             s.status = "A test is open: close its game window, then Drive to record starts a new one".into();
             return;
         }
+        // What is asked to test: the selected race (Test race), the spot (Drive here), or the target that stays (F5:
+        // with none chosen yet, the selected race). Choosing replaces the target.
+        let selected = |s: &EditorState| s.race.and_then(|k| s.session.map.races.get(k)).map(|r| Target::Race(r.id.clone()));
+        let chosen: Option<Target> = if race {
+            selected(s)
+        } else if drive {
+            Some(drive_spot(s))
+        } else if again {
+            s.test_target.clone().or_else(|| selected(s))
+        } else {
+            None
+        };
+        if let Some(t) = chosen.clone().filter(|_| keeps_target && ghost.is_none()) {
+            super::target::choose(s, t);
+        }
+        if (race || drive || again) && chosen.is_none() && !record {
+            s.status = if again && !race { words::t(words::NOTHING_TO_TEST_YET).into() } else { "Choose a race to test (Races)".into() };
+        }
         if let Some(t) = self.test.as_mut() {
             let (words, quiet, done) = (t.link_words(), t.problem(), t.done());
             if ask_loaded && let Err(e) = t.ask_loaded() {
@@ -612,23 +650,15 @@ impl TestPanel {
                 s.status = e;
             }
             set_link(&ctx, Some(words.to_string()));
-            let aim = if race {
-                s.race.and_then(|k| s.session.map.races.get(k)).map(|r| Aim::Race(r.id.clone()))
-            } else if drive {
-                Some(match drive_spot(s) {
-                    Target::At(p, h) => Aim::At(p.x, p.y, p.z, h),
-                    Target::Race(id) => Aim::Race(id),
-                })
-            } else {
-                None
-            };
-            let ask = race || drive || restart;
+            let aim = chosen.as_ref().map(|t| match t {
+                Target::At(p, h) => Aim::At(p.x, p.y, p.z, *h),
+                Target::Race(id) => Aim::Race(id.clone()),
+            });
+            let ask = aim.is_some() || restart;
             if ask && !t.connected() {
                 s.status = "The game is not connected yet; try again in a moment".into();
             } else if ask {
-                if race && aim.is_none() {
-                    s.status = "Choose a race to test (Races)".into();
-                } else if let Some(why) = aim.as_ref().and_then(|a| match a {
+                if let Some(why) = aim.as_ref().and_then(|a| match a {
                     Aim::Race(id) => blocked(s, &Target::Race(id.clone())),
                     Aim::At(..) => None,
                 }) {
@@ -676,22 +706,15 @@ impl TestPanel {
                 }
                 None => Some(drive_spot(s)),
             }
-        } else if race || record {
-            match s.race.and_then(|k| s.session.map.races.get(k)) {
-                Some(r) => Some(Target::Race(r.id.clone())),
-                None if record => Some(drive_spot(s)),
-                None => {
-                    s.status = "Choose a race to test (Races)".into();
-                    None
-                }
-            }
-        } else if drive {
-            Some(drive_spot(s))
+        } else if let Some(t) = chosen {
+            Some(t)
+        } else if record {
+            Some(selected(s).unwrap_or_else(|| drive_spot(s)))
         } else {
             None
         };
         if let Some(t) = target {
-            match TestPlay::start_run(s, &game_exe(), t, record, ghost.as_ref().map(|g| g.path.as_path())) {
+            match TestPlay::start_run(s, &exe(&ctx), t, record, ghost.as_ref().map(|g| g.path.as_path())) {
                 Ok(t) => {
                     self.test = Some(t);
                     count_start(&ctx);

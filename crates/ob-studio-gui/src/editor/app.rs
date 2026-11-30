@@ -112,6 +112,9 @@ pub struct ModView {
     pub panels: PanelSizes,
     /// The saved views (View ▸ Views).
     pub views: Vec<super::views::SavedView>,
+    /// The test target that stays (F5) and the car and clock it starts with.
+    pub test: Option<super::testplay::Target>,
+    pub focus: crate::tools::map::link::Focus,
 }
 
 impl ModView {
@@ -169,7 +172,8 @@ impl ModView {
                     .collect()
             })
             .unwrap_or_default();
-        ModView { region, camera, panels, views }
+        let (test, focus) = super::target::read(&t);
+        ModView { region, camera, panels, views, test, focus }
     }
 
     pub fn write(&self, maps: &Path, folder: &str) -> Result<()> {
@@ -201,6 +205,7 @@ impl ModView {
                 v.name, p.x, p.y, p.z, yaw, pitch, v.race_barriers, v.mod_only
             ));
         }
+        s.push_str(&super::target::write(self.test.as_ref(), &self.focus));
         crate::qol::saves::write_atomic(&store::editor_dir(maps, folder).join(EDITOR_TOML), s.as_bytes(), false)?;
         Ok(())
     }
@@ -1212,6 +1217,8 @@ impl App {
         let mut s = EditorState::new(self.root.clone(), &region, self.maps.clone(), folder, map, world, camera);
         s.session.keep_in(h);
         s.views = view.views.clone();
+        s.test_target = view.test.clone();
+        s.run_focus = view.focus.clone();
         s.status = format!("Opened {folder}");
         self.state = Some(s);
         self.last_tick = Instant::now();
@@ -1243,7 +1250,7 @@ impl App {
     pub fn new_mod(&mut self, folder: &str, name: &str, region: &str) -> Result<()> {
         ob_studio::create::create(&self.maps, folder, name, region)?;
         let region = region.trim().to_ascii_uppercase();
-        ModView { region: Some(region.clone()), camera: None, panels: self.layout.sizes, views: Vec::new() }
+        ModView { region: Some(region.clone()), camera: None, panels: self.layout.sizes, ..Default::default() }
             .write(&self.maps, folder)?;
         self.open(folder, Some(&region))
     }
@@ -1284,10 +1291,31 @@ impl App {
             camera: Some((c.position, c.yaw, c.pitch)),
             panels,
             views: s.views.clone(),
+            test: s.test_target.clone(),
+            focus: s.run_focus.clone(),
         };
         if let Err(e) = view.write(&s.maps, &s.session.folder) {
             log::warn!("editor: {EDITOR_TOML} not written: {e:#}");
         }
+    }
+
+    /// Keep the test target and its car and clock with the mod's view when they changed (so F5 still tests the same
+    /// thing after the window is closed).
+    pub fn keep_target(&mut self) {
+        if self.state.as_mut().is_some_and(|s| std::mem::take(&mut s.target_dirty)) {
+            self.keep_view();
+        }
+    }
+
+    /// Run the hooks (a running test is polled, a posted test command taken) without the editor's view being drawn:
+    /// Studio does this in its other workspaces, so F5 and a test game's end work from anywhere.
+    pub fn run_hooks(&mut self, ui: &mut egui::Ui) {
+        let Some(s) = self.state.as_mut() else { return };
+        for h in self.panels.hooks.iter_mut() {
+            h.ui(s, ui);
+        }
+        self.untaken = menu::clear_commands(ui.ctx());
+        self.keep_target();
     }
 
     /// Save the current camera and layers as the view `name` (View ▸ Views ▸ Save view…), kept in
@@ -1871,6 +1899,7 @@ impl App {
     /// End a frame: the status message logged, the dialogs drawn, the
     /// frame's actions run.
     pub fn end_frame(&mut self, ctx: &egui::Context) {
+        self.keep_target();
         if let Some(s) = self.state.as_ref()
             && s.status != self.last_status
         {
@@ -2325,6 +2354,9 @@ impl App {
                                         } else {
                                             format!("Test runs start with{}; an open game starts over with the next change", f.words())
                                         };
+                                        if s.run_focus != f {
+                                            s.target_dirty = true;
+                                        }
                                         s.run_focus = f;
                                     }
                                     keep = false;
@@ -3259,6 +3291,8 @@ mod tests {
             camera: Some((Vec3::new(1.5, -2.0, 30.25), 0.5, -0.25)),
             panels,
             views: Vec::new(),
+            test: Some(crate::editor::testplay::Target::Race("dock".into())),
+            focus: crate::tools::map::link::Focus { car: Some("240SX".into()), clock: Some(600.0) },
         };
         v.write(&maps, "v").unwrap();
         assert_eq!(ModView::read(&maps, "v"), v);

@@ -61,7 +61,7 @@ There are no modes: one tree, one toolbar, and the tools follow what is selected
   **Rotate** (E) and **Snap** (right-click it for the steps; with a race tool armed it snaps race points to the
   road); then the race tools in their own slot: **Checkpoint** (C), **Start** (S), **Finish** (X) and
   **Grid** (G); then **Undo**, **Redo** and **Save**; at the right **Simulate**, **Drive here** and
-  **Test race** (F5). A button that cannot act is greyed out and says why when hovered (the race tools until
+  **Test race**. A button that cannot act is greyed out and says why when hovered (the race tools until
   a race exists). On narrower windows the labels get shorter (no key hints, "Drive" for Drive here); nothing
   moves or disappears.
 - **Tools**: with **Select** a click selects a prop or a race point and never adds anything. **Move** and
@@ -107,7 +107,7 @@ A menu item that cannot act now is greyed out and says why when hovered (Duplica
 | File | **File ▸ New map mod…** (Ctrl+N: a name, its folder and the region), **File ▸ Open map mod…** (Ctrl+O), the five most recent mods, **File ▸ Save** (Ctrl+S), **File ▸ Mod details…** (name, author, description), **File ▸ Import…** (a mod folder, a `map.obmap` or a `.zip`), **File ▸ Export…** (a `.zip` or a folder: the map and the mod's textures, `looks.toml` and `textures/`, never `work/` or `.editor/`; textures from the original game's pixels are warned about first; it proposes `<folder>.zip` in the `exports` folder of Overbright's data folder, made on the first export, and the status line says where the file went), **File ▸ Export as mod pack…** (a `.obpk` file for the launcher's Mods page: the placements, races and textures as the asset format's own files; it proposes `<folder>-1.0.0.obpk` in the `exports` folder), **File ▸ Quit** (Ctrl+Q; saves first, and asks only when that fails) |
 | Edit | **Edit ▸ Undo** and **Edit ▸ Redo**, named by the step they undo or redo (256 steps), **Edit ▸ Duplicate**, **Edit ▸ Delete**, **Edit ▸ Select all of this solid**, **Edit ▸ Drop to ground**, **Edit ▸ Revert look**, **Edit ▸ Rotate 90°**, **Edit ▸ Face camera**, **Edit ▸ Select street** (see Select street), **Edit ▸ Snap ▸ To surface**, **Edit ▸ Snap ▸ Keep height**, **Edit ▸ Snap ▸ Free** (see Snap modes), **Edit ▸ Collision ▸ Draw wall**, **Edit ▸ Collision ▸ Draw ground** and **Edit ▸ Collision ▸ Remove wall** (see Removed and drawn collision) |
 | View | **View ▸ Roads** (the road network over the top view), **View ▸ Show nearest road**, **View ▸ Frame selection** (F), **View ▸ Reset camera** (the region's overview), **View ▸ Top view** (T), **View ▸ Isometric view**, **View ▸ Go to…**, **View ▸ Views ▸ Save view…** and the Views menu's **Delete view** submenu (see Hiding props, views and Go to), **View ▸ Collision ▸ Off**, **View ▸ Collision ▸ Invisible barriers** and **View ▸ Collision ▸ All collision**, **View ▸ Collision ▸ By kind** and **View ▸ Collision ▸ By surface** (see Collision), the Kinds submenu of View ▸ Collision (**View ▸ Collision ▸ Kinds ▸ Invisible walls**, **View ▸ Collision ▸ Kinds ▸ Barriers**, **View ▸ Collision ▸ Kinds ▸ Walls behind scenery**, **View ▸ Collision ▸ Kinds ▸ Road floors**, **View ▸ Collision ▸ Kinds ▸ Floors that are not ground**, **View ▸ Collision ▸ Kinds ▸ Added props'**, **View ▸ Collision ▸ Kinds ▸ Moved props'**, **View ▸ Collision ▸ Kinds ▸ Drawn by this mod**, **View ▸ Collision ▸ Kinds ▸ Show every kind**), the Opacity submenu (**View ▸ Collision ▸ Opacity ▸ 25 %**, **View ▸ Collision ▸ Opacity ▸ 50 %**, **View ▸ Collision ▸ Opacity ▸ 75 %**, **View ▸ Collision ▸ Opacity ▸ 100 %**), **View ▸ Collision ▸ Wireframe** and **View ▸ Collision ▸ Full-height walls** (see Collision), **View ▸ Collision ▸ Show race barriers** (only in Studio's World: the other races' barriers, off by default), **View ▸ Hide selected** (H), **View ▸ Isolate selected** (Shift+H), **View ▸ Show all** (Alt+H), **View ▸ This mod's changes only** (see Hiding props), **View ▸ Hint line** |
-| Race | **Race ▸ New race**, **Race ▸ Test race** (F5), **Race ▸ Drive here** (Shift+F5), **Race ▸ Restart race** (Ctrl+F5), **Race ▸ Drive to record**, **Race ▸ Test without selected props**, **Race ▸ What the game loaded**, **Race ▸ Test car and clock…** |
+| Race | **Race ▸ New race**, **Race ▸ Test race**, **Race ▸ Test again** (F5), **Race ▸ Drive here** (Shift+F5), **Race ▸ Restart race** (Ctrl+F5), **Race ▸ Drive to record**, **Race ▸ Test without selected props**, **Race ▸ What the game loaded**, **Race ▸ Test car and clock…** |
 | Help | **Help ▸ Controls**: every key, made from the editor's key table |
 
 ## Controls
@@ -154,7 +154,7 @@ do nothing while a text field has the keyboard.
 | `Ctrl+S` | Save |
 | `Ctrl+Q` | Quit |
 | `Enter` | Confirm a dialog |
-| `F5 / Shift+F5` | Test race / Drive here |
+| `F5 / Shift+F5` | Test again (the last test target) / Drive here |
 | `Ctrl+F5` | Restart race (the open test game) |
 | `Space` | Play / pause the simulation (its timeline under the view) |
 | `Left / Right, Shift+Left / Right` | The simulation a recorded frame back / on, a second with Shift |
@@ -359,7 +359,7 @@ There are three ways to try a mod. They differ in who drives and where it shows:
 | Button | Who drives | What it does |
 |---|---|---|
 | **Simulate** | the AI | The game races the selected race with the AI in every car, without a window. You watch it in the **Simulate** tab and see where cars got stuck. With no race selected, it shows the traffic around the camera. |
-| **Test race** (F5) | you | You race the selected race in the game window. Finishing it marks the race tested. |
+| **Test race** | you | You race the selected race in the game window. Finishing it marks the race tested. F5 tests it again. |
 | **Drive here** (Shift+F5) | you | You drive freely in the game window, with this mod loaded, from the ground the camera looks at. |
 
 Each button says this when hovered, and the **Simulate** tab says it at its top.
@@ -367,7 +367,13 @@ Each button says this when hovered, and the **Simulate** tab says it at its top.
 has trouble, Test race to drive it yourself, Drive here to look around. While Test race or Drive here has the game window open, a
 strip over the view says so; `Esc` in the game ends the run, and you can keep editing.
 
-**Test race** (F5) writes the mod as it is in the editor, unsaved changes included, to its run copy
+**The test target.** F5 (**Race ▸ Test again**) tests what you last chose to test: the race **Test race** was used on, the
+spot **Drive here** was used at, with the car and world clock **Race ▸ Test car and clock…** names, until you choose
+something else; a race selected since does not change it. With nothing chosen yet, F5 tests the selected race and
+chooses it. The target is kept in the mod's `.editor/editor.toml` (not in the mod). In Studio it works from every
+workspace and the status bar names it ([Studio](studio.md#the-test-target)).
+
+**Test race** writes the mod as it is in the editor, unsaved changes included, to its run copy
 `<mod folder>/.editor/run/map.obmap` (through a temporary file, so the game never reads half a file) and starts
 the game next to the editor on that copy:
 

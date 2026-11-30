@@ -105,6 +105,12 @@ pub struct EditorState {
     /// What a test run starts with besides the place: the car and the
     /// world clock (time of day and weather); empty: the game's own.
     pub run_focus: crate::tools::map::link::Focus,
+    /// The test target that stays: what F5 tests (the race last chosen with Test race, or the spot of the last
+    /// Drive here) until something else is chosen; kept per mod in `.editor/editor.toml` (view state, never in the
+    /// mod). The car and clock it starts with are `run_focus`.
+    pub test_target: Option<super::testplay::Target>,
+    /// The target or the car and clock changed since `editor.toml` was written.
+    pub target_dirty: bool,
     /// Where the test run sends its telemetry (`--telemetry`; a local address): Runs' Send telemetry. Off (none)
     /// unless the player turns it on.
     pub run_telemetry: Option<std::net::SocketAddr>,
@@ -196,6 +202,8 @@ impl EditorState {
             selection: Vec::new(),
             race,
             run_focus: Default::default(),
+            test_target: None,
+            target_dirty: false,
             run_telemetry: None,
             left_out: Vec::new(),
             point: None,

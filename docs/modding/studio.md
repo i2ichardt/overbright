@@ -44,7 +44,7 @@ to a frame. The game folder is
 | Bottom dock | Problems, Log, Jobs, then the workspace's tabs. 20 % of the height (120 to 240); folded to its tab strip under 700 points high (Runs: open at any height, 36 % of it, for its graphs). It spans the view's width only. |
 | View | A tool workspace's 3D view, at least 480 × 270: when the docks would squeeze it, the right dock becomes a drawer first, then the left panel folds. On Home, Mod and Settings: the page, on a slab at most 1320 points wide. |
 | Legend row | The keys or buttons that matter in the focused area, right-aligned, as the launcher shows them. Hidden while the mouse is used; it comes back with the first key that moves focus or any pad button. |
-| Status bar | Left: whether the work is saved ("Saved automatically" once the files have every step, "Saving…" for the moment before, "Saving is behind", a disk problem in red) and the last step to undo. Right: what the checks found ("Problems 0 · 1 warning": the map editor's checks in World and Races, else the Mod page's ready list with the map checks; a click shows them), the busy line of a running job (a test in the game, a simulation with its run "2 of 5"; the Jobs tab and Home list them), and whether the mod is on in your game. The counts and the busy line drop first on narrow windows. |
+| Status bar | Left: whether the work is saved ("Saved automatically" once the files have every step, "Saving…" for the moment before, "Saving is behind", a disk problem in red) and the last step to undo. Right: what the checks found ("Problems 0 · 1 warning": the map editor's checks in World and Races, else the Mod page's ready list with the map checks; a click shows them), the busy line of a running job (a test in the game, a simulation with its run "2 of 5"; the Jobs tab and Home list them), and whether the mod is on in your game. Beside them, the test target F5 tests ("F5: Test race 'Docks sprint'", "F5: Drive here (120, -40)", then the car and the world clock when they are set; see [The test target](#the-test-target)). The counts, the busy line and the car and clock drop first on narrow windows. |
 
 The window is at least 960 × 600 points; below that it shows one line, "Studio needs at least 960 × 600". The UI
 scale grows with the window: 1.25 from 1000 lines, 1.5 from 1400, 2 from 2000 (times the system's own scale),
@@ -80,13 +80,33 @@ draws the selected race's barriers over the permanent walls, dimmed.
 Each keeps its own selection, camera, view and layers while the other shows. The editor's menu items join Studio's menus (Edit, View, Test: New race, Test race, Drive here). Problems
 lists the mod's warnings and errors; Log is the editor's log.
 
-The editor's keys work as in its own window (Q W E tools, Ctrl+Z / Ctrl+Y, F5 Test race, Shift+F5 Drive here,
+The editor's keys work as in its own window (Q W E tools, Ctrl+Z / Ctrl+Y, F5 Test again, Shift+F5 Drive here,
 RMB + WASD to fly). While the view, the tree or the bottom dock has focus, Enter, Esc, Tab and the arrows are the
 editor's; F6 and the pad's triggers still move between areas. The pad's L4 / R4 (Deck) undo and redo, the Menu
-button tests the race. Studio keeps a few keys for itself: Ctrl+D opens Changes (the editor's Duplicate is in Edit
+button tests again (the test target, below). Studio keeps a few keys for itself: Ctrl+D opens Changes (the editor's Duplicate is in Edit
 and the prop menu), Ctrl+G opens Data and Ctrl+N opens Studio's New mod dialog.
 
 **How World's and Races' output is checked.** `studio::world_tests` draws both with the map editor at the six matrix sizes for the mouse, keys and pad (clip and overlap check, the editor's toolbar check, its view inside Studio's), and walks into and out of World by keyboard and pad; Test race runs the race in the game.
+
+## The test target
+
+F5 tests what you last chose to test, until you choose something else, from any workspace (Home, World, Races, Browser,
+Runs, Mod, Settings, Changes and Data). Three things choose it:
+
+- **Test race** (the toolbar's button, Test ▸ Test race) tests the race selected in Races, and that race becomes the
+  target.
+- **Drive here** (Shift+F5) starts the game at the spot the World camera looks at, and that spot becomes the target.
+- **Test ▸ Test car and clock…** sets the car and the world clock the game starts with; they go with the target.
+
+**Test again** (F5; the Menu button on the pad; Test ▸ Test again; the Test button of the pages) starts the target. A
+race selected since does not change it: Races shows which race is selected, the status bar shows what F5 tests. With
+nothing chosen yet, F5 in Races tests the selected race (and chooses it); elsewhere it says "Nothing to test yet".
+Choosing a new target replaces the old one. While a test game is open, F5 sends it the target instead of starting
+another game.
+
+The target is kept per mod, in the mod's `.editor/editor.toml` with the camera and the panel sizes (view state: never
+in the mod, never shared), so it is still there after Studio is closed and opened again. The status bar names it in
+every workspace. The command line has no counterpart: it starts no game window (`parity_tests` says so).
 
 ## Home
 
@@ -137,7 +157,7 @@ whose roads are nearest), **Place the start** (the Start tool's click on the roa
 the road's height, and the cars line up behind it facing down the road), **Add race points** (click the road with
 the Checkpoint and Finish tools, or let Studio add four checkpoints and the finish along the base track's roads
 ahead of the start, each one step to undo; the step ticks when the race has no error left), **Test the race**
-(Test race, F5) and **Share it**. While a race is selected, its base track's roads are drawn faint green over the
+(Test race; F5 tests it again) and **Share it**. While a race is selected, its base track's roads are drawn faint green over the
 view and the map, so you can see where race points may go. The last card's **Open the sample** opens the sample
 race pack. Start it from Home's Start here or Help ▸ Make your first race. While either tutorial runs, F1 does
 its current step.
@@ -151,7 +171,7 @@ lists every value the open mod gives, grouped by item, each with where the value
 as a mark: a ring for the original game's, a lime dot for yours, a pink diamond for another enabled mod's that is
 above yours in your game (the mods apply in their enabled order; a mod that is off is shown as if turned on, on
 top). Beside each value is the original. A value another mod beats also shows yours and why it is not used, and
-**Show in Clashes** in place of Reset.
+Take theirs and Keep yours in place of Reset; its Stack chip shows it in Clashes.
 
 - **This mod** (`@changes`): your game without the mod → with it. *Show* picks **Everything this mod changes**,
   **Only what loses**, **Only edited** (what differs from the original: an item the mod only restates is left out)
@@ -164,6 +184,14 @@ top). Beside each value is the original. A value another mod beats also shows yo
 - **Compare versions** (`@changes?version=<name>`): a kept version → now.
 - **Clashes** (`@changes?mode=clashes`): the values another mod gives too, as the stack in your game's order with
   the winner last.
+
+**The Stack chip.** Next to a value this mod changes that another enabled mod changes too, a chip says how many mods
+change it ("2 mods", "3 mods": yours included). It is on the Changes rows, on the Data page's cells and on the
+Inspector's Position, Rotation and Hidden of a selected prop. A click opens the value on the Changes page in
+Clashes: its row focused, and the stack with the original, yours, each other mod's value and who wins, where Take
+theirs and Keep yours are. From the keyboard and the pad, the focused row's, cell's or prop's menu (Shift+F10, X) has
+**Show the stack**, which is off (and says why) where no other mod changes the focused value. A value only one mod
+changes has no chip.
 
 A mode is only shown when it has something to show. *Reset* (in This mod and Clashes) gives one value back: a moved
 prop's position goes back to its original place; a heading (whose original is in the game's files) or a hidden prop
@@ -497,12 +525,12 @@ letters are the tools' keys and typing here (the launcher keeps Q E, Space and R
 |---|---|---|
 | A · ✕ · A | Enter | Select |
 | B · ○ · B | Esc | Back, one level out |
-| X · □ · X | Shift+F10, Menu key | The focused thing's menu: undo, redo, test here, reset (on Changes), copy address |
+| X · □ · X | Shift+F10, Menu key | The focused thing's menu: undo, redo, test here, reset (on Changes), show the stack, copy address |
 | Y · △ · Y | Ctrl+K | Find: names, commands, places, pasted addresses |
 | LB RB · L1 R1 · L1 R1 | Ctrl+PgUp, Ctrl+PgDn; Ctrl+1 … Ctrl+0; Ctrl+, (Settings) | Workspace |
 | LT RT · L2 R2 · L2 R2 | Shift+F6, F6 | Area |
 | D-pad | Tab, arrows; ← → | Move focus; ◀ ▶ change a value |
-| Menu · Options · Menu | F5 | Test |
+| Menu · Options · Menu | F5 | Test (the test target again) |
 | View · Create · View | Alt+←, Alt+→ | Last place, and forward again |
 | Sticks | Right mouse button + WASD | Move and look in the 3D view |
 | Deck L4 R4 | Ctrl+Z, Ctrl+Y | Undo, redo |
@@ -550,5 +578,9 @@ toolbar check, and walks into and out of World by keyboard and pad. `studio::gui
 keyboard and by pad on a stand-in city and makes the templates and the sample from Home; `studio::mod_page_tests`
 keeps a detail as one step, exports a mod with derived textures and imports it again; `studio::changes_tests`
 resets values and textures as single undoable steps and walks the rows by keyboard and pad.
+`studio::sticky_tests` keeps the test target (chosen, replaced, kept with the mod between windows) and starts it
+with F5 from every workspace on a stand-in game, and checks the Stack chip's count for two and for three mods on one
+value, on the Changes rows and the Data cells, and that a click or Show the stack by keyboard or pad opens that value's
+rows in Clashes.
 `studio::docs_tests` reads this page against the code: the Keyboard and pad table is the key table both ways, and
 every key the page names is in Studio's or the map editor's key table. A key added to the code needs a row here.
