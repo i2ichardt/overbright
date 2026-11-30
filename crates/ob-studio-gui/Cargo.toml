@@ -11,7 +11,7 @@ build = "build.rs"
 # docs/modding/map-editor.md): a leaf on the game library. The game's own packages
 # never depend on it, so egui is not in the game's dependency tree.
 [dependencies]
-# The game library, named only through its interface for Studio (`nfsu2::studio_api`), and its lower layers.
+# The game's layers below the window (no top-level game library), and Studio's operation layer.
 ob-assets = { path = "../ob-assets" }
 ob-menus = { path = "../ob-menus" }
 ob-render = { path = "../ob-render" }

@@ -497,7 +497,7 @@ changed"). Nothing happens without the link: a game started without the flag nev
 | A new aim (Test race, Drive here, F5) | Reload with the new race or spot. | "Game: reloaded: a new start was asked" |
 | Mod name, author, description | Nothing to do: they are not part of play. | "Game: nothing changed in the world" |
 | Packs of the player (texture packs, the HUD mod) | Not part of the mod. With Reload Packs When Changed on they apply live ([Reload Packs When Changed](pack-hot-reload.md)); with it off they are read when the world or the car loads. | none |
-| Car and handling data, sounds, strings | A mod cannot hold them yet, so there is nothing to reload. They come with the engine tables and asset layers ([asset format](asset-format/README.md)); tables never change while a process runs, so they will need a reload. | none |
+| Sounds and strings | A mod cannot hold them yet (their asset layers are not built, see the [asset format](asset-format/README.md)), so there is nothing to reload. | none |
 
 A change the game cannot take (a file that does not read, a car it does not have) leaves the run as it was and the
 status bar says why.
@@ -807,9 +807,6 @@ Data page's cells. This is done with the system's own copy and paste tools (Wind
 `Get-Clipboard`, macOS `pbcopy` / `pbpaste`, `wl-copy` / `wl-paste` on Wayland, `xclip` or `xsel` on X11) and no
 clipboard library, so nothing is added to the third-party licence list. On Windows a paste reads the clipboard through the Win32 clipboard functions (`clip` can only copy). Without such a tool copy and paste still work
 inside the window.
-
-Not done yet: extra windows for the docks (a pop-out that comes back when its monitor is missing) and the 3D view's
-shading modes.
 
 ### Keys that meet
 

@@ -10,3 +10,6 @@ to come\b
 in a later\b
 next version
 will be added
+not (done|there|here|built|made) yet
+still to (do|be checked|be done)
+no [a-z ]+ yet\b
