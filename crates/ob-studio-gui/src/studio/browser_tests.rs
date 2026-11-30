@@ -346,6 +346,51 @@ fn without_a_game_folder_the_kinds_say_so() {
     assert_eq!(p.export_or_area_act(), Some(Act::ExportArea));
 }
 
+/// A game with thirteen languages: the Strings chips run on to more lines, every language has its chip inside the slab at
+/// every size, and ← → reach each of them.
+#[test]
+fn thirteen_languages_all_show_and_are_reached() {
+    const NAMES: [&str; 13] = [
+        "Chinese", "Danish", "Dutch", "English", "French", "German", "Italian", "Japanese", "Korean", "Spanish",
+        "Swedish", "Thailand", "Portuguese",
+    ];
+    let given = || {
+        let mut m = media();
+        m.languages = NAMES.iter().map(|n| (n.to_string(), vec![Line { hash: 0x10, text: format!("Text {n}") }])).collect();
+        m
+    };
+    let w = region();
+    let drawn = slab_matrix(
+        "browser 13 languages",
+        || {
+            let mut p = page(&w);
+            p.set_media(Box::new(given()));
+            p.query.kind = Kind::Strings;
+            p
+        },
+        |p, _| {
+            if p.last.chips.len() == Kind::ALL.len() + NAMES.len() { vec![] } else { vec![format!("{} chips", p.last.chips.len())] }
+        },
+    );
+    assert!(drawn >= 12, "{drawn}");
+    let mut p = page(&w);
+    p.set_media(Box::new(given()));
+    p.query.kind = Kind::Strings;
+    let src = || Source { region: "L4RA", world: &w, mod_props: 0, thumbs: None, game: None };
+    p.ensure(&src());
+    p.focus = 1;
+    let mut seen = vec![p.index().unwrap().language.clone()];
+    for _ in 1..NAMES.len() {
+        assert!(p.step_chip(1));
+        p.ensure(&src());
+        seen.push(p.index().unwrap().language.clone());
+    }
+    seen.sort();
+    let mut want: Vec<String> = NAMES.iter().map(|s| s.to_string()).collect();
+    want.sort();
+    assert_eq!(seen, want);
+}
+
 #[test]
 fn the_media_kinds_draw_inside_their_slab_at_each_size() {
     for kind in [Kind::Sounds, Kind::Strings] {

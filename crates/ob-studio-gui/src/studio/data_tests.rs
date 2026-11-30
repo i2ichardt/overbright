@@ -766,6 +766,11 @@ fn the_pad_adds_a_language_and_a_string() {
 /// part inside the window.
 #[test]
 fn the_strings_dialogs_draw_at_the_review_sizes() {
+    // The thirteen languages of a full game and one a pack adds.
+    const LANGUAGES: [&str; 14] = [
+        "Chinese", "Danish", "Dutch", "English", "French", "German", "Italian", "Japanese", "Korean", "Klingon",
+        "Spanish", "Swedish", "Thailand", "Portuguese",
+    ];
     use super::super::strings_form::Mode;
     let dir = maps("draw-strings-form");
     for mode in [Mode::Language, Mode::String] {
@@ -785,20 +790,35 @@ fn the_strings_dialogs_draw_at_the_review_sizes() {
                 let d = s.strings_form.as_mut().unwrap();
                 d.name = "A_rather_long_label_to_see_it_fit_in_the_box".into();
                 if mode == Mode::String {
-                    d.languages =
-                        ["English", "French", "German", "Italian", "Spanish", "Dutch", "Swedish", "Danish", "Klingon"]
-                            .map(String::from)
-                            .to_vec();
-                    d.texts = vec!["A text".into(); 9];
+                    d.languages = LANGUAGES.map(String::from).to_vec();
+                    d.texts = vec!["A text".into(); LANGUAGES.len()];
                 }
                 s
             },
             |s, l, size, _| {
                 let mut p = vec![];
+                // Every language has a chip in the card: its name is drawn, and ← → reach it.
+                if mode == Mode::String {
+                    let (out, _) = frames(s, (size.w, size.h), matrix::scale_of(size), 1);
+                    let mut text = vec![];
+                    fn walk(sh: &egui::Shape, v: &mut Vec<String>) {
+                        match sh {
+                            egui::Shape::Text(t) => v.push(t.galley.text().to_string()),
+                            egui::Shape::Vec(l) => l.iter().for_each(|x| walk(x, v)),
+                            _ => {}
+                        }
+                    }
+                    out.shapes.iter().for_each(|c| walk(&c.shape, &mut text));
+                    for n in LANGUAGES {
+                        if !text.iter().any(|t| t == n) {
+                            p.push(format!("{}: the language {n} has no chip", size.label()));
+                        }
+                    }
+                }
                 if s.strings_form.is_none() {
                     p.push(format!("{}: the dialog is gone", size.label()));
                 }
-                let h = if mode == Mode::String { 398.0 } else { 258.0 };
+                let h = if mode == Mode::String { 398.0 + 34.0 } else { 258.0 };
                 if l.size.y < h {
                     p.push(format!("{}: the card does not fit", size.label()));
                 }
@@ -808,4 +828,21 @@ fn the_strings_dialogs_draw_at_the_review_sizes() {
         assert!(drawn >= 12, "{drawn}");
     }
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// ← → on the language row reach every language, wrapping round.
+#[test]
+fn the_language_row_reaches_every_language() {
+    use super::super::strings_form::Dialog;
+    let all: Vec<String> = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "Klingon"].map(String::from).to_vec();
+    let mut d = Dialog::string(all.clone(), "A");
+    d.step(1);
+    let mut seen = vec![d.lang];
+    for _ in 1..all.len() {
+        assert!(d.pick(1));
+        seen.push(d.lang);
+    }
+    assert_eq!(seen, (0..all.len()).collect::<Vec<_>>());
+    assert!(d.pick(1));
+    assert_eq!(d.lang, 0, "wraps round");
 }
