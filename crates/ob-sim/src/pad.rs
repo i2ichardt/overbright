@@ -853,6 +853,8 @@ use ob_settings::pad::extras;
 pub mod ff;
 pub mod ff_out;
 pub mod host;
+pub mod worker;
+pub mod xinput;
 
 #[cfg(test)]
 mod tests {

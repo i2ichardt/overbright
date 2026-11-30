@@ -187,7 +187,8 @@ impl Layout {
 /// Where a device's inputs come from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Source {
-    Gilrs(gilrs::GamepadId),
+    /// A pad of the reader thread ([`super::worker`]; gilrs's gamepad id).
+    Gilrs(usize),
     Script(u32),
 }
 
@@ -216,6 +217,10 @@ pub struct Device {
     /// The state 0x5CA730 last saw (a Controls capture's button edges).
     pub capture_prev: DiState,
     pub family: Family,
+    /// The GUID a map of this pad may have been saved under before (its
+    /// layout's form, as `guid`; [`super::worker::PadInfo::legacy_uuid`]):
+    /// a profile block with it applies when none has `guid`.
+    pub legacy_guid: Option<[u8; 16]>,
 }
 
 /// A Controls cell's text under the Modern layout: the pad's own names
@@ -289,7 +294,7 @@ pub fn legacy_product(vid: u16, pid: u16) -> bool {
 /// (SDL_GameControllerDB or a kernel driver with the evdev gamepad codes)
 /// gives the South and East face buttons and the left stick, and it is not
 /// a legacy product.
-fn standard_pad(p: &gilrs::Gamepad<'_>, vid: u16, pid: u16) -> bool {
+pub(crate) fn standard_pad(p: &gilrs::Gamepad<'_>, vid: u16, pid: u16) -> bool {
     use gilrs::{Axis, Button};
     p.button_code(Button::South).is_some() && p.button_code(Button::East).is_some() && p.axis_code(Axis::LeftStickX).is_some() && !legacy_product(vid, pid)
 }
@@ -310,7 +315,7 @@ impl Device {
         let caps = layout.caps(vid, pid);
         let map = if modern { PadMap::modern(&caps) } else { PadMap::attach(&caps) };
         let guid = if modern { modern_guid(guid) } else { guid };
-        Device { source, guid, name, layout, caps, map, inputs: PadInputs::default(), state: DiState::default(), prev: DiState::default(), report: Report::default(), last: Report::default(), repeat: FeRepeat::default(), standard: false, capture_prev: DiState::default(), family: Family::for_vendor(vid) }
+        Device { source, guid, name, layout, caps, map, inputs: PadInputs::default(), state: DiState::default(), prev: DiState::default(), report: Report::default(), last: Report::default(), repeat: FeRepeat::default(), standard: false, capture_prev: DiState::default(), family: Family::for_vendor(vid), legacy_guid: None }
     }
 
     /// Restore Defaults (0x4ACD90 → 0x5C11B0; the Modern layout's own).
@@ -404,6 +409,23 @@ impl FrameWatch {
     }
 }
 
+/// How long the game goes on waiting for a force-feedback device lookup
+/// before it skips force feedback for that device (the pad's input is read
+/// meanwhile all the same).
+pub const FF_DEADLINE: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// The force-feedback device lookup of a reader pad ([`super::worker::lookup`];
+/// a test's fake).
+pub type Lookup = std::sync::Arc<dyn Fn(&super::worker::FfKey) -> Option<(super::ff_out::Output, u8)> + Send + Sync>;
+
+/// A force-feedback lookup running on its own thread.
+struct Pending {
+    source: Source,
+    class: DevType,
+    started: std::time::Instant,
+    rx: std::sync::mpsc::Receiver<(Option<(super::ff_out::Output, u8)>, std::time::Duration)>,
+}
+
 /// The game's controllers.
 /// The driving channel's force feedback (0x870760's per-channel state and
 /// the device behind it).
@@ -418,7 +440,10 @@ pub struct Ff {
 }
 
 pub struct Host {
-    gilrs: Option<gilrs::Gilrs>,
+    /// The controllers' reader thread (gilrs; [`super::worker`]).
+    reader: Option<super::worker::Reader>,
+    /// The reader's connected pads (attached or waiting for a channel).
+    pads: Vec<super::worker::PadInfo>,
     script: Option<Script>,
     /// At most [`CHANNELS`] (0x86FFB4[2]), in attach order.
     pub devices: Vec<Device>,
@@ -430,8 +455,8 @@ pub struct Host {
     pub ticked: bool,
     /// The scripted pads' (strong, weak) rumble as last set (tests).
     pub rumble_out: Vec<(f32, f32)>,
-    /// gilrs rumble effects per device (strong, weak).
-    effects: Vec<(gilrs::GamepadId, gilrs::ff::Effect, gilrs::ff::Effect)>,
+    /// The rumble last handed to each reader pad (strong, weak).
+    rumble_sent: Vec<(usize, (f32, f32))>,
     rumble_last: (f32, f32),
     /// The force-feedback device on the driving channel and the original's
     /// effect model for it (None: no device with FF actuators).
@@ -440,6 +465,16 @@ pub struct Host {
     /// looked up for, found or not ([`Host::ff_sync`]): the lookup runs
     /// once per device that takes the channel, never per frame.
     ff_looked: Option<Source>,
+    /// The lookup still running for `ff_looked` ([`Host::ff_sync`]).
+    ff_pending: Option<Pending>,
+    /// The devices whose lookup found no force feedback or ran past the
+    /// deadline: not looked up again until they are plugged in anew.
+    ff_skipped: Vec<Source>,
+    /// The lookup of a reader pad's force-feedback device (off the
+    /// game's thread) and how long the game waits for it before going on
+    /// without force feedback.
+    ff_lookup: Lookup,
+    ff_deadline: std::time::Duration,
     /// Force-feedback device lookups made and their time (the log's
     /// controller lines, [`FrameWatch`]).
     pub ff_lookups: u32,
@@ -459,22 +494,50 @@ impl Host {
     /// gilrs (unless `NFSU2_NO_PADS` is set or `real` is false) and the
     /// script of `NFSU2_PAD_SCRIPT`, if any.
     pub fn new(real: bool) -> Host {
-        let gilrs = if real && std::env::var_os("NFSU2_NO_PADS").is_none() {
-            // No filters: the game sees the raw values (DirectInput had no
-            // dead zone set, 0x5C8670 sets DIPROP_RANGE only).
-            gilrs::GilrsBuilder::new().with_default_filters(false).build().map_err(|e| eprintln!("gamepads: {e}")).ok()
-        } else {
-            None
-        };
+        let reader = (real && std::env::var_os("NFSU2_NO_PADS").is_none()).then(|| {
+            super::worker::Reader::spawn(Box::new(super::worker::platform))
+        });
         let script = std::env::var_os("NFSU2_PAD_SCRIPT").and_then(|p| std::fs::read_to_string(&p).map_err(|e| eprintln!("{}: {e}", p.to_string_lossy())).ok()).map(|t| Script::parse(&t));
-        let mut h = Host { gilrs, script, devices: Vec::new(), options: PadOptions::default(), tick: i64::MIN, ticked: false, rumble_out: Vec::new(), effects: Vec::new(), rumble_last: (0.0, 0.0), ff: None, ff_looked: None, ff_lookups: 0, ff_lookup_time: std::time::Duration::ZERO, watch: FrameWatch::default(), script_ff: Vec::new(), saved: Vec::new(), sticks_armed: false };
-        h.rescan();
-        h
+        Host { reader, script, ..Host::blank() }
     }
 
     /// A host with the given script and no real pads (tests).
     pub fn scripted(text: &str) -> Host {
-        Host { gilrs: None, script: Some(Script::parse(text)), devices: Vec::new(), options: PadOptions::default(), tick: i64::MIN, ticked: false, rumble_out: Vec::new(), effects: Vec::new(), rumble_last: (0.0, 0.0), ff: None, ff_looked: None, ff_lookups: 0, ff_lookup_time: std::time::Duration::ZERO, watch: FrameWatch::default(), script_ff: Vec::new(), saved: Vec::new(), sticks_armed: false }
+        Host { script: Some(Script::parse(text)), ..Host::blank() }
+    }
+
+    /// A host reading `backend` on the reader thread, its force-feedback
+    /// devices found by `lookup` within `deadline` (tests with a fake
+    /// backend).
+    pub fn with_backend(backend: super::worker::Make, lookup: Lookup, deadline: std::time::Duration) -> Host {
+        Host { reader: Some(super::worker::Reader::spawn(backend)), ff_lookup: lookup, ff_deadline: deadline, ..Host::blank() }
+    }
+
+    fn blank() -> Host {
+        Host {
+            reader: None,
+            pads: Vec::new(),
+            script: None,
+            devices: Vec::new(),
+            options: PadOptions::default(),
+            tick: i64::MIN,
+            ticked: false,
+            rumble_out: Vec::new(),
+            rumble_sent: Vec::new(),
+            rumble_last: (0.0, 0.0),
+            ff: None,
+            ff_looked: None,
+            ff_pending: None,
+            ff_skipped: Vec::new(),
+            ff_lookup: std::sync::Arc::new(super::worker::lookup),
+            ff_deadline: FF_DEADLINE,
+            ff_lookups: 0,
+            ff_lookup_time: std::time::Duration::ZERO,
+            watch: FrameWatch::default(),
+            script_ff: Vec::new(),
+            saved: Vec::new(),
+            sticks_armed: false,
+        }
     }
 
     /// The Controller extras in force. A layout change re-presents every
@@ -515,14 +578,28 @@ impl Host {
     }
 
     /// Whether a pad is presented as Modern under the options in force.
-    fn wants_modern(&self, standard: bool, guid: &[u8; 16], vid: u16, pid: u16) -> bool {
-        self.options.modern_for(standard, self.options.layout == super::extras::LAYOUT_AUTO && self.native_custom(guid, vid, pid))
+    fn wants_modern(&self, standard: bool, guid: &[u8; 16], legacy: Option<&[u8; 16]>, vid: u16, pid: u16) -> bool {
+        let custom = self.native_custom(guid, vid, pid) || legacy.is_some_and(|g| !self.has_block(guid) && self.native_custom(g, vid, pid));
+        self.options.modern_for(standard, self.options.layout == super::extras::LAYOUT_AUTO && custom)
+    }
+
+    /// The profile holds a block for this GUID.
+    fn has_block(&self, guid: &[u8; 16]) -> bool {
+        self.saved.iter().any(|b| b[..16] == guid[..])
+    }
+
+    /// The legacy GUID of a reader pad (its native form).
+    fn legacy_of(&self, source: Source) -> Option<[u8; 16]> {
+        let Source::Gilrs(id) = source else { return None };
+        self.pads.iter().find(|p| p.id == id).and_then(|p| p.legacy_uuid)
     }
 
     /// A new device under the options in force.
     fn present(&self, source: Source, guid: [u8; 16], name: String, vid: u16, pid: u16, standard: bool) -> Device {
-        let modern = self.wants_modern(standard, &guid, vid, pid);
-        Device { standard, ..Device::new(source, guid, name, vid, pid, modern) }
+        let legacy = self.legacy_of(source);
+        let modern = self.wants_modern(standard, &guid, legacy.as_ref(), vid, pid);
+        let legacy_guid = legacy.map(|g| if modern { modern_guid(g) } else { g });
+        Device { standard, legacy_guid, ..Device::new(source, guid, name, vid, pid, modern) }
     }
 
     /// Re-presents the pads whose layout the options now resolve
@@ -532,7 +609,8 @@ impl Host {
         for i in 0..self.devices.len() {
             let d = &self.devices[i];
             let guid = Self::native_guid(d);
-            let (now, want) = (d.layout == Layout::Modern, self.wants_modern(d.standard, &guid, d.caps.vid, d.caps.pid));
+            let legacy = self.legacy_of(d.source);
+            let (now, want) = (d.layout == Layout::Modern, self.wants_modern(d.standard, &guid, legacy.as_ref(), d.caps.vid, d.caps.pid));
             if now != want && allow(now, want) {
                 let n = self.present(d.source, guid, d.name.clone(), d.caps.vid, d.caps.pid, d.standard);
                 let inputs = d.inputs;
@@ -541,7 +619,7 @@ impl Host {
             }
         }
         if changed {
-            self.effects.clear();
+            self.rumble_sent.clear();
         }
         self.publish();
         self.ff_sync();
@@ -570,17 +648,9 @@ impl Host {
     /// start-up enumeration, and after an unplug frees a channel: a third
     /// pad waiting is attached then; clone, as hot-plug is).
     fn rescan(&mut self) -> bool {
-        let Some(g) = &self.gilrs else { return false };
-        let pads: Vec<_> = g
-            .gamepads()
-            .map(|(id, p)| {
-                let (vid, pid) = (p.vendor_id().unwrap_or(0), p.product_id().unwrap_or(0));
-                (id, p.uuid(), p.name().to_string(), vid, pid, standard_pad(&p, vid, pid))
-            })
-            .collect();
         let mut any = false;
-        for (id, uuid, name, vid, pid, standard) in pads {
-            let d = self.present(Source::Gilrs(id), uuid, name, vid, pid, standard);
+        for p in self.pads.clone() {
+            let d = self.present(Source::Gilrs(p.id), p.uuid, p.name, p.vid, p.pid, p.standard);
             any |= self.attach(d);
         }
         self.publish();
@@ -605,8 +675,10 @@ impl Host {
         }
         self.devices.retain(|d| d.source != source);
         if let Source::Gilrs(id) = source {
-            self.effects.retain(|e| e.0 != id);
+            self.rumble_sent.retain(|e| e.0 != id);
         }
+        // Plugged in anew, it gets one new force-feedback lookup.
+        self.ff_skipped.retain(|s| *s != source);
         n != self.devices.len()
     }
 
@@ -617,38 +689,37 @@ impl Host {
         let tick = super::tick_at(f64::from(now));
         self.ticked = tick != self.tick;
         self.tick = tick;
-        let mut events = Vec::new();
-        if let Some(g) = self.gilrs.as_mut() {
-            while let Some(ev) = g.next_event() {
-                events.push((ev.id, ev.event));
-            }
-        }
-        for (id, ev) in events {
-            match ev {
-                gilrs::EventType::Connected => {
-                    let Some(g) = &self.gilrs else { continue };
-                    let p = g.gamepad(id);
-                    let (vid, pid) = (p.vendor_id().unwrap_or(0), p.product_id().unwrap_or(0));
-                    let d = self.present(Source::Gilrs(id), p.uuid(), p.name().to_string(), vid, pid, standard_pad(&p, vid, pid));
+        // The reader's notes and inputs: taken, never waited on.
+        let notes = self.reader.as_mut().map(|r| r.notes()).unwrap_or_default();
+        for n in notes {
+            match n {
+                super::worker::Note::Connected(p) => {
+                    log::warn!("pads: {:?} ({:04x}:{:04x}) read through {}", p.name, p.vid, p.pid, p.path);
+                    self.pads.retain(|e| e.id != p.id);
+                    self.pads.push(p.clone());
+                    let d = self.present(Source::Gilrs(p.id), p.uuid, p.name, p.vid, p.pid, p.standard);
                     ch.attached |= self.attach(d);
                 }
-                gilrs::EventType::Disconnected => {
+                super::worker::Note::Disconnected(id) => {
+                    self.pads.retain(|e| e.id != id);
                     if self.detach(Source::Gilrs(id), &mut ch) {
                         ch.detached = true;
                         ch.attached |= self.rescan();
                     }
                 }
-                _ => {}
             }
         }
-        if let Some(g) = &self.gilrs {
-            for d in &mut self.devices {
-                if let Source::Gilrs(id) = d.source
-                    && let Some(p) = g.connected_gamepad(id)
-                {
-                    d.inputs = gilrs_inputs(&p);
+        if let Some(r) = &self.reader {
+            let devices = &mut self.devices;
+            r.inputs(|v| {
+                for d in devices.iter_mut() {
+                    if let Source::Gilrs(id) = d.source
+                        && let Some((_, i)) = v.iter().find(|(n, _)| *n == id)
+                    {
+                        d.inputs = *i;
+                    }
                 }
-            }
+            });
         }
         if let Some(mut s) = self.script.take() {
             while let Some((t, w)) = s.lines.get(s.next).filter(|(t, _)| *t <= now).cloned() {
@@ -667,8 +738,10 @@ impl Host {
         }
         if ch.attached || ch.detached {
             self.publish();
-            self.ff_sync();
         }
+        // Every frame: a force-feedback lookup's answer is taken when it
+        // has come (never waited for).
+        self.ff_sync();
         ch
     }
 
@@ -678,12 +751,17 @@ impl Host {
     ///
     /// The device lookup (on Windows DirectInput8Create and an EnumDevices
     /// of the attached game controllers, which can take a tenth of a second
-    /// or more) runs once for each device that takes the channel, whether it
-    /// finds force feedback or not: called every frame (the Controller
-    /// extras re-applied), it only restores the found device's flag.
+    /// or, with some virtual pads' drivers, far longer) runs on a thread of
+    /// its own, once for each device that takes the channel and once more
+    /// only after that device is plugged in anew. The pad's input is read
+    /// as usual meanwhile and without force feedback: force feedback comes
+    /// when the lookup answers within [`FF_DEADLINE`], else it is skipped
+    /// for that device (a log line says so and why). Called every frame,
+    /// it never waits.
     fn ff_sync(&mut self) {
         let first = self.devices.first().map(|d| (d.source, d.caps.dev_type));
         if self.ff_looked == first.map(|f| f.0) {
+            self.ff_collect();
             if self.ff.is_some()
                 && let Some(d) = self.devices.first_mut()
             {
@@ -693,24 +771,89 @@ impl Host {
         }
         self.ff_looked = first.map(|f| f.0);
         self.ff = None;
+        self.ff_pending = None;
         let Some((source, class)) = first else { return };
-        let started = std::time::Instant::now();
-        let out = self.ff_open(source);
-        let took = started.elapsed();
-        self.ff_lookups += 1;
-        self.ff_lookup_time += took;
-        if let Some(d) = self.devices.first() {
-            log::info!(
-                "pads: force feedback on {:?} ({:04x}:{:04x}): {} (looked up in {:.1} ms)",
-                d.name,
-                d.caps.vid,
-                d.caps.pid,
-                if out.is_some() { "found" } else { "none" },
-                took.as_secs_f64() * 1e3
-            );
+        if self.ff_skipped.contains(&source) {
+            return;
         }
-        let Some((mut out, actuators)) = out else { return };
-        let Some(model) = super::ff::Original::new(super::ff::Device { class, actuators }) else { return };
+        self.ff_lookups += 1;
+        match source {
+            // A scripted pad's recorder needs no device: at once.
+            Source::Script(n) => {
+                let out = self.script_ff.contains(&n).then(|| (super::ff_out::Output::recorder(), 1));
+                self.ff_found(source, class, out, std::time::Duration::ZERO);
+            }
+            Source::Gilrs(id) => {
+                let key = self.pads.iter().find(|p| p.id == id).map_or(super::worker::FfKey::None, |p| p.ff.clone());
+                let (tx, rx) = std::sync::mpsc::channel();
+                let lookup = self.ff_lookup.clone();
+                let started = std::time::Instant::now();
+                let spawned = std::thread::Builder::new().name("pads-ff".into()).spawn(move || {
+                    let out = lookup(&key);
+                    // A late answer (the game went on without it) is
+                    // dropped here, on this thread.
+                    let _ = tx.send((out, started.elapsed()));
+                });
+                match spawned {
+                    Ok(_) => self.ff_pending = Some(Pending { source, class, started, rx }),
+                    Err(e) => self.ff_skip(source, &format!("the lookup thread did not start ({e})")),
+                }
+            }
+        }
+    }
+
+    /// The pending lookup's answer, if it has come, or its end at the
+    /// deadline.
+    fn ff_collect(&mut self) {
+        let Some(p) = &self.ff_pending else { return };
+        match p.rx.try_recv() {
+            Ok((out, took)) => {
+                let (source, class) = (p.source, p.class);
+                self.ff_pending = None;
+                self.ff_found(source, class, out, took);
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => {
+                if p.started.elapsed() >= self.ff_deadline {
+                    let source = p.source;
+                    self.ff_pending = None;
+                    self.ff_lookup_time += self.ff_deadline;
+                    let why = format!("its device lookup did not answer within {} ms", self.ff_deadline.as_millis());
+                    self.ff_skip(source, &why);
+                }
+            }
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                let source = p.source;
+                self.ff_pending = None;
+                self.ff_skip(source, "its device lookup failed");
+            }
+        }
+    }
+
+    /// Force feedback is skipped for `source` until it is plugged in anew.
+    fn ff_skip(&mut self, source: Source, why: &str) {
+        if !self.ff_skipped.contains(&source) {
+            self.ff_skipped.push(source);
+        }
+        if let Some(d) = self.devices.iter().find(|d| d.source == source) {
+            log::warn!("pads: no force feedback for {:?} ({:04x}:{:04x}): {why}; its input is read as usual", d.name, d.caps.vid, d.caps.pid);
+        }
+    }
+
+    /// A lookup's answer for the driving channel's device.
+    fn ff_found(&mut self, source: Source, class: DevType, out: Option<(super::ff_out::Output, u8)>, took: std::time::Duration) {
+        self.ff_lookup_time += took;
+        let ms = took.as_secs_f64() * 1e3;
+        let Some((mut out, actuators)) = out else {
+            self.ff_skip(source, &format!("the device has no force-feedback actuators (looked up in {ms:.1} ms)"));
+            return;
+        };
+        let Some(model) = super::ff::Original::new(super::ff::Device { class, actuators }) else {
+            self.ff_skip(source, &format!("no force-feedback model for its {actuators} actuators"));
+            return;
+        };
+        if let Some(d) = self.devices.first() {
+            log::info!("pads: force feedback on {:?} ({:04x}:{:04x}): found (looked up in {ms:.1} ms)", d.name, d.caps.vid, d.caps.pid);
+        }
         if class == DevType::Driving {
             out.call(self.tick, super::ff_out::Call::Autocenter(false), actuators);
         }
@@ -718,22 +861,6 @@ impl Host {
             d.caps.ff = true;
         }
         self.ff = Some(Ff { source, out, model, driving: false });
-    }
-
-    /// The force-feedback output of the device `source`, if it has one.
-    fn ff_open(&self, source: Source) -> Option<(super::ff_out::Output, u8)> {
-        match source {
-            Source::Script(n) => self.script_ff.contains(&n).then(|| (super::ff_out::Output::recorder(), 1)),
-            #[cfg(target_os = "linux")]
-            Source::Gilrs(id) => {
-                use gilrs::LinuxGamepadExt;
-                self.gilrs.as_ref().and_then(|g| g.connected_gamepad(id)).and_then(|p| super::ff_out::Output::open(p.devpath()))
-            }
-            #[cfg(windows)]
-            Source::Gilrs(_) => self.devices.first().and_then(|d| super::ff_out::Output::open_dinput(d.caps.vid, d.caps.pid)),
-            #[cfg(not(any(target_os = "linux", windows)))]
-            Source::Gilrs(_) => None,
-        }
     }
 
     /// The controllers' frame took `took` (the game's `pad_frame`): a line
@@ -909,66 +1036,67 @@ impl Host {
     pub fn set_rumble(&mut self, strong: f32, weak: f32) {
         let k = f32::from(self.options.rumble) / 100.0;
         let (strong, weak) = ((strong * k).clamp(0.0, 1.0), (weak * k).clamp(0.0, 1.0));
-        if self.rumble_last == (strong, weak) && self.effects.len() == self.devices.iter().filter(|d| matches!(d.source, Source::Gilrs(_))).count() {
+        let sent = |d: &Device| match d.source {
+            Source::Gilrs(id) => self.rumble_sent.iter().any(|e| e.0 == id && e.1 == (strong, weak)),
+            Source::Script(_) => true,
+        };
+        if self.rumble_last == (strong, weak) && self.devices.iter().all(sent) {
             return;
         }
         self.rumble_last = (strong, weak);
         self.rumble_out = self.devices.iter().filter(|d| matches!(d.source, Source::Script(_))).map(|_| (strong, weak)).collect();
-        let Some(g) = self.gilrs.as_mut() else { return };
+        let Some(r) = &self.reader else { return };
         for d in &self.devices {
             let Source::Gilrs(id) = d.source else { continue };
-            if !self.effects.iter().any(|e| e.0 == id) {
-                if strong == 0.0 && weak == 0.0 {
-                    continue;
+            match self.rumble_sent.iter_mut().find(|e| e.0 == id) {
+                Some(e) if e.1 == (strong, weak) => {}
+                Some(e) => {
+                    e.1 = (strong, weak);
+                    r.rumble(id, strong, weak);
                 }
-                if !g.connected_gamepad(id).is_some_and(|p| p.is_ff_supported()) {
-                    continue;
+                None => {
+                    self.rumble_sent.push((id, (strong, weak)));
+                    r.rumble(id, strong, weak);
                 }
-                use gilrs::ff::{BaseEffect, BaseEffectType, EffectBuilder, Repeat, Replay, Ticks};
-                let make = |g: &mut gilrs::Gilrs, kind: BaseEffectType| {
-                    EffectBuilder::new().add_effect(BaseEffect { kind, scheduling: Replay { play_for: Ticks::from_ms(1000), ..Default::default() }, ..Default::default() }).repeat(Repeat::Infinitely).gamepads(&[id]).finish(g)
-                };
-                let (Ok(s), Ok(w)) = (make(g, BaseEffectType::Strong { magnitude: u16::MAX }), make(g, BaseEffectType::Weak { magnitude: u16::MAX })) else { continue };
-                for e in [&s, &w] {
-                    let _ = e.set_gain(0.0);
-                    let _ = e.play();
-                }
-                self.effects.push((id, s, w));
-            }
-            if let Some(e) = self.effects.iter().find(|e| e.0 == id) {
-                let _ = e.1.set_gain(strong);
-                let _ = e.2.set_gain(weak);
             }
         }
     }
 }
 
-fn gilrs_inputs(p: &gilrs::Gamepad<'_>) -> PadInputs {
+/// The standard buttons as gilrs names them.
+pub const GILRS_BUTTONS: [(Btn, gilrs::Button); 17] = [
+    (Btn::South, gilrs::Button::South),
+    (Btn::East, gilrs::Button::East),
+    (Btn::West, gilrs::Button::West),
+    (Btn::North, gilrs::Button::North),
+    (Btn::L1, gilrs::Button::LeftTrigger),
+    (Btn::R1, gilrs::Button::RightTrigger),
+    (Btn::L2, gilrs::Button::LeftTrigger2),
+    (Btn::R2, gilrs::Button::RightTrigger2),
+    (Btn::Select, gilrs::Button::Select),
+    (Btn::Start, gilrs::Button::Start),
+    (Btn::Mode, gilrs::Button::Mode),
+    (Btn::L3, gilrs::Button::LeftThumb),
+    (Btn::R3, gilrs::Button::RightThumb),
+    (Btn::Up, gilrs::Button::DPadUp),
+    (Btn::Down, gilrs::Button::DPadDown),
+    (Btn::Left, gilrs::Button::DPadLeft),
+    (Btn::Right, gilrs::Button::DPadRight),
+];
+
+/// gilrs's name of a standard button (the launcher's events for a pad read
+/// through XInput).
+pub fn gilrs_button(b: Btn) -> gilrs::Button {
+    GILRS_BUTTONS.iter().find(|(x, _)| *x == b).map_or(gilrs::Button::Unknown, |e| e.1)
+}
+
+pub(crate) fn gilrs_inputs(p: &gilrs::Gamepad<'_>) -> PadInputs {
     use gilrs::{Axis, Button};
     let mut i = PadInputs { sticks: [p.value(Axis::LeftStickX), p.value(Axis::LeftStickY), p.value(Axis::RightStickX), p.value(Axis::RightStickY)], ..Default::default() };
     let trigger = |b: Button| p.button_data(b).map_or(0.0, |d| d.value());
     i.triggers = [trigger(Button::LeftTrigger2), trigger(Button::RightTrigger2)];
     i.z = [p.value(Axis::LeftZ), p.value(Axis::RightZ)];
-    let map = [
-        (Btn::South, Button::South),
-        (Btn::East, Button::East),
-        (Btn::West, Button::West),
-        (Btn::North, Button::North),
-        (Btn::L1, Button::LeftTrigger),
-        (Btn::R1, Button::RightTrigger),
-        (Btn::L2, Button::LeftTrigger2),
-        (Btn::R2, Button::RightTrigger2),
-        (Btn::Select, Button::Select),
-        (Btn::Start, Button::Start),
-        (Btn::Mode, Button::Mode),
-        (Btn::L3, Button::LeftThumb),
-        (Btn::R3, Button::RightThumb),
-        (Btn::Up, Button::DPadUp),
-        (Btn::Down, Button::DPadDown),
-        (Btn::Left, Button::DPadLeft),
-        (Btn::Right, Button::DPadRight),
-    ];
-    for (b, g) in map {
+    for (b, g) in GILRS_BUTTONS {
         i.buttons[b as usize] = p.is_pressed(g);
     }
     // A d-pad that the mapping gives as a hat axis (DPadX / DPadY, y up
@@ -1030,7 +1158,12 @@ mod tests {
     fn gilrs_finds_a_virtual_ff_wheel() {
         let _ = std::env::var("NFSU2_FF_NODE").expect("NFSU2_FF_NODE");
         let mut h = Host::new(true);
-        h.poll(0.0);
+        // The reader thread and the force-feedback lookup answer within frames.
+        let start = std::time::Instant::now();
+        while !h.force_feedback() && start.elapsed() < std::time::Duration::from_secs(5) {
+            h.poll(start.elapsed().as_secs_f32());
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
         let d = h.devices.iter().find(|d| (d.caps.vid, d.caps.pid) == (0x046D, 0xC24F)).expect("the wheel");
         assert_eq!(d.layout, Layout::Wheel);
         assert!(h.wheel_drives() && h.force_feedback(), "{:?}", h.devices.iter().map(|d| &d.name).collect::<Vec<_>>());
@@ -1251,5 +1384,176 @@ mod tests {
         assert!(h.poll(2.0).detached && h.devices.is_empty());
         assert!(h.poll(3.0).attached);
         assert_eq!(h.devices[0].layout, Layout::Xbox);
+    }
+
+    /// A fake reader backend: one pad (a Steam Input virtual Xbox 360
+    /// pad's ids) whose left stick moves on every read; `plug` makes it
+    /// unplug and plug in again.
+    struct Fake {
+        t0: std::time::Instant,
+        sent: bool,
+        plug: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    }
+
+    fn fake_pad() -> crate::pad::worker::PadInfo {
+        crate::pad::worker::PadInfo {
+            id: 0,
+            uuid: [7; 16],
+            name: "Xbox 360 Controller for Windows".into(),
+            vid: 0x28DE,
+            pid: 0x11FF,
+            standard: true,
+            ff: crate::pad::worker::FfKey::VidPid(0x28DE, 0x11FF),
+            legacy_uuid: None,
+            path: "a fake".into(),
+        }
+    }
+
+    impl crate::pad::worker::Backend for Fake {
+        fn step(&mut self, wait: std::time::Duration, notes: &mut Vec<crate::pad::worker::Note>) {
+            use crate::pad::worker::Note;
+            if !self.sent {
+                self.sent = true;
+                notes.push(Note::Connected(fake_pad()));
+            }
+            if self.plug.swap(false, std::sync::atomic::Ordering::SeqCst) {
+                notes.push(Note::Disconnected(0));
+                notes.push(Note::Connected(fake_pad()));
+            }
+            std::thread::sleep(wait.min(std::time::Duration::from_millis(1)));
+        }
+
+        fn read(&mut self, out: &mut Vec<(usize, PadInputs)>) {
+            let mut i = PadInputs::default();
+            i.sticks[0] = (self.t0.elapsed().as_micros() % 1_000_000) as f32 / 1e6;
+            out.push((0, i));
+        }
+    }
+
+    fn fake_host(lookup: Lookup, deadline: std::time::Duration) -> (Host, std::sync::Arc<std::sync::atomic::AtomicBool>) {
+        let plug = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let p = plug.clone();
+        let make: crate::pad::worker::Make = Box::new(move || {
+            Some(Box::new(Fake { t0: std::time::Instant::now(), sent: false, plug: p }) as Box<dyn crate::pad::worker::Backend>)
+        });
+        (Host::with_backend(make, lookup, deadline), plug)
+    }
+
+    /// Frames of the game for `secs`: (frames with the pad attached, those
+    /// whose input changed since the frame before, every frame's time).
+    fn run_frames(h: &mut Host, secs: f32) -> (u32, u32, Vec<std::time::Duration>) {
+        let start = std::time::Instant::now();
+        let (mut frames, mut fresh, mut times, mut last) = (0, 0, Vec::new(), None);
+        while start.elapsed().as_secs_f32() < secs {
+            let t = std::time::Instant::now();
+            h.set_options(PadOptions::default());
+            h.poll(start.elapsed().as_secs_f32());
+            times.push(t.elapsed());
+            if let Some(d) = h.devices.first() {
+                frames += 1;
+                fresh += u32::from(last != Some(d.inputs.sticks[0]));
+                last = Some(d.inputs.sticks[0]);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        (frames, fresh, times)
+    }
+
+    /// The force-feedback lookup of a pad blocks for seconds (a virtual
+    /// pad's driver under DirectInput): the pad is attached and its input
+    /// reaches every frame all the same, no frame waits (a frame stays
+    /// under 4 ms), force feedback is skipped at the deadline, and the
+    /// lookup is not repeated.
+    #[test]
+    fn input_never_waits_for_a_blocking_force_feedback_lookup() {
+        use std::sync::atomic::{AtomicU32, Ordering};
+        let calls = std::sync::Arc::new(AtomicU32::new(0));
+        let c = calls.clone();
+        let lookup: Lookup = std::sync::Arc::new(move |k| {
+            c.fetch_add(1, Ordering::SeqCst);
+            assert_eq!(*k, crate::pad::worker::FfKey::VidPid(0x28DE, 0x11FF));
+            std::thread::sleep(std::time::Duration::from_secs(3));
+            Some((crate::pad::ff_out::Output::recorder(), 1))
+        });
+        let (mut h, _) = fake_host(lookup, std::time::Duration::from_millis(400));
+        let (frames, fresh, mut times) = run_frames(&mut h, 1.5);
+        assert!(frames > 100, "the pad was attached for {frames} frames");
+        assert!(fresh * 10 >= frames * 8, "the input changed on {fresh} of {frames} frames");
+        times.sort();
+        let (p95, max) = (times[times.len() * 95 / 100], times[times.len() - 1]);
+        assert!(p95 < std::time::Duration::from_millis(4), "95% of the frames under {p95:?}");
+        // Far below the lookup's 3 s (a busy test machine may preempt a frame).
+        assert!(max < std::time::Duration::from_millis(100), "the longest frame {max:?}");
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+        assert_eq!(h.ff_lookups, 1);
+        assert!(!h.force_feedback() && !h.devices[0].caps.ff, "skipped at the deadline");
+        assert!(h.ff_skipped.contains(&Source::Gilrs(0)));
+    }
+
+    /// A lookup that answers in time gives force feedback; a pad without
+    /// it is not looked up again on later frames, only once more after it
+    /// is plugged in anew.
+    #[test]
+    fn force_feedback_lookup_once_per_hot_plug() {
+        use std::sync::atomic::{AtomicU32, Ordering};
+        let calls = std::sync::Arc::new(AtomicU32::new(0));
+        let c = calls.clone();
+        // The first lookup finds nothing, the one after the re-plug finds the device.
+        let lookup: Lookup = std::sync::Arc::new(move |_| (c.fetch_add(1, Ordering::SeqCst) > 0).then(|| (crate::pad::ff_out::Output::recorder(), 1)));
+        let (mut h, plug) = fake_host(lookup, crate::pad::host::FF_DEADLINE);
+        let (frames, ..) = run_frames(&mut h, 0.5);
+        assert!(frames > 0);
+        assert_eq!(calls.load(Ordering::SeqCst), 1, "one lookup while attached");
+        assert!(!h.force_feedback());
+        plug.store(true, Ordering::SeqCst);
+        run_frames(&mut h, 0.5);
+        assert_eq!(calls.load(Ordering::SeqCst), 2, "one more after the re-plug");
+        assert!(h.force_feedback() && h.devices[0].caps.ff);
+        run_frames(&mut h, 0.2);
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
+    }
+
+    /// A reader backend with one pad.
+    struct OnePad(Option<crate::pad::worker::PadInfo>);
+
+    impl crate::pad::worker::Backend for OnePad {
+        fn step(&mut self, _: std::time::Duration, notes: &mut Vec<crate::pad::worker::Note>) {
+            notes.extend(self.0.take().map(crate::pad::worker::Note::Connected));
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        fn read(&mut self, _: &mut Vec<(usize, PadInputs)>) {}
+    }
+
+    /// An Xbox pad now read through XInput (its own GUID) whose custom map
+    /// was saved under the nil GUID Windows.Gaming.Input gave it: the map
+    /// still counts (Auto keeps it Original) and the device names the old
+    /// GUID for the profile's carry-over.
+    #[test]
+    fn a_map_saved_under_the_wgi_guid_carries_over_to_xinput() {
+        let info = crate::pad::xinput::pad_info(0, Some((0x045E, 0x028E)));
+        let new_guid = info.uuid;
+        let caps = Layout::Xbox.caps(0x045E, 0x028E);
+        let mut custom = PadMap::attach(&caps);
+        custom.begin_capture(super::super::act::PAUSE, 0);
+        custom.bind_button(7);
+        let old = custom.to_block(&[0; 16]);
+        for (blocks, layout) in [(vec![old], Layout::Xbox), (vec![], Layout::Modern)] {
+            let make: crate::pad::worker::Make = {
+                let info = info.clone();
+                Box::new(move || Some(Box::new(OnePad(Some(info))) as Box<dyn crate::pad::worker::Backend>))
+            };
+            let mut h = Host::with_backend(make, std::sync::Arc::new(|_| None), FF_DEADLINE);
+            h.set_saved_blocks(&blocks);
+            let start = std::time::Instant::now();
+            while h.devices.is_empty() && start.elapsed() < std::time::Duration::from_secs(5) {
+                h.poll(0.0);
+                std::thread::sleep(std::time::Duration::from_millis(2));
+            }
+            let d = &h.devices[0];
+            assert_eq!(d.layout, layout, "with {} saved blocks", blocks.len());
+            let native = if layout == Layout::Modern { modern_guid(new_guid) } else { new_guid };
+            assert_eq!(d.guid, native);
+            assert_eq!(d.legacy_guid, Some(if layout == Layout::Modern { modern_guid([0; 16]) } else { [0; 16] }));
+        }
     }
 }

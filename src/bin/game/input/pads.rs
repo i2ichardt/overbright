@@ -16,7 +16,14 @@ impl Game {
         // in this profile is presented as Original, so they keep working.
         self.platform.pads.set_saved_blocks(&self.settings.pad_blocks);
         for d in &mut self.platform.pads.devices {
-            if let Some(b) = self.settings.pad_blocks.iter().find(|b| b[..16] == d.guid) {
+            // A map saved under the pad's earlier GUID (an Xbox-class pad
+            // read through Windows.Gaming.Input before, now through XInput)
+            // carries over and is saved under the new one below.
+            let blocks = &self.settings.pad_blocks;
+            let saved = blocks.iter().find(|b| b[..16] == d.guid).or_else(|| {
+                d.legacy_guid.and_then(|g| blocks.iter().find(|b| b[..16] == g))
+            });
+            if let Some(b) = saved {
                 d.map.apply_block(b);
             }
         }
