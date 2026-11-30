@@ -50,7 +50,10 @@ pub use self::native::world::cull::*;
 pub use self::native::world::draws::*;
 pub use self::native::world::prepared;
 pub(crate) use self::native::world::textures::*;
-pub use native::world::pipelines::{HDR_FORMAT, REFLECTION_FORMAT, SceneMode, lamp_features};
+pub use native::world::pipelines::{
+    HDR_FORMAT, REFLECTION_FORMAT, SHADE_TEXTURED, SHADE_UNLIT, SHADE_VERTEX, SHADE_WIRE, SceneMode, lamp_features,
+    wire_supported,
+};
 pub(crate) use native::world::pipelines::{DepthKey, DepthPrepass, ENV_VIEWS, LF_ML_CHAR, ScenePipelines, WorldShared, car_shadow_keys, depth_prepass, depth_prepass_env, in_depth_prepass, make_anim_mask_pipeline, make_wet_mask_hidden_pipeline, make_wet_mask_pipeline, mask_road_depth_layout, overlay_draws, wet_uniform};
 #[cfg_attr(not(test), allow(unused_imports))]
 pub(crate) use native::world::pipelines::{LF_LAMPS, LF_ML_LOW, LF_SHADOW_Q_SHIFT, LF_SHADOWS, WET_MIN, depth_prepass_keys, make_pipeline};

@@ -29,6 +29,7 @@ use super::nav::{self, Area, Command, KEYS, Level, Nav, Pad};
 use super::new_mod;
 use super::words;
 use super::workspace::{Kind, Section, Workspace};
+use super::windows::Dock as Pop;
 use ob_studio::create::Template;
 
 /// The menus, left to right (Test and Mod fold into Go and File on narrow windows).
@@ -91,6 +92,14 @@ pub struct Studio {
     pub memories: Memories,
     pub right_tab: RightTab,
     pub bottom_tab: BottomTab,
+    /// The windows: the docks popped out and where they stand, the shading mode of each 3D view.
+    pub windows: super::windows::Windows,
+    /// `windows` changed since the program saved it.
+    pub windows_dirty: bool,
+    /// Pad buttons waiting for a pop-out's next frame.
+    pub(super) pop_pad: Vec<Pad>,
+    /// A `--shot` of a pop-out's window.
+    pub shot_popout: Option<super::windows::Dock>,
     /// The address bar's text while it shows the address (Ctrl+L).
     pub address_edit: String,
     pub find_text: String,
@@ -212,6 +221,10 @@ impl Studio {
             memories,
             right_tab: RightTab::Inspector,
             bottom_tab: BottomTab::Problems,
+            windows: Default::default(),
+            windows_dirty: false,
+            pop_pad: Vec::new(),
+            shot_popout: None,
             address_edit: String::new(),
             find_text: String::new(),
             verdict: None,
@@ -484,6 +497,16 @@ impl Studio {
                 return;
             }
             Command::CopyAddress => self.ctx.copy_text(self.address().to_string()),
+            Command::Shading => {
+                self.nav.run(c, pad, &l);
+                self.next_shade();
+                return;
+            }
+            Command::PopOut => {
+                self.nav.run(c, pad, &l);
+                self.pop_out_focused();
+                return;
+            }
             Command::NewMod => {
                 self.nav.run(c, pad, &l);
                 self.open_new_mod();
@@ -2087,6 +2110,7 @@ impl Studio {
     /// One frame. Its texture changes are kept for the next paint (the output's `textures_delta` is left empty).
     pub fn frame(&mut self, mut raw: egui::RawInput) -> egui::FullOutput {
         self.sync_editor();
+        self.apply_shade();
         if self.browser_dock_in && !self.in_browser_dock() {
             self.browser_dock_in = false;
         }
@@ -2097,7 +2121,10 @@ impl Studio {
         self.spots.begin();
         self.refresh_stack();
         self.refresh_preview();
-        let mut full = ctx.run_ui(raw, |ui| self.ui(ui));
+        let mut full = ctx.run_ui(raw, |ui| {
+            self.declare_popouts(ui.ctx());
+            self.ui(ui)
+        });
         self.spots.end();
         if let Some(o) = super::stack::take_open(&ctx) {
             self.show_stack(&o.0);
@@ -2252,6 +2279,13 @@ impl Studio {
                     if let Some(app) = self.editor_app() {
                         app.menu_items(ui, menu::view_items);
                         ui.separator();
+                    }
+                    self.shading_menu(ui);
+                    if let Some(d) = self.focused_dock() {
+                        let (word, pop) = if self.popped(d) { (words::DOCK_BACK, false) } else { (words::POP_OUT, true) };
+                        if ui.add(egui::Button::new(format!("{} · {}", words::t(word), d.name())).shortcut_text(words::CTRL_SHIFT_P)).clicked() {
+                            if pop { self.pop_out(d) } else { self.dock_back(d) }
+                        }
                     }
                     if ui.button(words::t(words::RESET_LAYOUT)).clicked() {
                         self.reset_layout();
@@ -2700,7 +2734,7 @@ impl Studio {
 
     /// The Browser, drawn into `inner`: the Browser workspace's page and the Browser tab of the right dock draw the
     /// same page (`compact`: in the dock, without its title line). What it asks for is taken at once.
-    fn browser_draw(&mut self, ui: &mut egui::Ui, inner: Rect, focused: bool, compact: bool) {
+    pub(super) fn browser_draw(&mut self, ui: &mut egui::Ui, inner: Rect, focused: bool, compact: bool) {
         let here = if compact { self.browser_dock_in } else { self.nav.area == Area::View };
         let typing = here
             && self.nav.level != Level::Menu
@@ -3163,7 +3197,10 @@ impl Studio {
             );
         }
         // The view.
-        if editing {
+        if editing && self.popped(Pop::View) {
+            p.rect_filled(l.view, 0.0, draw::page_fill());
+            self.popped_note(ui, l.view, Pop::View);
+        } else if editing {
             self.editor_view(ui, l);
         } else {
             p.rect_filled(l.view, 0.0, draw::page_fill());
@@ -3185,7 +3222,9 @@ impl Studio {
                     let runs = editing && self.nav.workspace == Workspace::Runs;
                     tabs(&p, r, &[if runs { words::t(words::RUNS) } else { words::t(words::MOD) }], 0, self.nav.area == Area::Left);
                     let body = r.shrink2(vec2(12.0, 0.0)).with_min_y(r.top() + 44.0);
-                    if runs {
+                    if runs && self.popped(Pop::Runs) {
+                        self.popped_note(ui, body, Pop::Runs);
+                    } else if runs {
                         self.runs_left(ui, body);
                     } else if editing {
                         self.editor_tree(ui, body);
@@ -3226,6 +3265,7 @@ impl Studio {
                 let body = r.with_min_y(r.top() + 42.0).shrink2(vec2(12.0, 0.0));
                 use super::world::EditorBody;
                 match self.bottom_tab {
+                    BottomTab::Log if self.popped(Pop::Log) => self.popped_note(ui, body, Pop::Log),
                     BottomTab::Editor if editing => self.editor_bottom(ui, body, EditorBody::Tab),
                     BottomTab::Log if editing => self.editor_bottom(ui, body, EditorBody::Log),
                     BottomTab::Problems if editing => self.editor_bottom(ui, body, EditorBody::Problems),
@@ -3427,6 +3467,7 @@ impl Studio {
         let mut clip = p.clone();
         clip.set_clip_rect(body);
         match now {
+            RightTab::Browser if self.popped(Pop::Browser) => self.popped_note(ui, body, Pop::Browser),
             RightTab::Browser => {
                 // The same page as the Browser workspace's, below the tabs; a click in it puts the keys there.
                 let inner = body.expand2(vec2(6.0, 0.0)).with_min_y(body.top() + 4.0);

@@ -248,6 +248,8 @@ impl Gpu {
         // The lamps' light-cluster loop one cluster per subgroup at a time
         // (`registry::subgroup_clusters`; the same sums, docs/notes/graphics/lamps-shadows.md).
         wanted |= wgpu::Features::SUBGROUP;
+        // Studio's wireframe shading (line polygons; the game never draws them).
+        wanted |= wgpu::Features::POLYGON_MODE_LINE;
         let asked = wanted;
         // a check aid, docs/developing/software-gpu.md: NFSU2_GPU_DROP=bc,
         // multiview, … asks for the device without those features, as a GPU

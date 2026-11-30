@@ -26,7 +26,7 @@ fn road_reflection_gpu_native_restore_angle_and_mask() {
             for coverage in [false, true] {
                 let key = PipelineKey { effect: Effect::Reflect, blend: Blend::None, alpha_test: true };
                 make_pipeline(&gpu.device, &mode.layout, &mode.shader, key, wgpu::TextureFormat::Rgba8Unorm, wgpu::ColorWrites::ALL, None,
-                    SceneMode { samples: if coverage { 4 } else { 1 }, reversed: false, coverage, hdr: false, lamps: false, modern: 0, bias_q: 0, lamp_features: 0 }, None, fade);
+                    SceneMode { samples: if coverage { 4 } else { 1 }, reversed: false, coverage, hdr: false, lamps: false, modern: 0, bias_q: 0, lamp_features: 0, shade: 0 }, None, fade);
             }
         }
     }

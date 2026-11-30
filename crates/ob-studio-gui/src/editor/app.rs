@@ -467,6 +467,8 @@ pub trait Viewport: Panel {
     /// time since the start: `--shot` pictures are then the same on every
     /// run.
     fn fix_clock(&mut self, _seconds: f32) {}
+    /// Studio's shading mode of the view (`ob_render::render::SHADE_*`; 0 the game's own draw).
+    fn set_shade(&mut self, _shade: u8) {}
 }
 
 /// The window's panels. The editor's parts register here

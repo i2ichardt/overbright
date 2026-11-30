@@ -70,7 +70,11 @@ pub fn shot(s: &mut Studio, gpu: &Gpu, size: (u32, u32), scale: f32, out: &Path)
     // Four frames, and while the Browser's pictures are still being drawn (a few a frame) more, to a limit.
     let mut i = 0;
     while i < 4 || (i < 80 && s.browser_pictures_pending()) {
-        let full = s.frame(raw_input(size, scale, i, vec![]));
+        // A pop-out's shot: the window's frames settle the editor first, then the pop-out is drawn.
+        let full = match s.shot_popout {
+            Some(d) if i >= 3 => s.popout_frame(d, raw_input(size, scale, i, vec![])).0,
+            _ => s.frame(raw_input(size, scale, i, vec![])),
+        };
         let bufs = paint(s, gpu, &mut egui_r, &view, size, full);
         gpu.queue.submit(bufs);
         i += 1;

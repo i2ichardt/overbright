@@ -1168,6 +1168,17 @@ impl WorldRenderer {
         self.set_mode(gpu, SceneMode::driving(opts, samples), opts.lod_fade);
     }
 
+    /// Studio's shading mode of this renderer (`SceneMode::shade`, [`crate::render::SHADE_TEXTURED`] …; 0 the
+    /// game's): the scene's pipelines as they are, rebuilt with the mode's module and, for the wireframe, line
+    /// polygons. Nothing happens while the mode is the one in force, so a renderer never asked keeps the game's.
+    pub fn set_studio_shade(&self, gpu: &Gpu, shade: u8) {
+        let now = self.scene_pipelines();
+        let mode = SceneMode { shade: shade.min(crate::render::SHADE_WIRE), ..now.mode };
+        let lod_fade = now.fade.is_some();
+        drop(now);
+        self.set_mode(gpu, mode, lod_fade);
+    }
+
     /// `lod_fade`: LOD Fade in force (its fade and equal-depth pipelines).
     fn set_mode(&self, gpu: &Gpu, mode: SceneMode, lod_fade: bool) {
         if self.scene_pipelines().mode == mode {

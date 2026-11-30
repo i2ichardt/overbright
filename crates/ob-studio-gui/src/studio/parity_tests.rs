@@ -69,6 +69,8 @@ fn nav_command(c: nav::Command) -> Cli {
         | C::EditAddress
         | C::CopyAddress
         | C::Tutorial => WindowOnly(WINDOW_STATE),
+        C::Shading => WindowOnly("how the window's 3D view is drawn (the game's look, textured, unlit, vertex light, wireframe); a script reads the data itself"),
+        C::PopOut => WindowOnly("puts a dock into its own window on the desktop; a command has no window to move"),
     }
 }
 
