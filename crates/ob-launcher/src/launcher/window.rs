@@ -42,6 +42,10 @@ struct Run<'e> {
     /// The pads' events as keys (settling after a connect, a pad read
     /// wrongly ignored, the held direction's repeat).
     nav: super::pad_filter::PadNav,
+    /// No start while a game runs or just ended.
+    play_gate: super::pad_filter::PlayGate,
+    /// The "pad input is ignored" line is logged once per game run.
+    ignoring_pad: bool,
     pad_name: super::pad_filter::NameDebounce,
     pad_at: Option<Instant>,
     pad_events: u32,
@@ -269,6 +273,12 @@ impl Run<'_> {
     /// (each cache file whole, the driver's programs as made), and the game
     /// makes the rest as it does without the step (docs/developing/prepare.md).
     fn play(&mut self) {
+        if !self.play_gate.allow(Instant::now(), self.running.is_some()) {
+            log::info!("input: a start now is ignored (a game runs or just ended)");
+            self.app.model.starting = false;
+            self.app.motion.play_reset();
+            return;
+        }
         let m = &mut self.app.model.prepare;
         m.wanted = false;
         if let Some(job) = self.prepare.take() {
@@ -342,6 +352,10 @@ impl Run<'_> {
         let Some(r) = self.running.as_mut() else { return };
         let Some(e) = r.poll() else { return };
         self.running = None;
+        let now = Instant::now();
+        self.play_gate.ended(now);
+        self.nav.rearm(now);
+        self.ignoring_pad = false;
         if let Some(t) = self.trial.take() {
             log::info!("trial run of {} ended; its saves copy is {}", t.pack, t.dir.display());
             let name = self.app.model.mods.packs.iter().find(|r| r.id == t.pack).map_or(t.pack.clone(), |r| r.name.clone());
@@ -1007,6 +1021,17 @@ impl Run<'_> {
 
     /// The pads' keys of this poll, with the held direction's repeat.
     fn pad_inputs(&mut self, mut inputs: Vec<Input>, kind: Option<InputKind>, now: Instant) {
+        // The launcher's game runs: pad input is read and dropped.
+        if self.running.is_some() {
+            self.nav.notes.clear();
+            if !inputs.is_empty() || self.nav.tick(now).is_some() {
+                if !self.ignoring_pad {
+                    self.ignoring_pad = true;
+                    log::info!("input: the game runs; pad input is ignored until it ends and the pads settle");
+                }
+            }
+            return;
+        }
         for n in self.nav.notes.drain(..) {
             log::info!("{n}");
         }
@@ -1261,9 +1286,9 @@ impl ApplicationHandler for Run<'_> {
         self.poll_backdrop();
         self.poll_game();
         self.poll_prepare();
-        if self.running.is_none() {
-            self.poll_pad();
-        }
+        // Read while the game runs too (and dropped in `pad_inputs`), so
+        // nothing piles up for the window's return.
+        self.poll_pad();
         if self.outcome != Outcome::Stay {
             el.exit();
             return;
@@ -1452,6 +1477,8 @@ pub fn run_with_root(env: &dyn Env, start: Start) -> Result<Outcome, String> {
         pad_events: 0,
         mode_log: (None, 0, 0),
         nav: Default::default(),
+        play_gate: Default::default(),
+        ignoring_pad: false,
         outcome: Outcome::Stay,
         error: None,
         game: start.game,

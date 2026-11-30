@@ -132,6 +132,27 @@ struct PadState {
     unreadable: bool,
 }
 
+/// How long after a game ended the launcher starts none by itself.
+pub const RELAUNCH_QUIET: Duration = Duration::from_secs(3);
+
+/// The last safety net against a start the player did not ask for: no game
+/// starts while one runs or within `RELAUNCH_QUIET` of one ending.
+#[derive(Debug, Default)]
+pub struct PlayGate {
+    ended: Option<Instant>,
+}
+
+impl PlayGate {
+    pub fn ended(&mut self, now: Instant) {
+        self.ended = Some(now);
+    }
+
+    /// Whether a start now is allowed.
+    pub fn allow(&self, now: Instant, running: bool) -> bool {
+        !running && self.ended.is_none_or(|t| now.saturating_duration_since(t) >= RELAUNCH_QUIET)
+    }
+}
+
 /// Pads' events as the launcher's keys, with the held direction's repeat.
 #[derive(Debug)]
 pub struct PadNav {
@@ -235,6 +256,16 @@ impl PadNav {
     pub fn calibrate(&mut self, x: f32, y: f32) {
         self.stick.0.calibrate(x);
         self.stick.1.calibrate(y);
+    }
+
+    /// The launcher's own game ended: every pad settles again, as after a
+    /// connect, so what was held or buffered while the game ran is no press.
+    pub fn rearm(&mut self, now: Instant) {
+        let live_from = now + self.settle;
+        for p in self.pads.values_mut() {
+            p.live_from = live_from;
+        }
+        self.held = None;
     }
 
     /// Forget a held direction (the window lost focus).
@@ -628,5 +659,75 @@ mod tests {
         let t = t + Duration::from_secs(1);
         assert_eq!(nav.event(0, PadEv::Pressed(B::South, 0), t), Some(Key::Enter));
         assert_eq!(nav.event(1, PadEv::Pressed(B::East, 1), t), None);
+    }
+
+    /// A pad that is pressed and held while the launcher's game runs (its
+    /// events drained into the filter) gives no key right after the game
+    /// ends; a fresh press once it settled does.
+    #[test]
+    fn buffered_presses_after_a_game_give_no_play() {
+        let t0 = Instant::now();
+        let mut nav = PadNav::default();
+        nav.event(1, PadEv::Connected, t0);
+        let t = t0 + Duration::from_secs(1);
+        let mut gate = PlayGate::default();
+        // During the run: presses, a hold, more presses (all dropped by the caller).
+        for i in 0..20u64 {
+            nav.event(1, PadEv::Pressed(B::South, 0), t + Duration::from_secs(i));
+            nav.event(1, PadEv::Released(B::South, 0), t + Duration::from_secs(i));
+        }
+        nav.event(1, PadEv::Pressed(B::South, 0), t + Duration::from_secs(30));
+        let end = t + Duration::from_secs(31);
+        nav.rearm(end);
+        gate.ended(end);
+        let plays = std::cell::Cell::new(0);
+        let feed = |nav: &mut PadNav, ev, at| {
+            if nav.event(1, ev, at) == Some(Key::Enter) && gate.allow(at, false) {
+                plays.set(plays.get() + 1);
+            }
+        };
+        // The held A is let go, and a burst of buffered presses arrives.
+        feed(&mut nav, PadEv::Released(B::South, 0), end);
+        for i in 0..10u64 {
+            let at = end + Duration::from_millis(i * 20);
+            feed(&mut nav, PadEv::Pressed(B::South, 0), at);
+            feed(&mut nav, PadEv::Released(B::South, 0), at);
+        }
+        assert_eq!(plays.get(), 0, "buffered presses relaunched the game");
+        // Settled, but the quiet time after the end is not over: no start.
+        feed(&mut nav, PadEv::Pressed(B::South, 0), end + Duration::from_secs(1));
+        assert_eq!(plays.get(), 0);
+        feed(&mut nav, PadEv::Released(B::South, 0), end + Duration::from_secs(1));
+        // A fresh press afterwards starts the game.
+        feed(&mut nav, PadEv::Pressed(B::South, 0), end + Duration::from_secs(4));
+        assert_eq!(plays.get(), 1);
+    }
+
+    /// The gate: none while a game runs, none right after it ended.
+    #[test]
+    fn play_gate() {
+        let t = Instant::now();
+        let mut g = PlayGate::default();
+        assert!(g.allow(t, false));
+        assert!(!g.allow(t, true));
+        g.ended(t);
+        assert!(!g.allow(t + Duration::from_secs(1), false));
+        assert!(g.allow(t + RELAUNCH_QUIET, false));
+    }
+
+    /// Rearming settles a pad that was live, and drops a held direction.
+    #[test]
+    fn rearm_settles_live_pads() {
+        let t0 = Instant::now();
+        let mut nav = PadNav::default();
+        nav.event(1, PadEv::Connected, t0);
+        let t = t0 + Duration::from_secs(1);
+        assert_eq!(nav.event(1, PadEv::Pressed(B::DPadDown, 3), t), Some(Key::Down));
+        nav.rearm(t);
+        assert_eq!(nav.tick(t + Duration::from_secs(1)), None);
+        nav.event(1, PadEv::Released(B::DPadDown, 3), t);
+        assert_eq!(nav.event(1, PadEv::Pressed(B::South, 0), t + Duration::from_millis(100)), None);
+        nav.event(1, PadEv::Released(B::South, 0), t + Duration::from_millis(200));
+        assert_eq!(nav.event(1, PadEv::Pressed(B::South, 0), t + Duration::from_millis(600)), Some(Key::Enter));
     }
 }
