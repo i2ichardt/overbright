@@ -703,6 +703,31 @@ pub const MARK_INFO: &str = "Note";
 pub const MARK_WARN: &str = "Warning";
 pub const MARK_ERROR: &str = "Problem";
 pub const MARK_BUSY: &str = "Working";
+/// The test window's notice when the linked game stopped with an error (docs/modding/studio.md, "When the game stops").
+pub const GAME_STOPPED: &str = "The game stopped";
+pub const GAME_LAST_LOG_LINES: &str = "The game's last log lines";
+pub const GAME_NO_LOG_LINES: &str = "The game wrote no log lines before it stopped";
+pub const OPEN_LOG: &str = "Open log";
+pub const SAVE_SUPPORT_FILE: &str = "Save support file";
+pub const SAVING_SUPPORT_FILE: &str = "Saving the support file…";
+/// The status line after a stop: "The game stopped: <message>".
+pub fn game_stopped_line(message: &str) -> String {
+    format!("{GAME_STOPPED}: {message}")
+}
+/// The notice's line for how the game's process ended ("exit status: 101").
+pub fn game_ended_with(how: &str) -> String {
+    format!("The game's process ended with {how}")
+}
+pub fn support_file_saved(path: &str) -> String {
+    format!("Support file saved: {path}")
+}
+pub fn support_file_failed(why: &str) -> String {
+    format!("The support file was not saved: {why}")
+}
+pub fn log_not_opened(why: &str) -> String {
+    format!("The log was not opened: {why}")
+}
+pub const NO_LOG_FILE: &str = "The game wrote no log file";
 
 pub const REPAIR: &str = "Repair";
 pub const REPAIR_TITLE: &str = "This mod needs a repair";
@@ -1596,6 +1621,13 @@ pub fn dyno_was(v: &str) -> String {
     KEYS_FORM_LINE,
     MAKING_THE_EDIT,
     STEP,
+    GAME_STOPPED,
+    GAME_LAST_LOG_LINES,
+    GAME_NO_LOG_LINES,
+    OPEN_LOG,
+    SAVE_SUPPORT_FILE,
+    SAVING_SUPPORT_FILE,
+    NO_LOG_FILE,
 ];
 
 /// The characters beyond ASCII Studio's words and glyphs use (the faces must have them).

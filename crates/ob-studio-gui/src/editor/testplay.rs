@@ -201,6 +201,9 @@ pub struct TestPlay {
     probe_every: std::time::Duration,
     /// The number of a "what did you load" question waiting for its answer.
     loaded: Option<u64>,
+    /// When the game was started, and where its log files are (the crash notice reads the newest since the start).
+    started: std::time::SystemTime,
+    logs: PathBuf,
 }
 
 /// How long a probe may wait for its answer before the game counts as not
@@ -223,6 +226,9 @@ pub enum Ended {
     /// The game ended without one (it failed to start the race, or
     /// crashed): its exit status.
     Failed(String),
+    /// The game stopped with an error (a panic or a native crash: its exit status was not success): the notice with
+    /// the message and the last log lines ([`super::crash_note`]).
+    Crashed(super::crash_note::CrashNote),
 }
 
 /// Why a test cannot start (the status bar shows it).
@@ -359,6 +365,8 @@ impl TestPlay {
             probe_next: std::time::Instant::now() + PROBE_EVERY,
             probe_every: PROBE_EVERY,
             loaded: None,
+            started: std::time::SystemTime::now(),
+            logs: ob_core::platform::dirs::logs(),
         })
     }
 
@@ -369,6 +377,11 @@ impl TestPlay {
             Ok(Some(st)) => st,
             Err(e) => return Some(Ended::Failed(e.to_string())),
         };
+        // A game that stopped with an error says why; one that was closed leaves nothing to report. The process is
+        // gone, so reading its log cannot wait on it.
+        if !status.success() {
+            return Some(Ended::Crashed(super::crash_note::collect(status.to_string(), &self.logs, self.started)));
+        }
         Some(match std::fs::read_to_string(&self.result) {
             Ok(line) => Ended::Done(Outcome::parse(&line)),
             Err(_) => Ended::Failed(status.to_string()),
@@ -519,6 +532,11 @@ pub fn write_run_copy(s: &EditorState) -> Result<PathBuf, String> {
 /// Look at a running test: when it ended, the status and (a finished
 /// race) the tested mark. Some(marked) when it ended.
 pub fn poll(s: &mut EditorState, test: &mut Option<TestPlay>) -> Option<bool> {
+    poll_crash(s, test, &mut None)
+}
+
+/// [`poll`], the notice of a game that stopped with an error put in `crash` (the test window shows it).
+pub fn poll_crash(s: &mut EditorState, test: &mut Option<TestPlay>, crash: &mut Option<super::crash_note::CrashNote>) -> Option<bool> {
     let t = test.as_mut()?;
     let end = t.poll()?;
     let mut marked = false;
@@ -535,6 +553,11 @@ pub fn poll(s: &mut EditorState, test: &mut Option<TestPlay>) -> Option<bool> {
             o.words(&t.label)
         }
         Ended::Failed(how) => format!("The game ended without a result ({how}); see its log"),
+        Ended::Crashed(note) => {
+            let line = note.status();
+            *crash = Some(note.clone());
+            line
+        }
     };
     if let Some(name) = &t.recording {
         s.status = format!("{} · kept as the run {name} (Runs)", s.status);
@@ -559,6 +582,10 @@ pub struct TestPanel {
     pub told: Option<String>,
     /// The last thing the game said it did (command number, words), so the status says it once.
     pub told_done: Option<(u64, String)>,
+    /// The notice of the last test game that stopped with an error (cleared when a new test starts or it is closed).
+    pub crash: Option<super::crash_note::CrashNote>,
+    /// A support file being saved for the notice.
+    pub support: Option<super::crash_note::SupportJob>,
 }
 
 /// How often a running test is looked at while the window is idle.
@@ -591,6 +618,7 @@ pub fn strip(ctx: &egui::Context) -> Option<String> {
 impl super::state::Panel for TestPanel {
     fn ui(&mut self, s: &mut EditorState, ui: &mut egui::Ui) {
         self.run(s, ui);
+        self.notice(s, ui.ctx());
         let words = self.test.as_ref().map(|t| super::modes::strip(t.race.as_ref().map(|r| r.name.as_str())));
         set_strip(ui.ctx(), words);
     }
@@ -609,17 +637,84 @@ pub fn set_strip(ctx: &egui::Context, words: Option<String>) {
 }
 
 impl TestPanel {
+    /// The notice's two buttons (and their menu commands): the game's log opened, a support file saved.
+    fn crash_commands(&mut self, s: &mut EditorState, ctx: &egui::Context) {
+        use super::menu::{Command, take};
+        use crate::studio::words;
+        let (open, save) = (take(ctx, Command::OpenGameLog), take(ctx, Command::SaveSupportFile));
+        if open {
+            s.status = match self.crash.as_ref().and_then(|c| c.log.as_deref()) {
+                Some(p) => match super::crash_note::open_path(p) {
+                    Ok(()) => s.status.clone(),
+                    Err(e) => words::log_not_opened(&e),
+                },
+                None => words::NO_LOG_FILE.into(),
+            };
+        }
+        if save && self.support.is_none() {
+            let out = store::editor_dir(&s.maps, &s.session.folder);
+            self.support = Some(super::crash_note::SupportJob::start(&game_exe(), &s.root, &out, super::crash_note::SUPPORT_TIMEOUT));
+            s.status = words::SAVING_SUPPORT_FILE.into();
+        }
+        if let Some(r) = self.support.as_ref().and_then(|j| j.poll()) {
+            self.support = None;
+            s.status = match r {
+                Ok(p) => words::support_file_saved(&p.display().to_string()),
+                Err(e) => words::support_file_failed(&e),
+            };
+        }
+        if self.support.is_some() {
+            ctx.request_repaint_after(POLL_EVERY);
+        }
+    }
+
+    /// The notice of a game that stopped with an error: the message, the last log lines, Open log, Save support file.
+    fn notice(&mut self, _s: &mut EditorState, ctx: &egui::Context) {
+        use crate::studio::words;
+        let Some(c) = self.crash.clone() else { return };
+        let mut close = true;
+        egui::Window::new(words::GAME_STOPPED).id(egui::Id::new("editor.testplay.crash")).open(&mut close).collapsible(false).default_width(560.0).show(ctx, |ui| {
+            let (msg, col) = if c.message.is_empty() { (words::game_ended_with(&c.exit), super::theme::warn()) } else { (c.message.clone(), super::theme::error()) };
+            ui.colored_label(col, egui::RichText::new(msg).size(14.0));
+            if !c.message.is_empty() {
+                ui.colored_label(super::theme::dim(), egui::RichText::new(words::game_ended_with(&c.exit)).size(12.0));
+            }
+            ui.add_space(6.0);
+            ui.label(egui::RichText::new(if c.lines.is_empty() { words::GAME_NO_LOG_LINES } else { words::GAME_LAST_LOG_LINES }).size(12.0));
+            if !c.lines.is_empty() {
+                egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
+                    for l in &c.lines {
+                        ui.add(egui::Label::new(egui::RichText::new(l).monospace().size(11.0)).wrap());
+                    }
+                });
+            }
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                if ui.add_enabled(c.log.is_some(), egui::Button::new(words::OPEN_LOG)).clicked() {
+                    super::menu::post(ctx, super::menu::Command::OpenGameLog);
+                }
+                if ui.add_enabled(self.support.is_none(), egui::Button::new(words::SAVE_SUPPORT_FILE)).clicked() {
+                    super::menu::post(ctx, super::menu::Command::SaveSupportFile);
+                }
+            });
+        });
+        if !close {
+            self.crash = None;
+        }
+    }
+
     fn run(&mut self, s: &mut EditorState, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         let race = super::menu::take(&ctx, super::menu::Command::TestRace);
         let again = super::menu::take(&ctx, super::menu::Command::TestAgain);
         let drive = super::menu::take(&ctx, super::menu::Command::DriveHere);
-        if let Some(marked) = poll(s, &mut self.test) {
+        if let Some(marked) = poll_crash(s, &mut self.test, &mut self.crash) {
             if marked && let Some(r) = &self.races {
                 r.borrow_mut().reload_tested();
             }
             ctx.request_repaint();
         }
+        self.crash_commands(s, &ctx);
         let ask_loaded = super::menu::take(&ctx, super::menu::Command::WhatLoaded);
         let without = super::menu::take(&ctx, super::menu::Command::TestWithout);
         let mut race = race;
@@ -788,6 +883,7 @@ impl TestPanel {
             match TestPlay::start_run(s, &exe(&ctx), t, record, ghost.as_ref().map(|g| g.path.as_path())) {
                 Ok(t) => {
                     self.test = Some(t);
+                    self.crash = None;
                     count_start(&ctx);
                 }
                 Err(e) => s.status = e,
@@ -1222,6 +1318,109 @@ mod tests {
             &format!("#!/bin/sh\nsleep {pause}\nwhile [ $# -gt 0 ]; do [ \"$1\" = --map-result ] && r=$2; [ \"$1\" = --record ] && w=$2; echo \"$1\" >> \"$(dirname \"$0\")/args\"; shift; done\n[ -n \"$w\" ] && printf 'OBSIM 1 schema=ob.run/1.1 mode=race seed=1 race=dock hash=1\\nEND quit\\n' > \"$w\"\necho 'finished=yes place=1 of=4 time=61.5 laps=1' > \"$r\"\n"),
         );
         exe
+    }
+
+    /// A stand-in game that panics on purpose as the real one does (exit code 101): its log in `<dir>/logs` has the
+    /// panic entry the game's hook writes.
+    #[cfg(unix)]
+    fn panicking_stand_in(dir: &Path) -> PathBuf {
+        let exe = dir.join("game");
+        crate::testkit::write_script(
+            &exe,
+            &format!("#!/bin/sh\nmkdir -p {l}\nprintf 'Overbright 0.8 log\\n    0.500 [WARN game] loading the region\\n    1.000 [PANIC main] at src/x.rs:7: link test: a panic on purpose\\nbacktrace:\\n   0: std::panicking\\n    1.001 [WARN events] the last events (a panic):\\nwindow focused\\n' > {l}/game-20261127-100000.log\nexit 101\n", l = dir.join("logs").display()),
+        );
+        exe
+    }
+
+    #[cfg(unix)]
+    fn state_in(scratch: &crate::testkit::Scratch) -> EditorState {
+        let dir = scratch.path().to_path_buf();
+        let mut race = CustomRace::new("dock", 4001, RaceKind::Sprint);
+        race.checkpoints = vec![Vec2::new(1.0, 2.0), Vec2::new(30.0, 2.0)];
+        let maps = dir.join("maps");
+        let map = MapMod { name: "Saved".into(), races: vec![race], ..Default::default() };
+        store::save(&maps, "my-map", &map).unwrap();
+        EditorState::new(dir, "L4RA", maps, "my-map", map, ob_assets::world::World::default(), ob_core::draw::camera::Camera::new(Vec3::ZERO, 0.0, 0.0))
+    }
+
+    /// A linked test game that panics: the test ends within the wait, the status and the notice carry the message
+    /// and the last log lines (and not the call stack); the same game ended normally leaves no notice.
+    #[cfg(unix)]
+    #[test]
+    fn a_crashed_test_game_reports_its_message_and_last_log_lines() {
+        let scratch = crate::testkit::Scratch::new("testplay-crash");
+        let dir = scratch.path().to_path_buf();
+        let mut s = state_in(&scratch);
+        let exe = panicking_stand_in(&dir);
+        let mut test = Some(start_test(&mut s, &exe, Target::Race("dock".into())).unwrap());
+        test.as_mut().unwrap().logs = dir.join("logs");
+        let mut crash = None;
+        let t0 = std::time::Instant::now();
+        while poll_crash(&mut s, &mut test, &mut crash).is_none() {
+            assert!(t0.elapsed().as_secs() < 20, "the link must close when the game dies");
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert!(test.is_none());
+        let c = crash.expect("a notice");
+        assert_eq!(c.message, "link test: a panic on purpose (src/x.rs:7)");
+        assert!(c.exit.contains("101"), "{}", c.exit);
+        let lines = c.lines.join("\n");
+        assert!(lines.contains("loading the region") && lines.contains("window focused"), "{lines}");
+        assert!(!lines.contains("std::panicking"), "{lines}");
+        assert!(c.log.as_deref().is_some_and(|p| p.ends_with("game-20261127-100000.log")));
+        assert_eq!(s.status, "The game stopped: link test: a panic on purpose (src/x.rs:7)");
+        // The notice's log button opens that file only when there is one; a game that wrote none still says how it ended.
+        let none = super::super::crash_note::collect("exit status: 101".into(), &dir.join("nowhere"), std::time::SystemTime::now());
+        assert_eq!((none.message.as_str(), none.log.is_none(), none.status().as_str()), ("", true, "The game stopped: The game's process ended with exit status: 101"));
+    }
+
+    /// A game that was closed (exit code 0) shows no notice.
+    #[cfg(unix)]
+    #[test]
+    fn a_game_that_closed_normally_leaves_no_notice() {
+        let scratch = crate::testkit::Scratch::new("testplay-nocrash");
+        let mut s = state_in(&scratch);
+        let exe = stand_in(scratch.path(), "0");
+        let mut test = Some(start_test(&mut s, &exe, Target::Race("dock".into())).unwrap());
+        test.as_mut().unwrap().logs = scratch.path().join("logs");
+        let mut crash = None;
+        let t0 = std::time::Instant::now();
+        while poll_crash(&mut s, &mut test, &mut crash).is_none() {
+            assert!(t0.elapsed().as_secs() < 20);
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert!(crash.is_none());
+        assert!(s.status.starts_with("Tested"), "{}", s.status);
+    }
+
+    /// The support file command's answer is read, and a command that hangs is given up at its limit.
+    #[cfg(unix)]
+    #[test]
+    fn the_support_file_job_reads_the_path_and_gives_up_at_the_limit() {
+        use super::super::crash_note::SupportJob;
+        let scratch = crate::testkit::Scratch::new("testplay-support");
+        let dir = scratch.path().to_path_buf();
+        let exe = dir.join("game");
+        crate::testkit::write_script(&exe, "#!/bin/sh\n[ \"$1\" = --support-file ] || exit 2\necho \"$2/support-1.txt\"\n");
+        let out = dir.join("out");
+        let job = SupportJob::start(&exe, &dir, &out, std::time::Duration::from_secs(20));
+        let got = loop {
+            if let Some(r) = job.poll() {
+                break r;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        };
+        assert_eq!(got, Ok(out.join("support-1.txt")));
+        crate::testkit::write_script(&exe, "#!/bin/sh\nsleep 30\n");
+        let t = std::time::Instant::now();
+        let job = SupportJob::start(&exe, &dir, &out, std::time::Duration::from_millis(300));
+        let got = loop {
+            if let Some(r) = job.poll() {
+                break r;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        };
+        assert!(got.is_err() && t.elapsed().as_secs() < 10, "{got:?}");
     }
 
     /// [`TestPlay::start`], tried again while the stand-in is "busy": a

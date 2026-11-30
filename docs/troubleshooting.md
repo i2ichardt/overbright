@@ -73,6 +73,13 @@ Studio's version, the mod that was open (its name only), the log's last lines an
 code when the launcher saw it end), and offers **Copy for a bug report**, **Open log folder** and **Open Studio
 again**; the text is redacted the same way. A bad end is told once.
 
+### A test game that stops under Studio
+
+When the game Studio started for a test (Test race, Drive here) ends with an error, Studio's test window shows the
+crash message and the game's last log lines, with **Open log** and **Save support file** (written into the mod's
+`.editor` folder). Attach that support file to a bug report; the full log is the newest `game-<time>.log` in the
+logs folder below. A game that was just closed shows nothing ([the game link](modding/studio.md#the-game-link)).
+
 ## Where the logs are
 
 | File | Windows | Linux |

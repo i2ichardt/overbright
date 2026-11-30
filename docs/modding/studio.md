@@ -502,6 +502,19 @@ changed"). Nothing happens without the link: a game started without the flag nev
 A change the game cannot take (a file that does not read, a car it does not have) leaves the run as it was and the
 status bar says why.
 
+**When the game stops.** A linked test game that ends with an error (a panic, a native crash, a start it could not
+finish: its exit status is not success) gets a notice window in Studio: the crash message, the last lines of the
+game's log (the call stack left out) and two buttons, **Open log** (the game's log file, in the system's program for
+text) and **Save support file** (runs `game --support-file <mod>/.editor` and says the file's path in the status bar;
+the same file as [troubleshooting](../troubleshooting.md#making-the-support-file), given up after a minute). The status
+bar says "The game stopped: <message>". A linked run writes a game log like a plain run (the newest five are kept
+with the player's). Studio reads the log only after the process has ended, so a game that dies never holds the link:
+the test closes at once and the notice follows. A game that was closed normally (exit code 0) shows no notice, and
+the notice goes when the next test starts. The developer harness's `NFSU2_LINK_PANIC=<turns>` makes a linked game
+panic on purpose at that turn of its loop; the editor's `a_crashed_test_game_reports_its_message_and_last_log_lines`,
+`a_game_that_closed_normally_leaves_no_notice` and `the_support_file_job_reads_the_path_and_gives_up_at_the_limit`
+check the notice with stand-in games.
+
 **Changes made outside Studio.** Studio looks at the mod's files about once a second while the mod is open (a poll, no
 extra process), so a program that writes them is noticed whether Studio has focus or not: another editor writing
 `map.obmap` or `looks.toml`, a paint program saving `textures/world/<HASH>.png`, `git checkout` or a sync. Each file

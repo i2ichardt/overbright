@@ -26,10 +26,11 @@ enum Msg {
 static SINK: OnceLock<Sender<Msg>> = OnceLock::new();
 
 /// Whether a run with these arguments (the program name left out) writes
-/// a log file: the plain game run only (no arguments but `--no-boot`), and
-/// `NFSU2_LOG_FILE` is not `0`.
+/// a log file: the plain game run (no arguments but `--no-boot`) and a test
+/// run Studio linked (`--studio-link`: its test window shows the last lines
+/// when the game stops with an error), and `NFSU2_LOG_FILE` is not `0`.
 pub fn wanted(args: &[String], env_switch: Option<&str>) -> bool {
-    env_switch != Some("0") && args.iter().all(|a| a == "--no-boot")
+    env_switch != Some("0") && (args.iter().all(|a| a == "--no-boot") || args.iter().any(|a| a == "--studio-link"))
 }
 
 /// Whether the file is being written.
@@ -211,6 +212,10 @@ mod tests {
             assert!(!wanted(&a(&[flag]), None), "{flag}");
         }
         assert!(!wanted(&a(&["--no-boot", "--shot"]), None));
+        // Studio's linked test run keeps one (the crash report in the test window reads it).
+        let linked = a(&["--map-file", "m.obmap", "--map-race", "r", "--studio-link", "/l"]);
+        assert!(wanted(&linked, None));
+        assert!(!wanted(&linked, Some("0")));
     }
 
     #[test]

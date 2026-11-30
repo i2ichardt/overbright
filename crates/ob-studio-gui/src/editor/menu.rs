@@ -121,11 +121,15 @@ pub enum Command {
     TestWithout,
     /// Ask the open test game what it loaded (the opt-in probe).
     WhatLoaded,
+    /// The notice of a stopped test game: open the game's log file.
+    OpenGameLog,
+    /// The notice of a stopped test game: save a support file into the mod's `.editor` folder.
+    SaveSupportFile,
 }
 
 impl Command {
     /// Every command, for the test that each one has a taker.
-    pub const ALL: [Command; 19] = [
+    pub const ALL: [Command; 21] = [
         Command::Duplicate,
         Command::Delete,
         Command::RemoveWall,
@@ -145,6 +149,8 @@ impl Command {
         Command::RecordDrive,
         Command::TestWithout,
         Command::WhatLoaded,
+        Command::OpenGameLog,
+        Command::SaveSupportFile,
     ];
 
     /// What the menu item says when hovered (the test modes say who
@@ -852,6 +858,8 @@ pub fn race_items(app: &App, ui: &mut egui::Ui, out: &mut Vec<Action>) {
     command(ui, s, "Drive to record", "", Command::RecordDrive);
     command(ui, s, "Test without selected props", "", Command::TestWithout);
     command(ui, s, "What the game loaded", "", Command::WhatLoaded);
+    command(ui, s, "Open game log", "", Command::OpenGameLog);
+    command(ui, s, "Save game support file", "", Command::SaveSupportFile);
     ui.separator();
     let why = s.is_none().then_some("Open a map mod first");
     if item_why(ui, "Test car and clock…", "", why) {

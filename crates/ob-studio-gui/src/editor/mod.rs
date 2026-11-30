@@ -8,6 +8,7 @@ pub mod app;
 pub mod browser;
 pub mod camera;
 pub mod collision;
+pub mod crash_note;
 pub mod menu;
 pub mod modes;
 pub mod overlay;
