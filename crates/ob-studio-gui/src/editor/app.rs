@@ -1583,7 +1583,7 @@ impl App {
             A::Snap(m) => {
                 if let Some(s) = self.state.as_mut() {
                     s.snap_mode = m;
-                    s.status = format!("{}: {}", crate::studio::words::SNAP, m.label());
+                    s.status = format!("{}: {}", crate::studio::words::t(crate::studio::words::SNAP), m.label());
                 }
             }
             A::Collision(c) => {
@@ -2116,7 +2116,7 @@ impl App {
                         ui.weak(format!("Folder: {}", folder_from(name)));
                     }
                     ui.horizontal(|ui| {
-                        if ui.add(theme::main_action(words::CREATE)).clicked()
+                        if ui.add(theme::main_action(words::t(words::CREATE))).clicked()
                             || ui.input(|i| i.key_pressed(egui::Key::Enter))
                         {
                             let f = if folder.is_empty() { folder_from(name) } else { folder.clone() };
@@ -2128,7 +2128,7 @@ impl App {
                             }));
                             keep = false;
                         }
-                        if ui.button(words::CANCEL).clicked() {
+                        if ui.button(words::t(words::CANCEL)).clicked() {
                             keep = false;
                         }
                     });
@@ -2151,10 +2151,10 @@ impl App {
                         }
                     });
                     ui.horizontal(|ui| {
-                        if ui.add_enabled(pick.is_some(), theme::main_action(words::OPEN)).clicked() {
+                        if ui.add_enabled(pick.is_some(), theme::main_action(words::t(words::OPEN))).clicked() {
                             keep = false;
                         }
-                        if ui.button(words::CANCEL).clicked() {
+                        if ui.button(words::t(words::CANCEL)).clicked() {
                             *pick = None;
                             keep = false;
                         }
@@ -2181,7 +2181,7 @@ impl App {
                         ui.end_row();
                     });
                     ui.horizontal(|ui| {
-                        if ui.add(theme::main_action(words::OK)).clicked() {
+                        if ui.add(theme::main_action(words::t(words::OK))).clicked() {
                             let (n, a, de) = (name.clone(), author.clone(), description.clone());
                             then = Some(Box::new(move |app: &mut App| {
                                 if let Some(s) = app.state.as_mut() {
@@ -2190,7 +2190,7 @@ impl App {
                             }));
                             keep = false;
                         }
-                        if ui.button(words::CANCEL).clicked() {
+                        if ui.button(words::t(words::CANCEL)).clicked() {
                             keep = false;
                         }
                     });
@@ -2200,17 +2200,17 @@ impl App {
                     ui.label("A .zip file, or a folder (the map and the mod's textures):");
                     ui.text_edit_singleline(path);
                     if *derived > 0 {
-                        ui.label(theme::title(words::DERIVED_TITLE));
+                        ui.label(theme::title(words::t(words::DERIVED_TITLE)));
                         ui.label(crate::tools::map::share::derived_warning(*derived));
                     }
-                    let (yes, ok) = if *derived > 0 { (words::EXPORT_ANYWAY, true) } else { ("Export", false) };
+                    let (yes, ok) = if *derived > 0 { (words::t(words::EXPORT_ANYWAY), true) } else { ("Export", false) };
                     ui.horizontal(|ui| {
                         if ui.add(theme::main_action(yes)).clicked() {
                             let p = PathBuf::from(path.trim());
                             then = Some(Box::new(move |app: &mut App| app.export(&p, ok)));
                             keep = false;
                         }
-                        if ui.button(words::CANCEL).clicked() {
+                        if ui.button(words::t(words::CANCEL)).clicked() {
                             keep = false;
                         }
                     });
@@ -2220,17 +2220,17 @@ impl App {
                     ui.label("A .obpk file, or a folder: the placements, races and textures of the mod, as the mods page of the launcher takes them:");
                     ui.text_edit_singleline(path);
                     if *derived > 0 {
-                        ui.label(theme::title(words::DERIVED_TITLE));
+                        ui.label(theme::title(words::t(words::DERIVED_TITLE)));
                         ui.label(crate::tools::map::share::derived_warning(*derived));
                     }
-                    let (yes, ok) = if *derived > 0 { (words::EXPORT_ANYWAY, true) } else { ("Export", false) };
+                    let (yes, ok) = if *derived > 0 { (words::t(words::EXPORT_ANYWAY), true) } else { ("Export", false) };
                     ui.horizontal(|ui| {
                         if ui.add(theme::main_action(yes)).clicked() {
                             let p = PathBuf::from(path.trim());
                             then = Some(Box::new(move |app: &mut App| app.export_pack(&p, ok)));
                             keep = false;
                         }
-                        if ui.button(words::CANCEL).clicked() {
+                        if ui.button(words::t(words::CANCEL)).clicked() {
                             keep = false;
                         }
                     });
@@ -2245,7 +2245,7 @@ impl App {
                             then = Some(Box::new(move |app: &mut App| app.import(&p)));
                             keep = false;
                         }
-                        if ui.button(words::CANCEL).clicked() {
+                        if ui.button(words::t(words::CANCEL)).clicked() {
                             keep = false;
                         }
                     });
@@ -2268,7 +2268,7 @@ impl App {
                                 Err(e) => *error = e,
                             }
                         }
-                        if ui.button(words::CANCEL).clicked() {
+                        if ui.button(words::t(words::CANCEL)).clicked() {
                             keep = false;
                         }
                     });
@@ -2279,7 +2279,7 @@ impl App {
                     ui.text_edit_singleline(name).request_focus();
                     ui.horizontal(|ui| {
                         let ok = !name.trim().is_empty();
-                        if (ui.add_enabled(ok, theme::main_action(words::SAVE)).clicked()
+                        if (ui.add_enabled(ok, theme::main_action(words::t(words::SAVE))).clicked()
                             || ui.input(|i| i.key_pressed(egui::Key::Enter)))
                             && ok
                         {
@@ -2287,7 +2287,7 @@ impl App {
                             then = Some(Box::new(move |app: &mut App| app.save_view(&n)));
                             keep = false;
                         }
-                        if ui.button(words::CANCEL).clicked() {
+                        if ui.button(words::t(words::CANCEL)).clicked() {
                             keep = false;
                         }
                     });
@@ -2296,12 +2296,12 @@ impl App {
                     ui.label(theme::title("Share"));
                     ui.label(words::left_out_line(*n));
                     ui.horizontal(|ui| {
-                        if ui.add(theme::main_action(words::SHARE)).clicked() || ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                        if ui.add(theme::main_action(words::t(words::SHARE))).clicked() || ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                             let pack = *pack;
                             then = Some(Box::new(move |app: &mut App| app.open_export(pack)));
                             keep = false;
                         }
-                        if ui.button(words::CANCEL).clicked() {
+                        if ui.button(words::t(words::CANCEL)).clicked() {
                             keep = false;
                         }
                     });
@@ -2316,7 +2316,7 @@ impl App {
                         ui.colored_label(theme::error(), error.as_str());
                     }
                     ui.horizontal(|ui| {
-                        if ui.add(theme::main_action(words::OK)).clicked() || ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                        if ui.add(theme::main_action(words::t(words::OK))).clicked() || ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                             match parse_focus(car, clock) {
                                 Ok(f) => {
                                     if let Some(s) = self.state.as_mut() {
@@ -2332,7 +2332,7 @@ impl App {
                                 Err(e) => *error = e,
                             }
                         }
-                        if ui.button(words::CANCEL).clicked() {
+                        if ui.button(words::t(words::CANCEL)).clicked() {
                             keep = false;
                         }
                     });
@@ -2341,7 +2341,7 @@ impl App {
                     ui.label(theme::title("Restore unsaved changes?"));
                     ui.label(format!("This mod has changes from {} that were not saved.", ago(*age)));
                     ui.horizontal(|ui| {
-                        if ui.add(theme::main_action(words::RESTORE)).clicked() {
+                        if ui.add(theme::main_action(words::t(words::RESTORE))).clicked() {
                             let m = old.clone();
                             then = Some(Box::new(move |app: &mut App| match m {
                                 Some(m) => app.restore_old(m),
@@ -2362,7 +2362,7 @@ impl App {
                         "The mod's changes could not be saved. They stay in its history: opening it offers them again.",
                     );
                     ui.horizontal(|ui| {
-                        if ui.add(theme::main_action(words::SAVE)).clicked() {
+                        if ui.add(theme::main_action(words::t(words::SAVE))).clicked() {
                             let n = next.clone();
                             then = Some(Box::new(move |app: &mut App| match app.save() {
                                 Ok(()) => app.after_unsaved(n),
@@ -2375,7 +2375,7 @@ impl App {
                             then = Some(Box::new(move |app: &mut App| app.after_unsaved(n)));
                             keep = false;
                         }
-                        if ui.button(words::CANCEL).clicked() {
+                        if ui.button(words::t(words::CANCEL)).clicked() {
                             keep = false;
                         }
                     });
@@ -2385,7 +2385,7 @@ impl App {
                         egui::RichText::new(title.as_str()).font(theme::font(theme::TITLE, 17.0)).color(theme::error()),
                     );
                     ui.label(text.as_str());
-                    if ui.button(words::OK).clicked() {
+                    if ui.button(words::t(words::OK)).clicked() {
                         keep = false;
                     }
                 }

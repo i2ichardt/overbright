@@ -722,7 +722,7 @@ fn pick_words(surface: Option<u8>, owner: &str) -> String {
     use crate::studio::words;
     let mut out = String::new();
     if let Some(id) = surface {
-        out = format!("{} {id}", words::COLLISION_SURFACE);
+        out = format!("{} {id}", words::t(words::COLLISION_SURFACE));
     }
     if !owner.is_empty() {
         if !out.is_empty() {
@@ -737,11 +737,11 @@ fn pick_words(surface: Option<u8>, owner: &str) -> String {
 fn floor_owner(f: &collision::Floor) -> String {
     use crate::studio::words;
     match f.mine {
-        Mine::Added => words::COLLISION_ADDED_PROP.into(),
-        Mine::Moved => words::COLLISION_MOVED_PROP.into(),
-        Mine::Drawn => words::COLLISION_DRAWN_BY_MOD.into(),
-        Mine::Original if f.not_ground => words::COLLISION_FLOOR_OFF.into(),
-        Mine::Original => words::COLLISION_ROAD_FLOOR.into(),
+        Mine::Added => words::t(words::COLLISION_ADDED_PROP).into(),
+        Mine::Moved => words::t(words::COLLISION_MOVED_PROP).into(),
+        Mine::Drawn => words::t(words::COLLISION_DRAWN_BY_MOD).into(),
+        Mine::Original if f.not_ground => words::t(words::COLLISION_FLOOR_OFF).into(),
+        Mine::Original => words::t(words::COLLISION_ROAD_FLOOR).into(),
     }
 }
 
@@ -777,13 +777,13 @@ fn inside(points: &[Vec3], p: Vec2) -> bool {
 fn wall_owner(s: &EditorState, layer: &Layer, w: &Wall) -> String {
     use crate::studio::words;
     match w.mine {
-        Mine::Added => return words::COLLISION_ADDED_PROP.into(),
-        Mine::Moved => return words::COLLISION_MOVED_PROP.into(),
-        Mine::Drawn => return words::COLLISION_DRAWN_BY_MOD.into(),
+        Mine::Added => return words::t(words::COLLISION_ADDED_PROP).into(),
+        Mine::Moved => return words::t(words::COLLISION_MOVED_PROP).into(),
+        Mine::Drawn => return words::t(words::COLLISION_DRAWN_BY_MOD).into(),
         Mine::Original => {}
     }
     if w.group != 0 {
-        return format!("{} {}", words::COLLISION_BARRIER_GROUP, layer.group_name(w.group));
+        return format!("{} {}", words::t(words::COLLISION_BARRIER_GROUP), layer.group_name(w.group));
     }
     let mid = w.a.lerp(w.b, 0.5);
     let nearest = s
@@ -795,8 +795,8 @@ fn wall_owner(s: &EditorState, layer: &Layer, w: &Wall) -> String {
         .filter(|(d, _)| *d <= NEAR_PROP)
         .min_by(|a, b| a.0.total_cmp(&b.0));
     match nearest.and_then(|(_, p)| s.session.world.solids.get(p.solid)) {
-        Some(solid) => format!("{} {}", words::COLLISION_NEXT_TO, solid.name),
-        None => words::COLLISION_NO_PROP.into(),
+        Some(solid) => format!("{} {}", words::t(words::COLLISION_NEXT_TO), solid.name),
+        None => words::t(words::COLLISION_NO_PROP).into(),
     }
 }
 
@@ -823,7 +823,7 @@ fn picked_wall(s: &EditorState, layer: &Layer, w: &Wall) -> Picked {
             outline: vec![from, to],
             z: (w.z0, w.z1),
             surface: Some(w.surface),
-            owner: crate::studio::words::COLLISION_DRAWN_BY_MOD.into(),
+            owner: crate::studio::words::t(crate::studio::words::COLLISION_DRAWN_BY_MOD).into(),
         },
         None => Picked {
             what: match w.kind() {
@@ -853,7 +853,7 @@ pub fn pick_drawn(s: &EditorState, id: &str) -> Option<Picked> {
                 outline: vec![*from, *to],
                 z: (base, base + height),
                 surface: Some(*surface),
-                owner: crate::studio::words::COLLISION_DRAWN_BY_MOD.into(),
+                owner: crate::studio::words::t(crate::studio::words::COLLISION_DRAWN_BY_MOD).into(),
             })
         }
         CollisionEdit::Ground { id: i, region, outline, .. }
@@ -865,7 +865,7 @@ pub fn pick_drawn(s: &EditorState, id: &str) -> Option<Picked> {
                 outline: outline.clone(),
                 z: (0.0, 0.0),
                 surface: None,
-                owner: crate::studio::words::COLLISION_DRAWN_BY_MOD.into(),
+                owner: crate::studio::words::t(crate::studio::words::COLLISION_DRAWN_BY_MOD).into(),
             })
         }
         _ => None,
@@ -891,7 +891,7 @@ fn picked_ground(s: &EditorState, at: Vec3) -> Option<Picked> {
                 outline: outline.clone(),
                 z: (0.0, 0.0),
                 surface: None,
-                owner: crate::studio::words::COLLISION_DRAWN_BY_MOD.into(),
+                owner: crate::studio::words::t(crate::studio::words::COLLISION_DRAWN_BY_MOD).into(),
             })
         }
         _ => None,

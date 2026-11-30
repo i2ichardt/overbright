@@ -64,16 +64,16 @@ impl Workspace {
     /// Its name on the rail, in the address bar and in Find.
     pub fn name(self) -> &'static str {
         match self {
-            Workspace::Home => words::HOME,
-            Workspace::World => words::WORLD_2,
-            Workspace::Looks => words::LOOKS,
-            Workspace::Races => words::RACES,
-            Workspace::Browser => words::BROWSER,
-            Workspace::Runs => words::RUNS,
-            Workspace::Mod => words::MOD,
-            Workspace::Settings => words::SETTINGS,
-            Workspace::Changes => words::CHANGES,
-            Workspace::Data => words::DATA,
+            Workspace::Home => words::t(words::HOME),
+            Workspace::World => words::t(words::WORLD_2),
+            Workspace::Looks => words::t(words::LOOKS),
+            Workspace::Races => words::t(words::RACES),
+            Workspace::Browser => words::t(words::BROWSER),
+            Workspace::Runs => words::t(words::RUNS),
+            Workspace::Mod => words::t(words::MOD),
+            Workspace::Settings => words::t(words::SETTINGS),
+            Workspace::Changes => words::t(words::CHANGES),
+            Workspace::Data => words::t(words::DATA),
         }
     }
 
@@ -96,16 +96,16 @@ impl Workspace {
     /// What it is for, in one line (Home's "what each place does").
     pub fn what(self) -> &'static str {
         match self {
-            Workspace::Home => words::YOUR_MODS_AND_WHERE_TO_START,
-            Workspace::World => words::MOVE_ADD_AND_HIDE_PROPS_IN,
-            Workspace::Races => words::MAKE_A_RACE_START_CHECKPOINTS_FINISH,
-            Workspace::Looks => words::PAINT_THE_GAME_S_TEXTURES_IN_YOUR,
-            Workspace::Browser => words::FIND_THE_GAME_S_MODELS_AND,
-            Workspace::Runs => words::PLAY_A_RECORDED_RUN_BACK_READ,
-            Workspace::Changes => words::EVERYTHING_YOUR_MOD_CHANGES_AND_WHICH,
-            Workspace::Data => words::YOUR_PROPS_AND_RACES_AS_A,
-            Workspace::Mod => words::ITS_DETAILS_WHETHER_IT_IS_READY,
-            Workspace::Settings => words::STUDIO_S_OWN_SETTINGS,
+            Workspace::Home => words::t(words::YOUR_MODS_AND_WHERE_TO_START),
+            Workspace::World => words::t(words::MOVE_ADD_AND_HIDE_PROPS_IN),
+            Workspace::Races => words::t(words::MAKE_A_RACE_START_CHECKPOINTS_FINISH),
+            Workspace::Looks => words::t(words::PAINT_THE_GAME_S_TEXTURES_IN_YOUR),
+            Workspace::Browser => words::t(words::FIND_THE_GAME_S_MODELS_AND),
+            Workspace::Runs => words::t(words::PLAY_A_RECORDED_RUN_BACK_READ),
+            Workspace::Changes => words::t(words::EVERYTHING_YOUR_MOD_CHANGES_AND_WHICH),
+            Workspace::Data => words::t(words::YOUR_PROPS_AND_RACES_AS_A),
+            Workspace::Mod => words::t(words::ITS_DETAILS_WHETHER_IT_IS_READY),
+            Workspace::Settings => words::t(words::STUDIO_S_OWN_SETTINGS),
         }
     }
 

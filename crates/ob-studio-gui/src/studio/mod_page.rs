@@ -63,16 +63,16 @@ pub const LINES: [Line; 10] = [
 impl Line {
     pub fn label(self) -> &'static str {
         match self {
-            Line::Name => words::NAME,
-            Line::Author => words::AUTHOR,
-            Line::Description => words::DESCRIPTION,
-            Line::Files => words::FILES,
-            Line::Clashes => words::CLASHES,
-            Line::ConvertFrom => words::CONVERT_FROM,
-            Line::Convert => words::CONVERT_A_PACK,
-            Line::Report => words::EDIT_REPORT,
-            Line::ExportTo => words::EXPORT_TO,
-            Line::Export => words::EXPORT,
+            Line::Name => words::t(words::NAME),
+            Line::Author => words::t(words::AUTHOR),
+            Line::Description => words::t(words::DESCRIPTION),
+            Line::Files => words::t(words::FILES),
+            Line::Clashes => words::t(words::CLASHES),
+            Line::ConvertFrom => words::t(words::CONVERT_FROM),
+            Line::Convert => words::t(words::CONVERT_A_PACK),
+            Line::Report => words::t(words::EDIT_REPORT),
+            Line::ExportTo => words::t(words::EXPORT_TO),
+            Line::Export => words::t(words::EXPORT),
         }
     }
 
@@ -164,8 +164,8 @@ pub fn load(maps: &Path, folder: &str, game: Option<&Path>, given: Option<GivenT
             let row = c.rows.iter().find(|r| r.kind == k.kind && r.key == k.key);
             let item = row.map_or_else(|| k.key.clone(), |r| changes::item_words(&c, r).0);
             let (winner, source) = match &k.winner {
-                From::Yours => (words::YOURS_WINS.to_string(), Source::Yours),
-                From::Original => (words::THE_ORIGINAL_STAYS.to_string(), Source::Original),
+                From::Yours => (words::t(words::YOURS_WINS).to_string(), Source::Yours),
+                From::Original => (words::t(words::THE_ORIGINAL_STAYS).to_string(), Source::Original),
                 From::Other(p) => (format!("{} wins", name_of(p)), Source::AnotherMod),
             };
             ClashLine { item, field: field_name(&k.field), winner, source }
@@ -205,7 +205,7 @@ pub fn set_detail(maps: &Path, folder: &str, line: Line, value: &str) -> Result<
         return Ok(false);
     }
     let docs = BTreeMap::from([(store::FILE.to_string(), Some(m.write()))]);
-    match h.commit(history::STUDIO, words::MOD_DETAILS, docs)? {
+    match h.commit(history::STUDIO, words::t(words::MOD_DETAILS), docs)? {
         Outcome::Made(_) => {}
         Outcome::Unchanged => return Ok(false),
         other => bail!("not changed: {other:?}"),
@@ -424,7 +424,7 @@ impl Page {
         }
         if self.confirm {
             self.confirm = false;
-            self.note = Some((Mark::Info, words::NOT_EXPORTED.into()));
+            self.note = Some((Mark::Info, words::t(words::NOT_EXPORTED).into()));
             return true;
         }
         false
@@ -435,7 +435,7 @@ impl Page {
     pub fn convert(&mut self) {
         let from = self.convert_from.trim().to_string();
         if from.is_empty() {
-            self.note = Some((Mark::Error, words::CONVERT_NEEDS_FROM.into()));
+            self.note = Some((Mark::Error, words::t(words::CONVERT_NEEDS_FROM).into()));
             return;
         }
         let to = self.convert_into.display().to_string();
@@ -450,7 +450,7 @@ impl Page {
             (Mark::Ok, first)
         } else if let Some(said) = first.strip_suffix(ob_studio::cli::CONVERT_DERIVED_HINT) {
             self.convert_derived_ok = true;
-            (Mark::Warn, format!("{said} {}", words::CONVERT_AGAIN))
+            (Mark::Warn, format!("{said} {}", words::t(words::CONVERT_AGAIN)))
         } else {
             (Mark::Error, first)
         });
@@ -473,7 +473,7 @@ impl Page {
             Ok(lines) => self.report = Some(lines),
             Err(e) => {
                 self.report_open = false;
-                self.note = Some((Mark::Error, format!("{}: {e}", words::EDIT_REPORT_NOT_MADE)));
+                self.note = Some((Mark::Error, format!("{}: {e}", words::t(words::EDIT_REPORT_NOT_MADE))));
             }
         }
     }
@@ -483,12 +483,12 @@ impl Page {
     pub fn export(&mut self, derived_ok: bool) {
         let Some(d) = &self.data else { return };
         if !share::is_ready(&d.ready) {
-            self.note = Some((Mark::Error, words::NOT_READY_TO_SHARE_YET_SEE.into()));
+            self.note = Some((Mark::Error, words::t(words::NOT_READY_TO_SHARE_YET_SEE).into()));
             return;
         }
         let to = PathBuf::from(self.export_to.trim());
         if self.export_to.trim().is_empty() {
-            self.note = Some((Mark::Error, words::SAY_WHERE_TO_EXPORT_TO.into()));
+            self.note = Some((Mark::Error, words::t(words::SAY_WHERE_TO_EXPORT_TO).into()));
             return;
         }
         match share::export(&self.maps, &d.folder, &to, derived_ok) {
@@ -526,8 +526,8 @@ impl Page {
         let t = tokens();
         let p = ui.painter().clone();
         let Some(d) = self.data.clone() else {
-            p.text(inner.left_top(), Align2::LEFT_TOP, words::MOD, font(TITLE, 34.0), rgb(t.lime));
-            let line = self.error.clone().unwrap_or_else(|| words::MOD_PAGE_NO_MOD.to_string());
+            p.text(inner.left_top(), Align2::LEFT_TOP, words::t(words::MOD), font(TITLE, 34.0), rgb(t.lime));
+            let line = self.error.clone().unwrap_or_else(|| words::t(words::MOD_PAGE_NO_MOD).to_string());
             let g = p.layout(line, font("body", 16.0), rgb(t.dim), inner.width());
             let h = g.size().y;
             p.galley(inner.left_top() + vec2(0.0, 58.0), g, rgb(t.dim));
@@ -537,7 +537,7 @@ impl Page {
                 let resp = ui
                     .scope_builder(UiBuilder::new().max_rect(b), |ui| {
                         ui.spacing_mut().button_padding = vec2(18.0, 8.0);
-                        ui.add(theme::main_action(words::REPAIR).min_size(vec2(0.0, 36.0)))
+                        ui.add(theme::main_action(words::t(words::REPAIR)).min_size(vec2(0.0, 36.0)))
                     })
                     .inner;
                 drawn.rows.push(b);
@@ -603,7 +603,7 @@ impl Page {
             } else {
                 let mut c = p.clone();
                 c.set_clip_rect(cell.intersect(inner));
-                let shown = if value.is_empty() { words::NOT_SET } else { value };
+                let shown = if value.is_empty() { words::t(words::NOT_SET) } else { value };
                 let shown = draw::elide(&p, shown, font("body", 15.0), cell.width(), true);
                 c.text(pos2(cell.left(), r.center().y), Align2::LEFT_CENTER, &shown, font("body", 15.0), rgb(t.ink));
             }
@@ -628,11 +628,11 @@ impl Page {
                 clicked = Some(l);
             }
         }
-        let game = if d.in_game { words::IN_GAME_ON_SHORT.to_string() } else { words::OFF_IN_GAME.to_string() };
-        row(ui, &mut y, left, None, if d.in_game { Mark::Ok } else { Mark::Info }, words::IN_YOUR_GAME, &game, self, drawn);
+        let game = if d.in_game { words::t(words::IN_GAME_ON_SHORT).to_string() } else { words::t(words::OFF_IN_GAME).to_string() };
+        row(ui, &mut y, left, None, if d.in_game { Mark::Ok } else { Mark::Info }, words::t(words::IN_YOUR_GAME), &game, self, drawn);
         let size: u64 = d.files.iter().map(|f| f.size).sum();
         let files = format!("{} · {}", home::plural(d.files.len(), "file", "files"), bytes(size));
-        let files = format!("{files} · {}", if self.files_open { words::HIDE } else { words::SHOW });
+        let files = format!("{files} · {}", if self.files_open { words::t(words::HIDE) } else { words::t(words::SHOW) });
         if row(ui, &mut y, left, Some(Line::Files), Mark::Info, Line::Files.label(), &files, self, drawn) {
             clicked = Some(Line::Files);
         }
@@ -672,12 +672,12 @@ impl Page {
             }
         }
         let clash_word = if d.clashes.is_empty() {
-            words::NONE_WITH_THE_MODS_IN_YOUR.to_string()
+            words::t(words::NONE_WITH_THE_MODS_IN_YOUR).to_string()
         } else {
             format!("{} · Show in Changes", home::plural(d.clashes.len(), "value", "values"))
         };
         let cm = if d.clashes.is_empty() { Mark::Ok } else { Mark::Warn };
-        if row(ui, &mut y, left, Some(Line::Clashes), cm, words::CLASHES, &clash_word, self, drawn) {
+        if row(ui, &mut y, left, Some(Line::Clashes), cm, words::t(words::CLASHES), &clash_word, self, drawn) {
             clicked = Some(Line::Clashes);
         }
         for c in d.clashes.iter().take(6) {
@@ -694,14 +694,14 @@ impl Page {
         }
 
         // Bring in an old map mod or texture pack, and the open mod's edit report.
-        let from = if self.convert_from.is_empty() { words::CONVERT_FROM_HINT.to_string() } else { self.convert_from.clone() };
+        let from = if self.convert_from.is_empty() { words::t(words::CONVERT_FROM_HINT).to_string() } else { self.convert_from.clone() };
         if row(ui, &mut y, left, Some(Line::ConvertFrom), Mark::Info, Line::ConvertFrom.label(), &from, self, drawn) {
             clicked = Some(Line::ConvertFrom);
         }
-        if row(ui, &mut y, left, Some(Line::Convert), Mark::Info, Line::Convert.label(), words::CONVERT_OLD_MOD, self, drawn) {
+        if row(ui, &mut y, left, Some(Line::Convert), Mark::Info, Line::Convert.label(), words::t(words::CONVERT_OLD_MOD), self, drawn) {
             clicked = Some(Line::Convert);
         }
-        let shown = if self.report_open { words::HIDE } else { words::SHOW };
+        let shown = if self.report_open { words::t(words::HIDE) } else { words::t(words::SHOW) };
         if row(ui, &mut y, left, Some(Line::Report), Mark::Info, Line::Report.label(), shown, self, drawn) {
             clicked = Some(Line::Report);
         }
@@ -720,7 +720,7 @@ impl Page {
         // Ready to share, Export.
         let mut ry = if wide { right.top() } else { y + 16.0 };
         if ry + 22.0 <= inner.bottom() {
-            p.text(pos2(right.left(), ry), Align2::LEFT_TOP, words::READY_TO_SHARE, font("body", 12.0), rgb(t.dim));
+            p.text(pos2(right.left(), ry), Align2::LEFT_TOP, words::t(words::READY_TO_SHARE), font("body", 12.0), rgb(t.dim));
         }
         ry += 22.0;
         for pt in &d.ready {
@@ -746,7 +746,7 @@ impl Page {
             let resp = ui
                 .scope_builder(UiBuilder::new().max_rect(b), |ui| {
                     ui.spacing_mut().button_padding = vec2(18.0, 8.0);
-                    ui.add_enabled(ready, theme::main_action(words::EXPORT).min_size(vec2(0.0, 36.0)))
+                    ui.add_enabled(ready, theme::main_action(words::t(words::EXPORT)).min_size(vec2(0.0, 36.0)))
                 })
                 .inner;
             if self.line() == Line::Export && focused && !self.confirm {
@@ -782,7 +782,7 @@ impl Page {
             p.text(
                 card.left_top() + vec2(48.0, 30.0),
                 Align2::LEFT_CENTER,
-                words::DERIVED_TITLE,
+                words::t(words::DERIVED_TITLE),
                 font(TITLE, 20.0),
                 rgb(t.ink),
             );
@@ -791,11 +791,11 @@ impl Page {
             ui.scope_builder(UiBuilder::new().max_rect(buttons), |ui| {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().button_padding = vec2(18.0, 8.0);
-                    if ui.add(theme::main_action(words::EXPORT_ANYWAY).min_size(vec2(0.0, 36.0))).clicked() {
+                    if ui.add(theme::main_action(words::t(words::EXPORT_ANYWAY)).min_size(vec2(0.0, 36.0))).clicked() {
                         self.confirm = false;
                         act = Some(Act::Export { derived_ok: true });
                     }
-                    if ui.add(egui::Button::new(ob_look::words::BACK).min_size(vec2(0.0, 36.0))).clicked() {
+                    if ui.add(egui::Button::new(ob_look::words::t(ob_look::words::BACK)).min_size(vec2(0.0, 36.0))).clicked() {
                         self.back();
                     }
                 });

@@ -74,7 +74,7 @@ impl ModSummary {
     /// Home's "Changes" row.
     pub fn changes_text(&self) -> String {
         if self.changes() == 0 {
-            return words::NONE_YET_THE_ORIGINAL_EVERYWHERE.into();
+            return words::t(words::NONE_YET_THE_ORIGINAL_EVERYWHERE).into();
         }
         let mut parts = vec![];
         for (n, one, many) in [

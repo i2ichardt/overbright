@@ -431,7 +431,7 @@ pub fn revert_look_selection(s: &mut EditorState) {
         .unzip();
     if ops.is_empty() {
         if !s.selection.is_empty() {
-            s.status = crate::studio::words::NOTHING_TO_REVERT.into();
+            s.status = crate::studio::words::t(crate::studio::words::NOTHING_TO_REVERT).into();
         }
         return;
     }
@@ -937,7 +937,7 @@ impl Props {
         } else if esc && let Some(live) = self.live.take() {
             live.take_back(s);
             self.voided = true;
-            s.status = crate::studio::words::DRAG_CANCELLED.into();
+            s.status = crate::studio::words::t(crate::studio::words::DRAG_CANCELLED).into();
         } else if esc {
             if s.draw.is_some() {
                 super::collision::step_back(s);
@@ -959,7 +959,7 @@ impl Props {
             s.session.undo();
             s.selection = originals.iter().filter_map(|k| s.session.placement_of(k)).collect();
         }
-        s.status = crate::studio::words::DRAG_CANCELLED.into();
+        s.status = crate::studio::words::t(crate::studio::words::DRAG_CANCELLED).into();
     }
 }
 
@@ -1037,12 +1037,12 @@ impl Props {
     /// prop is shown; a change goes to every selected prop this mod can edit.
     fn look_section(&mut self, s: &mut EditorState, ui: &mut Ui, first: usize, editable: bool) {
         use crate::studio::words;
-        heading(ui, words::LOOK);
+        heading(ui, words::t(words::LOOK));
         let surfaces = s.session.world.look_surfaces(first);
         let look = look_of(s, first).cloned();
         let mut swap: Option<(String, String)> = None;
         if surfaces.is_empty() {
-            ui.label(RichText::new(words::NO_SWAPPABLE).small().color(colour(THEME_A.dim)));
+            ui.label(RichText::new(words::t(words::NO_SWAPPABLE)).small().color(colour(THEME_A.dim)));
         }
         ui.add_enabled_ui(editable, |ui| {
             for from in &surfaces {
@@ -1051,10 +1051,10 @@ impl Props {
                     ui.label(RichText::new(from).small().color(colour(THEME_A.dim)));
                     egui::ComboBox::from_id_salt(("look-texture", from))
                         .width(170.0)
-                        .selected_text(now.clone().unwrap_or_else(|| words::TEXTURE_AS_GAME.to_string()))
+                        .selected_text(now.clone().unwrap_or_else(|| words::t(words::TEXTURE_AS_GAME).to_string()))
                         .show_ui(ui, |ui| {
-                            ui.add(egui::TextEdit::singleline(&mut self.texture_filter).hint_text(words::FIND_TEXTURE));
-                            if ui.selectable_label(now.is_none(), words::TEXTURE_AS_GAME).clicked() {
+                            ui.add(egui::TextEdit::singleline(&mut self.texture_filter).hint_text(words::t(words::FIND_TEXTURE)));
+                            if ui.selectable_label(now.is_none(), words::t(words::TEXTURE_AS_GAME)).clicked() {
                                 swap = Some((from.clone(), from.clone()));
                                 ui.close();
                             }
@@ -1063,7 +1063,7 @@ impl Props {
                             let mut shown = 0;
                             for t in all.iter().filter(|t| want.is_empty() || t.to_ascii_lowercase().contains(&want)) {
                                 if shown == 80 {
-                                    ui.label(RichText::new(words::MORE_TEXTURES).small().color(colour(THEME_A.dim)));
+                                    ui.label(RichText::new(words::t(words::MORE_TEXTURES)).small().color(colour(THEME_A.dim)));
                                     break;
                                 }
                                 shown += 1;
@@ -1080,7 +1080,7 @@ impl Props {
             let mut t = self.tint_shown.unwrap_or(current);
             let mut done = false;
             ui.horizontal(|ui| {
-                ui.label(words::TINT).on_hover_text(words::TINT_HINT);
+                ui.label(words::t(words::TINT)).on_hover_text(words::t(words::TINT_HINT));
                 for (k, axis) in ["R", "G", "B"].into_iter().enumerate() {
                     let r = ui.add(
                         egui::DragValue::new(&mut t[k]).speed(0.01).range(0.0..=crate::tools::map::format::MAX_TINT).fixed_decimals(2).prefix(format!("{axis} ")),
@@ -1103,11 +1103,11 @@ impl Props {
             swap_selection(s, &from, &to);
         }
         ui.horizontal(|ui| {
-            if ui.add_enabled(editable && look.is_some(), egui::Button::new(words::REVERT_LOOK)).clicked() {
+            if ui.add_enabled(editable && look.is_some(), egui::Button::new(words::t(words::REVERT_LOOK))).clicked() {
                 revert_look_selection(s);
             }
         });
-        ui.label(RichText::new(words::LOOK_NOTE).small().color(colour(THEME_A.dim)));
+        ui.label(RichText::new(words::t(words::LOOK_NOTE)).small().color(colour(THEME_A.dim)));
     }
 }
 
@@ -1263,8 +1263,8 @@ impl Panel for Props {
         // Apply: shown while values wait.
         if let Some(st) = self.staged.as_ref() {
             let r = ui.horizontal(|ui| {
-                let b = ui.add(egui::Button::new(crate::studio::words::APPLY)).on_hover_text("Enter");
-                ui.label(RichText::new(crate::studio::words::TYPED_VALUE_WAITING).small().color(colour(THEME_A.dim)));
+                let b = ui.add(egui::Button::new(crate::studio::words::t(crate::studio::words::APPLY))).on_hover_text("Enter");
+                ui.label(RichText::new(crate::studio::words::t(crate::studio::words::TYPED_VALUE_WAITING)).small().color(colour(THEME_A.dim)));
                 b
             });
             self.apply_at = Some(r.inner.rect);

@@ -21,7 +21,31 @@ hidden = false # true: not drawn at all
 ```
 
 The ids are the package's own: a base set keeps each package as `frontend/ui/packages/<NAME>.toml`, with every object's
-`id`.
+`id`. Studio's command line writes all of them for you:
+
+```
+overbright-studio-cli hud export --to my-pack/frontend/ui/hud-layout.toml
+```
+
+The file has every object of the four HUD packages with values that change nothing, and a comment line per object (its
+kind, picture, place and size, and whether it is top-level). Keep the objects you change and delete the rest; the file
+as written draws the original HUD exactly.
+
+## Anchors on wide screens
+
+On a screen wider than 4:3 the original's HUD is drawn in its 640 × 480 canvas and Overbright moves each top-level
+element toward the edge it sits near; what is in the middle stays in the middle. A layout can say where an element sticks instead, so it keeps its place at 16:9, 21:9 and 32:9 alike:
+
+```toml
+[object."HUD_SingleRace/0x0000AB12"]
+anchor = "bottom-right"   # left, right, top, bottom, centre, or a pair: top-left, bottom-centre, …
+dx = -20                  # offsets count from the anchor, in canvas pixels
+```
+
+`anchor` counts on a top-level object and moves the whole element with everything inside it; on a deeper object it is
+ignored. A word names one side and leaves the other axis in the middle (`left` is left, middle). At 4:3 nothing moves,
+whatever the anchor says. The HUD Layout setting (Centered or Full Width) still decides how far toward the screen's edge
+an anchored element goes.
 
 ## What happens when it is wrong
 

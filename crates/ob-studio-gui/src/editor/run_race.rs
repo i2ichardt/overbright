@@ -59,7 +59,7 @@ pub fn make(s: &mut EditorState, ask: &RaceAsk) {
     let text = match std::fs::read_to_string(&ask.path) {
         Ok(t) => t,
         Err(e) => {
-            s.status = format!("{} {}: {e}", words::CANNOT_MAKE_A_RACE, ask.name);
+            s.status = format!("{} {}: {e}", words::t(words::CANNOT_MAKE_A_RACE), ask.name);
             return;
         }
     };
@@ -67,7 +67,7 @@ pub fn make(s: &mut EditorState, ask: &RaceAsk) {
     let made = match line_race::make(&text, &ask.name, &s.session.map, &net, &Choice::default()) {
         Ok(m) => m,
         Err(e) => {
-            s.status = format!("{} {}: {e}", words::CANNOT_MAKE_A_RACE, ask.name);
+            s.status = format!("{} {}: {e}", words::t(words::CANNOT_MAKE_A_RACE), ask.name);
             return;
         }
     };

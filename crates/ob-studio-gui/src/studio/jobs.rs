@@ -42,7 +42,7 @@ impl Counts {
     /// "Problems 0" and, when there are any, "· 1 warning" (the second part in the warning colour).
     pub fn words(&self) -> (String, Option<String>) {
         let w = (self.warnings > 0).then(|| home::plural(self.warnings, "warning", "warnings"));
-        (format!("{} {}", words::PROBLEMS, self.problems), w)
+        (format!("{} {}", words::t(words::PROBLEMS), self.problems), w)
     }
 }
 
@@ -56,7 +56,7 @@ impl Studio {
         if let Some(h) = self.editor.as_ref() {
             let sim = h.app.panels.sim.borrow();
             if sim.running() {
-                v.push(Job { word: words::SIMULATING.into(), progress: Some(sim.batch_progress()) });
+                v.push(Job { word: words::t(words::SIMULATING).into(), progress: Some(sim.batch_progress()) });
             }
         }
         v

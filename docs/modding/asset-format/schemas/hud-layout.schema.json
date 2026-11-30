@@ -15,7 +15,8 @@
           "dx": { "type": "number", "minimum": -4096, "maximum": 4096 },
           "dy": { "type": "number", "minimum": -4096, "maximum": 4096 },
           "scale": { "type": "number", "minimum": 0.05, "maximum": 20 },
-          "hidden": { "type": "boolean" }
+          "hidden": { "type": "boolean" },
+          "anchor": { "type": "string", "pattern": "^(left|right|top|bottom|centre|center|middle)(-(left|right|top|bottom|centre|center|middle))?$" }
         },
         "additionalProperties": false
       }

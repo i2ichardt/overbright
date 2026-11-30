@@ -63,9 +63,9 @@ impl SnapMode {
     pub fn label(self) -> &'static str {
         use crate::studio::words;
         match self {
-            SnapMode::Surface => words::SNAP_TO_SURFACE,
-            SnapMode::KeepHeight => words::SNAP_KEEP_HEIGHT,
-            SnapMode::Free => words::SNAP_FREE,
+            SnapMode::Surface => words::t(words::SNAP_TO_SURFACE),
+            SnapMode::KeepHeight => words::t(words::SNAP_KEEP_HEIGHT),
+            SnapMode::Free => words::t(words::SNAP_FREE),
         }
     }
 

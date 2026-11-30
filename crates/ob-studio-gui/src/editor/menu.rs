@@ -602,7 +602,7 @@ pub fn bar(app: &App, ui: &mut egui::Ui, out: &mut Vec<Action>) {
             ui.separator();
             mod_file_items(app, ui, out);
             ui.separator();
-            if item(ui, words::QUIT, Some(&QUIT), true) {
+            if item(ui, words::t(words::QUIT), Some(&QUIT), true) {
                 out.push(Action::Quit);
             }
         });
@@ -632,7 +632,7 @@ pub fn bar(app: &App, ui: &mut egui::Ui, out: &mut Vec<Action>) {
 /// File menu has them too).
 pub fn mod_file_items(app: &App, ui: &mut egui::Ui, out: &mut Vec<Action>) {
     let open = app.state.is_some();
-    if item(ui, words::SAVE, Some(&SAVE), open) {
+    if item(ui, words::t(words::SAVE), Some(&SAVE), open) {
         out.push(Action::Save);
     }
     if item(ui, "Mod details…", None, open) {
@@ -655,19 +655,19 @@ pub fn edit_items(app: &App, ui: &mut egui::Ui, out: &mut Vec<Action>) {
     let (u, r) = app.state.as_ref().map_or((None, None), |s| {
         (s.session.undo_label().map(str::to_string), s.session.redo_label().map(str::to_string))
     });
-    let ut = u.as_ref().map_or(words::UNDO.to_string(), |l| format!("Undo: {l}"));
+    let ut = u.as_ref().map_or(words::t(words::UNDO).to_string(), |l| format!("Undo: {l}"));
     if item(ui, &ut, Some(&UNDO), u.is_some()) {
         out.push(Action::Undo);
     }
-    let rt = r.as_ref().map_or(words::REDO.to_string(), |l| format!("Redo: {l}"));
+    let rt = r.as_ref().map_or(words::t(words::REDO).to_string(), |l| format!("Redo: {l}"));
     if item(ui, &rt, Some(&REDO), r.is_some()) {
         out.push(Action::Redo);
     }
     ui.separator();
     let s = app.state.as_ref();
     let dup = duplicate_key(ui.ctx());
-    command(ui, s, words::DUPLICATE, dup, Command::Duplicate);
-    command(ui, s, words::DELETE, "Del", Command::Delete);
+    command(ui, s, words::t(words::DUPLICATE), dup, Command::Duplicate);
+    command(ui, s, words::t(words::DELETE), "Del", Command::Delete);
     command(ui, s, "Select all of this solid", "", Command::SelectAllOfSolid);
     command(ui, s, "Drop to ground", "End", Command::DropToGround);
     command(ui, s, "Revert look", "", Command::RevertLook);
@@ -991,11 +991,11 @@ const LEFT: [Part; 15] = [
 /// The snap button's words: the mode in force, and the steps (props) or the road (race tools) it snaps to.
 fn snap_job(p: &Props, mode: super::state::SnapMode, tool: Tool, tier: usize) -> egui::text::LayoutJob {
     let steps = if tool.armed() {
-        crate::studio::words::SNAP_HINT_ROAD.to_string()
+        crate::studio::words::t(crate::studio::words::SNAP_HINT_ROAD).to_string()
     } else {
         format!("{} m · {}°", trim_num(p.snap_metres), trim_num(p.snap_degrees))
     };
-    let text = format!("{}: {}", crate::studio::words::SNAP, mode.label());
+    let text = format!("{}: {}", crate::studio::words::t(crate::studio::words::SNAP), mode.label());
     label_job(&text, (tier == 0 && mode.snaps()).then_some(steps.as_str()), mode.snaps(), true)
 }
 
@@ -1025,9 +1025,9 @@ fn part_job(
     Some(match part {
         Part::Tool(t) => label_job(t.name(), key(t), tool == t, t.unavailable(s).is_none()),
         Part::Snap => snap_job(p, s.snap_mode, tool, tier),
-        Part::Undo => label_job(words::UNDO, None, false, true),
-        Part::Redo => label_job(words::REDO, None, false, true),
-        Part::Save => label_job(words::SAVE, None, false, true),
+        Part::Undo => label_job(words::t(words::UNDO), None, false, true),
+        Part::Redo => label_job(words::t(words::REDO), None, false, true),
+        Part::Save => label_job(words::t(words::SAVE), None, false, true),
         Part::SlotStart if tier < 2 => {
             let mut j = egui::text::LayoutJob::default();
             j.append("Race", 0.0, egui::TextFormat::simple(egui::FontId::proportional(12.0), theme::dim()));
@@ -1170,9 +1170,9 @@ pub fn toolbar(app: &mut App, ui: &mut egui::Ui, out: &mut Vec<Action>) {
                 }
                 Part::Undo | Part::Redo | Part::Save => {
                     let (on, tip, a, name) = match part {
-                        Part::Undo => (s.session.undo_label().is_some(), "Ctrl+Z", Action::Undo, words::UNDO),
-                        Part::Redo => (s.session.redo_label().is_some(), "Ctrl+Y", Action::Redo, words::REDO),
-                        _ => (s.session.dirty, "Ctrl+S", Action::Save, words::SAVE),
+                        Part::Undo => (s.session.undo_label().is_some(), "Ctrl+Z", Action::Undo, words::t(words::UNDO)),
+                        Part::Redo => (s.session.redo_label().is_some(), "Ctrl+Y", Action::Redo, words::t(words::REDO)),
+                        _ => (s.session.dirty, "Ctrl+S", Action::Save, words::t(words::SAVE)),
                     };
                     let Some(j) = r else { continue };
                     let resp = ui.add_enabled(on, egui::Button::new(j)).on_hover_text(tip);

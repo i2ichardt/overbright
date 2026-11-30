@@ -92,6 +92,14 @@ impl Adjusts {
         self.0.get(i).and_then(Option::as_ref)
     }
 
+    /// The element's place with a layout's anchor on the top-level object `root`, if it has one.
+    fn place(&self, root: usize, native: Place) -> Place {
+        match self.get(root).and_then(|a| a.anchor) {
+            Some((x, y)) => Place { x, y, ..native },
+            None => native,
+        }
+    }
+
     fn hides(&self, i: usize) -> bool {
         self.get(i).is_some_and(|a| a.hidden)
     }
@@ -265,7 +273,8 @@ pub fn layout(assets: &Assets, package: &Package, state: &ScreenState, now: f32)
                 let root = p.root;
                 let now_at = placed[root].map_or(Vec2::ZERO, |r| r.world.w_axis.truncate().truncate());
                 let place =
-                    places[root].unwrap_or_else(|| element_place(package, &package.objects[root], state, now_at));
+                    places[root]
+                        .unwrap_or_else(|| adj.place(root, element_place(package, &package.objects[root], state, now_at)));
                 for q in &mut quads {
                     q.place = side_strip(package, place, q);
                 }
@@ -370,7 +379,7 @@ pub fn layout(assets: &Assets, package: &Package, state: &ScreenState, now: f32)
         let root = p.root;
         let mut place = *places[root].get_or_insert_with(|| {
             let now_at = placed[root].map_or(Vec2::ZERO, |r| r.world.w_axis.truncate().truncate());
-            element_place(package, &package.objects[root], state, now_at)
+            adj.place(root, element_place(package, &package.objects[root], state, now_at))
         });
         place.fill = matches!(o.kind, Kind::Image | Kind::SimpleImage | Kind::ColoredImage)
             && resource.is_some_and(|r| {

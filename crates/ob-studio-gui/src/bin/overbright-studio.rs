@@ -192,6 +192,11 @@ fn new_studio(cli: &Cli) -> Result<Studio> {
         folder = Some(f);
     }
     let mut s = Studio::new(maps.clone(), folder.as_deref());
+    // The words in the game's language, from the mod packs that are on (docs/modding/translations.md); English
+    // (no table) when the game folder is not known or no pack brings the language.
+    if let Some(root) = ob_assets::qol::setup::game_root() {
+        ob_studio_gui::studio::words::install_language(&ob_assets::qol::setup::language_in_use(&root));
+    }
     if let Some(f) = &folder
         && s.open.is_none()
     {

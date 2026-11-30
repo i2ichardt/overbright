@@ -213,6 +213,7 @@ fn dispatch(line: &args::Line, env: &Env) -> Done {
         "modpack.export" => with_mod(line, |m| export_pack(line, m)),
         "modpack.convert" => convert_pack(line, env),
         "modpack.report" => report_pack(line),
+        "hud.export" => hud_export(line, env),
         "props.solids" | "race.tracks" | "looks.find" | "game.find" => find::run(cmd.name, line, env),
         "runs.list" | "runs.show" | "runs.findings" | "runs.telemetry" | "runs.compare" | "runs.check" | "runs.rename" | "runs.delete" => {
             with_mod(line, |m| runs::run(cmd.name, line, m))
@@ -741,6 +742,46 @@ fn report_pack(line: &args::Line) -> Done {
         return fail(FAILED, format!("{to}: {e}"));
     }
     Done { code: OK, doc: json!({ "pack": which, "report": text }), text: text.lines().map(str::to_string).collect() }
+}
+
+/// `hud export`: the native HUD as a starting `frontend/ui/hud-layout.toml` (docs/modding/hud-layout.md).
+fn hud_export(line: &args::Line, env: &Env) -> Done {
+    use ob_assets::hud_layout;
+    let root = match game_root(line, env) {
+        Ok(r) => r,
+        Err(d) => return d,
+    };
+    let assets = match ob_assets::frontend::assets::Assets::load(&root) {
+        Ok(a) => a,
+        Err(e) => return fail(NO_GAME, format!("the game's HUD does not load: {e}")),
+    };
+    let packages: Vec<_> = hud_layout::HUD_PACKAGES.iter().filter_map(|n| assets.package(n)).collect();
+    if packages.is_empty() {
+        return fail(NO_GAME, "the game has no HUD packages".to_string());
+    }
+    let text = hud_layout::native_template(packages.iter().copied());
+    if let Some(to) = line.args.get("to").and_then(Value::as_str).filter(|t| !t.is_empty()) {
+        let path = Path::new(to);
+        if path.exists() {
+            return fail(FAILED, format!("{to} exists already; the export never writes over a file"));
+        }
+        if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty())
+            && let Err(e) = std::fs::create_dir_all(dir)
+        {
+            return fail(FAILED, format!("{to}: {e}"));
+        }
+        if let Err(e) = std::fs::write(path, &text) {
+            return fail(FAILED, format!("{to}: {e}"));
+        }
+        let n = text.matches("\n[object.").count();
+        return Done {
+            code: OK,
+            doc: json!({ "to": to, "objects": n, "layout": text }),
+            text: vec![format!("{to}: {n} HUD objects in {} packages", packages.len())],
+        };
+    }
+    let n = text.matches("\n[object.").count();
+    Done { code: OK, doc: json!({ "objects": n, "layout": text }), text: text.lines().map(str::to_string).collect() }
 }
 
 // ---- reads --------------------------------------------------------------------------------------------------------

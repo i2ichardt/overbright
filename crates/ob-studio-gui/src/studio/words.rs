@@ -3,6 +3,12 @@
 
 pub use ob_look::words::QUIT;
 
+/// A word as the language in force writes it (docs/modding/translations.md): every word the shell shows goes
+/// through this at the place it is shown, so with English (no table) it is the word itself.
+pub fn t(english: &'static str) -> &'static str {
+    ob_look::words::tr_static(english)
+}
+
 /// Edit hygiene (the map editor): the snap mode shown in the hint line, and the status after Esc puts a drag back.
 pub const DRAG_CANCELLED: &str = "Drag cancelled: everything is back where it was";
 pub const SNAP_TO_SURFACE: &str = "To surface";

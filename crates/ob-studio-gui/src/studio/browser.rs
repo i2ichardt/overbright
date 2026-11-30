@@ -226,7 +226,7 @@ impl Page {
             self.media = game.map(|g| Box::new(GameMedia::new(g)) as Box<dyn Media>);
         }
         let (Some(m), Some((_, ix))) = (self.media.as_deref(), self.index.as_mut()) else {
-            self.media_error = Some(words::GAME_FOLDER_NOT_SET.into());
+            self.media_error = Some(words::t(words::GAME_FOLDER_NOT_SET).into());
             return;
         };
         let was = (ix.sounds.is_some(), ix.lines.is_some(), ix.language.clone());
@@ -446,7 +446,7 @@ impl Page {
             _ => String::new(),
         };
         if !self.compact {
-            let tg = clip.layout_no_wrap(words::BROWSER.into(), font(TITLE, 24.0), rgb(t.lime));
+            let tg = clip.layout_no_wrap(words::t(words::BROWSER).into(), font(TITLE, 24.0), rgb(t.lime));
             let tw = tg.size().x;
             clip.galley(pos2(inner.left(), inner.top() + 14.0 - tg.size().y / 2.0), tg, rgb(t.lime));
             clip.text(
@@ -461,14 +461,14 @@ impl Page {
         if src.is_some() && !self.compact {
             let w = 110.0;
             let br = Rect::from_min_size(pos2(inner.right() - w, inner.top() + 2.0), vec2(w, 24.0));
-            if ui.put(br, small_button(words::EXPORT_AREA, false)).clicked() {
+            if ui.put(br, small_button(words::t(words::EXPORT_AREA), false)).clicked() {
                 act = Some(Act::ExportArea);
             }
             drawn.area_button = Some(br);
         }
         let Some(mut src) = src.take() else {
             let g = clip.layout(
-                words::NO_MOD_OPEN_OPEN_ONE_ON.to_string(),
+                words::t(words::NO_MOD_OPEN_OPEN_ONE_ON).to_string(),
                 font("body", 15.0),
                 rgb(t.dim),
                 inner.width(),
@@ -487,9 +487,9 @@ impl Page {
             search,
             egui::TextEdit::singleline(&mut self.query.text)
                 .hint_text(match self.query.kind {
-                    Kind::Sounds => words::SEARCH_SOUNDS_BY_BANK_OR_NAME,
-                    Kind::Strings => words::SEARCH_LINES_BY_WORDS,
-                    _ => words::SEARCH_MODELS_AND_TEXTURES_BY_NAME,
+                    Kind::Sounds => words::t(words::SEARCH_SOUNDS_BY_BANK_OR_NAME),
+                    Kind::Strings => words::t(words::SEARCH_LINES_BY_WORDS),
+                    _ => words::t(words::SEARCH_MODELS_AND_TEXTURES_BY_NAME),
                 })
                 .font(font("body", 15.0))
                 .desired_width(search.width()),
@@ -581,7 +581,7 @@ impl Page {
                     clip.text(
                         pos2(inner.left() + 4.0, line1.center().y),
                         Align2::LEFT_CENTER,
-                        words::LANGUAGE_FILES_NEED_GAME,
+                        words::t(words::LANGUAGE_FILES_NEED_GAME),
                         font("body", 13.0),
                         rgb(t.dim),
                     );
@@ -589,9 +589,9 @@ impl Page {
             }
             Kind::Sounds | Kind::All => {
                 let hint = if self.query.kind == Kind::Sounds {
-                    words::ENTER_PLAYS_A_SOUND
+                    words::t(words::ENTER_PLAYS_A_SOUND)
                 } else {
-                    words::CHOOSE_MODELS_OR_TEXTURES_TO_FILTER
+                    words::t(words::CHOOSE_MODELS_OR_TEXTURES_TO_FILTER)
                 };
                 clip.text(
                     pos2(inner.left() + 4.0, line1.center().y),
@@ -676,12 +676,12 @@ impl Page {
         if self.hits.is_empty() {
             let line: String = match (&self.media_error, self.query.kind) {
                 (Some(e), Kind::Sounds | Kind::Strings) => e.clone(),
-                (_, Kind::Sounds) if self.query.text.trim().is_empty() => words::GAME_HAS_NO_SOUND_BANKS.into(),
-                (_, Kind::Sounds) => words::NO_SOUND_MATCHES.into(),
-                (_, Kind::Strings) if self.query.text.trim().is_empty() => words::NO_LINES_IN_THIS_LANGUAGE.into(),
-                (_, Kind::Strings) => words::NO_LINE_MATCHES.into(),
-                _ if self.query.text.trim().is_empty() => words::NOTHING_IN_THIS_REGION.into(),
-                _ => words::NO_MODEL_OR_TEXTURE_MATCHES.into(),
+                (_, Kind::Sounds) if self.query.text.trim().is_empty() => words::t(words::GAME_HAS_NO_SOUND_BANKS).into(),
+                (_, Kind::Sounds) => words::t(words::NO_SOUND_MATCHES).into(),
+                (_, Kind::Strings) if self.query.text.trim().is_empty() => words::t(words::NO_LINES_IN_THIS_LANGUAGE).into(),
+                (_, Kind::Strings) => words::t(words::NO_LINE_MATCHES).into(),
+                _ if self.query.text.trim().is_empty() => words::t(words::NOTHING_IN_THIS_REGION).into(),
+                _ => words::t(words::NO_MODEL_OR_TEXTURE_MATCHES).into(),
             };
             clip.text(
                 pos2(list.left() + 4.0, list.top() + 8.0),
@@ -694,7 +694,7 @@ impl Page {
                 clip.text(
                     pos2(list.left() + 4.0, list.top() + 32.0),
                     Align2::LEFT_TOP,
-                    format!("{} `{m}`?", words::DID_YOU_MEAN),
+                    format!("{} `{m}`?", words::t(words::DID_YOU_MEAN)),
                     font("body", 14.0),
                     rgb(t.dim),
                 );
@@ -886,7 +886,7 @@ impl Page {
             clip.text(
                 r.left_top() + vec2(14.0, 14.0),
                 Align2::LEFT_TOP,
-                words::CHOOSE_A_RESULT_TO_SEE_IT,
+                words::t(words::CHOOSE_A_RESULT_TO_SEE_IT),
                 font("body", 14.0),
                 rgb(t.dim),
             );
@@ -910,7 +910,7 @@ impl Page {
                     let facts = src.world.solids.get(m.solid).map(|s| ob_studio::browser::mesh::facts(s, &src.world.textures));
                     let mut lines = vec![idx.model_used(i)];
                     match &facts {
-                        Some(f) if f.is_helper() => lines.push(words::NO_MESH_HELPER.to_string()),
+                        Some(f) if f.is_helper() => lines.push(words::t(words::NO_MESH_HELPER).to_string()),
                         Some(f) => {
                             let l = f.lines();
                             lines.extend(l.iter().take(2).cloned());
@@ -946,7 +946,7 @@ impl Page {
                         format!("Model · {} · {}", categories(&e), if m.knock_over { "knock-over" } else { "static" }),
                         lines,
                         links,
-                        words::SHOW_IN_WORLD,
+                        words::t(words::SHOW_IN_WORLD),
                     )
                 }
                 Hit::Texture(i) => {
@@ -976,7 +976,7 @@ impl Page {
                         ),
                         lines,
                         links,
-                        words::OPEN_IN_LOOKS,
+                        words::t(words::OPEN_IN_LOOKS),
                     )
                 }
                 // Drawn by `viewer_media`, which returns before this.
@@ -1006,7 +1006,7 @@ impl Page {
         {
             match self.index().map(|x| x.models[i].solid) {
                 Some(s) if drawable(src.world, s) => {
-                    clip.text(pic.center(), Align2::CENTER_CENTER, words::DRAWING, font("body", 13.0), rgb(t.dim));
+                    clip.text(pic.center(), Align2::CENTER_CENTER, words::t(words::DRAWING), font("body", 13.0), rgb(t.dim));
                 }
                 _ => no_picture_mark(&clip, pic, rgb(t.dim)),
             }
@@ -1033,7 +1033,7 @@ impl Page {
             line(&clip, l, 14.0, rgb(t.ink), &mut y);
         }
         if !links.is_empty() && y + 20.0 < r.bottom() {
-            let head = if matches!(h, Hit::Model(_)) { words::TEXTURES } else { words::USED_BY_MODELS };
+            let head = if matches!(h, Hit::Model(_)) { words::t(words::TEXTURES) } else { words::t(words::USED_BY_MODELS) };
             clip.text(pos2(tx, y), Align2::LEFT_TOP, head, font(LABEL, 13.0), rgb(t.dim));
             y += 18.0;
             for (label, to) in links {
@@ -1062,14 +1062,14 @@ impl Page {
             // A model also goes to an outside 3D program, as a reference marked as from the game files.
             let er = Rect::from_min_size(br.right_top() + vec2(8.0, 0.0), vec2(120.0, 24.0));
             if matches!(h, Hit::Model(_)) && er.right() <= r.right() - 4.0 {
-                if ui.put(er, small_button(words::EXPORT_GLTF, false)).clicked() {
+                if ui.put(er, small_button(words::t(words::EXPORT_GLTF), false)).clicked() {
                     *act = self.export_act();
                 }
                 drawn.buttons.push(er);
                 // And the edited file comes back as a mod model.
                 let ir = Rect::from_min_size(er.right_top() + vec2(8.0, 0.0), vec2(120.0, 24.0));
                 if ir.right() <= r.right() - 4.0 {
-                    if ui.put(ir, small_button(words::BRING_BACK, false)).clicked() {
+                    if ui.put(ir, small_button(words::t(words::BRING_BACK), false)).clicked() {
                         *act = self.import_act();
                     }
                     drawn.buttons.push(ir);
@@ -1100,7 +1100,7 @@ impl Page {
                 if s.samples.len() > 1 {
                     lines.push(format!("Starts one of {} samples: {}", s.samples.len(), list_words(s.samples.iter().map(u32::to_string), s.samples.len())));
                 }
-                (s.name.clone(), words::SOUND.into(), lines, s.playable)
+                (s.name.clone(), words::t(words::SOUND).into(), lines, s.playable)
             }
             Hit::Line(i) => {
                 let Some(l) = idx.lines.as_deref().and_then(|l| l.get(i)) else { return };
@@ -1125,16 +1125,16 @@ impl Page {
             let br = Rect::from_min_size(pos2(r.left() + pad, r.bottom() - 34.0), vec2(150.0, 24.0));
             if br.top() > y - 4.0 {
                 let play_act = self.act_for(h);
-                if play && ui.put(br, small_button(words::PLAY, false)).clicked() {
+                if play && ui.put(br, small_button(words::t(words::PLAY), false)).clicked() {
                     *act = play_act;
                 }
                 if !play {
-                    clip.text(br.left_center(), Align2::LEFT_CENTER, words::NOT_DECODABLE, font("body", 13.0), rgb(t.dim));
+                    clip.text(br.left_center(), Align2::LEFT_CENTER, words::t(words::NOT_DECODABLE), font("body", 13.0), rgb(t.dim));
                 } else {
                     drawn.buttons.push(br);
                     let er = Rect::from_min_size(br.right_top() + vec2(8.0, 0.0), vec2(120.0, 24.0));
                     if er.right() <= r.right() - 4.0 {
-                        if ui.put(er, small_button(words::EXPORT_WAV, false)).clicked() {
+                        if ui.put(er, small_button(words::t(words::EXPORT_WAV), false)).clicked() {
                             *act = self.export_act();
                         }
                         drawn.buttons.push(er);
@@ -1184,7 +1184,7 @@ fn list_words(words: impl Iterator<Item = String>, n: usize) -> String {
 /// (the same mark, small) in a list row's thumbnail where the words would not fit.
 pub(super) fn no_picture_mark(p: &egui::Painter, r: Rect, col: Color32) {
     if r.width() >= NO_PICTURE_WORDS_MIN {
-        p.text(r.center(), Align2::CENTER_CENTER, words::NO_PICTURE, font("body", 13.0), col);
+        p.text(r.center(), Align2::CENTER_CENTER, words::t(words::NO_PICTURE), font("body", 13.0), col);
     } else {
         let m = r.shrink(r.width() * 0.28);
         p.line_segment([m.left_bottom(), m.right_top()], Stroke::new(1.4, col));

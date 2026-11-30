@@ -267,7 +267,7 @@ impl Studio {
         if let Some(m) = self.open_mod() {
             v.push(m.name.clone());
         } else {
-            v.push(words::STUDIO.to_string());
+            v.push(words::t(words::STUDIO).to_string());
         }
         v.push(self.nav.workspace.name().to_string());
         v.extend(self.editor_crumbs());
@@ -303,11 +303,11 @@ impl Studio {
                 let w = Workspace::from_view(&format!("@{view}"))
                     .ok_or_else(|| format!("Studio has no screen @{view} yet"))?;
                 if w == Workspace::Data && (self.open.is_none() || a.pack == STUDIO) {
-                    return Err(words::DATA_SHOWS_A_MOD_OPEN_ONE.into());
+                    return Err(words::t(words::DATA_SHOWS_A_MOD_OPEN_ONE).into());
                 }
                 if w == Workspace::Changes {
                     if self.open.is_none() || a.pack == STUDIO {
-                        return Err(words::CHANGES_SHOWS_A_MOD_OPEN_ONE.into());
+                        return Err(words::t(words::CHANGES_SHOWS_A_MOD_OPEN_ONE).into());
                     }
                     let m = changes::Mode::from_query(query).ok_or_else(|| format!("Changes has no view {a}"))?;
                     self.changes.mode = m;
@@ -318,7 +318,7 @@ impl Studio {
             Target::Item { kind, key, .. } if kind == ob_studio::changes::looks::TEXTURE => {
                 // A texture has no view of its own yet: its row on Changes.
                 if self.open.is_none() || a.pack == STUDIO {
-                    return Err(words::CHANGES_SHOWS_A_MOD_OPEN_ONE.into());
+                    return Err(words::t(words::CHANGES_SHOWS_A_MOD_OPEN_ONE).into());
                 }
                 self.workspace(Workspace::Changes);
                 if !self.changes.focus_item(kind, &key.join("/")) {
@@ -434,7 +434,7 @@ impl Studio {
             Command::Back if self.pick_armed() => {
                 if let Some(s) = self.editor.as_mut().and_then(|h| h.app.state.as_mut()) {
                     s.pick_texture.armed = false;
-                    s.status = words::PICK_CANCELLED.into();
+                    s.status = words::t(words::PICK_CANCELLED).into();
                 }
                 return;
             }
@@ -693,7 +693,7 @@ impl Studio {
     /// to it stay yours).
     pub fn open_sample(&mut self) {
         if !self.mods.iter().any(|m| m.folder == SAMPLE_FOLDER) {
-            if let Err(e) = self.create_mod_from(SAMPLE_FOLDER, words::SAMPLE_RACE_PACK, Template::Sample) {
+            if let Err(e) = self.create_mod_from(SAMPLE_FOLDER, words::t(words::SAMPLE_RACE_PACK), Template::Sample) {
                 log::warn!("studio: the sample: {e}");
                 return;
             }
@@ -885,12 +885,12 @@ impl Studio {
         match a {
             looks::Act::Pick => {
                 let Some(s) = self.editor.as_mut().and_then(|h| h.app.state.as_mut()) else {
-                    self.verdict = Some(words::NO_MOD_OPEN_OPEN_ONE_FOR_LOOKS.into());
+                    self.verdict = Some(words::t(words::NO_MOD_OPEN_OPEN_ONE_FOR_LOOKS).into());
                     return;
                 };
                 s.pick_texture.armed = true;
                 s.pick_texture.picked = None;
-                s.status = words::CLICK_A_SURFACE_TO_OPEN_ITS_TEXTURE.into();
+                s.status = words::t(words::CLICK_A_SURFACE_TO_OPEN_ITS_TEXTURE).into();
                 self.workspace(Workspace::World);
             }
             looks::Act::Open { id, blank } => {
@@ -929,7 +929,7 @@ impl Studio {
                 self.looks.select(p.hash);
                 self.workspace(Workspace::Looks);
             }
-            None => self.verdict = Some(words::NO_SURFACE_UNDER_THAT_CLICK.into()),
+            None => self.verdict = Some(words::t(words::NO_SURFACE_UNDER_THAT_CLICK).into()),
         }
     }
 
@@ -989,7 +989,7 @@ impl Studio {
             }
             browser::Act::PlaySound { bank, sample, name } => {
                 let Some(game) = self.game.clone().flatten() else {
-                    self.verdict = Some(words::GAME_FOLDER_NOT_SET.into());
+                    self.verdict = Some(words::t(words::GAME_FOLDER_NOT_SET).into());
                     return;
                 };
                 let m = ob_studio::browser::media::GameMedia::new(&game);
@@ -1006,7 +1006,7 @@ impl Studio {
             browser::Act::ExportSound { bank, sample, name } => {
                 let Some(folder) = self.open_mod().map(|m| m.folder.clone()) else { return };
                 let Some(game) = self.game.clone().flatten() else {
-                    self.verdict = Some(words::GAME_FOLDER_NOT_SET.into());
+                    self.verdict = Some(words::t(words::GAME_FOLDER_NOT_SET).into());
                     return;
                 };
                 let m = ob_studio::browser::media::GameMedia::new(&game);
@@ -1276,7 +1276,7 @@ impl Studio {
         let session = self.editor.as_mut().and_then(|h| h.app.state.as_mut()).map(|s| &mut s.session);
         let done = self.changes.edit_cells(session, &folder, kind, edits, label);
         self.data.note = Some(match done {
-            Ok(l) => format!("{l} · {}", words::TAKES_IT_BACK),
+            Ok(l) => format!("{l} · {}", words::t(words::TAKES_IT_BACK)),
             Err(e) => format!("{refused}: {e}"),
         });
         self.changes.load(&folder);
@@ -1295,8 +1295,8 @@ impl Studio {
         let (Some(file), Some(g)) = (self.data_table_file(), self.data.grid.as_ref()) else { return };
         let game = self.game.clone().flatten();
         self.data.note = Some(match ob_studio::data::export_file(g, &file, game.as_deref()) {
-            Ok(()) => format!("{} {}", words::TABLE_WRITTEN_TO, file.display()),
-            Err(e) => format!("{}: {e}", words::NOT_EXPORTED),
+            Ok(()) => format!("{} {}", words::t(words::TABLE_WRITTEN_TO), file.display()),
+            Err(e) => format!("{}: {e}", words::t(words::NOT_EXPORTED)),
         });
     }
 
@@ -1304,13 +1304,13 @@ impl Studio {
     fn data_import(&mut self) {
         let Some(file) = self.data_table_file() else { return };
         if !file.is_file() {
-            self.data.note = Some(words::NO_TABLE_FILE_YET.into());
+            self.data.note = Some(words::t(words::NO_TABLE_FILE_YET).into());
             return;
         }
         let ask = match ob_studio::data::read_file(&file) {
             Ok(text) => self.data.import(&text),
             Err(e) => {
-                self.data.note = Some(format!("{}: {e}", words::NOT_IMPORTED));
+                self.data.note = Some(format!("{}: {e}", words::t(words::NOT_IMPORTED)));
                 None
             }
         };
@@ -1321,7 +1321,7 @@ impl Studio {
     pub(super) fn data_show_changes(&mut self, kind: &str, key: &str) {
         self.workspace(Workspace::Changes);
         if !self.changes.focus_item(kind, key) {
-            self.verdict = Some(words::CHANGES_HAS_NO_ENTRY_FOR_THAT.into());
+            self.verdict = Some(words::t(words::CHANGES_HAS_NO_ENTRY_FOR_THAT).into());
         }
     }
 
@@ -1595,7 +1595,7 @@ impl Studio {
             self.nav.input = InputKind::Keyboard;
             match self.browser.export_act() {
                 Some(a) => self.browser_act(a),
-                None => self.verdict = Some(words::CHOOSE_A_MODEL_OR_SOUND_TO_EXPORT.into()),
+                None => self.verdict = Some(words::t(words::CHOOSE_A_MODEL_OR_SOUND_TO_EXPORT).into()),
             }
         }
         if area_key {
@@ -1622,7 +1622,7 @@ impl Studio {
             self.nav.input = InputKind::Keyboard;
             match self.browser.import_act() {
                 Some(a) => self.browser_act(a),
-                None => self.verdict = Some(words::CHOOSE_A_MODEL_TO_BRING_BACK.into()),
+                None => self.verdict = Some(words::t(words::CHOOSE_A_MODEL_TO_BRING_BACK).into()),
             }
         }
         for act in data_acts {
@@ -1821,7 +1821,7 @@ impl Studio {
         let mw = |s: &str, f: egui::FontId| ui.painter().layout_no_wrap(s.to_string(), f, Color32::WHITE).size().x;
         // Each menu: its word in the button face with the buttons' padding, and the gap between menus.
         let pad = MENU_GAP + 4.0;
-        want.menus_w = MENUS.iter().map(|m| mw(m, egui::TextStyle::Button.resolve(ui.style())) + pad).sum::<f32>();
+        want.menus_w = MENUS.iter().map(|m| mw(words::t(m), egui::TextStyle::Button.resolve(ui.style())) + pad).sum::<f32>();
         want.mod_name_w = mw(&self.open_mod().map_or(String::new(), |m| m.name.clone()), font(SEMI, 15.0)) + 26.0;
         let l = layout::layout(screen.width(), screen.height(), &want);
         ui.painter().rect_filled(screen, 0.0, draw::page_fill());
@@ -1829,7 +1829,7 @@ impl Studio {
             ui.painter().text(
                 screen.center(),
                 Align2::CENTER_CENTER,
-                words::TOO_SMALL,
+                words::t(words::TOO_SMALL),
                 font("body", 15.0),
                 rgb(tokens().ink),
             );
@@ -1905,13 +1905,13 @@ impl Studio {
                 ui.spacing_mut().item_spacing.x = MENU_GAP;
                 ui.style_mut().visuals.button_frame = false;
                 let short = l.menu.short_menus;
-                ui.menu_button(words::FILE, |ui| {
-                    if ui.add(egui::Button::new(words::NEW_MOD).shortcut_text(words::CTRL_N)).clicked() {
+                ui.menu_button(words::t(words::FILE), |ui| {
+                    if ui.add(egui::Button::new(words::t(words::NEW_MOD)).shortcut_text(words::CTRL_N)).clicked() {
                         self.open_new_mod();
                     }
                     ui.separator();
                     if short {
-                        ui.label(RichText::new(words::MOD).color(rgb(t.dim)));
+                        ui.label(RichText::new(words::t(words::MOD)).color(rgb(t.dim)));
                         self.mod_menu(ui);
                         ui.separator();
                     }
@@ -1919,32 +1919,32 @@ impl Studio {
                         app.menu_items(ui, menu::mod_file_items);
                         ui.separator();
                     }
-                    if ui.button(words::QUIT).clicked() && self.close_requested() {
+                    if ui.button(words::t(words::QUIT)).clicked() && self.close_requested() {
                         self.quit = true;
                     }
                 });
-                ui.menu_button(words::EDIT, |ui| {
+                ui.menu_button(words::t(words::EDIT), |ui| {
                     if let Some(app) = self.editor_app() {
                         app.menu_items(ui, menu::edit_items);
                         ui.separator();
                     } else {
-                        let _ = ui.add_enabled(false, egui::Button::new(ob_look::words::UNDO).shortcut_text(words::CTRL_Z));
-                        let _ = ui.add_enabled(false, egui::Button::new(ob_look::words::REDO).shortcut_text(words::CTRL_Y));
+                        let _ = ui.add_enabled(false, egui::Button::new(ob_look::words::t(ob_look::words::UNDO)).shortcut_text(words::CTRL_Z));
+                        let _ = ui.add_enabled(false, egui::Button::new(ob_look::words::t(ob_look::words::REDO)).shortcut_text(words::CTRL_Y));
                     }
-                    if ui.add(egui::Button::new(words::COPY_ADDRESS).shortcut_text(words::CTRL_SHIFT_C)).clicked() {
+                    if ui.add(egui::Button::new(words::t(words::COPY_ADDRESS)).shortcut_text(words::CTRL_SHIFT_C)).clicked() {
                         self.command(Command::CopyAddress, None);
                     }
                 });
-                ui.menu_button(words::VIEW, |ui| {
+                ui.menu_button(words::t(words::VIEW), |ui| {
                     if let Some(app) = self.editor_app() {
                         app.menu_items(ui, menu::view_items);
                         ui.separator();
                     }
-                    if ui.button(words::RESET_LAYOUT).clicked() {
+                    if ui.button(words::t(words::RESET_LAYOUT)).clicked() {
                         self.reset_layout();
                     }
                 });
-                ui.menu_button(words::GO, |ui| {
+                ui.menu_button(words::t(words::GO), |ui| {
                     // Every place: the rail's, then Changes and Data (the pages that open over World).
                     for w in Workspace::ALL.into_iter().chain(Workspace::PAGES) {
                         if ui.add(egui::Button::new(w.name()).shortcut_text(format!("Ctrl+{}", w.ctrl_key()))).clicked()
@@ -1953,10 +1953,10 @@ impl Studio {
                         }
                     }
                     ui.separator();
-                    if ui.add(egui::Button::new(words::FIND_2).shortcut_text(words::CTRL_K)).clicked() {
+                    if ui.add(egui::Button::new(words::t(words::FIND_2)).shortcut_text(words::CTRL_K)).clicked() {
                         self.command(Command::Find, None);
                     }
-                    if ui.add(egui::Button::new(words::ADDRESS).shortcut_text(words::CTRL_L)).clicked() {
+                    if ui.add(egui::Button::new(words::t(words::ADDRESS)).shortcut_text(words::CTRL_L)).clicked() {
                         self.command(Command::EditAddress, None);
                     }
                     if short {
@@ -1964,33 +1964,33 @@ impl Studio {
                         if let Some(app) = self.editor_app() {
                             app.menu_items(ui, menu::race_items);
                         } else {
-                            let _ = ui.add_enabled(false, egui::Button::new(words::TEST).shortcut_text("F5"));
+                            let _ = ui.add_enabled(false, egui::Button::new(words::t(words::TEST)).shortcut_text("F5"));
                         }
                     }
                 });
                 if !short {
-                    ui.menu_button(words::TEST, |ui| {
+                    ui.menu_button(words::t(words::TEST), |ui| {
                         if let Some(app) = self.editor_app() {
                             app.menu_items(ui, menu::race_items);
                         } else {
-                            let _ = ui.add_enabled(false, egui::Button::new(words::TEST).shortcut_text("F5"));
+                            let _ = ui.add_enabled(false, egui::Button::new(words::t(words::TEST)).shortcut_text("F5"));
                         }
                     });
-                    ui.menu_button(words::MOD, |ui| self.mod_menu(ui));
+                    ui.menu_button(words::t(words::MOD), |ui| self.mod_menu(ui));
                 }
-                ui.menu_button(words::HELP, |ui| {
-                    if ui.add(egui::Button::new(words::TUTORIAL).shortcut_text("F1")).clicked() {
+                ui.menu_button(words::t(words::HELP), |ui| {
+                    if ui.add(egui::Button::new(words::t(words::TUTORIAL)).shortcut_text("F1")).clicked() {
                         self.start_tutorial(guide::Tutorial::FirstMod);
                     }
-                    if ui.button(words::RACE_TUTORIAL_ROW).clicked() {
+                    if ui.button(words::t(words::RACE_TUTORIAL_ROW)).clicked() {
                         self.start_tutorial(guide::Tutorial::FirstRace);
                     }
-                    if ui.button(words::CONTROLS).clicked() {
+                    if ui.button(words::t(words::CONTROLS)).clicked() {
                         self.controls = true;
                     }
                     if let Some(app) = self.editor_app() {
                         ui.separator();
-                        ui.label(RichText::new(words::MAP_EDITOR).color(rgb(t.dim)));
+                        ui.label(RichText::new(words::t(words::MAP_EDITOR)).color(rgb(t.dim)));
                         app.menu_items(ui, menu::help_items);
                     }
                 });
@@ -2056,14 +2056,14 @@ impl Studio {
             }
             // The Ctrl+L hint only where the names leave room for it (a long address would run into it).
             let hint_w = p
-                .layout_no_wrap(words::CTRL_L.to_string(), font(SEMI, 11.0), rgb(t.dim))
+                .layout_no_wrap(words::t(words::CTRL_L).to_string(), font(SEMI, 11.0), rgb(t.dim))
                 .size()
                 .x;
             if a.width() > 240.0 && x + 12.0 + hint_w <= a.right() - 10.0 {
                 p.text(
                     pos2(a.right() - 10.0, a.center().y),
                     Align2::RIGHT_CENTER,
-                    words::CTRL_L,
+                    words::t(words::CTRL_L),
                     font(SEMI, 11.0),
                     rgb(t.dim),
                 );
@@ -2077,10 +2077,10 @@ impl Studio {
         self.spot(&p, Area::Address, Spot::Find, f, false);
         p.rect_filled(f, 4.0, theme::over(t.field, t.page));
         p.rect_stroke(f, 4.0, Stroke::new(1.0, theme::over(t.field_edge, t.page)), StrokeKind::Inside);
-        let cap_w = draw::glyph_width(&p, ob_look::legends::Glyph::Key(words::CTRL_K));
+        let cap_w = draw::glyph_width(&p, ob_look::legends::Glyph::Key(words::t(words::CTRL_K)));
         let show_cap = f.width() > cap_w + 70.0;
         if show_cap {
-            draw::key_cap_right(&p, words::CTRL_K, f.right() - 4.0, f.center().y);
+            draw::key_cap_right(&p, words::t(words::CTRL_K), f.right() - 4.0, f.center().y);
         }
         let text_r = Rect::from_min_max(
             f.min + vec2(8.0, 2.0),
@@ -2096,7 +2096,7 @@ impl Studio {
             clip.text(
                 pos2(text_r.left(), f.center().y),
                 Align2::LEFT_CENTER,
-                words::FIND_HINT,
+                words::t(words::FIND_HINT),
                 font("body", 15.0),
                 rgb(t.placeholder),
             );
@@ -2148,7 +2148,7 @@ impl Studio {
             }
         }
         if self.mods.is_empty() {
-            ui.label(RichText::new(words::NO_MODS_YET).color(rgb(tokens().dim)));
+            ui.label(RichText::new(words::t(words::NO_MODS_YET)).color(rgb(tokens().dim)));
         }
         if let Some(i) = pick {
             self.switch_mod(i);
@@ -2343,7 +2343,7 @@ impl Studio {
                 p.text(
                     inner.left_top() + vec2(0.0, 58.0),
                     Align2::LEFT_TOP,
-                    words::SETTINGS_PAGE,
+                    words::t(words::SETTINGS_PAGE),
                     font("body", 16.0),
                     rgb(t.dim),
                 );
@@ -2394,7 +2394,7 @@ impl Studio {
         use crate::editor::weak::{self, Pref};
         let t = tokens();
         let p = ui.painter().clone();
-        p.text(at, Align2::LEFT_TOP, words::WORLD_VIEW, font("body", 13.0), rgb(t.dim));
+        p.text(at, Align2::LEFT_TOP, words::t(words::WORLD_VIEW), font("body", 13.0), rgb(t.dim));
         let row = Rect::from_min_size(at + vec2(0.0, 26.0), vec2(width.min(560.0), 40.0));
         let now = weak::pref();
         let mut chosen = None;
@@ -2422,7 +2422,7 @@ impl Studio {
     fn home(&mut self, ui: &mut egui::Ui, inner: Rect) {
         let t = tokens();
         let p = ui.painter().clone();
-        let title = self.open_mod().map_or(words::STUDIO.to_string(), |m| m.name.clone());
+        let title = self.open_mod().map_or(words::t(words::STUDIO).to_string(), |m| m.name.clone());
         p.text(inner.left_top(), Align2::LEFT_TOP, &title, font(TITLE, 36.0), rgb(t.lime));
         let top = inner.top() + 64.0;
         let wide = inner.width() >= 760.0;
@@ -2438,17 +2438,17 @@ impl Studio {
             _ => None,
         });
         let (head, line, go) = match self.open_mod() {
-            None => (words::NO_MOD_TITLE.to_string(), words::NO_MOD_LINE.to_string(), None),
+            None => (words::t(words::NO_MOD_TITLE).to_string(), words::t(words::NO_MOD_LINE).to_string(), None),
             Some(_) if damage.is_some() => {
                 let (why, repairable) = damage.clone().unwrap_or_default();
                 if repairable {
-                    (words::REPAIR_TITLE.to_string(), format!("{why}. {}", words::REPAIR_LINE), None)
+                    (words::t(words::REPAIR_TITLE).to_string(), format!("{why}. {}", words::t(words::REPAIR_LINE)), None)
                 } else {
-                    (words::CANNOT_READ_TITLE.to_string(), why, None)
+                    (words::t(words::CANNOT_READ_TITLE).to_string(), why, None)
                 }
             }
             Some(m) if m.read_only_by.is_some() => (
-                words::READ_ONLY_TITLE.to_string(),
+                words::t(words::READ_ONLY_TITLE).to_string(),
                 format!(
                     "{} has it open. You can look; changes wait until it closes the mod.",
                     m.read_only_by.clone().unwrap_or_default()
@@ -2456,11 +2456,11 @@ impl Studio {
                 Some(Workspace::World),
             ),
             Some(m) if m.changes() == 0 => {
-                (words::READY_TITLE.to_string(), words::READY_LINE.to_string(), Some(Workspace::World))
+                (words::t(words::READY_TITLE).to_string(), words::t(words::READY_LINE).to_string(), Some(Workspace::World))
             }
             Some(m) => (
                 home::plural(m.changes(), "change", "changes"),
-                words::CHANGED_LINE.to_string(),
+                words::t(words::CHANGED_LINE).to_string(),
                 Some(Workspace::World),
             ),
         };
@@ -2481,14 +2481,14 @@ impl Studio {
                 head: &head,
                 line: &line,
                 main: match (&damage, go.is_some()) {
-                    (Some((_, true)), _) => words::REPAIR,
-                    (_, true) => words::GO_TO_WORLD,
-                    _ => words::OPEN_A_MOD,
+                    (Some((_, true)), _) => words::t(words::REPAIR),
+                    (_, true) => words::t(words::GO_TO_WORLD),
+                    _ => words::t(words::OPEN_A_MOD),
                 },
                 second: match (&damage, go.is_some()) {
-                    (Some((_, true)), _) => words::OPEN_A_MOD,
-                    (_, true) => words::MAKE_A_RACE,
-                    _ => words::NEW_MOD,
+                    (Some((_, true)), _) => words::t(words::OPEN_A_MOD),
+                    (_, true) => words::t(words::MAKE_A_RACE),
+                    _ => words::t(words::NEW_MOD),
                 },
                 warn: damage.is_some(),
             },
@@ -2516,37 +2516,37 @@ impl Studio {
         // The summary rows, then the busy line (the launcher's Game check): what runs now.
         let mut rows: Vec<SummaryRow> = match self.open_mod() {
             Some(m) => vec![
-                SummaryRow::new(Mark::Ok, words::CHANGES, m.changes_text()),
+                SummaryRow::new(Mark::Ok, words::t(words::CHANGES), m.changes_text()),
                 SummaryRow::new(
                     if m.in_game { Mark::Ok } else { Mark::Info },
-                    words::IN_YOUR_GAME,
-                    if m.in_game { words::IN_GAME_ON_SHORT } else { words::OFF_IN_GAME },
+                    words::t(words::IN_YOUR_GAME),
+                    if m.in_game { words::t(words::IN_GAME_ON_SHORT) } else { words::t(words::OFF_IN_GAME) },
                 ),
                 match &m.saved {
-                    Saved::Saved => SummaryRow::new(Mark::Ok, words::ROW_SAVED, words::AUTOMATICALLY),
-                    Saved::Behind => SummaryRow::new(Mark::Warn, words::ROW_SAVED, words::SAVING_BEHIND),
-                    Saved::Saving => SummaryRow::new(Mark::Info, words::ROW_SAVED, words::SAVING),
-                    Saved::Error(e) => SummaryRow::new(Mark::Error, words::ROW_SAVED, e.clone()),
+                    Saved::Saved => SummaryRow::new(Mark::Ok, words::t(words::ROW_SAVED), words::t(words::AUTOMATICALLY)),
+                    Saved::Behind => SummaryRow::new(Mark::Warn, words::t(words::ROW_SAVED), words::t(words::SAVING_BEHIND)),
+                    Saved::Saving => SummaryRow::new(Mark::Info, words::t(words::ROW_SAVED), words::t(words::SAVING)),
+                    Saved::Error(e) => SummaryRow::new(Mark::Error, words::t(words::ROW_SAVED), e.clone()),
                 },
                 SummaryRow::new(
                     if m.read_only_by.is_some() { Mark::Warn } else { Mark::Ok },
-                    words::ROW_OPEN_FOR,
+                    words::t(words::ROW_OPEN_FOR),
                     match &m.read_only_by {
                         Some(o) => words::looking_only_row(o),
-                        None => words::ONLY_THIS_WINDOW.into(),
+                        None => words::t(words::ONLY_THIS_WINDOW).into(),
                     },
                 ),
             ],
-            None => vec![SummaryRow::new(Mark::Info, words::ROW_YOUR_MODS, home::plural(self.mods.len(), "mod", "mods"))],
+            None => vec![SummaryRow::new(Mark::Info, words::t(words::ROW_YOUR_MODS), home::plural(self.mods.len(), "mod", "mods"))],
         };
         if let Some((mark, lines)) = &self.repair_report {
-            let label = if *mark == Mark::Ok { words::REPAIRED_TITLE } else { words::NOT_REPAIRED };
+            let label = if *mark == Mark::Ok { words::t(words::REPAIRED_TITLE) } else { words::t(words::NOT_REPAIRED) };
             for (i, l) in lines.iter().take(4).enumerate() {
                 rows.push(SummaryRow::new(*mark, if i == 0 { label } else { "" }, l.clone()));
             }
         }
         if let Some(job) = self.jobs().first() {
-            rows.push(SummaryRow::busy(words::JOBS, job.line()));
+            rows.push(SummaryRow::busy(words::t(words::JOBS), job.line()));
         }
         let label_w = (left.width() * 0.35).min(200.0);
         let mut y = draw::summary_rows(&p, left, card.bottom() + 10.0, &rows, label_w, self.time());
@@ -2558,7 +2558,7 @@ impl Studio {
         let tall = y + 22.0 + 46.0 * PLACES.len() as f32 <= inner.bottom();
         let step = if tall { 46.0 } else { 28.0 };
         if y + 22.0 + step <= inner.bottom() {
-            p.text(pos2(left.left(), y), Align2::LEFT_TOP, words::PLACES, font("body", 12.0), rgb(t.dim));
+            p.text(pos2(left.left(), y), Align2::LEFT_TOP, words::t(words::PLACES), font("body", 12.0), rgb(t.dim));
             y += 22.0;
             for w in PLACES {
                 if y + step > inner.bottom() {
@@ -2608,7 +2608,7 @@ impl Studio {
         // Your mods and something new.
         let (col, mut y) = if wide { (right, right.top() + 6.0) } else { (left, y + 24.0) };
         if guide.is_none() {
-            p.text(pos2(col.left(), y), Align2::LEFT_TOP, words::START_HERE, font("body", 12.0), rgb(t.dim));
+            p.text(pos2(col.left(), y), Align2::LEFT_TOP, words::t(words::START_HERE), font("body", 12.0), rgb(t.dim));
             y += 22.0;
             for (n, tut) in guide::Tutorial::ALL.into_iter().enumerate() {
                 let row = Rect::from_min_size(pos2(col.left(), y), vec2(col.width(), 56.0));
@@ -2644,7 +2644,7 @@ impl Studio {
             }
             y += 14.0;
         }
-        p.text(pos2(col.left(), y), Align2::LEFT_TOP, words::FIND_MODS, font("body", 12.0), rgb(t.dim));
+        p.text(pos2(col.left(), y), Align2::LEFT_TOP, words::t(words::FIND_MODS), font("body", 12.0), rgb(t.dim));
         let heading_y = y;
         y += 22.0;
         let mut rows_drawn = 0;
@@ -2699,7 +2699,7 @@ impl Studio {
             y += 60.0;
         }
         if more > 0 && !more_row {
-            let text = format!("{more} {}", words::MORE.to_lowercase());
+            let text = format!("{more} {}", words::t(words::MORE).to_lowercase());
             let g = p.layout_no_wrap(text, draw::label_font(13.0), rgb(t.lime));
             let at = pos2(col.right() - g.size().x, heading_y - 2.0);
             let row = Rect::from_min_size(at, g.size()).expand2(vec2(4.0, 2.0));
@@ -2716,7 +2716,7 @@ impl Studio {
             p.text(
                 pos2(row.left() + 40.0, row.center().y),
                 Align2::LEFT_CENTER,
-                format!("{more} {}", words::MORE.to_lowercase()),
+                format!("{more} {}", words::t(words::MORE).to_lowercase()),
                 draw::label_font(15.0),
                 rgb(t.lime),
             );
@@ -2724,18 +2724,18 @@ impl Studio {
             y += MORE_H;
         }
         if self.mods.is_empty() {
-            p.text(pos2(col.left(), y), Align2::LEFT_TOP, words::NONE_YET, font("body", 15.0), rgb(t.dim));
+            p.text(pos2(col.left(), y), Align2::LEFT_TOP, words::t(words::NONE_YET), font("body", 15.0), rgb(t.dim));
             y += 30.0;
         }
         y += 14.0;
-        p.text(pos2(col.left(), y), Align2::LEFT_TOP, words::START_NEW, font("body", 12.0), rgb(t.dim));
+        p.text(pos2(col.left(), y), Align2::LEFT_TOP, words::t(words::START_NEW), font("body", 12.0), rgb(t.dim));
         y += 22.0;
         // Empty map mod and the templates: rows as your mods are, which open the New mod dialog; the sample under
         // its own heading.
         for (k, tpl) in NEW_ROWS.into_iter().take(new_rows).enumerate() {
             if tpl == Template::Sample {
                 y += 8.0;
-                p.text(pos2(col.left(), y), Align2::LEFT_TOP, words::SAMPLE, font("body", 12.0), rgb(t.dim));
+                p.text(pos2(col.left(), y), Align2::LEFT_TOP, words::t(words::SAMPLE), font("body", 12.0), rgb(t.dim));
                 y += 14.0;
             }
             let row = Rect::from_min_size(pos2(col.left(), y), vec2(col.width(), step - 4.0));
@@ -2805,11 +2805,11 @@ impl Studio {
         } else if let Some(tb) = l.toolbar {
             let pill_r = Rect::from_min_size(pos2(tb.right() - 160.0, tb.top() + 6.0), vec2(150.0, 28.0));
             self.spot(&p, Area::Toolbar, Spot::Test, pill_r.expand(3.0), false);
-            ui.put(pill_r, theme::main_action(words::TEST_F5));
+            ui.put(pill_r, theme::main_action(words::t(words::TEST_F5)));
             p.text(
                 pos2(tb.left() + 12.0, tb.center().y),
                 Align2::LEFT_CENTER,
-                words::TOOLS_COME,
+                words::t(words::TOOLS_COME),
                 draw::label_font(15.0),
                 rgb(t.dim),
             );
@@ -2823,7 +2823,7 @@ impl Studio {
             p.text(
                 l.view.center() + vec2(0.0, 14.0),
                 Align2::CENTER_CENTER,
-                words::VIEW_PLACEHOLDER,
+                words::t(words::VIEW_PLACEHOLDER),
                 font("body", 15.0),
                 rgb(t.dim),
             );
@@ -2835,7 +2835,7 @@ impl Studio {
             match l.left_dock {
                 Dock::Open(_) => {
                     let runs = editing && self.nav.workspace == Workspace::Runs;
-                    tabs(&p, r, &[if runs { words::RUNS } else { words::MOD }], 0, self.nav.area == Area::Left);
+                    tabs(&p, r, &[if runs { words::t(words::RUNS) } else { words::t(words::MOD) }], 0, self.nav.area == Area::Left);
                     let body = r.shrink2(vec2(12.0, 0.0)).with_min_y(r.top() + 44.0);
                     if runs {
                         self.runs_left(ui, body);
@@ -2845,7 +2845,7 @@ impl Studio {
                         self.mod_tree(&p, body);
                     }
                 }
-                _ => strip(&p, r, if editing && self.nav.workspace == Workspace::Runs { words::RUNS } else { words::MOD }),
+                _ => strip(&p, r, if editing && self.nav.workspace == Workspace::Runs { words::t(words::RUNS) } else { words::t(words::MOD) }),
             }
             if l.left_dock == Dock::Folded
                 && ui.interact(r, egui::Id::unique("left-strip"), egui::Sense::click()).clicked()
@@ -2859,7 +2859,7 @@ impl Studio {
             p.line_segment([r.left_top(), r.right_top()], Stroke::new(1.0, draw::rule()));
             // Problems · Log · Jobs, then the map editor's own tabs (World, Races).
             let extra = self.editor_tabs();
-            let mut names = vec![words::PROBLEMS, words::LOG, words::JOBS];
+            let mut names = vec![words::t(words::PROBLEMS), words::t(words::LOG), words::t(words::JOBS)];
             names.extend(extra.iter().map(|t| t.1));
             let shown_tab = if self.bottom_tab == BottomTab::Editor { self.editor_tab() } else { None };
             let sel = match self.bottom_tab {
@@ -2890,9 +2890,9 @@ impl Studio {
                         };
                         if lines.is_empty() {
                             let line = match tab {
-                                BottomTab::Problems => words::NO_PROBLEMS,
-                                BottomTab::Jobs => words::NO_JOBS,
-                                _ => words::NOTHING_LOGGED,
+                                BottomTab::Problems => words::t(words::NO_PROBLEMS),
+                                BottomTab::Jobs => words::t(words::NO_JOBS),
+                                _ => words::t(words::NOTHING_LOGGED),
                             };
                             lines.push((Mark::Ok, line.to_string()));
                         }
@@ -3000,7 +3000,7 @@ impl Studio {
     fn mod_tree(&mut self, p: &egui::Painter, r: Rect) {
         let t = tokens();
         let Some(m) = self.open_mod() else {
-            p.text(r.left_top() + vec2(0.0, 8.0), Align2::LEFT_TOP, words::NO_MOD_TITLE, font("body", 15.0), rgb(t.dim));
+            p.text(r.left_top() + vec2(0.0, 8.0), Align2::LEFT_TOP, words::t(words::NO_MOD_TITLE), font("body", 15.0), rgb(t.dim));
             return;
         };
         let rows = [
@@ -3034,7 +3034,7 @@ impl Studio {
             p.line_segment([r.left_top(), r.left_bottom()], Stroke::new(1.0, draw::rule()));
             match l.right_dock {
                 Dock::Open(_) => self.right_dock(ui, &p, r),
-                _ => strip(&p, r, if self.nav.workspace == Workspace::Mod { words::BROWSER } else { words::INSPECTOR }),
+                _ => strip(&p, r, if self.nav.workspace == Workspace::Mod { words::t(words::BROWSER) } else { words::t(words::INSPECTOR) }),
             }
             if !matches!(l.right_dock, Dock::Open(_))
                 && ui.interact(r, egui::Id::unique("right-strip"), egui::Sense::click()).clicked()
@@ -3059,11 +3059,11 @@ impl Studio {
         let page = self.nav.workspace.kind() == Kind::Page;
         let now = self.dock_tab();
         let (all, names): (Vec<RightTab>, Vec<&str>) = if page {
-            (vec![RightTab::Browser], vec![words::BROWSER])
+            (vec![RightTab::Browser], vec![words::t(words::BROWSER)])
         } else {
             (
                 vec![RightTab::Inspector, RightTab::History, RightTab::Help, RightTab::Browser],
-                vec![words::INSPECTOR, words::HISTORY, words::HELP, words::BROWSER],
+                vec![words::t(words::INSPECTOR), words::t(words::HISTORY), words::t(words::HELP), words::t(words::BROWSER)],
             )
         };
         let sel = all.iter().position(|t| *t == now).unwrap_or(0);
@@ -3094,11 +3094,11 @@ impl Studio {
             }
             RightTab::Inspector if self.editing() => self.editor_inspector(ui, body),
             RightTab::Inspector => {
-                clip.text(body.left_top(), Align2::LEFT_TOP, words::NOTHING_SELECTED, font(TITLE, 20.0), rgb(t.lime));
+                clip.text(body.left_top(), Align2::LEFT_TOP, words::t(words::NOTHING_SELECTED), font(TITLE, 20.0), rgb(t.lime));
                 clip.text(
                     body.left_top() + vec2(0.0, 32.0),
                     Align2::LEFT_TOP,
-                    words::INSPECTOR_EMPTY,
+                    words::t(words::INSPECTOR_EMPTY),
                     font("body", 14.0),
                     rgb(t.dim),
                 );
@@ -3121,7 +3121,7 @@ impl Studio {
                 let line = self
                     .open_mod()
                     .and_then(|m| m.last_step.clone())
-                    .map_or(words::NO_STEPS.to_string(), |s| format!("Last step: {s}"));
+                    .map_or(words::t(words::NO_STEPS).to_string(), |s| format!("Last step: {s}"));
                 let row = Rect::from_min_size(body.left_top() - vec2(6.0, 0.0), vec2(body.width() + 12.0, 28.0));
                 self.spot(&clip, Area::Right, Spot::RightRow(0), row, true);
                 clip.text(pos2(body.left(), row.center().y), Align2::LEFT_CENTER, line, font("body", 15.0), rgb(t.ink));
@@ -3135,11 +3135,11 @@ impl Studio {
                     }
                     self.spot(&clip, Area::Right, Spot::RightRow(i), row, true);
                     let cy = row.center().y;
-                    clip.text(pos2(body.left(), cy), Align2::LEFT_CENTER, k.keys, font(SEMI, 13.0), rgb(t.ink));
+                    clip.text(pos2(body.left(), cy), Align2::LEFT_CENTER, words::t(k.keys), font(SEMI, 13.0), rgb(t.ink));
                     clip.text(
                         pos2(body.left() + 150.0, cy),
                         Align2::LEFT_CENTER,
-                        k.word,
+                        words::t(k.word),
                         draw::label_font(13.0),
                         rgb(t.dim),
                     );
@@ -3182,7 +3182,7 @@ impl Studio {
             left_edge = x;
         }
         if r.right() >= layout::DRAWER_FROM_W {
-            let note = if self.nav.input.is_pad() { words::LEGEND_NOTE_PAD } else { words::LEGEND_NOTE_KEYS };
+            let note = if self.nav.input.is_pad() { words::t(words::LEGEND_NOTE_PAD) } else { words::t(words::LEGEND_NOTE_KEYS) };
             let mut clip = p.clone();
             clip.set_clip_rect(Rect::from_min_max(r.min, pos2(left_edge, r.bottom())));
             clip.text(pos2(r.left() + 16.0, cy), Align2::LEFT_CENTER, note, font("body", 14.0), rgb(t.dim));
@@ -3212,10 +3212,10 @@ impl Studio {
             None => self.open_mod().map(|m| m.saved.clone()),
         };
         let (mark, text) = match saved.as_ref() {
-            None => (Mark::Info, words::NO_MOD_TITLE.to_string()),
-            Some(Saved::Saved) => (Mark::Ok, words::SAVED.to_string()),
-            Some(Saved::Saving) => (Mark::Info, words::SAVING.to_string()),
-            Some(Saved::Behind) => (Mark::Warn, words::SAVING_BEHIND.to_string()),
+            None => (Mark::Info, words::t(words::NO_MOD_TITLE).to_string()),
+            Some(Saved::Saved) => (Mark::Ok, words::t(words::SAVED).to_string()),
+            Some(Saved::Saving) => (Mark::Info, words::t(words::SAVING).to_string()),
+            Some(Saved::Behind) => (Mark::Warn, words::t(words::SAVING_BEHIND).to_string()),
             Some(Saved::Error(e)) => (Mark::Error, e.clone()),
         };
         // A long disk problem (a file that does not read) leaves room for the right side.
@@ -3253,7 +3253,7 @@ impl Studio {
         let mut right = r.right() - 12.0;
         if let Some(m) = self.open_mod() {
             let (a, b) =
-                if m.in_game { (words::IN_GAME_ON, "") } else { (words::IN_GAME_OFF, words::TURN_ON_IN_LAUNCHER) };
+                if m.in_game { (words::t(words::IN_GAME_ON), "") } else { (words::t(words::IN_GAME_OFF), words::t(words::TURN_ON_IN_LAUNCHER)) };
             if !b.is_empty() {
                 right = p.text(pos2(right, cy), Align2::RIGHT_CENTER, b, f.clone(), rgb(t.lime)).left();
             }
@@ -3372,7 +3372,7 @@ impl Studio {
             .map(|i| match i {
                 FindItem::Go(ws) => ws.name().to_string(),
                 FindItem::Mod(i) => self.mods.get(*i).map_or(String::new(), |m| m.name.clone()),
-                FindItem::Run(c) => KEYS.iter().find(|k| k.command == *c).map_or("", |k| k.word).to_string(),
+                FindItem::Run(c) => KEYS.iter().find(|k| k.command == *c).map_or("", |k| words::t(k.word)).to_string(),
                 FindItem::Place(n) => self.places.back_list().nth(n - 1).map_or(String::new(), |a| self.place_name(a)),
                 FindItem::Hood(i) => self.hoods().get(*i).map_or(String::new(), |p| p.name.clone()),
             })
@@ -3388,7 +3388,7 @@ impl Studio {
                         String::new()
                     }
                 }
-                FindItem::Run(c) => KEYS.iter().find(|k| k.command == *c).map_or("", |k| k.keys).to_string(),
+                FindItem::Run(c) => KEYS.iter().find(|k| k.command == *c).map_or("", |k| words::t(k.keys)).to_string(),
                 FindItem::Place(_) | FindItem::Hood(_) => String::new(),
             })
             .collect();
@@ -3403,11 +3403,11 @@ impl Studio {
                     let mut head = None;
                     for (k, item) in items.iter().enumerate() {
                         let h = match item {
-                            FindItem::Go(_) => words::FIND_GO_TO,
-                            FindItem::Mod(_) => words::FIND_MODS,
-                            FindItem::Run(_) => words::FIND_COMMANDS,
-                            FindItem::Place(_) => words::PLACES_YOU_WERE,
-                            FindItem::Hood(_) => words::FIND_PLACES,
+                            FindItem::Go(_) => words::t(words::FIND_GO_TO),
+                            FindItem::Mod(_) => words::t(words::FIND_MODS),
+                            FindItem::Run(_) => words::t(words::FIND_COMMANDS),
+                            FindItem::Place(_) => words::t(words::PLACES_YOU_WERE),
+                            FindItem::Hood(_) => words::t(words::FIND_PLACES),
                         };
                         if head != Some(h) {
                             head = Some(h);
@@ -3444,7 +3444,7 @@ impl Studio {
             .show(ui.ctx(), |ui| {
                 egui::Frame::popup(ui.style()).show(ui, |ui| {
                     ui.set_min_width(260.0);
-                    ui.label(RichText::new(words::PLACES_YOU_WERE).font(font("body", 11.0)).color(rgb(tokens().dim)));
+                    ui.label(RichText::new(words::t(words::PLACES_YOU_WERE)).font(font("body", 11.0)).color(rgb(tokens().dim)));
                     for (n, name) in names.iter().enumerate() {
                         if ui.add(egui::Button::new(name).frame(false)).clicked() {
                             pick = Some(n + 1);
@@ -3483,21 +3483,21 @@ impl Studio {
             .show(ui.ctx(), |ui| {
                 egui::Frame::popup(ui.style()).show(ui, |ui| {
                     ui.set_min_width(240.0);
-                    let _ = ui.add_enabled(false, egui::Button::new(ob_look::words::UNDO).shortcut_text(words::CTRL_Z));
-                    let _ = ui.add_enabled(false, egui::Button::new(ob_look::words::REDO).shortcut_text(words::CTRL_Y));
+                    let _ = ui.add_enabled(false, egui::Button::new(ob_look::words::t(ob_look::words::UNDO)).shortcut_text(words::CTRL_Z));
+                    let _ = ui.add_enabled(false, egui::Button::new(ob_look::words::t(ob_look::words::REDO)).shortcut_text(words::CTRL_Y));
                     ui.separator();
-                    let _ = ui.add_enabled(false, egui::Button::new(words::TEST_HERE).shortcut_text(words::SHIFT_F5));
+                    let _ = ui.add_enabled(false, egui::Button::new(words::t(words::TEST_HERE)).shortcut_text(words::SHIFT_F5));
                     if self.nav.workspace == Workspace::Changes && self.nav.area == Area::View {
                         ui.separator();
                         let can = !self.changes.reset_picks().is_empty();
-                        if ui.add_enabled(can, egui::Button::new(words::RESET_TO_ORIGINAL)).clicked() {
+                        if ui.add_enabled(can, egui::Button::new(words::t(words::RESET_TO_ORIGINAL))).clicked() {
                             pick_changes = Some(true);
                         }
                         let loser = self.changes.focused_loser();
-                        if ui.add_enabled(loser.is_some(), egui::Button::new(words::TAKE_THEIRS)).clicked() {
+                        if ui.add_enabled(loser.is_some(), egui::Button::new(words::t(words::TAKE_THEIRS))).clicked() {
                             take = loser.map(|l| (true, l));
                         }
-                        if ui.add_enabled(loser.is_some(), egui::Button::new(words::KEEP_YOURS)).clicked() {
+                        if ui.add_enabled(loser.is_some(), egui::Button::new(words::t(words::KEEP_YOURS))).clicked() {
                             take = loser.map(|l| (false, l));
                         }
                         // Show only where the row leads somewhere, in its own words (a race in Races, a
@@ -3512,19 +3512,19 @@ impl Studio {
                         ui.separator();
                         let has = self.runs.cursor.is_some();
                         for (word, key) in [
-                            (words::OPEN, egui::Key::Enter),
-                            (words::COMPARE_WITH_THE_RUN_SHOWN, egui::Key::C),
-                            (words::RACE_AGAINST_IT, egui::Key::G),
-                            (words::MAKE_A_RACE, egui::Key::M),
-                            (words::RENAME, egui::Key::F2),
-                            (words::DELETE, egui::Key::Delete),
+                            (words::t(words::OPEN), egui::Key::Enter),
+                            (words::t(words::COMPARE_WITH_THE_RUN_SHOWN), egui::Key::C),
+                            (words::t(words::RACE_AGAINST_IT), egui::Key::G),
+                            (words::t(words::MAKE_A_RACE), egui::Key::M),
+                            (words::t(words::RENAME), egui::Key::F2),
+                            (words::t(words::DELETE), egui::Key::Delete),
                         ] {
                             if ui.add_enabled(has, egui::Button::new(word)).clicked() {
                                 pick_runs = Some(key);
                             }
                         }
                     }
-                    if ui.add(egui::Button::new(words::COPY_ADDRESS).shortcut_text(words::CTRL_SHIFT_C)).clicked() {
+                    if ui.add(egui::Button::new(words::t(words::COPY_ADDRESS)).shortcut_text(words::CTRL_SHIFT_C)).clicked() {
                         pick = Some(Command::CopyAddress);
                     }
                     ui.label(RichText::new(self.address().to_string()).font(font("body", 12.0)).color(rgb(t.dim)));
@@ -3565,12 +3565,12 @@ impl Studio {
 
     fn controls_window(&mut self, ui: &mut egui::Ui) {
         let mut open = true;
-        egui::Window::new(words::CONTROLS).open(&mut open).collapsible(false).resizable(false).show(ui.ctx(), |ui| {
+        egui::Window::new(words::t(words::CONTROLS)).open(&mut open).collapsible(false).resizable(false).show(ui.ctx(), |ui| {
             egui::Grid::new("controls").striped(true).show(ui, |ui| {
                 for k in KEYS {
-                    ui.label(RichText::new(k.keys).font(font(SEMI, 13.0)));
-                    ui.label(RichText::new(k.word).font(draw::label_font(14.0)));
-                    ui.label(k.help);
+                    ui.label(RichText::new(words::t(k.keys)).font(font(SEMI, 13.0)));
+                    ui.label(RichText::new(words::t(k.word)).font(draw::label_font(14.0)));
+                    ui.label(words::t(k.help));
                     ui.end_row();
                 }
             });

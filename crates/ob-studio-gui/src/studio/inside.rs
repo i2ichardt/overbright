@@ -226,7 +226,7 @@ impl Studio {
             self.mods.iter().enumerate().filter(|(_, m)| hit(&m.name) || hit(&m.folder)).map(|(i, _)| FindItem::Mod(i)),
         );
         let mut seen = vec![];
-        for k in KEYS.iter().filter(|k| runs_from_find(k.command) && hit(k.word)) {
+        for k in KEYS.iter().filter(|k| runs_from_find(k.command) && hit(super::words::t(k.word))) {
             let can = match k.command {
                 Command::LastPlace => self.places.can_back(),
                 Command::NextPlace => self.places.can_forward(),
@@ -325,7 +325,7 @@ impl Studio {
     /// A place as names ("Harbour edits › World"), as the address bar shows where you are.
     pub fn place_name(&self, a: &Address) -> String {
         let pack = if a.pack == STUDIO {
-            super::words::STUDIO.to_string()
+            super::words::t(super::words::STUDIO).to_string()
         } else {
             self.mods.iter().find(|m| m.folder == a.pack).map_or_else(|| a.pack.clone(), |m| m.name.clone())
         };
