@@ -96,6 +96,9 @@ fn menu_command(c: Command) -> Cli {
         | Command::WhatLoaded => {
             WindowOnly("starts the game on the open mod and shows it; the command line has no game window")
         }
+        Command::OpenGameLog | Command::SaveSupportFile => WindowOnly(
+            "the notice of a stopped test game in the window; the command line starts no test game, and `game --support-file` is the support file's own command",
+        ),
     }
 }
 

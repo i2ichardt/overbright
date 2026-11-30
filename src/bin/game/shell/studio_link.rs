@@ -125,6 +125,13 @@ impl Link {
         if self.over_cap() {
             return true;
         }
+        // Dev harness: `NFSU2_LINK_PANIC=<turns>` panics on purpose at that turn of the loop (the check that Studio's
+        // test window shows why a linked game stopped, docs/modding/studio.md "When the game stops").
+        #[cfg(feature = "dev-harness")]
+        if std::env::var("NFSU2_LINK_PANIC").ok().and_then(|v| v.parse::<u64>().ok()).is_some_and(|n| self.turns >= n) {
+            log::warn!("Studio link: a panic on purpose (NFSU2_LINK_PANIC)");
+            panic!("link test: a panic on purpose");
+        }
         let Some(c) = self.next() else { return false };
         match c.op {
             Op::Probe | Op::Stop => {
