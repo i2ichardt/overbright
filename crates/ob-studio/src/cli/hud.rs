@@ -14,6 +14,7 @@ use crate::hud::{self, Edit};
 pub(super) fn run(name: &str, line: &args::Line, env: &Env, m: &Mod) -> Done {
     let r = match name {
         "hud.show" => show(m),
+        "hud.art" => art(line, env, m),
         "hud.start" => start(line, env, m),
         _ => set(line, env, m),
     };
@@ -67,6 +68,32 @@ fn show(m: &Mod) -> Result<Done, Done> {
         text.push("The mod has no HUD layout: the HUD is the original's.".into());
     }
     Ok(Done { code: OK, doc: json!({ "count": objects.len(), "objects": objects }), text })
+}
+
+/// `hud art`: the UI textures and fonts the mod's folder replaces, each with what the game does with it.
+fn art(line: &args::Line, env: &Env, m: &Mod) -> Result<Done, Done> {
+    let root = game_root(line, env)?;
+    let assets = ob_assets::frontend::assets::Assets::load(&root)
+        .map_err(|e| fail(NO_GAME, format!("the game's front end does not load: {e:#}")))?;
+    let language = ob_assets::game_assets::text_language();
+    let items = ob_assets::mod_packs::ui_art::scan(&m.dir, &assets, language, &mut Default::default(), "this mod");
+    let text: Vec<String> = if items.is_empty() {
+        vec!["The mod replaces no UI texture or font: the front end and the HUD are the original's.".into()]
+    } else {
+        items.iter().map(|i| i.line()).collect()
+    };
+    let list: Vec<Value> = items
+        .iter()
+        .map(|i| {
+            json!({
+                "kind": match i.kind { ob_assets::mod_packs::ui_art::Kind::Texture => "texture", _ => "font" },
+                "name": i.name,
+                "file": i.file.strip_prefix(&m.dir).unwrap_or(&i.file).display().to_string(),
+                "state": i.line().split_once(": ").map_or("", |x| x.1),
+            })
+        })
+        .collect();
+    Ok(Done { code: OK, doc: json!({ "count": list.len(), "items": list }), text })
 }
 
 fn start(line: &args::Line, env: &Env, m: &Mod) -> Result<Done, Done> {

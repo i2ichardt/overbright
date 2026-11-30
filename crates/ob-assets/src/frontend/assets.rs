@@ -106,6 +106,7 @@ impl Assets {
             track_map_failed: ob_core::failed_load::FailedLoads::new(TRACK_MAPS_FAILED),
         };
         let files = asset_files(language);
+        crate::mod_packs::ensure_mounted();
         // Each file read, unpacked and parsed on its own thread; merged in
         // the list's order (the first of a name wins).
         enum Item {
@@ -180,6 +181,8 @@ impl Assets {
                 }
             }
         }
+        // The mod packs' fonts over the original's (docs/modding/hud-layout.md, "UI art").
+        crate::mod_packs::ui_art::apply_fonts(&mut assets.fonts, language);
         Ok(assets)
     }
 

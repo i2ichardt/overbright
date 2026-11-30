@@ -224,7 +224,8 @@ fn dispatch(line: &args::Line, env: &Env) -> Done {
         "modpack.convert" => convert_pack(line, env),
         "modpack.report" => report_pack(line),
         "hud.export" => hud_export(line, env),
-        "hud.show" | "hud.start" | "hud.set" => with_mod(line, |m| crate::cli::hud::run(cmd.name, line, env, m)),
+        "hud.fonts" => hud_fonts(line, env),
+        "hud.show" | "hud.art" | "hud.start" | "hud.set" => with_mod(line, |m| crate::cli::hud::run(cmd.name, line, env, m)),
         "props.solids" | "race.tracks" | "looks.find" | "game.find" => find::run(cmd.name, line, env),
         "runs.list" | "runs.show" | "runs.findings" | "runs.telemetry" | "runs.ai" | "runs.perf" | "runs.profile" | "runs.compare" | "runs.check" | "runs.rename" | "runs.delete"
         | "runs.note" => with_mod(line, |m| runs::run(cmd.name, line, m)),
@@ -810,6 +811,36 @@ fn hud_export(line: &args::Line, env: &Env) -> Done {
     }
     let n = text.matches("\n[object.").count();
     Done { code: OK, doc: json!({ "objects": n, "layout": text }), text: text.lines().map(str::to_string).collect() }
+}
+
+fn hud_fonts(line: &args::Line, env: &Env) -> Done {
+    let root = match game_root(line, env) {
+        Ok(r) => r,
+        Err(d) => return d,
+    };
+    let fonts = match ob_assets::mod_packs::ui_art::original_fonts(&root, ob_assets::game_assets::text_language()) {
+        Ok(f) => f,
+        Err(e) => return fail(NO_GAME, format!("the game's fonts do not load: {e:#}")),
+    };
+    let names: Vec<&str> = fonts.iter().map(|f| f.0.as_str()).collect();
+    let Some(to) = line.args.get("to").and_then(Value::as_str).filter(|t| !t.is_empty()) else {
+        return Done { code: OK, doc: json!({ "fonts": names }), text: names.iter().map(|s| s.to_string()).collect() };
+    };
+    if let Err(e) = std::fs::create_dir_all(to) {
+        return fail(FAILED, format!("{to}: {e}"));
+    }
+    let mut written = 0;
+    for (name, bytes) in &fonts {
+        let path = Path::new(to).join(format!("{name}.bin"));
+        if path.exists() {
+            return fail(FAILED, format!("{} exists already; the export never writes over a file", path.display()));
+        }
+        if let Err(e) = std::fs::write(&path, bytes) {
+            return fail(FAILED, format!("{}: {e}", path.display()));
+        }
+        written += 1;
+    }
+    Done { code: OK, doc: json!({ "to": to, "fonts": names }), text: vec![format!("{to}: {written} font files")] }
 }
 
 // ---- reads --------------------------------------------------------------------------------------------------------

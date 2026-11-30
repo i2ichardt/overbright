@@ -20,6 +20,7 @@ mod pack_export;
 mod report;
 pub mod sidecar;
 mod stack;
+pub mod ui_art;
 
 pub use inside::{Inside, inside};
 pub use stack::{Layer, LayerKind, hud_layer, texture_layers, texture_stack_dirs};
@@ -206,6 +207,14 @@ fn load(base: Option<&BaseId>, taken: &[String], extra: Option<&str>) -> (modpac
     (plan, out, roots)
 }
 
+/// Makes sure the packs switched on are mounted before something reads their files (the front end's fonts load
+/// before the first map mod is asked for). Nothing switched on: nothing is read.
+pub fn ensure_mounted() {
+    if tried().is_some() || mods_dir().join(modpack::ORDER_FILE).is_file() {
+        crate::tools::map::active();
+    }
+}
+
 /// Mounts the packs switched on in `order.txt`. `taken`: the names the plain map mods already use (a pack with such an
 /// id is not mounted; the log says so).
 pub fn mount(taken: &[String]) -> Mounted {
@@ -219,6 +228,7 @@ pub fn mount(taken: &[String]) -> Mounted {
         // Nothing is on: what an earlier mount left in force (packs, folders, HUD layout, engine tables) is not any
         // more (the engine tables' mount is a no-op unless an earlier one installed other tables).
         crate::hud_layout::mount(&[]);
+        ui_art::mount(&[]);
         crate::engine_tables::mount(&[]);
         ROOTS.write().unwrap_or_else(|e| e.into_inner()).clear();
         ACTIVE.write().unwrap_or_else(|e| e.into_inner()).clear();
@@ -256,6 +266,7 @@ pub fn mount(taken: &[String]) -> Mounted {
         }
     }
     crate::hud_layout::mount(&roots);
+    ui_art::mount(&roots);
     crate::engine_tables::mount(&roots);
     *ROOTS.write().unwrap_or_else(|e| e.into_inner()) = roots;
     *ACTIVE.write().unwrap_or_else(|e| e.into_inner()) = out.packs.clone();

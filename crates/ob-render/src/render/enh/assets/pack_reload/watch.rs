@@ -282,7 +282,7 @@ impl Watcher {
         } else {
             None
         };
-        [ui.into_iter().collect(), texture_pack::roots_of(Domain::World), texture_pack::roots_of(Domain::Car)]
+        [ui.into_iter().chain(ob_assets::mod_packs::ui_art::texture_dirs()).collect(), texture_pack::roots_of(Domain::World), texture_pack::roots_of(Domain::Car)]
     }
 
     /// One poll; the time to the next.

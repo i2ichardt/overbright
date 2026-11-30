@@ -38,7 +38,10 @@ pub fn load(root: &Path, hash: u32, name: &str, max_dimension: u32) -> Option<Re
                 Some(r)
             }
             Err(e) => {
-                log::debug!("ignoring replacement texture {}: {e}", path.display());
+                crate::mod_packs::ui_art::warn_once(
+                    format!("{}:{e}", path.display()),
+                    format_args!("replacement texture {} is not used: {e}; the original texture is drawn", path.display()),
+                );
                 None
             }
         }

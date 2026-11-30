@@ -140,6 +140,8 @@ pub fn split_at(pic: Rect, x: f32) -> f32 {
 }
 
 pub struct Page {
+    /// The mod's UI art counts (shown in the sub-line).
+    art_count: super::hud::ArtCount,
     pub query: String,
     /// The focused row.
     pub focus: usize,
@@ -180,6 +182,7 @@ impl Default for Page {
 impl Page {
     pub fn new() -> Page {
         Page {
+            art_count: Default::default(),
             query: String::new(),
             focus: 0,
             button: Button::Open,
@@ -456,6 +459,13 @@ impl Page {
         let sub = match (&src, self.index()) {
             (Some(_), Some(i)) => words::looks_sub(self.looks.entries.len(), i.textures.len(), &i.region),
             _ => String::new(),
+        };
+        let sub = match &src {
+            Some(s) => {
+                let (nt, nf) = self.art_count.get(s.dir);
+                if nt + nf > 0 { format!("{sub} · {}", words::ui_art_sub(nt, nf)) } else { sub }
+            }
+            None => sub,
         };
         let tg = clip.layout_no_wrap(words::t(words::LOOKS).into(), font(TITLE, 24.0), rgb(t.lime));
         let tw = tg.size().x;

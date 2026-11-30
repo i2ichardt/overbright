@@ -1714,9 +1714,29 @@
       ]
     },
     {
+      "name": "hud.fonts",
+      "kind": "read",
+      "summary": "The game's own fonts as font files to start a mod's from (frontend/ui/fonts/<NAME>.bin); never over a file",
+      "args": [
+        {
+          "key": "to",
+          "type": "text",
+          "required": "no",
+          "merge": false,
+          "label": "Write the font files into this folder (default: list the names)"
+        }
+      ]
+    },
+    {
       "name": "hud.show",
       "kind": "read",
       "summary": "The mod's HUD layout: each object it moves, resizes, hides or anchors",
+      "args": []
+    },
+    {
+      "name": "hud.art",
+      "kind": "read",
+      "summary": "The UI textures and fonts the mod replaces (frontend/textures/images, frontend/ui/fonts), each with what it does",
       "args": []
     },
     {

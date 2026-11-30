@@ -49,6 +49,9 @@ over the rows, Enter opens the fields of the element, ↑ ↓ choose a field and
 goes back to the list. The pad: D-pad, A and B do the same. Anchors count on top-level elements; the picture shows them
 only for those. At 4:3 nothing moves, whatever the anchor says.
 
+The sub-line names the mod's UI textures and fonts, and the list under the fields shows each file and what the game does
+with it ([HUD layout](hud-layout.md), "UI art"; `hud art` prints it). The pictures stay outlines; a replaced texture shows in the game.
+
 *Start from the native layout* writes the layout with every object of the four HUD packages and nothing changed (as
 `hud export` prints it, [HUD layout](hud-layout.md)); it is never written over a layout the mod already has. Later edits
 rewrite the file without the starting comments.

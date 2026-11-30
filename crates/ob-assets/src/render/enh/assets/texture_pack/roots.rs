@@ -56,7 +56,11 @@ pub fn roots(domain: Domain) -> Vec<PathBuf> {
             }
         }
     }
-    if v.is_empty() {
+    if domain == Domain::Ui {
+        // The mod packs' UI art (`mod_packs::ui_art`), the strongest first, over the HD UI pack and the original.
+        v.extend(crate::mod_packs::ui_art::texture_dirs());
+        v.extend(crate::mod_packs::hud_layer().map(|l| l.dir));
+    } else if v.is_empty() {
         v.extend(crate::mod_packs::hud_layer().map(|l| l.dir));
     }
     // A Studio test run's live textures (`--looks-live`) before every
