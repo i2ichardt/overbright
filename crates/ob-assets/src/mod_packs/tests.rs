@@ -9,7 +9,7 @@ use crate::tools::map::{PropLook, TextureSwap};
 use ob_map::tools::map::format::{MapMod, PropEdit, PropRef};
 
 /// The mounted base, the mounted packs and the cache folder are process-wide: the tests that set them take turns.
-fn serial() -> std::sync::MutexGuard<'static, ()> {
+fn serial() -> TestLock {
     test_lock()
 }
 
@@ -682,4 +682,29 @@ fn the_sidecar_compares_versions_and_digests() {
     let now = vec![p("a", "1.0.0", true, Some("sha256:2")), p("we\"ird", "2.0.0", true, None)];
     assert_eq!(compare(&saved, &now).len(), 1);
     assert!(compare(&saved, &saved).is_empty());
+}
+
+#[test]
+fn a_mount_with_no_order_file_leaves_no_pack_in_force() {
+    let _serial = serial();
+    let home = scratch("gone-home");
+    ob_core::platform::dirs::set_thread_data_home(home.clone());
+    let cache = scratch("gone-cache");
+    let _c = ob_core::cache::override_dir(cache.clone());
+    let maps = scratch("gone-maps");
+    make(&maps, "docks", &mov("Docks", 1.0), false);
+    let out = scratch("gone-out");
+    export_map_mod(&maps, "docks", &out, None, &ExportOpts { derived_ok: true, ..opts() }).unwrap();
+    modpack::import(&mods_dir(), &out.join("docks-1.0.0.obpk"), &engine()).unwrap();
+    modpack::set_enabled(&mods_dir(), "docks", true).unwrap();
+    assert_eq!(mount(&[]).packs.len(), 1);
+    assert_eq!((active().len(), roots().len()), (1, 1));
+    // The order file goes (by hand): the next mount reports exactly the packs in force, none.
+    std::fs::remove_file(mods_dir().join(modpack::ORDER_FILE)).unwrap();
+    assert!(mount(&[]).packs.is_empty());
+    assert!(active().is_empty(), "the save sidecar and the load check see no pack");
+    assert!(roots().is_empty(), "no pack folder is read any more");
+    for d in [home, cache, maps, out] {
+        let _ = std::fs::remove_dir_all(d);
+    }
 }

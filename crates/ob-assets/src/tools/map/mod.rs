@@ -255,6 +255,13 @@ mod only_tests {
 
     #[test]
     fn one_chosen_mod_replaces_the_enabled_list() {
+        // `read_mods` mounts the packs switched on (process-wide): take turns with the tests that set them, and
+        // read a folder of this test's own, never the shared data home.
+        let _stack = crate::mod_packs::test_lock();
+        let home = std::env::temp_dir().join(format!("ob-map-only-home-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(&home).unwrap();
+        ob_core::platform::dirs::set_thread_data_home(home.clone());
         let dir = std::env::temp_dir().join(format!("ob-map-only-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let m = |name: &str| MapMod { name: name.into(), ..Default::default() };
@@ -277,5 +284,6 @@ mod only_tests {
         assert!(read_mods(&dir, Some(gone)).is_empty());
         assert_eq!(std::fs::read_to_string(dir.join(store::ENABLED)).unwrap(), before, "the list is never written");
         let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&home);
     }
 }

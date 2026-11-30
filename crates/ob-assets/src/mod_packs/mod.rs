@@ -63,9 +63,33 @@ pub(crate) static TEST_SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
 /// Tests that set or read the process-wide stack (the mounted base and packs, the cache folder, the map mods'
 /// folders read through `mount_all`) take turns: hold this for the whole test.
 #[cfg(any(test, feature = "dev-harness"))]
-pub fn test_lock() -> std::sync::MutexGuard<'static, ()> {
+pub fn test_lock() -> TestLock {
     static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    LOCK.lock().unwrap_or_else(|e| e.into_inner())
+    let g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    // A test that ran before may have left packs recorded as mounted (`mount` returns early, and keeps them, when
+    // no `order.txt` is there): each test starts with none.
+    ACTIVE.write().unwrap_or_else(|e| e.into_inner()).clear();
+    #[cfg(test)]
+    HELD.with(|h| h.set(true));
+    TestLock { _g: g }
+}
+
+/// The guard of [`test_lock`].
+#[cfg(any(test, feature = "dev-harness"))]
+pub struct TestLock {
+    _g: std::sync::MutexGuard<'static, ()>,
+}
+
+#[cfg(test)]
+thread_local! {
+    static HELD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(test)]
+impl Drop for TestLock {
+    fn drop(&mut self) {
+        HELD.with(|h| h.set(false));
+    }
 }
 
 /// `<app>/mods`.
@@ -185,8 +209,17 @@ fn load(base: Option<&BaseId>, taken: &[String], extra: Option<&str>) -> (modpac
 /// Mounts the packs switched on in `order.txt`. `taken`: the names the plain map mods already use (a pack with such an
 /// id is not mounted; the log says so).
 pub fn mount(taken: &[String]) -> Mounted {
+    #[cfg(test)]
+    assert!(
+        HELD.with(std::cell::Cell::get),
+        "a test that reaches mod_packs::mount holds mod_packs::test_lock() for its whole run (the mounted packs are process-wide)"
+    );
     let extra = tried();
     if extra.is_none() && !mods_dir().join(modpack::ORDER_FILE).is_file() {
+        // Nothing is on: what an earlier mount left in force (packs, folders, HUD layout) is not any more.
+        crate::hud_layout::mount(&[]);
+        ROOTS.write().unwrap_or_else(|e| e.into_inner()).clear();
+        ACTIVE.write().unwrap_or_else(|e| e.into_inner()).clear();
         return Mounted::default();
     }
     let base = mounted_base();

@@ -428,6 +428,8 @@ mod shared_part_tests {
     #[test]
     #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
     fn rachels_brakes_come_from_the_performance_parts() {
+        // Loading a car reads the mounted mod packs (process-wide): take turns with the tests that set them.
+        let _stack = crate::mod_packs::test_lock();
         let root = crate::testkit::game_root();
         let globalb = std::fs::read(root.join("GLOBAL/GLOBALB.BUN")).unwrap();
         let raw = ob_formats::formats::jdlz::decompress(&std::fs::read(root.join("GLOBAL/GlobalB.lzc")).unwrap()).unwrap();
@@ -521,6 +523,8 @@ mod shared_part_tests {
     #[test]
     #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
     fn aftermarket_rim_is_a_r_f_b() {
+        // Loading a car reads the mounted mod packs (process-wide): take turns with the tests that set them.
+        let _stack = crate::mod_packs::test_lock();
         let root = crate::testkit::game_root();
         let globalb = std::fs::read(root.join("GLOBAL/GLOBALB.BUN")).unwrap();
         let preset = parse_presets(&globalb).into_iter().find(|p| p.name == "DDAY_PLAYER_CAR").unwrap();
@@ -561,6 +565,8 @@ mod shared_part_tests {
     #[test]
     #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
     fn in_game_brakes_sit_at_the_marker() {
+        // Loading a car reads the mounted mod packs (process-wide): take turns with the tests that set them.
+        let _stack = crate::mod_packs::test_lock();
         let root = crate::testkit::game_root();
         let globalb = std::fs::read(root.join("GLOBAL/GLOBALB.BUN")).unwrap();
         let preset = parse_presets(&globalb).into_iter().find(|p| p.name == "DDAY_PLAYER_CAR").unwrap();
@@ -621,6 +627,8 @@ mod shared_part_tests {
     #[test]
     #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
     fn spoiler_rides_on_the_open_trunk() {
+        // Loading a car reads the mounted mod packs (process-wide): take turns with the tests that set them.
+        let _stack = crate::mod_packs::test_lock();
         let root = crate::testkit::game_root();
         let globalb = std::fs::read(root.join("GLOBAL/GLOBALB.BUN")).unwrap();
         let preset = parse_presets(&globalb).into_iter().find(|p| p.name == "DDAY_PLAYER_CAR").unwrap();
@@ -746,6 +754,8 @@ mod shared_part_tests {
     #[test]
     #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
     fn dday_car_has_its_shared_parts() {
+        // Loading a car reads the mounted mod packs (process-wide): take turns with the tests that set them.
+        let _stack = crate::mod_packs::test_lock();
         let root = crate::testkit::game_root();
         let globalb = std::fs::read(root.join("GLOBAL/GLOBALB.BUN")).unwrap();
         let preset = parse_presets(&globalb).into_iter().find(|p| p.name == "DDAY_PLAYER_CAR").unwrap();
