@@ -6,7 +6,7 @@ use super::*;
 mod testkit;
 
 fn steps(from: u32, n: usize) -> u32 {
-    let mut r = nfsu2::opponents::GameRng(from);
+    let mut r = ob_core::game_rng::GameRng(from);
     for _ in 0..n {
         r.below(1);
     }

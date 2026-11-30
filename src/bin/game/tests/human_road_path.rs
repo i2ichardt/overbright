@@ -24,7 +24,7 @@ fn human_road_path_matches_the_recording() {
     let d = game.sim.drive.as_ref().unwrap();
     let half = d.car.car_type.handling.dimensions[1] * 0.5;
     let text = &testkit::private_str("docs/evidence/n-mix/hpath-r5-freeroam.tsv");
-    let mut road = nfsu2::ai::route::HumanRoad::default();
+    let mut road = ob_sim::ai::route::HumanRoad::default();
     let (mut errors, mut rows) = (Vec::new(), 0);
     let mut prev: Option<Vec<f32>> = None;
     for line in text.lines().filter(|l| !l.starts_with('#')).skip(1) {
@@ -37,7 +37,7 @@ fn human_road_path_matches_the_recording() {
         let fwd = Vec3::new(v[7], v[8], v[9]);
         let speed = v[10];
         road.update(&e.routes, at, vel, fwd, speed, half);
-        if !(v[11] >= nfsu2::ai::route::ROAD_PATH_SPEED) {
+        if !(v[11] >= ob_sim::ai::route::ROAD_PATH_SPEED) {
             continue;
         }
         rows += 1;

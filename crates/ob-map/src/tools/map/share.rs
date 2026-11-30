@@ -242,11 +242,11 @@ pub fn export_dir(dir: &Path, folder: &str, to: &Path, derived_ok: bool, build: 
             })
             .collect();
         let entries: Vec<(&str, &[u8], u16)> = named.iter().map(|(n, b, m)| (n.as_str(), *b, *m)).collect();
-        let zip = crate::formats::zip::build(&entries);
+        let zip = ob_formats::formats::zip::build(&entries);
         if let Some(p) = to.parent() {
             std::fs::create_dir_all(p).map_err(|e| failed(format!("{}: {e}", p.display())))?;
         }
-        crate::platform::fs::write_atomic(to, &zip, true).map_err(|e| failed(format!("{}: {e}", to.display())))?;
+        ob_core::platform::fs::write_atomic(to, &zip, true).map_err(|e| failed(format!("{}: {e}", to.display())))?;
     } else {
         if to.exists() && std::fs::read_dir(to).map_or(true, |mut d| d.next().is_some()) {
             return Err(failed(format!("{} is not empty: pick a new folder", to.display())));
@@ -298,7 +298,7 @@ pub fn import(maps: &Path, from: &Path) -> Result<String, String> {
         if len > MAX_BYTES {
             return Err(at(&"too large for a mod"));
         }
-        let zip = crate::formats::zip::Zip::open(from).map_err(|e| at(&format!("{e:#}")))?;
+        let zip = ob_formats::formats::zip::Zip::open(from).map_err(|e| at(&format!("{e:#}")))?;
         let entry = zip
             .entries
             .iter()
@@ -353,7 +353,7 @@ pub fn import(maps: &Path, from: &Path) -> Result<String, String> {
             std::fs::write(&out, b)?;
         }
         // The map last: a folder with `map.obmap` is a mod.
-        crate::platform::fs::write_atomic(&dir.join(store::FILE), &map_bytes, true)
+        ob_core::platform::fs::write_atomic(&dir.join(store::FILE), &map_bytes, true)
     })();
     if let Err(e) = r {
         let _ = std::fs::remove_dir_all(&dir);

@@ -7,7 +7,10 @@ use std::rc::Rc;
 use egui::{Color32, Pos2, Rect, Stroke};
 use glam::{Mat4, Vec2, Vec3};
 
+use super::ai;
 use super::cams::{self, CamMode, ChaseCars};
+use super::graphs;
+use super::telemetry;
 use super::format::{CarKind, CarSample, EventKind, SimMode};
 use super::record::{Phase, Playback, Recording};
 use super::run::{SimChild, What, args};
@@ -15,8 +18,10 @@ use super::summary::{self, Group, RunFindings};
 use crate::editor::app::Overlay as ViewOverlay;
 use crate::editor::modes::{self, SIMULATE, SIMULATE_WORLD};
 use crate::editor::overlay::{Overlay, colour, label2d, line2d};
-use crate::editor::state::{EditorState, Issue, Level, Panel};
+use crate::editor::state::{EditorState, Panel};
+use ob_studio::session::{Issue, Level};
 use crate::editor::theme;
+use crate::studio::words;
 
 /// The bottom tab's key (`--tab simulate`).
 pub const TAB: &str = "simulate";
@@ -45,6 +50,11 @@ pub struct Sim {
     pub race: Option<usize>,
     pub seed: u64,
     pub traces: bool,
+    /// The AI marks over the view (the chosen racer's changes of action, its aim and target speed).
+    pub ai_marks: bool,
+    /// The chosen racer's AI tracks as last made: the car and how many records it had (made again when either
+    /// changes).
+    ai_cache: RefCell<Option<(u32, usize, Option<ai::Tracks>)>>,
     /// The warnings last put into the Validation list.
     issued: Vec<Issue>,
     /// How many runs Simulate race makes (seeds `seed`, `seed + 1`, …).
@@ -106,6 +116,8 @@ impl Default for Sim {
             race: None,
             seed: 1,
             traces: true,
+            ai_marks: true,
+            ai_cache: RefCell::new(None),
             issued: Vec::new(),
             runs: 1,
             pending: Vec::new(),
@@ -130,6 +142,18 @@ impl Default for Sim {
     }
 }
 
+impl Sim {
+    /// The AI tracks of car `id` in the run shown (kept while the car and the records stay the same).
+    pub fn ai_tracks(&self, id: u32) -> Option<ai::Tracks> {
+        let n = self.rec.ai.get(&id).map_or(0, Vec::len);
+        let mut c = self.ai_cache.borrow_mut();
+        if c.as_ref().is_none_or(|(car, len, _)| *car != id || *len != n) {
+            *c = Some((id, n, ai::of(&self.rec, id)));
+        }
+        c.as_ref().and_then(|c| c.2.clone())
+    }
+}
+
 pub type Shared = Rc<RefCell<Sim>>;
 
 /// The validation warnings of a recording for race `race` (index into
@@ -137,7 +161,7 @@ pub type Shared = Rc<RefCell<Sim>>;
 /// checkpoint 3"), with the spot to show. The race checks may call this to
 /// list them with their own; the frame hook keeps them in `s.session.issues`.
 pub fn issues(rec: &Recording, race: Option<usize>) -> Vec<Issue> {
-    rec.problems().into_iter().map(|p| Issue { level: Level::Warning, text: p.text(), race, at: p.at }).collect()
+    rec.problems().into_iter().map(|p| Issue::at(Level::Warning, p.text(), race, p.at)).collect()
 }
 
 fn ctx_id(name: &str) -> egui::Id {
@@ -210,7 +234,7 @@ impl Sim {
             What::World(..) => None,
         };
         let unsaved = if s.session.dirty { " (unsaved changes)" } else { "" };
-        let link = crate::tools::map::link::sim_dir(&s.maps, &s.session.folder);
+        let link = ob_map::tools::map::link::sim_dir(&s.maps, &s.session.folder);
         match SimChild::launch(exe, &args(&file, &what, seed), &s.root, &link, &s.maps) {
             Ok(c) => {
                 self.child = Some(c);
@@ -398,6 +422,8 @@ impl Sim {
                 at: Some(at.truncate()),
                 fix: None,
                 wall: None,
+                prop: None,
+                code: None,
             };
             crate::editor::validate::show(s, &c);
             request_map_centre(ctx, at.truncate());
@@ -443,7 +469,16 @@ fn findings_of(rec: &Recording, s: &mut EditorState) -> RunFindings {
     }
     let net = track.and_then(|t| s.nets.get(&t)).and_then(|n| n.as_ref());
     let road = |p: Vec2| net.and_then(|n| ob_map::tools::map::race::snap(n, p)).map_or(0.0, |r| r.distance);
-    let cx = summary::Context { props: &props, road: net.is_some().then_some(&road as &dyn Fn(Vec2) -> f32) };
+    let backward = rec
+        .header
+        .as_ref()
+        .and_then(|h| s.session.map.races.iter().find(|r| r.id == h.race))
+        .map(|r| r.backward);
+    let cx = summary::Context {
+        props: &props,
+        road: net.is_some().then_some(&road as &dyn Fn(Vec2) -> f32),
+        backward,
+    };
     summary::run_findings(rec, &cx)
 }
 
@@ -607,9 +642,12 @@ fn problems_words(sim: &Sim) -> String {
 }
 
 /// The colour key for the cars drawn over the view.
-fn legend(ui: &mut egui::Ui, s: &mut EditorState, traces: &mut bool) {
+fn legend(ui: &mut egui::Ui, s: &mut EditorState, traces: &mut bool, ai_marks: Option<&mut bool>) {
     ui.horizontal_wrapped(|ui| {
         ui.checkbox(traces, "Lines").on_hover_text("Each racer's driven line");
+        if let Some(m) = ai_marks {
+            ui.checkbox(m, words::t(words::AI_MARKS)).on_hover_text(words::t(words::AI_MARKS_HOVER));
+        }
         // The 3D view's cars: the game's car models (the default) or boxes
         // in the colours below.
         let mut models = s.replay.models;
@@ -728,7 +766,8 @@ impl Panel for SimTab {
         };
         // The playback, the time and the camera are on the timeline under
         // the view.
-        legend(ui, s, &mut sim.traces);
+        let has_ai = !sim.rec.ai.is_empty();
+        legend(ui, s, &mut sim.traces, has_ai.then_some(&mut sim.ai_marks));
         ui.separator();
         let shown: Vec<_> =
             sim.rec.events.iter().filter(|e| e.kind != EventKind::Checkpoint || e.car == 0).cloned().collect();
@@ -811,6 +850,7 @@ fn summary_list(ui: &mut egui::Ui, s: &mut EditorState, sim: &mut Sim) -> bool {
         rows.extend((0..grp.items.len().min(summary::SHOWN)).map(|i| (g, Some(i))));
     }
     let mut go: Option<usize> = None;
+    let mut switch: Option<(usize, crate::editor::validate::Fix)> = None;
     let mut ids: Vec<egui::Id> = Vec::with_capacity(rows.len());
     let left = (ui.clip_rect().bottom() - ui.cursor().top() - 4.0).max(80.0);
     egui::ScrollArea::vertical().id_salt("sim.summary").max_height(left).auto_shrink([false, true]).show(ui, |ui| {
@@ -829,9 +869,17 @@ fn summary_list(ui: &mut egui::Ui, s: &mut EditorState, sim: &mut Sim) -> bool {
                             at: None,
                             fix: None,
                             wall: None,
+                            prop: None,
+                            code: None,
                         };
                         crate::editor::validate::mark(ui, &mark);
                         let r = ui.selectable_label(picked, &grp.text);
+                        if grp.kind == summary::Kind::AgainstRoute
+                            && let Some((race, fix)) = direction_fix(s, &sim.rec)
+                            && ui.button(fix.label()).on_hover_text(words::SWITCH_DIRECTION_TIP).clicked()
+                        {
+                            switch = Some((race, fix));
+                        }
                         if grp.items.len() > summary::SHOWN {
                             ui.weak(format!("and {} more", grp.items.len() - summary::SHOWN));
                         }
@@ -854,6 +902,11 @@ fn summary_list(ui: &mut egui::Ui, s: &mut EditorState, sim: &mut Sim) -> bool {
         }
     });
     sim.scroll_pick = false;
+    if let Some((k, fix)) = switch {
+        // One undo step, as every fix of the Validation tab; the findings
+        // themselves never change the mod.
+        crate::editor::validate::apply(s, k, &fix);
+    }
     sim.row_ids = ids.clone();
     // The keyboard (Tab, or Up / Down, which egui moves the focus with)
     // brought the focus to another row: show it.
@@ -871,6 +924,14 @@ fn summary_list(ui: &mut egui::Ui, s: &mut EditorState, sim: &mut Sim) -> bool {
         sim.show_finding(s, ui.ctx(), &f);
     }
     has_focus.is_some() || go.is_some()
+}
+
+/// The one-click fix of a route driven against the base track's direction:
+/// the race of the run shown and the direction switch.
+pub(crate) fn direction_fix(s: &EditorState, rec: &Recording) -> Option<(usize, crate::editor::validate::Fix)> {
+    let id = &rec.header.as_ref()?.race;
+    let k = s.session.map.races.iter().position(|r| &r.id == id)?;
+    Some((k, crate::editor::validate::Fix::Direction(!s.session.map.races[k].backward)))
 }
 
 /// The events, newest first, each with Show.
@@ -949,6 +1010,7 @@ fn event_text(e: &super::format::Event) -> String {
         EventKind::Crash => format!("crash ({:.0} km/h lost)", e.value * 3.6),
         EventKind::Stuck => format!("stuck before checkpoint {}", e.checkpoint),
         EventKind::WrongWay => format!("wrong way before checkpoint {}", e.checkpoint),
+        EventKind::Mark => "problem mark".to_string(),
     }
 }
 
@@ -1009,6 +1071,8 @@ impl ViewOverlay for SimOverlay {
             let c = if id == 0 || sim.play.follow == Some(id) { colour::SELECT } else { colour::INK };
             c.gamma_multiply(0.55)
         };
+        // The chosen racer's AI marks (when the run has the AI channel).
+        let marks = if sim.ai_marks { graphs::car(&sim).and_then(|id| Some((id, sim.ai_tracks(id)?))) } else { None };
         match map_transform(ctx) {
             None => {
                 let o = Overlay::new(painter, &s.camera, rect);
@@ -1017,6 +1081,9 @@ impl ViewOverlay for SimOverlay {
                         let lifted: Vec<Vec3> = p.iter().map(|q| *q + Vec3::Z * 0.3).collect();
                         o.polyline(&lifted, false, trace_colour(*id), 1.5);
                     }
+                }
+                if let Some((id, t)) = &marks {
+                    ai_marks_3d(&o, &sim, *id, t, &cars);
                 }
                 for c in &cars {
                     let followed = sim.play.follow == Some(c.id);
@@ -1055,6 +1122,9 @@ impl ViewOverlay for SimOverlay {
                             painter.line_segment([to(w[0]), to(w[1])], Stroke::new(1.5, trace_colour(*id)));
                         }
                     }
+                }
+                if let Some((id, t)) = &marks {
+                    ai_marks_2d(painter, &to, &sim, *id, t, &cars);
                 }
                 for c in &cars {
                     let followed = sim.play.follow == Some(c.id);
@@ -1101,6 +1171,57 @@ impl ViewOverlay for SimOverlay {
     }
 }
 
+/// How many changes of action a racer's marks show at most (the latest ones).
+const MARKS_MAX: usize = 40;
+
+/// What the marks say next to the car now: "Pass · 143 km/h" (the action and the speed it aims for).
+fn ai_now(sim: &Sim, t: &ai::Tracks) -> Option<(String, Color32, f32)> {
+    let now = sim.play.time;
+    let a = t.action_at(now)?;
+    let v = telemetry::value_at(&t.target, now).unwrap_or(0.0);
+    Some((format!("{} · {:.0} km/h", graphs::action_name(&a.word), v * 3.6), graphs::action_colour(&a.word), v))
+}
+
+/// The places the racer changed its action up to now, as (where, the action's word, colour).
+fn ai_changes(sim: &Sim, id: u32, t: &ai::Tracks) -> Vec<(Vec3, String, Color32)> {
+    let now = sim.play.time;
+    let from = t.actions.iter().take_while(|s| s.from <= now).count().saturating_sub(MARKS_MAX);
+    t.actions
+        .iter()
+        .skip(from)
+        .take_while(|s| s.from <= now)
+        .filter_map(|s| {
+            let p = sim.rec.cars_at(s.from).into_iter().find(|c| c.id == id)?.position;
+            Some((p, graphs::action_name(&s.word), graphs::action_colour(&s.word)))
+        })
+        .collect()
+}
+
+fn ai_marks_3d(o: &Overlay, sim: &Sim, id: u32, t: &ai::Tracks, cars: &[CarSample]) {
+    for (p, name, col) in ai_changes(sim, id, t) {
+        o.marker(p + Vec3::Z * 0.6, 4.5, col, colour::SHADOW, None);
+        o.label(p + Vec3::Z * 1.6, &name, col);
+    }
+    let (Some(c), Some((text, col, _))) = (cars.iter().find(|c| c.id == id), ai_now(sim, t)) else { return };
+    if let Some(aim) = t.aim_at(sim.play.time) {
+        o.line(c.position + Vec3::Z * 0.8, aim + Vec3::Z * 0.8, col, 2.0);
+        o.marker(aim + Vec3::Z * 0.8, 3.5, col, colour::SHADOW, None);
+    }
+    o.label(c.position + Vec3::Z * 3.4, &text, col);
+}
+
+fn ai_marks_2d(painter: &egui::Painter, to: &dyn Fn(Vec3) -> Pos2, sim: &Sim, id: u32, t: &ai::Tracks, cars: &[CarSample]) {
+    for (p, _, col) in ai_changes(sim, id, t) {
+        crate::editor::overlay::marker2d(painter, to(p), 4.0, col, colour::SHADOW, None);
+    }
+    let (Some(c), Some((text, col, _))) = (cars.iter().find(|c| c.id == id), ai_now(sim, t)) else { return };
+    let at = to(c.position);
+    if let Some(aim) = t.aim_at(sim.play.time) {
+        line2d(painter, at, to(aim), col, 1.5);
+    }
+    label2d(painter, at - egui::vec2(0.0, 22.0), &text, col);
+}
+
 /// The second run's colour: the look's info token.
 pub fn ghost_colour() -> Color32 {
     theme::rgb(theme::tokens().info)
@@ -1139,10 +1260,10 @@ mod tests {
             std::path::PathBuf::new(),
             "m",
             Default::default(),
-            crate::world::World::default(),
-            crate::draw::camera::Camera::new(Vec3::ZERO, 0.0, 0.0),
+            ob_assets::world::World::default(),
+            ob_core::draw::camera::Camera::new(Vec3::ZERO, 0.0, 0.0),
         );
-        s.session.issues.push(Issue { level: Level::Error, text: "no road".into(), race: Some(0), at: None });
+        s.session.issues.push(Issue::at(Level::Error, "no road".into(), Some(0), None));
         let mut sim = Sim { rec, what: Some(What::Race("r".into())), race: Some(0), ..Default::default() };
         sync_issues(&mut sim, &mut s);
         sync_issues(&mut sim, &mut s);
@@ -1167,12 +1288,12 @@ mod tests {
             std::path::PathBuf::new(),
             "m",
             Default::default(),
-            crate::world::World::default(),
-            crate::draw::camera::Camera::new(Vec3::ZERO, 0.0, 0.0),
+            ob_assets::world::World::default(),
+            ob_core::draw::camera::Camera::new(Vec3::ZERO, 0.0, 0.0),
         );
         s.maps = maps.path().to_path_buf();
         let text: String =
-            super::super::summary::tests::lines(7, true, false).iter().map(|l| l.write() + "\n").collect();
+            ob_studio::runs::fixtures::lines(7, true, false).iter().map(|l| l.write() + "\n").collect();
         let mut sim = Sim { rec: Recording::read(&text), raw: text.clone(), ..Default::default() };
         sim.save_run(&mut s);
         assert_eq!(sim.shown, "sim-r-seed7");
@@ -1192,7 +1313,7 @@ mod tests {
         assert_eq!(end_words(Some("quit")), "stopped");
         let mut sim = Sim { what: Some(What::Race("r".into())), ..Default::default() };
         assert_eq!(problems_words(&sim), "No problems found.");
-        sim.issued = vec![Issue { level: Level::Warning, text: "x".into(), race: None, at: None }; 2];
+        sim.issued = vec![Issue::at(Level::Warning, "x".into(), None, None); 2];
         assert_eq!(problems_words(&sim), "2 problems added to Validation.");
     }
 

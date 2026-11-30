@@ -1,5 +1,5 @@
 # The upward references the tree still has (scripts/checks/crate_layers.py, ARCHITECTURE.md "Layers"): FILE PATH,
 # the referring file and the path it names, no line numbers. Only shrinks: a new upward reference fails the check,
 # and so does a line here that no longer matches one. `crate_layers.py --list` prints the current set.
-# src/qol/mod.rs render::blur_dof: the library's own (cfg(test)) `test_globals` also resets photo mode; the file is the
+# crates/ob-menus/src/qol/test_kit.rs render::blur_dof: the menus crate's own (cfg(test)) `test_globals` also resets photo mode; the file is the
 # library's facade over the settings crate, not a module of it.

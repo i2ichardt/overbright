@@ -9,7 +9,7 @@ impl Game {
 
     /// A brand's rims (0x539B80): the stock brand's are the level-0 rims,
     /// the others their own of the car's rim size (car type +0xDC).
-    pub(crate) fn brand_rims(&self, brand: u32) -> Vec<&nfsu2::formats::parts::Part> {
+    pub(crate) fn brand_rims(&self, brand: u32) -> Vec<&ob_formats::formats::parts::Part> {
         let size = self.career_car_type().map_or(0, |c| c.rim_size);
         self.slot_parts(0x1D, false)
             .into_iter()
@@ -75,7 +75,7 @@ impl Game {
     /// sizes down MINI_MASTER, opening on the fitted rim's style when it is a
     /// spinner. Back returns to UI_ICEMAIN (0x520A90, 0x838998 = 0).
     pub(crate) fn spinner_browser(&self, style: Option<usize>, part: Option<usize>) -> Mode {
-        self.styles_browser("UI_ChooseSpinner", nfsu2::formats::hash::bin_hash("SPINNER"), None, style, part)
+        self.styles_browser("UI_ChooseSpinner", ob_formats::formats::hash::bin_hash("SPINNER"), None, style, part)
     }
 
     pub(crate) fn styles_browser(
@@ -106,7 +106,7 @@ impl Game {
                 _ => categories.push(BrowserCategory {
                     slot: 0x1D,
                     icon: 0x0294_D2A3,
-                    label: nfsu2::formats::hash::bin_hash(&name),
+                    label: ob_formats::formats::hash::bin_hash(&name),
                     parts: vec![entry],
                     locked: false,
                     action: CategoryAction::Parts,

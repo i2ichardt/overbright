@@ -31,7 +31,7 @@ use std::collections::HashMap;
 
 use glam::Vec2;
 
-use crate::render::display::{Place, UiFrame};
+use ob_render::render::display::{Place, UiFrame};
 
 /// The cursor's texture (0x50B460 → 0x4901D0(0x6B6A294F)).
 pub const CURSOR: u32 = 0x6B6A_294F;
@@ -52,7 +52,7 @@ pub const CONTROL_CELL: u32 = 0x200;
 pub const CURVE_COLUMN: u32 = 0x100;
 
 #[cfg(feature = "dev-harness")]
-pub use crate::render::native::ui::geom_dump::Rect;
+pub use ob_render::render::native::ui::geom_dump::Rect;
 #[cfg(not(feature = "dev-harness"))]
 /// One drawn object's rectangle on the canvas and its placement.
 #[derive(Clone, Copy, Debug)]
@@ -318,7 +318,7 @@ impl Mouse {
 /// dev harness: hands the geometry dump (render::native::ui::geom_dump) the mouse's recording, hit test and rectangles.
 #[cfg(feature = "dev-harness")]
 pub fn install_geom_dump() {
-    crate::render::native::ui::geom_dump::install_mouse(crate::render::native::ui::geom_dump::MouseHooks {
+    ob_render::render::native::ui::geom_dump::install_mouse(ob_render::render::native::ui::geom_dump::MouseHooks {
         begin_frame: || begin_frame(true),
         rects: geom_rects,
         inside,

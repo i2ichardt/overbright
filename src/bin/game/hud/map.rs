@@ -8,7 +8,7 @@ impl Game {
     /// 0x13, and 0x6068D5 (game state ≥ 4) opens UI_Status_Master, whose
     /// factory fills the statistics first (0x4E1B80 → 0x528A70).
     pub(crate) fn status_screen(&self) -> Option<Mode> {
-        use nfsu2::frontend::status::{CareerStats, StatusScreen, career_rows};
+        use ob_menus::frontend::status::{CareerStats, StatusScreen, career_rows};
         let career = self.profile.is_some() && !self.race_flow.quick_free_run;
         if !career
             || !matches!(self.mode, Mode::Explore)

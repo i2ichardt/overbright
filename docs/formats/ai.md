@@ -31,11 +31,25 @@ for the steering rate).
   0x576C50 (rates only). Curves 0x5764E0 (evenly spaced, clamped) and
   0x5767A0 (points, clamped, a vertical step gives the mean).
 * **Adaptive PID** (0x409B50, output 0x409DA0 = Σ Kᵢ·clamp(termᵢ), terms
-  clamped ±1e5): every 0.2 s period one gain in turn (trunc(t / 0.2) mod 3)
-  steps by −q·rateᵢ·x·dt within its bounds when |termᵢ| ≥ 0.01 (0x4182C0 →
+  clamped ±1e5): every 0.2 s period one gain in turn steps by
+  −q·rateᵢ·x·dt within its bounds when |termᵢ| ≥ 0.01 (0x4182C0 →
   0x411390, mode 0); q = mean(dx/dt) / mean(gain steps) clamped ±1000, or
   the sign of mean(dx/dt) (0 under 0.001) when the steps are ~0 (0x409EA0);
-  the step and dx/dt histories are 0.2 s windows.
+  the step and dx/dt histories are 0.2 s windows. **Clock** (verified in
+  the asm 0x4182C0–0x4183E7): the gain in turn is trunc(0x865188 / period
+  × 0.00025) mod 3 (fild, fdiv, fmul 0x784268, _ftol, idiv 3) and the
+  windows' time is f32(0x865188 × 0.00025): the sim tick (4000 at a world
+  load), not the race clock, so the round robin keeps its phase to the
+  world load. dx/dt divides by max(dt, 0.001) (0x78435C). The third
+  argument goes to 0x411390, which mode 0 does not read. The speed PID's
+  step 0x4183F0(t, |v| = car +0x430, c, dt, flag) (called at 0x41DADB)
+  feeds its tracker +0xA8 |v| − t with no rate when the flag is 1 or 3
+  (the flag: |target − previous target| > 1, 0x41DA78) and no area when
+  it is 2 or 3, then steps with x = tracker rate (+0x104) − c. Until
+  this was checked the clone stepped the gains on the race clock (one
+  step in three on another gain; its countdown's negative times also
+  read as empty window slots); now `AdaptivePid::adapt` takes the
+  world tick (`WorldClock::tick`).
 * **Mode** (verified; 0x421030 at 0x421116, 0x415F80 at 0x415F92): by
   the car's mover (car +0x28, set by the mode switch 0x5F46B0 at
   0x5F4907) and kind (car +0x24, 4 for traffic): +0x28 = 1 (full
@@ -65,11 +79,36 @@ for the steering rate).
   from the car has a positive dot with the velocity normalised by 0x43CE50,
   which gives (1, 0) for a standing car, and that is not on the car;
   thresholds 0x7837C4 / 0x7837C8 / 0x827A20 all 0; none: the last point;
-  cached per world tick, +0x1B4 / +0x1B8; **verified**), distances summed with each corner's
+  cached per world tick, +0x1B4 / +0x1B8; **verified**: the index and the tick 0x865188 it was
+  taken on, copied with the path (0x403FC0, 0x401D40) and cleared by every change of it (0x404CD0,
+  0x405120, 0x40F7A0, 0x41D160, 0x420B40); every caller passes the car's +0x60 / +0x70 (a road object's
+  +0x0C / +0x10 point there, 0x5FBA36..0x5FBA4E), and the controllers' thinks and the drivers run before
+  the cars move (0x609CF0: thinks 0x609F1E / 0x609F5E / 0x609F9D, drivers 0x609FD2, the cars' frames
+  0x60A027), so the kept answer always equals a fresh one; **observed** equal in both games, the
+  Street X start, docs/notes/parity/racer-traffic-217.md), distances summed with each corner's
   excess × k (k = 7 within 5 s of the green light, 1 after), the point at
   L by linear interpolation, past the end along the last segment. No path:
-  ahead along the velocity (forward speed ≥ 5) or the heading, at least 5
-  m, and the target speed dropped.
+  ahead along the velocity (forward speed car +0x42C ≥ 5, 0x403BA0) or the
+  car's 16-bit heading +0x40C (0x403AF0 through the sine and cosine
+  0x43C390), at least 5 m, and the target speed dropped.
+* **The car's heading +0x40C** (u16, 65536 = 360°): on full physics the
+  mover's export writes it every frame as the table arctangent 0x43C570
+  (`drive::atan16`: the smaller component over the larger × 256
+  truncated, table 0x7EACB0 × 32, so 32-unit steps) of the forward axis
+  car +0x90 / +0x94 (0x5A562F..0x5A5645; the export's base is car
+  +0x40). The MeloMvr (0x5A2D43, 0x43C570), the TrafficMover (0x408B24)
+  and the NIS mover (0x5F88EC, 0x43E6D0) write it their own ways (**not
+  compared**). **Observed** under Wine on the Street X grid: 32768 /
+  32544 / 32736 where the forward axis' 0x43E6D0 angle is 32800 / 32559
+  / 32720. The driver reads it for e1 (0x4054D0 at 0x405508), the
+  straight-ahead aim above and the body slip angle (0x59FA20: 0 while
+  car +0x42C < 1, else 0x591DA0 on car +0x40: (u16)(+0x40C − 0x43C570 of
+  the velocity +0x70 / +0x74) × 2π/65536, above π less 2π). The clone
+  takes it so for racers on full physics (`driver::heading16`,
+  `slip_angle`, `drift::slip16`) and the forward axis' 0x43E6D0 angle for
+  the other movers; it took the fine angle for all until #217's round 4,
+  which turned the Street X rivals' wheels 5–10 units off at the green
+  and moved the launch's traction cut (below) by frames.
 * **Steering** (front wheel down): errors e1 = heading − direction to the
   point, e2 = e1 blended with the direction of travel (weight 0 at 5 m/s,
   1 at 10), e3 = atan2(offset right of the path, 5 m); trackers (5, 5,
@@ -90,10 +129,24 @@ for the steering rate).
   the other car (0x592CA0) under 26.82 m/s (+0x430, 60 mph), or against
   an upright track polygon (0x5A0170: a type-3 body whose polygon normal
   z, +0x60 → +0x78, is under 0.1 in size) replaces the PID's output by
-  lock-curve(signed speed)·min(made − 0.6, 1)°, negative when the push's
-  point (+0x30) lies at or left of the way of travel (0x591FD0 in the
-  frame 0x591DF0: the velocity's direction, reversed when the forward
-  speed is negative, the heading when |v|² ≤ 1) — steering away from it.
+  lock-curve(signed speed)·min(made − 0.6, 1)°, positive (left) when
+  0x591FD0's first output for the push's point (+0x30) is above 0, else
+  negative (0x42187E..0x42188F). 0x591DF0 builds the frame's rows from
+  the travel direction u (the velocity's, reversed when the forward speed
+  is negative, the heading when |v|² ≤ 1): (u.y, −u.x) right, u, up,
+  orthonormalised (0x5BB0E0); 0x591FD0 transposes that matrix twice
+  (0x43C9D0 into a copy, then in place) and multiplies the point less the
+  car's +0x60 as a row vector (0x441000), so its outputs are (r.x·u.y +
+  r.y·u.x, r.y·u.y − r.x·u.x): with a the point's distance ahead, l left
+  and θ the travel's angle, a·sin 2θ + l·cos 2θ and l·sin 2θ − a·cos 2θ
+  (**verified**, the disassembly and the decompile). The sign therefore
+  turns with the heading: travelling along ±x a car pinned by a car
+  beside it steers towards it, along ±y away from it. **Observed** under
+  Wine (Street X, Industrial Park Track 2, θ ≈ −155°): two rivals side
+  by side both steer into each other from 0.6 s into their contact,
+  ramping to full lock, and ride or spin out together; the clone does the
+  same since it ports the literal outputs (`driver::travel_frame`; it took
+  them as right and ahead before and steered the pair apart).
   The clone keeps the records (`CarState::contacts`, `drive::ContactNote`).
 * **Pedals:** no driven wheel down: full (capped) gas. Target under 2
   m/s: brake. Forward/reverse direction latches (−7/−2 and 7/2 m/s): going
@@ -274,10 +327,16 @@ Everything above the low-level driver; verified except where noted.
   every racer drew the same numbers, see Difficulty). The decision is
   kept. **Clone**: the walk's race clock was never set, so no branch was
   ever taken; `racer_think` now hands it the clock and the row's odds.
-  The racer number (car +0x0A) read 100, 101, 102 for the three Quick
-  Race rivals in world order (Wine), so the clone gives rival i
-  the hold of number 100 + i (12, 11.5, 11 … s; `route::start_hold`;
-  **inferred** for career races), and none in a drag race: 0x5EF000
+  The racer number (car +0x0A) is the set-up entry's byte +1, the first
+  argument of 0x6373F0: 100 + i for line-up entry i in Quick Race
+  (0x53EEA0, esi from 0x64) and in a career event (0x5260C0 at 0x52640D:
+  `lea edx, [edi + 0x62]`, edi = 2 + i, every entry counted), 0 for the
+  player (0x5324E2), 50 + i for traffic (0x4FEA92); **verified**, and read
+  under Wine: 100, 101, 102 for the three Quick Race rivals and for the
+  three rivals of the career's first stage-1 circuit (STAGE_1_CIRCUIT_1,
+  2026-11-28), the player 0. So the clone gives rival i (the event's
+  opponent entry i) the hold of number 100 + i (12, 11.5, 11 … s;
+  `route::start_hold`), and none in a drag race: 0x5EF000
   returns 0 at once when 0x89E7D8 or 0x890108 is set (0x5EF000..0x5EF014,
   **verified**), so a drag rival takes junctions, GetUnstuck and Block
   from the green (`race_setup`'s rival set-up). Taking a junction XORs the direction
@@ -299,9 +358,16 @@ Everything above the low-level driver; verified except where noted.
   Hermite curve (0x574840: a = t0 + t1 − 2Δ, b = 3Δ − t1 − 2t0) from P0 /
   P1, the lane points at s0 / s1 (0x4122C0), t = (s − s0)/(s1 − s0). The
   tangents (0x43CEB0) are scaled to 0.75·(s1 − s0) ((1, 0) when zero):
-  the start P0 minus the line at i0 − 1 (i0's control-point direction,
-  vt+0x20, with none before), the end the line at the next unflagged point
-  after i1 minus P1 (i1's direction, vt+0x1C, with none). Only the lateral
+  the start P0 minus the line at i0 − 1 (with none before, i0's vt+0x20,
+  0x41A4DF / lanes 0x41A567: the way back against its travel — forward
+  0x40D090 → 0x401AA0, the previous control point's direction reversed or
+  its own for the record's first; backward 0x40D2C0, its own direction),
+  the end the line at the next unflagged point after i1 minus P1 (with
+  none, i1's vt+0x1C, 0x41A6D4: the travel direction — forward 0x40D2C0,
+  backward 0x40D090). The racers' `RacerRoute::smooth` took the travel
+  direction at the start too until #217's round 4 (the traffic walk's
+  port had the way back): the Street X grid's line sat up to 0.107 m off
+  beside the cars; **observed** to 0.002 m since. Only the lateral
   moves: 0x4123C0 gives the curve point's lateral off the control point
   less (lane offset + adjust), added to +0x04; lanes 2–5 (+0x08…) bend the
   same way, each on its own lane's places (ported since for racers as well:
@@ -345,45 +411,88 @@ Everything above the low-level driver; verified except where noted.
   and backward v ≤ √(v_next² + 2·decel·Δs) (0x40A6E0; traffic lanes ±0.2 m/s
   per m). Decel by class 12, 10.6, 9.3, 8 (SUV 10, 9, 8, 6, 0x7A4748/68),
   grip 3.7, 3.4, 3.1, 2.8 g (SUV 3, 3, 3, 2, 0x7A4758/78). Turns (bit-26
-  junctions, 0x41EE20, five at most): v_t = √(g·9.8/max(|κ|, g·9.8/60²))
-  from the circle through the line 75 m before, at and 75 m after the turn
-  (0x5D4780 / 0x5D46B0; 60 near the list's end); the point before is held to
-  √(v_t² + 2·decel·Δs), the one after to √(v_t² + 2·a(v_t)·Δs), then both
-  ways again (0x422780). Corner points (0x41F8E0(turn, d, mode), d = ∓75
-  in mode 1, 0x783C74; ∓10 in mode 2, 0x783C78, which only fills a local
-  array): at s_t + d·0.5 (0x784260; s_t the entry's +0x130), on the
-  point at or before that s behind, at or after ahead; 0x4122C0 adds
-  extra = ±8 (0x783C9C) − the point's +0x04 adjust (side by the entry's
-  +0x151), clamped to vt+0x10(0) − 5 on the right / vt+0xC(0) + 5 on the
-  left (0x783C98; 0x40B1F0 / 0x40B2A0: the +0x16 / −(+0x14) half widths
-  less lane offset + adjust); stored behind at +0xDC/+0xE0, ahead at
-  +0xEC/+0xF0, with the plain lane line at s_t ± 75 at +0xD4/+0xD8 and
-  +0xF4/+0xF8. The circle runs through +0xDC, the apex +0xE4 (written by
-  0x41EE20) and +0xEC; the speed is 60 outright when the entry's +0x148 >
-  count − 2. Then the four lane floats +0x138…+0x144 become 6.0.
-  **Corner apex** (0x41EE20, decompiled and disassembled; a turn is taken
-  only while +0xD0 < 5, else 0x41A090). The turn record at +0xD0 (0x80 bytes each) gets +0x148 =
-  list count − 2 and +0x130 = s_t = the shorter of two 0x40AE30 lengths
-  (0x41F175–0x41F1A6); +0x151 = side: 1 when [esp+0x28] > [esp+0x18]
-  (0x41F3A7–0x41F3BB), which the decompile reads as the left edges (vt+0xC),
-  else 0 (right edges, vt+0x10); +0xE4, +0xE8 and +0x104 take the apex
-  values from the stack (0x41F870–0x41F88F). Lanes 2–5 give four clearances
-  √(room²/2) − 1.2 against a minimum that starts at 3.535534; a lane point
-  sits at s = clearance + 3.535534 on the edge ∓ clearance (0x4122C0). The
-  list is trimmed while its last s > min + d − 3 (d the shorter of two
-  0x40AE30 lengths) and grown at s + 3 by 0x418A50 while more than 6 m short
-  of min + d (40 points at most). The new entry gets s = min + 3 and is
-  walked to the apex (0x41EC20); on the right side, 0x40B0B0 picks the
-  highest lane 2–5 whose flag is set, and that lane's point sets the walk's
-  s (vt+0x2C), else the lane-0 point does. **Clone gap**: the clone takes
-  the lane line at s_t and skips the trim and insert, so the apex is not
-  ported. Still open: the two comparands' vectors (not traced), the x/y
-  pairing of the apex stores, and lateral travel backward (the clone swaps
-  the half widths).
-  Only bit-26 junctions add turns, and a walk on 4001, 4013, 4101 … crosses
-  none: the corners come from the lane bytes the race load rewrites (next).
-  **Open**: the files set bit 26 on many junctions (4001F: 96 of 455, of
-  types 7, 2 and 4), so which a walk meets wants checking again.
+  junctions, 0x41EE20, five at most; 0x422780, called at 0x4281AD after
+  the speeds 0x40A8C0 and the bend 0x41A180 on every list update, so the
+  clone runs it after `smooth` as `RacerRoute::turns`): per turn record
+  (walk +0xD4 + 0x80k) first the corner points and the bend (below), then
+  v_t = √(g·9.8/max(|κ|, g·9.8/60²)) (0x5D46B0) from the circle through K1
+  (+0xDC), the apex (+0xE4) and K3 (+0xEC) (0x5D4780), 60 outright when the
+  turn's point +0x148 > count − 2; the point before is held to
+  √(v_t² − 2·decel·(s − s_t)), the one after to √(v_t² + 2·a(v_t)·(s −
+  s_t)) (a negative root is NaN on the FPU and lowers nothing), the traffic
+  lanes 2–5 to 6.0 ∓ 0.2·(s − s_t): the four floats +0x138…+0x144 are set
+  to 6.0 just before they are read (the clone took v_t there before), then 0x40A6E0 both ways from the point before − 1 and the
+  point after + 1. **Corner points** (0x41F8E0(turn, d, mode), traced in the
+  disassembly): mode 1, d = ∓75 (0x42960000): mid = s_t + d/2, far = s_t +
+  d; behind from the turn's point down (the last point with s ≤ mid, then
+  the last with s ≤ far), ahead from the point after up (the first with s ≥
+  mid, then the first ≥ far, at most count − 1); K1 / K3 = 0x4122C0(mid
+  point, mid, extra, lane 0) with extra = min(8 − adj, vt+0x10(0) − 5) when
+  +0x151 is set (the corner point toward the outside, 8 m (0x783C9C) off
+  the lane-0 line, 5 m (0x783C98) inside the edge), else max(−8 − adj,
+  vt+0x0C(0) + 5); K0 / K4 = the plain lane-0 line at far on the far point
+  (lateral −adj); knot s +0xFC (far behind), +0x100 (mid), +0x104 (the
+  apex's), +0x108, +0x10C (reset to −1 first); span index bytes (first
+  +0x149…+0x14C, last +0x14D…+0x150, reset to −1): span 0 from min(far + 1,
+  mid) to mid, span 1 from min(mid + 1, idx) to idx, span 2 from idx + 1 to
+  max(mid − 1, idx + 1), span 3 from mid to max(far − 1, mid), each clamped
+  to 0…count − 1; nothing is written when the start point (idx, idx + 1) is
+  outside the list. Mode 2 (d = ∓10) only fills a local array (four lane
+  points) and changes nothing. **The bend** (AIWalk_BendTurnLanes
+  0x419000): span j runs on a cubic Hermite (0x574840) from K_j to K_j+1
+  over len_j = S_j+1 − S_j, skipped when len_j ≤ 0.1 or an index is out of
+  the list; the end tangent of spans 0–2 points to the next knot, length
+  max(1, 0.75·len_j), span 3's to the lane-0 line of the point after its
+  last (else the list's last direction), a tenth as long; the start tangent
+  is the direction of the list's first point when the span starts at 0, else
+  K_j minus the lane-0 line of the point before the span, length 0.1·max(1,
+  0.75·len_0) for span 0 and max(1, 0.75·len_j) for the others; each point
+  i of the span gets t = (s_i − S_j)/len_j and +0x04 += 0x4123C0 (the
+  curve point's lateral off its lane-0 line). Lanes 2–5 are not bent.
+  **Corner apex** (AIWalk_AddTurn 0x41EE20, disassembled end to end;
+  the caller 0x422220 has made the target q with s = the last
+  point's + the straight distance between the control points and zero
+  adjusts, 0x422599): with p the list's last point, the road edges (vt+0x38
+  at the point's own place, the lane-2 line plus vt+0x0C(2) / vt+0x10(2):
+  the edge itself) P_L, P_R at p and Q_L, Q_R at q; A = 0x40AE30 of P_L on
+  q, B of P_R on q, C of Q_L on p, D of Q_R on p (0x40AE30: the point's s −
+  +0x58 + its vt+0x2C along); the inside is the left (+0x151 = 1) when A >
+  B; s_t = min(C, D) (+0x130). Clearances for lanes 2–5 on the inside, c_k
+  = √(room²·0.5) − 1.2 (room vt+0x0C / vt+0x10 of the lane), and least =
+  min(3.535534 (√(5²·0.5), 0x783C80), c_k); total = least + s_t. The list
+  is cut while its last s ≥ total − 3 (emptied: q is appended as it is and
+  no turn is registered) and grown by 0x418A50 with points 3 m on along the
+  last one's segment (+0x54 and +0x58 + 3, same adjusts, unflagged) while
+  its last s < total − 6 (40 at most). On the list's last point the apex
+  (+0xE4, +0xE8) lies 3.535534 inside the inside edge at s_t + 3.535534
+  (+0x104), lane k's point c_k inside it at s_t + c_k (+0x110…, eight
+  floats). The target is the apex, or with the inside to the right the
+  point of the highest lane 2–5 q's record has (0x40B0B0: record +0x82 +
+  lane); q is walked on (0x41EC20, junction decisions as usual) while its
+  segment (vt+0x40) is no longer than the target's along + 3, and then
+  sits at +0x58 = that along + 3 with +0x54 = total + 3. A full list (40)
+  drops q but still registers. The turn is registered while +0xD0 < 5
+  (+0x148 = count − 2, s_t, side, apex, its s, the lane points), else
+  0x41A090 runs: a diagnostic walk over the list (each point's position
+  0x4122C0 and its two junctions 0x5D43D0, all discarded; its only store is
+  Perf_Class's lazy set-up 0x5B5340, already done for a racer at race load), so
+  the sixth turn changes nothing; not needed. Ported as `RacerRoute::add_turn`,
+  `turns`, `turn_lines` (the human walk's 0x428030 runs 0x422780 too; its
+  speeds are not kept, so it gets the bend only) in `ai/route/turns.rs`.
+  Before this port the clone kept the target at its control point, took the
+  turn's place as the midpoint of the two points and the lane-0 line there
+  as the circle's middle point, and bent nothing: a racer drove a turn
+  junction on the plain lane line. Which walks meet one: a clone walk over
+  every race record of 4014F met turns at records 422 / 423, of 4014B at
+  435 / 705 / 784, none on 4001F; 4041F–4045F and 4101F–4143F 3–9 each
+  (unit-test scan). Observed under Wine (Quick Race 4014 forward, the
+  three rivals' walks at controller +0x370 read every 0.25 s): the turn
+  record at 423 / 33 → 435 / 22 holds the apex (−338.73, −315.53), +0x151
+  0, apex s = s_t + 3.6, knots K0 (−416.6, −299.4), K1 (−379.0, −299.0), K3
+  (−326.7, −340.8), the point before at +0x58 8.0 with +0x04 10.88 and the
+  target at +0x58 1.5, s_t − 0.2 and s_t + 6.6 along the list; the clone's
+  walk gives the same (test `the_4014_turn_matches_the_original`). Rivals
+  on the other approach (record 422, y ≈ −318) meet no turn in either game.
 * **Free-roam post-load** (0x5E9E90 with g_RouteCoordRace 0x88F2BE clear,
   from 0x57A660 after 0x578070 closed the paths file's barriers
   `BARRIERS_<track>`, `PLAYER_BARRIERS_<track>`, `BARRIERS_CAREER<stage>`
@@ -654,7 +763,7 @@ Everything above the low-level driver; verified except where noted.
   1…16 are the world list's cars in order): car +0x424 > 2, more than two
   wheels down; true with no car) — **ported** 2026-11-01 (
   `Unstuck::update`'s `held`, `route::start_hold`; rival i gets number
-  100 + i, **inferred** outside Quick Race); then more than 2 s since car +0x9C0 (0x7836F8), and
+  100 + i, traced and read in a career event too, see Walk); then more than 2 s since car +0x9C0 (0x7836F8), and
   either the car is over 20 m off its route (0x401C10, 0x7836F4), or (racer
   under 25 m/s 0x7836EC, type 4 under 20 0x7836F0) 0x40DF50(car, 1) = 1,
   or a contact (car +0x3C list) on the front or a side (0x402A40 classes
@@ -679,6 +788,20 @@ Everything above the low-level driver; verified except where noted.
   6 (0x414440: more than 2 s since car +0x9C0, facing the facing
   point below (cos ≥ 0.9, 0x7836E0) and no front contact held 0.4 s at
   under 5 m/s).
+  While it backs up, the driver's look-ahead (0x415630 → 0x404EF0 with the
+  car's +0x60 / +0x70, 0x4156D4..0x4156F2) finds no path point ahead along
+  the velocity, which points backwards, and starts from the last point: the
+  target lies the look-ahead distance from the car towards the path's far
+  end (**verified**: the disassembly; the clone's `path_point` does the
+  same; **observed** under Wine with `TRAFH_NAT_PLAN=1`, Quick Race 4014: a
+  rival backing up at (−484, 13) looked at (−461, 1.6), 14 m off its path
+  (y ≈ 16), with the wheel at 7–11°, as this game's rivals do), and the
+  mirrored steering turns the nose towards it. A car pressed
+  into the outside wall of a bend whose path and facing point (three route
+  points on) lie beyond that wall therefore backs about 1.3 s, ends on the
+  facing test and drives back in: seen in this game (an earlier build, Quick Race 4014, seed
+  5, (8, −605), six starts 6 s apart); no native rival reached that state
+  (5 boots), so the original's behaviour there is **open**.
   * 0x40DF50(car, check) (`driver::leaving_road`), from the car's route
     point (car +0x2C → +0xC, travelled forward when +0x10 is set) with
     half widths +0x14 left / +0x16 right: under 1 m/s (+0x430) the point
@@ -702,10 +825,11 @@ Everything above the low-level driver; verified except where noted.
   pushed within 0.3 s anyway); speed is car +0x430 (|v|), ≤ 5 m/s as
   under 5 or within 0.001 (0x4010C0) for the start and slot 7, strictly
   under for slot 6; slot 6 also wants the minimum run (+0x218 / +0x210 /
-  +0x214). 0x402A40: the record's point (+0x30) in the frame of travel
-  (0x591FD0, see the pinned rule); within 95% of the car's half width
-  (0x5EC260's box) it is front (0) or rear (1) by its sign along the way
-  of travel, else a side (2, 3). Off route (0x401C10 on 0x40CC40): l = the
+  +0x214). 0x402A40: the record's point (+0x30) through 0x591FD0 (see
+  the pinned rule: its outputs are the point's distance across and along
+  the way of travel only for travel along ±y); the first output within
+  95% of the car's half width (0x5EC260's box) makes it front (0) or rear
+  (1) by the second's sign, else a side (2, 3). Off route (0x401C10 on 0x40CC40): l = the
   offset right of the way of travel off the route point; l − right half
   width when l > 0, else −l − left (+0x14/+0x16 /256, swapped backward,
   0x401BC0) — the distance past the road's edge (`driver::past_edge`).
@@ -732,18 +856,23 @@ Everything above the low-level driver; verified except where noted.
   0.333 × itself + 0.667 × (Δ progress +0x14) / dt (0x7A5694), laps a
   second — so the mean is metres of race a second (`Laps::rate`; the
   clone treats every race as a coordinate race, **inferred**). 0x40DF50's
-  third caller is GetUnstuck's own vt+0x38 (0x423E20, after its lane path
-  0x420D40, not in drift or Street X, once +0x218 is set): when 0x40DF50
-  (car, 0) = 1 (reversing out past an edge) and the car's lane place is
-  ahead of its slot's (0x60C000 > 0) the target speed becomes 0x40DEE0
-  (car, 0.2) — |v| − 0.2 × a braking rate from the car's specs (+0x20 →
-  +0x264/+0x268/+0xDC/+0xFC/+0x110) — and the rest of that update
-  (0x424083 …) is skipped; not ported.
+  third caller is IJustGotHit's update (slot 2, 0x423E20, after its lane
+  path 0x420D40, not in drift or Street X, with the hitter's entry and
+  +0x218 set): when 0x40DF50(car, 0) = 1 (off its road and not moving
+  forward) and the hitter's place on the list is ahead of the car's
+  (0x60C000: entry +0x10 less the car's > 0) the target speed becomes
+  0x40DEE0(car, 0.2) — |v| − 0.2 × a braking rate from the car's specs
+  (+0x20 → +0x264/+0x268/+0xDC/+0xFC/+0x110) — and the hitter's speed
+  (0x424083 …) is skipped; the 20 m/s floor after 10 s still applies.
+  Ported (`ai::actions::hit_inputs`, `braked_speed`; see IJustGotHit).
 * **Target speed** (0x41C5E0 offline): skill = the entry's difficulty byte;
   every +0xAD4 (5 s) the offset is redrawn as rand(2j) − j with j the row's
   +0x584 (40 … 20 m) using the racer's random numbers; v = speed_at(s_car +
-  offset) (30 when 0) × the row's +0x538 (0.74 … 1.00) × the catch-up; the
-  goal's cap (1e9) never binds. Rows: GLOBALB chunk 0x34B00 (0xAE0 bytes),
+  offset) (30 when 0) × the row's +0x538 (0.74 … 1.00) × the catch-up; in
+  Street X (Race_IsStreetX 0x401930, 0x41C7BA) v = speed_at(s_car) without
+  the offset (still drawn) × the row's +0x540 (0.75, 0.77, 0.79 … for rows 0–2)
+  × the catch-up (verified; observed under Wine, docs/notes/parity/racer-traffic-217.md);
+  in race type 7 the place table 0x78357C / 0x783598. The goal's cap (1e9) never binds. Rows: GLOBALB chunk 0x34B00 (0xAE0 bytes),
   0x68 per skill.
 * **Catch-up** (0x4172D0, refreshed every +0xAD8 = 0.3 s): with the option
   (0x89E7F8) off 1. Its writers are the race-type defaults (0x4FEF80,
@@ -971,9 +1100,22 @@ Everything above the low-level driver; verified except where noted.
   (−280, 295) or (−190, 180), and two rivals did not finish), and
   probing the wheels' ground with the native no-car query (0x5F4A00 →
   0x5E72F0(point, 0, 0) from each wheel's point, not 3 m above) did not
-  change that. So the hand-back stays out (**open**): why the clone's
-  belt paths cross race barriers / walls where the original's do not is
-  not traced. **Measured** (first lap, s, rows and cars forced, human parked;
+  change that. The hand-back was ported later (track, car and prop
+  contacts, `drive::off_belt`; it no longer puts a car back into the same
+  barrier, since unloaded bodies meet nothing). **Measured** in this game
+  (traffic harness, Quick Race, the player on the throttle, 3 rivals, six
+  seeds × 300 s; `mv` / `blk` / `ld` in the rival rows): 4014 forward 15
+  hand-backs of a loaded belt car (9 at a traffic car within 7 m, 6 at a
+  wall, near (−430, −312) and (−400, 15)) in 33,700 loaded mode-4 samples;
+  4001 25; the first sprint 37–43. **Observed** in the original with the
+  same columns (4014 forward, fixed 1/60, 6 valid boots × 300 s, its frame
+  guard passed, machine load 8–22 at the start): 24 hand-backs (2–8 a
+  race, 4.0 on average; 5 at a rival, 5 at a traffic car within 11 m, the
+  rest with no car near, mostly at (−63, 98) and (−303, 86)) and one drop
+  block (0x59EA30) in 1,320 s of loaded mode-4 time, 1.1 a minute,
+  against this game's 0.8 a minute and 2.5 a race (0–5). The ranges
+  overlap, but the walls are met at other places in the two games:
+  where the belt lines differ is **open**. **Measured** (first lap, s, rows and cars forced, human parked;
   original / clone over six seeds × 3 cars, median (mean)): row 1 109.4 /
   110.0 (110.8); row 4 98.5 / 98.9 (98.6); row 6 90.6 (91.6 in a second
   run, 2026-11-01) / 92.1 (93.0); row 8 88.0 / 88.6 (89.6). Before the
@@ -1078,9 +1220,12 @@ Everything above the low-level driver; verified except where noted.
     sides 1/2 with no room on the minus side go to 3 when there is room on
     the plus side and ahead; sides 1/3 with no room on the plus side go to
     2 when there is room on the minus side and ahead. 0x419E10 takes the
-    racing line at the car's point, the list's middle point and its last
-    (0x4122C0 each); the value made of them (0x419F39 on) is **inferred**
-    (the clone: the cross product of the two unit chords, `bend`).
+    racing line at the car's point A, the point B at index current +
+    (count − current) / 2 and the last C (0x4122C0 each) and returns
+    −(u × v)'s z for the unit chords u = A − B, v = B − C (0x43CE50 x/y
+    unit, 0x43D1E0 cross; traced): positive when the road bends right.
+    The clone (`bend`) had the sign the other way round and B one point
+    nearer for an even count, so on a bend it picked the outside to pass.
   * **Pass update** (slot 2 0x42B940): with the target's entry
     (0x60C130 on +0x218) at a centre gap > 0 (0x7D7D3C), 0x429890 on a
     copy of the plan (0x40FBE0), taken when it succeeds; else the path on
@@ -1176,9 +1321,23 @@ Everything above the low-level driver; verified except where noted.
     0x404240; the entry time when > 0, 0 when already overlapping, else
     99999; a contact when 0 ≤ t ≤ the step. The sweep ends after `look`
     seconds or either path's end (a traffic car's prediction covers about
-    2 s). Ported (`actions::swept`); **not ported**: a car going backwards
-    (0x425910 / 0x425980: a straight line from 0x420A60), the human's path
-    (taken as a traffic car's prediction, **inferred**).
+    2 s). **A car going backwards** (0x42775B..0x427862, **verified**):
+    the sweeping car with its +0x42C < 0 whose running action (+0x6F8 →
+    +0x204, 0x16 when none) is GetUnstuck 9, AccidentRecovery 0xD or none,
+    or whose path is empty, is swept along 0x425910's path instead:
+    0x420A60(length = max(125 m, +0x430 × vt+0x60), its velocity +0x70,
+    place +0x60, heading +0x40C) — five points along its velocity, so
+    behind it — at |+0x430|. The other car is tested after the traffic
+    prediction: its velocity · forward (node +0x10 · +0x18) < 0, an AI
+    racer (0x6148B0: controller kind 2) or traffic (0x6148D0, kind 3), with
+    a controller (0x60BEF0: car +0x2C, for car kinds 2–4), action 9, 0xD or
+    none or no path: 0x425980's line (0x420A60 from node +0x0C along +0x10,
+    the heading 0x43E6D0 of +0x18, the length 0x60BF20 = its reach) at
+    |v|, and its box scale back to 1.0 (0x78379C). A traffic car drives
+    AIActionDriveTrafficLane (type 7, 0x424290 → 0x4234A0(7)), so it keeps
+    its path. Ported (`actions::swept`, `backing_line`; the action
+    `racer::racer_action`); **not ported**: the human's path (taken as a
+    traffic car's prediction, **inferred**).
   * **Road entries** (0x6148F0; entry 0x30 bytes at planner +0x08,
     count +0x04, own index +0x308): over the object list, at most 15
     besides the car (16 counting it), those with a 3D distance under the
@@ -1235,10 +1394,20 @@ Everything above the low-level driver; verified except where noted.
     No entry: offset 0, rate 0.25. The path (0x420D40). Speed, outside
     Street X and drift (0x89E7E3 / 0x89010C / 0x89E7D9 / 0x890104) with
     the entry: 0x40DF50(car, 0) = 1 (the car's road-edge state: off its
-    node's widths +0x14 / +0x16 or leaving within 1 s, 0x783660; **open**,
-    the clone takes it as never) with the hitter ahead → 0x40DEE0(car,
-    0.2): +0x1F0 = speed − 0.2·(braking: (|v|·(+0x264 + +0x268)/2 + 9.8·m)
-    ·(+0xDC + +0xFC)/2 / m), +0x1F4 = 0.2. Else, the hitter the human
+    node's widths +0x14 / +0x16 or leaving within 1 s, 0x783660, and not
+    moving forward; `driver::leaving_road` without the look-point check)
+    with the hitter ahead (0x60C000 > 0) → 0x40DEE0(car, 0.2) (0x783704):
+    +0x1F0 = |v| − 0.2·(braking: (|v|·(+0x264 + +0x268)/2 + 9.8·m)
+    ·(+0xDC + +0xFC)/2 / m; H +0x264 / +0x268 the downforce, record
+    +0x374 / +0x378, +0xDC / +0xFC the tyre grips, record +0x1EC / +0x20C),
+    +0x1F4 = 0.2 (ported; the time is not carried, as 0x402940's).
+    **Observed** (the harness's `hs` / `ht`, 4014, 3 boots): a rival hit
+    by a rival had +0x1F4 = 0.2 and +0x1F0 = 20 (the floor) while moving
+    forward at 13 m/s, so natively this branch is taken (2 of 28
+    episodes over 6 boots, both in one boot, at 13–22 m/s, both right after the 30 s
+    belt start); this game's 0x40DF50 gives 1 only when +0x42C ≤ 0, and
+    its runs never take it (66 episodes). What +0x42C reads there
+    (a car just off mode 3 / 4) is **open**. Else, the hitter the human
     (0x614890) and the car not class 3: with the gap > both +0x0C − 2.8
     (ahead), 0x402940(…, 0, 0.2): +0x1F0 = max(|v_human| − 0, 0), +0x1F4 =
     bumper gap / closing (99999 under 0.01, 0x78425C; at least 0.1);
@@ -1331,8 +1500,9 @@ Everything above the low-level driver; verified except where noted.
     `RacerRoute::rooms_between` since the racer-traffic parity; **not ported**: +0x220's test
     (never set in the races seen), the nitrous ask; the contact kind is
     any car contact, **inferred**).
-  * **0x419E10** (the bend in 0x41D2D0) stays **open**: the clone's
-    `bend` is inferred. 0x4275E0 is traced (see 0x428DF0).
+  * **0x419E10** (the bend in 0x41D2D0) is traced (see 0x41D2D0 above)
+    and ported (`bend`, lane 0 for its lane argument). 0x4275E0 is traced
+    (see 0x428DF0).
   * **Checked under Wine** (2026-10-31, a private Wine copy with wined3d: DXVK
     wedged the Xvfb; Quick Race circuit with the defaults, the player left
     on the grid, 3 rivals; controllers found by their vtable 0x785370,
@@ -1382,6 +1552,44 @@ Everything above the low-level driver; verified except where noted.
     0x42D0F0) and 0x42DA70 (0x784BF8, Offset pursuit: no Block / Pass)
     are not racers'. The clone runs the actions for every racer outside
     drag races (drift and Street X included; Block not in Street X).
+  * **The controller's action factory** (0x426230, racer controller
+    vt+0xAC, verified in the asm 0x426230–0x426548 and the jump tables
+    0x426550 / 0x42656C): by the requested type, 3 → 0x4235E0 (priority
+    100), 6 → JustDrive (0x4235A0), 8 → Pull over, 9 → GetUnstuck
+    (0x423C30, 500, timeout 0x783628), 13 → AccidentRecovery (0x4241C0,
+    500), 16 → 0x424B00 (600), 22 → the goal's chooser (+0x6FC, slot
+    +0x38) or, with no goal, type 7 (0x785820); any other type → Pull
+    over. Only types 6 (0x42B1A9) and 22 (0x402379, 0x42B202, the
+    controller's +0x6F4, which nothing sets to another value: 0x4023C9,
+    0x4205DA, 0x426613) are ever asked for; the stream 0x4270E0 (the
+    controller's field list 0x428260, through 0x5716D0 / 0x571650)
+    rebuilds a stored type with null arguments (**inferred**: a debug /
+    save path).
+  * **Pull over** (AIActionPullOver, type 8, vtable 0x785754, ctor
+    0x423B60, priority 600): +0x219 = 0x40E6E0(planner, the car's road
+    node point 0x5EC0C0) > 2, where 0x40E6E0 = node +0x16 / 256 (u16,
+    × 0x784278 after << 8) − the car's own road entry's +0x08 (planner
+    +0x10 + 0x30·+0x308) − ((P − b).x·dir.y − (P − b).y·dir.x), P the
+    car's +0x60, b the node's point, dir its i16 pair +0x18 / +0x1A ×
+    0x81E7FC (1/32767, set by 0x77A620): the room on one side of the car
+    (**verified** in the asm 0x40E6E0–0x40E74F). Its creators are the
+    factory's type 8 (argument controller +0x70C, then +0x70C = 1e7)
+    and its default (argument 0x7E8E18), and the stream 0x4270E0 with
+    null arguments (0x40E6E0 would read through 0, so that path never
+    runs with type 8). Since no caller asks for those types, no car
+    pulls over: **observed** under Wine, action type 8 (+0x204 of the
+    running action) is in none of 1,249,148 car samples (rivals and
+    traffic) of 66 traffic-harness tables of the original (38 Quick Race
+    circuits, 28 drags). Not ported, not needed.
+  * **0x41A030** (the bend near a point: 0x419E10(lane, 0x4198C0(point,
+    flags 0, lane, 0, 0), band), an int3 0x43BD50 when the search finds
+    nothing on a non-empty list): its only caller, the controller's
+    release 0x41BF10 (racer controller vt+0xB0), passes the lane
+    [+0x6E0], the car's +0x60 and −1 and drops the result (fstp st(0) at
+    0x41BF6A). 0x4198C0 with flags 0, 0x419E10 and the FuturePoints'
+    vt+0x2C (0x40D160 / 0x40D3D0 → 0x401AA0 → 0x5D8A00) write only their
+    own stack, so the call has no effect (**verified** in the asm). Not
+    needed.
 * **Upgrades from skill** (0x5260C0 → 0x5B6AE0, sources 0 and 3 offline):
   rating = the player's car's first/last preset rating lerped by skill/10
   (0x59A460 reads the player's car), the opponent car's nearest preset (0x34A31
@@ -1565,9 +1773,19 @@ Explore mode's and races' traffic. Verified except where noted.
   alike from 0x8A1C14. In game a showcase (0x499DB0) forces 0. The model
   drawn per slot and group is render info +0x17A8 + 0x20·slot + 0x10·group
   + 4·LOD (a null model draws nothing, 0x6230C6), the LODs the part
-  database lists as `<name>_A`…`_D`; slot gates (switch 0x630DA8 /
+  database lists as `<name>_A`…`_D`. The model builder 0x634810 makes a
+  model for each listed name (0x634A65…0x634ACD): when its solid is not
+  loaded (model +0xC = 0) the slot takes the LOD before it, LOD A none;
+  a name the list does not give (0xFFFFFFFF) leaves the slot null
+  (`car::lod_solids`). The traffic models list `_BODY_D` but ship only
+  `_BODY_A`…`_C`, so far traffic (LOD D, past ~110 m) draws its C body
+  without wheels; under Wine with the debug LOD 0x802728 = 3 the traffic
+  bodies are drawn and the 350Z shows its D body without wing or
+  mirrors (docs/evidence/far-traffic-lod/). Slot gates (switch 0x630DA8 /
   0x630D68 on the slot): 1, 2, 9, 10, 11 below 3, slot 9's group 1 only
-  at 0, 0x13–0x16 and 0x1A only at 0; the wheels only at LOD ≤ 2
+  at 0, 0x13–0x16 and 0x1A only at 0; the spoiler (slot 0xC, +0x1928)
+  and the mirrors (slot 0x20, +0x1BA8) only in the block
+  0x625A91…0x62701E, which 0x625A86 skips at LOD 3; the wheels only at LOD ≤ 2
   (0x62751A in game, 0x61776B front end), their model's LOD clamped to 2
   (0x627650). The clone loads every LOD's solids (also from the shared
   part files) and adds each LOD's model as its own part (`CarPart::lods`);
@@ -1587,7 +1805,7 @@ Explore mode's and races' traffic. Verified except where noted.
   screen (g_ScreenLayout 3 and not the front end: size × 0.7, start 1),
   the debug overrides 0x802728 / 0x80272C, slots 0x11 / 0x12's gate on
   esp+0xD8, the LOD checks of the other draw blocks (0x621925 ≤ 2,
-  0x6244E5 > 1, 0x625A86 < 3, 0x627096 > 1 — not traced
+  0x6244E5 > 1, 0x627096 > 1 — not traced
   which features they gate; 0x624CAB ≤ 2 gates the rear plate block
   0x624CBD…0x625A79 unless the draw's argument +0x2C is set, which the
   world pass 0x6316E0 passes as 0: `lod_gate` slot 0x21); brakes, spoiler (+0x1928), mirrors
@@ -1853,6 +2071,50 @@ Explore mode's and races' traffic. Verified except where noted.
   a traffic controller (kind 3) is 10 m, not 1.5 m (0x7E8D94, the
   racers'): applied in the clone's path keep (`REPLAN`) since 2026-11-19. The draw
   is on the lane's walk stream (docs/original/rng.md).
+* **Placement lane and the first think** (2026-11-27, #304; verified in the
+  asm 0x42C950..0x42CA9C unless noted): 0x42C950(car, point, 0, lane, cap,
+  speed, 0) takes the point's record ([0x88A334 + 4·(point +0x0C & 0x7FF)]),
+  the lane offset **0x5E2DB0**(ECX = the point, the lane) (a float; its role
+  is **inferred** from this one use), the direction +1.0 for lanes 2–5 and
+  −1.0 (lane − 4) for 6–9, sets the controller's point (vt+0x18) and lane
+  (vt+0x20), +0x10 = forward, +0x799 = 9 / 4 / 0 / −1 by 0x89E7F4,
+  +0x79C = the cap, +0x7A0 / +0x7A4, the action (0x42AA20(7), 8 with a
+  teleporter), then 0x5FBEE0(record, point, speed, 0, direction, 0, 0, lane
+  offset), 0x5ECF30(0, 0) and the TrafficMover (0x5F46B0(2)). So the car is
+  placed on the drawn lane's line and its controller lane is that lane.
+  **Observed** under Wine (drag on Bayview Bridge, the six fixed-1/60 boots of
+  `racer-traffic-217`, `trafh_afterplace.py`): at the drag road's split
+  (record id 1's point 26, (241.3, 591.0), into id 2 with lanes 4–5 and id 3
+  with lanes 2–3), cars re-placed there at about 30 s stand on any of the four
+  lane lines but read controller lane 4 (14 of 16; 5 the rest) from the first
+  sample after the placement (≤ 0.08 s), so the first think already moved
+  them to the walk's lane; one placed on lane 3's line swerves 63° right onto
+  lane 4 and back (heading 143.9 → 80.4 → 174 → 142.6 within 1.7 s) at 20.1
+  m/s without touching the barrier. The clone's walk takes the same record
+  (id 2, lane 4 by 0x415B70) and its cars swerve alike for the first 0.4 s,
+  but held full lock about 0.3 s longer and ran into the right barrier.
+  **Resolved** (2026-11-28, #304; `docs/notes/parity/traffic-stops-304.md`):
+  the original's driver path there (car +0x30: path +0x10, look-ahead point
+  +0x224, steering +0x1E0; read by `TRAFH_NAT_PLAN=1`) starts at (240.0–240.1,
+  595.0–595.2) in all its re-placed cars, 1.0–1.2 m inside lane 4's left room
+  bound (id 2's point 1: −3.09 m off lane 4), the clone's at (241.5, 597.1),
+  2.6 m to the right, so its look-ahead point lay further right. Three
+  differences, each traced: 0x41D530's margin is 1 m plus the car's own road
+  entry +0x08, its half width (asm 0x41D5EB–0x41D60F; the clone took 1 m);
+  0x415B70 with an empty path moves the lane but keeps the offset (asm
+  0x415CE3–0x415CE7 → 0x415CC7; the clone carried it by the two lanes'
+  offsets at a point that lacks the old lane, which put it on the wrong
+  side), and with points it sets the offset to 0x4123C0(the path's last
+  point, the new lane) plus the old one (0x415CDD–0x415D3E); and the first
+  think plans afresh on the lane its lane check left (observed: the first
+  path every re-placed car shows starts at its offset off lane 4; 0x42C950
+  calls no path builder). The clone's first point now lands on the
+  original's (`split_first_point_holds_the_room`); stops for good at the
+  split 0.28 a race against the original's 0.25 (16 boots), 0.56 before.
+  Still different: the original's cars read lane 4 from their first sample
+  (≤ 0.12 s after the placement), the clone's keep the placement's lane
+  until their first think (up to 0.57 s); what the original's driver steers
+  by before that think is **inferred**.
 * **Think** (verified): the traffic controller's update (slot +0x0C,
   0x429D90) runs for a traffic car (car +0x14 → +4 = 3) only on world
   updates where the update counter 0x7FB724 (++ in 0x57A170) modulo twice
@@ -1985,8 +2247,10 @@ Explore mode's and races' traffic. Verified except where noted.
   towards the record's offset by rate × the point's segment (0x40FC80),
   then held within the point's lane room less the margin (0x40FC80: low
   = room +0x18 (lane 0) / +0x14 + 4·lane (2–5), high = +0x2C / +0x28 +
-  4·lane, 0 for other lanes; margin = 1 m + the walk's +0x10 +
-  0x30·(+0x308), the car's own entry +0x08 (see Road entries), 0; outside the race modes that
+  4·lane, 0 for other lanes; margin = 1 m + the planner's +0x10 +
+  0x30·(+0x308), the car's own entry +0x08 (see Road entries: its half
+  extent across, the car's half width; verified, asm 0x41D5EB–0x41D60F;
+  the clone took 0 until #304), 0; outside the race modes that
   average crossed bounds, low = min(low + margin, 0) and high = max(high
   − margin, 0)). Only 0x41FD50 writes the rooms, from 0x428030, which
   for a traffic car runs only in the placement (0x42C950 has no direct call to 0x42A190 or 0x42A360 in the disassembly; that chain is not traced): the last point's from its slots +0x0C / +0x10 (forward
@@ -1996,7 +2260,11 @@ Explore mode's and races' traffic. Verified except where noted.
   also limits each by the next (decoded as a loop, see Room pass; not
   applied). Points the walk adds later keep the ctor's 0 (0x40AD20), so
   there the offset is held to 0 — the lane's centre. Where 0x415B70
-  changes the lane the offset carries over by the lanes' difference.
+  changes the lane (the point's record lacks it: k = 1..3, the lane above
+  first) the offset becomes 0x4123C0(the path's last point, the new lane)
+  — that point's lateral off the new lane at this walk point — plus the
+  old offset; on the path's first point (count 0) it stays as it is
+  (verified 2026-11-28, asm 0x415CC7–0x415D3E).
   Clone: `TrafficLane::update` (`room`, `LANE_MARGIN`; the steps the
   placement's walk built carry room).
   **Kept front** (2026-11-04): with the driver's +0x1D9 set (observed 1 for every
@@ -2011,7 +2279,12 @@ Explore mode's and races' traffic. Verified except where noted.
   walk point whose place on the lane (0x4122C0 at the point's +0x54,
   lateral 0) has the least 2D distance from the car plus 10 × |the
   record point's z (i16 +0x12 / 8) − the car's z|. So the car's point is
-  its *nearest* walk point, not one it has driven past. Until 2026-11-01
+  its *nearest* walk point, not one it has driven past. The racers' paths
+  (0x42B340 → 0x420D40 → 0x41D530, `RacerRoute::line_path`) start the same way, the offset
+  at the entry's own off the line (0x60BFB0, entry +0x14); the clone's once started at the
+  first point past the car's distance, which put a point beside a car on the Street X grid
+  (observed: the original's rivals plan from the next one) and let their first sweeps meet the
+  grid neighbour early (docs/notes/parity/racer-traffic-217.md). Until 2026-11-01
   the clone moved its walk on only once the car was past the point's
   segment along the point's direction; a car on the MeloMvr that had
   swung off its lane (after a hit or an avoidance) and had the next point
@@ -2736,7 +3009,7 @@ Explore mode's and races' traffic. Verified except where noted.
   0x5F46B0's six modes and nothing in the executable holds the table's
   address or any entry's, so they map onto nothing the code uses.
 * **Room pass** (0x41FD50, verified from the decompile and the asm at 41FD50–41FFD0): ECX is the route object (node count +0x04, node pointers from +0x08). E is the entry stack pointer (the return address); the stack word E+4 is the argument, then the loop counter, then the flag byte. The nearest node is i = 0x4198C0(the point from 0x401890, 0, 0, 0, 0) (its search body is not traced). x (E−0x1C) = 0x419E10(route, 0, i, −1.0): with a negative band argument 0x419E10 skips its search and returns −(u × v), the (x, z) cross of the unit vectors u = P_i − P_mid and v = P_mid − P_last, where P_k is the track point at node k's +0x54 (0x4122C0), mid = i + (count − i)/2 and last = count − 1; it returns 0 when count − i < 2. An empty route exits at 41FD5B before x is set. For i = −1 on a non-empty route, 0x419B20 runs, then 0x43BD50 (int3 then ret; Ghidra marks it no-return), so the x = 0.0 store at 41FDC6 is reached only by falling through 0x43BD50. The byte at E+4 is 1 iff x ≤ −0.12 (0x7854E0), and bl is 1 iff x ≥ +0.12 (0x785368). The loop runs over the node pairs from the last back (A = node k, B = node k−1): S (E−0x28) = 99999.0 (0x784360) × (A +0x54 − B +0x54), and a flagged side takes 3.0 (0x783CA8) × S, into E−0x10 for the byte and into the working value for bl, in its bound. The first clamp (41FECE–41FEEA) tests against 1.0 (0x784250) and 99999.0 (0x784360); the second (41FEF8–41FF16) against −1.0 (0x7842A0) and 99999.0; the rest of the bound arithmetic is not traced.
-* **Road entries** (verified unless noted; the builder is 0x6148F0, entered by the call at 0x428C71 in 0x428720 (its only resolved caller), whose tail 0x614FC1–0x615030 copies and sorts; the query is 0x402ED0; round 4, 2026-10-31, traced in full except where marked): the builder runs on the **planner at controller +0x54** (the think passes ECX = controller + 0x54 to 0x428720 at 0x429E65; [planner] = the car, +0x04 the entry count, +0x08 + 0x30k the entries, +0x308 the car's own index, +0x30C the lane, +0x31C the walk, its count +0x320). The think's end **0x41BF80** sets the count to 0 and the own index to 0xFF (through controller +0x6E4 = the planner), so the entries live only during a think: a memory read sees count 0 and the last think's stale entries. It walks the node list from 0x8A2CA4 to the sentinel (0x502FD0 returns its ECX, 0x8A2CA4; each node: +0x00 next, +0x08 id, +0x0C → position, +0x10 → velocity, +0x18 → forward, +0x1C the car; **observed**: the player, the racers and the traffic, one node each, table 0x89E970[id] = the node) and keeps a node whose car is null, or 0x5EC070 is false and the car's byte +0x550 is set, or the car is its own; at most 15 entries, 16 once its own is taken. A node is kept when its 3D distance from the car (+0x0C against car +0x60) is at most **0x404910**'s reach — max(125 m (0x7E8E60), controller slot +0x60 × the car's speed; the traffic controller's slot +0x60 is 0x408C70 = 4 s, 0x783B80) — or 0x403A40 holds (a stopping test on 0x4038D0, **not ported**), and |0x5D5CE0(node car +0x8FC or 0, car +0x8FC)| ≤ 3 × the reach. Each entry (0x30 bytes): **+0x00, +0x04** the node's velocity turned by 0x5BAE70 through 0x4000 − the angle of the direction of its own walk point (0x419C10's, 0x40ADD0 → 0x43E6D0; 0x614D78..0x614EA7) less the car's velocity (+0x70) turned by the direction of the car's point on its lane (0x419BC0, 0x6149E5..0x614ADF; verified 2026-11-19, the clone once turned both by the walk's first point): +0x00 the part to the right, +0x04 the part along the road (negative while closing; 0x402ED0 reads it as such); **+0x08, +0x0C** the node car's half extents across and along the car's heading: cos²Δ·half y + sin²Δ·half x and sin²Δ·half y + cos²Δ·half x (0x43C370 is Cos16: it adds 0x4000 and jumps to Sin16 0x43C2B0), Δ = the node's forward angle less the car's +0x40C, the halves from 0x5AACE0 on the car's collision shape (type 1, the hull: the bounds of its vertices, 0x5A1A00; type 3, a box: centre +0x30 ± half +0x20, 0x592920; type 4 writes its centre to both and gives 0); **observed** under Wine (stale entries): 0.91 / 2.30 and 0.92 / 2.02 for cars in line, 2.04 / 1.18 for one across; **+0x10** s and **+0x14, +0x18…+0x24** the laterals off lanes 0 and 2–5 from **0x419B20**: the walk point nearest the position (**0x4198C0**: least 2D distance to the point's place on the lane (0x4122C0) + 10 × |point z − z|), s = that point's +0x54 − +0x58 + the position along it (vt+0x2C; +0x58 is **not traced**, the clone takes 0), the lateral its vt+0x34 less the lane's offset (**0x4123C0**, 0x401C40) less the walk point's own offset for that lane (+0x04 / +0x08 + 4·(lane − 2): 0x41A180's Hermite offsets on 0x418DA0's 8 m points; the traffic-mover parity, docs/notes/parity/world-systems-parity.md §8; a point keeps its offsets while it stays in the walk: 0x428030 hands 0x41A180 the walk's count before the extension less one, and 0x41A180 backs up to the second control point before it and smooths only from there on, so the run at the car was smoothed while it lay further ahead — verified 2026-11-19; the clone smoothed the whole walk on every use, from the car's point with the backward tangent vt+0x20, and read its own car up to 2 m off its lane on bends, which let oncoming cars see each other and deadlock in free roam within a minute); +0x28 0x419C10's result; +0x2C the node id. The list is sorted in place (bubble sort, descending) by Δs² + Δlateral² signed by Δs, so entries ahead come first and the car's own index (+0x308: the entry whose node's car is the car) counts them. **0x402ED0** (lane, lateral, look): over the entries below its own index, nearest first, the first with own +0x10 ≤ entry +0x10 and |0x60BFB0(lane) − lateral| ≤ entry +0x08 + 0.5 + own +0x08 whose time is under 99999 or 0 (one in the window with neither is passed over); gap = max(0, entry +0x10 − entry +0x0C − own +0x10 − own +0x0C); time = the lesser of gap / |+0x04| (when +0x04 < −0.01, else 99999) and **0x402CC0**'s; 0 when the gap or 0x402CC0's distance is within the look, or when the car is under 0.1 m/s and either is within 20 m; it hands back the lesser of the two distances. **0x402CC0** (node, car): the node's position in the car's travel frame (**0x591FD0** on **0x591DF0**: the velocity's direction while |v|² > 1, reversed when car +0x3EC < 0, else the heading +0x3CC; x to the right, y ahead): with y ≥ 0 and |x| ≤ cos²Δ·node half y + sin²Δ·node half x + the car's half width, its distance is max(0, y − node half x − the car's half length), else 99999; the car's box is its body's +0xE0 / +0xF0 (0x5EC260; the clone takes its hull's, **inferred**). Over 0.1 m/s, with the relative velocity's part along the car's velocity pointing back and over 0.001 m/s, its time is that distance over it. Clone (round 4): `TrafficLane::entries` (the player, the racers and the placed traffic within the reach — only traffic cars with +0x550 set, `TrafficCar::road_object`, for the racers' entries as for the traffic's (the racers' list in a race once held the whole pool, so a racer swept pooled cars at their last place and velocity and changed lanes into real traffic to avoid them), see docs/notes/parity/race-ai-parity.md "Belt cars in "Avoid Cars"" —, each with its hull's half box, `Other::half_box`; each placed at its nearest walk point), `car_ahead`, `box_ahead`; not ported: 0x403A40, the 15-entry cap and the race-coordinate test (**inferred**: the clone's pools stay under the cap; free roam reads +0x8FC as 0). Until round 4 the clone took the cars ahead along its first point within 1.5 m to either side, centre to centre.
+* **Road entries** (verified unless noted; the builder is 0x6148F0, entered by the call at 0x428C71 in 0x428720 (its only resolved caller), whose tail 0x614FC1–0x615030 copies and sorts; the query is 0x402ED0; round 4, 2026-10-31, traced in full except where marked): the builder runs on the **planner at controller +0x54** (the think passes ECX = controller + 0x54 to 0x428720 at 0x429E65; [planner] = the car, +0x04 the entry count, +0x08 + 0x30k the entries, +0x308 the car's own index, +0x30C the lane, +0x31C the walk, its count +0x320). The think's end **0x41BF80** sets the count to 0 and the own index to 0xFF (through controller +0x6E4 = the planner), so the entries live only during a think: a memory read sees count 0 and the last think's stale entries. It walks the node list from 0x8A2CA4 to the sentinel (0x502FD0 returns its ECX, 0x8A2CA4; each node: +0x00 next, +0x08 id, +0x0C → position, +0x10 → velocity, +0x18 → forward, +0x1C the car; **observed**: the player, the racers and the traffic, one node each, table 0x89E970[id] = the node) and keeps a node whose car is null, or 0x5EC070 is false and the car's byte +0x550 is set, or the car is its own; at most 15 entries, 16 once its own is taken. A node is kept when its 3D distance from the car (+0x0C against car +0x60) is at most **0x404910**'s reach — max(125 m (0x7E8E60), controller slot +0x60 × the car's speed; the traffic controller's slot +0x60 is 0x408C70 = 4 s, 0x783B80) — or 0x403A40 holds (a stopping test on 0x4038D0, **not ported**), and |0x5D5CE0(node car +0x8FC or 0, car +0x8FC)| ≤ 3 × the reach. Each entry (0x30 bytes): **+0x00, +0x04** the node's velocity turned by 0x5BAE70 through 0x4000 − the angle of the direction of its own walk point (0x419C10's, 0x40ADD0 → 0x43E6D0; 0x614D78..0x614EA7) less the car's velocity (+0x70) turned by the direction of the car's point on its lane (0x419BC0, 0x6149E5..0x614ADF; verified 2026-11-19, the clone once turned both by the walk's first point): +0x00 the part to the right, +0x04 the part along the road (negative while closing; 0x402ED0 reads it as such); **+0x08, +0x0C** the node car's half extents across and along the car's heading: cos²Δ·half y + sin²Δ·half x and sin²Δ·half y + cos²Δ·half x (0x43C370 is Cos16: it adds 0x4000 and jumps to Sin16 0x43C2B0), Δ = the node's forward angle less the car's +0x40C, the halves from 0x5AACE0 on the car's collision shape (type 1, the hull: the bounds of its vertices, 0x5A1A00; type 3, a box: centre +0x30 ± half +0x20, 0x592920; type 4 writes its centre to both and gives 0); **observed** under Wine (stale entries): 0.91 / 2.30 and 0.92 / 2.02 for cars in line, 2.04 / 1.18 for one across; **+0x10** s and **+0x14, +0x18…+0x24** the laterals off lanes 0 and 2–5 from **0x419B20**: the walk point nearest the position (**0x4198C0**: least 2D distance to the point's place on the lane (0x4122C0) + 10 × |point z − z|), s = that point's +0x54 − +0x58 + the position along it (vt+0x2C; +0x58 is **not traced**, the clone takes 0), the lateral its vt+0x34 less the lane's offset (**0x4123C0**, 0x401C40) less the walk point's own offset for that lane (+0x04 / +0x08 + 4·(lane − 2): 0x41A180's Hermite offsets on 0x418DA0's 8 m points; the traffic-mover parity, docs/notes/parity/world-systems-parity.md §8; a point keeps its offsets while it stays in the walk: 0x428030 hands 0x41A180 the walk's count before the extension less one, and 0x41A180 backs up to the second control point before it and smooths only from there on, so the run at the car was smoothed while it lay further ahead — verified 2026-11-19; the clone smoothed the whole walk on every use, from the car's point with the backward tangent vt+0x20, and read its own car up to 2 m off its lane on bends, which let oncoming cars see each other and deadlock in free roam within a minute); +0x28 0x419C10's result; +0x2C the node id. The list is sorted in place (bubble sort, descending) by Δs² + Δlateral² signed by Δs, so entries ahead come first and the car's own index (+0x308: the entry whose node's car is the car) counts them. **0x402ED0** (lane, lateral, look): over the entries below its own index, nearest first, the first with own +0x10 ≤ entry +0x10 and |0x60BFB0(lane) − lateral| ≤ entry +0x08 + 0.5 + own +0x08 whose time is under 99999 or 0 (one in the window with neither is passed over); gap = max(0, entry +0x10 − entry +0x0C − own +0x10 − own +0x0C); time = the lesser of gap / |+0x04| (when +0x04 < −0.01, else 99999) and **0x402CC0**'s; 0 when the gap or 0x402CC0's distance is within the look, or when the car is under 0.1 m/s and either is within 20 m; it hands back the lesser of the two distances. **0x402CC0** (node, car): the node's position through **0x591FD0** on the car's travel frame (**0x591DF0** on car +0x40: the velocity's direction while |v|² > 1, reversed when the forward speed car +0x42C < 0, else the heading +0x40C); 0x591FD0 transposes the frame twice, so its outputs are x = r.x·u.y + r.y·u.x and y = r.y·u.y − r.x·u.x (a·sin 2θ + l·cos 2θ and l·sin 2θ − a·cos 2θ for a point a ahead and l left at travel angle θ), not across and ahead, and 0x402CC0 takes them as they come (verified; **observed** under Wine, 2133 of 2133 logged calls, docs/notes/parity/racer-traffic-217.md): with y ≥ 0 and |x| ≤ cos²Δ·node half y + sin²Δ·node half x + the car's half width, its distance is max(0, y − node half x − the car's half length), else 99999; the car's box is its body's +0xE0 / +0xF0 (0x5EC260; the clone takes its hull's, **inferred**). Over 0.1 m/s, with the relative velocity's part along the car's velocity pointing back and over 0.001 m/s, its time is that distance over it. Clone (round 4): `TrafficLane::entries` (the player, the racers and the placed traffic within the reach — only traffic cars with +0x550 set, `TrafficCar::road_object`, for the racers' entries as for the traffic's (the racers' list in a race once held the whole pool, so a racer swept pooled cars at their last place and velocity and changed lanes into real traffic to avoid them), see docs/notes/parity/race-ai-parity.md "Belt cars in "Avoid Cars"" —, each with its hull's half box, `Other::half_box`; each placed at its nearest walk point), `car_ahead`, `box_ahead`; not ported: 0x403A40, the 15-entry cap and the race-coordinate test (**inferred**: the clone's pools stay under the cap; free roam reads +0x8FC as 0). Until round 4 the clone took the cars ahead along its first point within 1.5 m to either side, centre to centre.
 * **Racer +0x8FC** (corrected): the disassembly has 56 accesses to displacement 0x8FC. The only store with a real object base is 0x60CC63 (`mov [ecx+0x8FC],edx`, after the `cmp` at 0x60CC5B). FUN_0060C950 (called from 0x620AF0 at 0x621089; this is the controller, [this] is the car) copies the controller's +0x314, or +0x318 when the car's byte +0x944 is set or DAT_008A1BF4 is non-zero, into the controller's +0x8FC, and sets its stamp +0x900 to −1 on a change. 0x72AEC9 and 0x72E01D are not car fields: each is a float store down a pointer walk with a 0x900-byte row stride (verified), and only shares the displacement, so whether the walk can reach a racer's +0x8FC is **Open**. They look like a decoder's buffer writes (**Inferred**: the streamer 0x72AD58 is called from 0x72802D, 0x7282EF and 0x7285BD, and the butterfly 0x72DFD0 from 0x72E0BA, by REA's complete caller lists; the decoder identity and these routines' bodies were not traced). No store to the car's own +0x8FC is found, so its free-roam source is **open**. Stores with displacement +0x314 / +0x318 (base not traced) are at 0x41C2D9–0x41C351, 0x420629–0x42062F, 0x42B898–0x42B89E, 0x42D408–0x42D40E and 0x42DA08.
 * **Lane request** (0x40F4A0, traced; **not ported**: the flag and the record below are not traced, so no port is made): its fourth argument picks lanes 2–5 (zero) or 6–9 (else); it scans those whose record byte +0x82 + i is set, skipping any inside the fifth–sixth arguments' range (each +4 unless 0xFF; none skipped when either is 0xFF), and returns the one whose lateral offset (0x401C40) is nearest the point's reference, −4 when that argument is 1, −1 when none or when the car argument is null. For the 6–9 flag the side is the cross of (point − record) with the vector from 0x401AA0 (decompiled), not with the record's shorts +0x18 and +0x1A as on the 2–5 side. Its caller 0x424CB0 (the call at 0x424F48; the asm 424E7F–424F5A confirms the call and its conditions; the decompile was not re-checked) asks only when a car is found (0x402ED0 returns a nonzero time) and the car's +0x430 is under 0.5 (its standing branch), and passes ebx (the car), ebx +0x60, the result of 0x401ED0 on [esp+0x2C] (the 0x38-byte record at 0x88A334[u16 +0x5C] + 0x8C + 0x38·(u16 +0x5E), 0 when either index is 0xFFFF (formula not re-checked); the car's current step is **Inferred** for it; 0x401ED0 also gets the same flag and 0xFF, 0xFF (asm 424F32–424F3D), and its use of the flag is **not traced**), 1 when the byte at +0x10 of the car's +0x2C object ([esp+0x24]) is 0 (else 0), 0xFF and 0xFF. The byte is **not traced**, so the flag is **Inferred** and nothing is ported from it. A result other than −1 goes to 0x405410 on [esp+0x10] (&param_1[0xc3], the controller's +0x30C lane record; the setter's fields are verified from its asm, 405410–405450: [ecx] = lane, [ecx+4] = 0, [ecx+8] = the float at 0x7837D8 (0.151, loaded by fld, so the value is stored, not the address); its [ecx+0xC] is always written from the global 0x865188, since |0.151 − 999.0| > 0.001 (0x7E8E68, 0x78435C), and the global's value is **not traced**, not ported).
 * **Car field** (clone fix, 2026-10-28): the game keeps a collision pair
@@ -3075,7 +3348,17 @@ draws nothing there).
     around it (`Presets::nearest`); every part comes off (+0x330 = state
     +0x50), the preset's bits go on, 0x5B4DD0 sets the car up (mode 3, 2
     or 10 by the online / race flags, else 0). With score ≥ 0, once more
-    at rating + 150 × (score − 0x5B54A0 of the fitted car).
+    at rating + 150 × (score − 0x5B54A0 of the fitted car). 0x5B4DD0 ends
+    with the race's tune on the tuning block (mode 3 0x5A7760, 10 / 5
+    0x5A77D0, 2 0x5A7840), and 0x5B54A0 reads that block (+0x30 on), so
+    in a drift, Street X or drag race the fitted car is scored on its
+    tuned mass, grip, downforce, balance and drive split (**verified**,
+    decompile of 0x5B6AE0 / 0x5B4DD0 / 0x5B54A0). The human's score is
+    the same tuned reading: under Wine the player's racer info +0x50 holds
+    the Street X tune's values (front grip 1.45 → 1.566, +0x270 2.22 →
+    2.042 on the stock PEUGOT) and the original's Street X COROLLA rival
+    took the 175.9 preset that only both tuned scores give (untuned 189.2,
+    the AI's alone tuned 151.0; **observed**, `fitted_score`).
   * 0x5B7580(human, nitrous, offline; ECX the AI's performance object):
     0x5B6AE0(human +8, 0, offline ? human's 0x5B54A0 : −1), then with
     `nitrous` 0x5A64B0(ftol(human +0x2E8 + 0.5), 2) — the human's nitrous

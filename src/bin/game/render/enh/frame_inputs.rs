@@ -5,16 +5,16 @@ use crate::*;
 /// `occluders`: the cars ([`car_occluders`]), whose underglow the
 /// occlusion gives way to.
 pub(crate) fn ssao_frame(
-    camera: &nfsu2::render::camera::Camera,
+    camera: &ob_render::render::camera::Camera,
     aspect: f32,
     depth: &wgpu::TextureView,
     samples: u32,
-    fog: Option<nfsu2::fog::Fog>,
-    occluders: &[nfsu2::render::lamps::Occluder],
-    opts: &nfsu2::render::RenderOptions,
-) -> Option<nfsu2::render::ssao::Frame> {
+    fog: Option<ob_assets::fog::Fog>,
+    occluders: &[ob_render::render::lamps::Occluder],
+    opts: &ob_render::render::RenderOptions,
+) -> Option<ob_render::render::ssao::Frame> {
     let strength = opts.ssao;
-    (strength > 0.0).then(|| nfsu2::render::ssao::Frame {
+    (strength > 0.0).then(|| ob_render::render::ssao::Frame {
         depth: depth.clone(),
         samples,
         near: camera.near,
@@ -23,7 +23,7 @@ pub(crate) fn ssao_frame(
         scale: camera.projection_scale(aspect),
         fog: fog.map(|f| f.value),
         strength,
-        glows: nfsu2::render::ssao::glow_boxes(camera.view(), occluders),
+        glows: ob_render::render::ssao::glow_boxes(camera.view(), occluders),
     })
 }
 
@@ -31,19 +31,19 @@ pub(crate) fn ssao_frame(
 /// scene drawn from `camera` into `depth`, with the road's mask the world
 /// drew (none with the row off or no mask, native).
 pub(crate) fn ssr_frame(
-    camera: &nfsu2::render::camera::Camera,
+    camera: &ob_render::render::camera::Camera,
     aspect: f32,
     depth: &wgpu::TextureView,
     samples: u32,
-    mask: Option<nfsu2::render::ssr::Mask>,
-    opts: &nfsu2::render::RenderOptions,
-) -> Option<nfsu2::render::ssr::Frame> {
+    mask: Option<ob_render::render::ssr::Mask>,
+    opts: &ob_render::render::RenderOptions,
+) -> Option<ob_render::render::ssr::Frame> {
     let level = opts.ssr;
     let mask = mask.filter(|_| level != 0)?;
     let forward = camera.forward().normalize();
     let right = forward.cross(camera.up).normalize();
     let up = right.cross(forward);
-    Some(nfsu2::render::ssr::Frame {
+    Some(ob_render::render::ssr::Frame {
         mask,
         depth: depth.clone(),
         samples,
@@ -61,24 +61,24 @@ pub(crate) fn ssr_frame(
 /// the world draws ([`prepare_modern_rt`]) and reused here (one build a
 /// frame).
 pub(crate) fn attach_rt(
-    ssr: &mut Option<nfsu2::render::ssr::Frame>,
+    ssr: &mut Option<ob_render::render::ssr::Frame>,
     gpu: &Gpu,
     world: &World,
     region: &str,
     player: (&Car, glam::Mat4),
     eye: Vec3,
     others: &[(&Car, glam::Mat4)],
-    opts: &nfsu2::render::RenderOptions,
+    opts: &ob_render::render::RenderOptions,
 ) {
     if let Some(f) = ssr.as_mut().filter(|_| opts.rt_reflections()) {
-        if nfsu2::render::modern_light_bold::wants_rt(opts) {
-            f.rt = nfsu2::render::modern_light_bold::frame_rt();
+        if ob_render::render::modern_light_bold::wants_rt(opts) {
+            f.rt = ob_render::render::modern_light_bold::frame_rt();
             return;
         }
         let mut cars = Vec::with_capacity(others.len() + 1);
         cars.push(player);
         cars.extend_from_slice(others);
-        f.rt = nfsu2::render::rt::frame(gpu, world, region, &cars, eye);
+        f.rt = ob_render::render::rt::frame(gpu, world, region, &cars, eye);
     }
 }
 
@@ -91,15 +91,15 @@ pub(crate) fn prepare_modern_rt(
     player: (&Car, glam::Mat4),
     eye: Vec3,
     others: &[(&Car, glam::Mat4)],
-    opts: &nfsu2::render::RenderOptions,
+    opts: &ob_render::render::RenderOptions,
 ) {
-    if !nfsu2::render::modern_light_bold::wants_rt(opts) {
+    if !ob_render::render::modern_light_bold::wants_rt(opts) {
         return;
     }
     let mut cars = Vec::with_capacity(others.len() + 1);
     cars.push(player);
     cars.extend_from_slice(others);
-    nfsu2::render::modern_light_bold::set_frame_rt(nfsu2::render::rt::frame(gpu, world, region, &cars, eye));
+    ob_render::render::modern_light_bold::set_frame_rt(ob_render::render::rt::frame(gpu, world, region, &cars, eye));
 }
 
 /// The cars but the player's a ray may hit (as [`car_occluders`]
@@ -112,9 +112,9 @@ pub(crate) fn rt_cars<'a>(
     race: Option<&'a Race>,
     encounters: Option<&'a Encounters>,
     traffic: Option<&'a Traffic>,
-    opts: &nfsu2::render::RenderOptions,
+    opts: &ob_render::render::RenderOptions,
 ) -> Vec<(&'a Car, glam::Mat4)> {
-    if !opts.rt_reflections() && !nfsu2::render::modern_light_bold::wants_rt(opts) {
+    if !opts.rt_reflections() && !ob_render::render::modern_light_bold::wants_rt(opts) {
         return Vec::new();
     }
     let mut out = Vec::new();
@@ -148,19 +148,19 @@ pub(crate) fn volumetric_frame(
     aspect: f32,
     depth: &wgpu::TextureView,
     samples: u32,
-    fog: Option<nfsu2::fog::Fog>,
+    fog: Option<ob_assets::fog::Fog>,
     pools: &[HeadlightPool],
     headlight: bool,
     rain: f32,
-    opts: &nfsu2::render::RenderOptions,
-) -> Option<nfsu2::render::volumetric::Frame> {
-    use nfsu2::render::atmosphere as a;
+    opts: &ob_render::render::RenderOptions,
+) -> Option<ob_render::render::volumetric::Frame> {
+    use ob_render::render::atmosphere as a;
     let tier = a::tier(opts.volumetric_fog)?;
     let camera = camera.unjittered();
     let layers = r.lamp_shadow_layers();
     let lights = a::pick_lights(
         r.lamp_list(),
-        &nfsu2::render::modern_light_bold::loaded_emitters(),
+        &ob_render::render::modern_light_bold::loaded_emitters(),
         layers.as_ref(),
         camera.position,
         camera.forward(),
@@ -170,8 +170,8 @@ pub(crate) fn volumetric_frame(
     // march does not run). Off: the player's headlight.
     let nx6 = opts.car_lights_next_gen;
     let spots: Vec<a::Spot> = if nx6 {
-        let (cones, _) = nfsu2::render::car_lights::air_lights(
-            &nfsu2::render::car_lights::cars(opts.car_lights_next_gen),
+        let (cones, _) = ob_render::render::car_lights::air_lights(
+            &ob_render::render::car_lights::cars(opts.car_lights_next_gen),
             camera.position,
             camera.forward(),
         );
@@ -180,7 +180,7 @@ pub(crate) fn volumetric_frame(
         pools
             .first()
             .and_then(|p| {
-                a::headlight_spot(&nfsu2::render::headlight_uniform(Some(p)), layers.as_ref().and_then(|l| l.headlight))
+                a::headlight_spot(&ob_render::render::headlight_uniform(Some(p)), layers.as_ref().and_then(|l| l.headlight))
             })
             .into_iter()
             .take(tier.spots)
@@ -188,7 +188,7 @@ pub(crate) fn volumetric_frame(
     } else {
         Vec::new()
     };
-    Some(nfsu2::render::volumetric::Frame {
+    Some(ob_render::render::volumetric::Frame {
         depth: depth.clone(),
         samples,
         camera,
@@ -218,12 +218,12 @@ pub(crate) fn car_air_frame(
     aspect: f32,
     depth: &wgpu::TextureView,
     samples: u32,
-    fog: Option<nfsu2::fog::Fog>,
+    fog: Option<ob_assets::fog::Fog>,
     rain: f32,
     time: f32,
-    opts: &nfsu2::render::RenderOptions,
-) -> Option<nfsu2::render::car_lights::Frame> {
-    use nfsu2::render::car_lights as cl;
+    opts: &ob_render::render::RenderOptions,
+) -> Option<ob_render::render::car_lights::Frame> {
+    use ob_render::render::car_lights as cl;
     if !opts.car_lights_next_gen {
         return None;
     }
@@ -262,7 +262,7 @@ pub(crate) fn publish_car_lights(
     encounters: Option<&Encounters>,
     traffic: Option<&Traffic>,
     seconds: f32,
-    opts: &nfsu2::render::RenderOptions,
+    opts: &ob_render::render::RenderOptions,
 ) {
     if !opts.car_lights_next_gen {
         return;
@@ -270,11 +270,11 @@ pub(crate) fn publish_car_lights(
     let one = |car: &Car, state: &CarState, holds: bool| {
         let neon = (car.neon.lit
             && car
-                .texture_for(nfsu2::formats::hash::bin_hash_from(nfsu2::formats::hash::bin_hash(&car.name), "_NEON"))
+                .texture_for(ob_formats::formats::hash::bin_hash_from(ob_formats::formats::hash::bin_hash(&car.name), "_NEON"))
                 .is_some())
-        .then(|| nfsu2::shadow::neon_rgb(&car.neon, seconds))
+        .then(|| ob_assets::shadow::neon_rgb(&car.neon, seconds))
         .flatten();
-        nfsu2::render::car_lights::car(
+        ob_render::render::car_lights::car(
             state.transform(),
             &car.light_flares,
             car.headlight_pool_color,
@@ -294,20 +294,20 @@ pub(crate) fn publish_car_lights(
             .into_iter()
             .flat_map(|t| t.cars.iter().filter(|c| crate::render::frame::traffic_drawn(c)).map(|c| one(&c.car, poses.car(&c.id, &c.state), false))),
     );
-    nfsu2::render::car_lights::publish(out, opts.car_lights_next_gen);
+    ob_render::render::car_lights::publish(out, opts.car_lights_next_gen);
 }
 
 /// The Next-Gen atmosphere's frame values from the drive (the clock,
 /// the volumetric smoke's medium), after the frame's particles. `clock`:
 /// the world clock as drawn (`render::clocks`).
-pub(crate) fn atmosphere_drive(v: &mut Option<nfsu2::render::volumetric::Frame>, d: &Drive, clock: f32) {
+pub(crate) fn atmosphere_drive(v: &mut Option<ob_render::render::volumetric::Frame>, d: &Drive, clock: f32) {
     if let Some(next) = v.as_mut().map(|f| &mut f.next) {
         next.time = clock;
         next.smoke = d
             .effects
             .cinematic
             .medium()
-            .map(|(density, origin, voxel, dims)| nfsu2::render::atmosphere::Smoke { density, origin, voxel, dims });
+            .map(|(density, origin, voxel, dims)| ob_render::render::atmosphere::Smoke { density, origin, voxel, dims });
     }
 }
 
@@ -319,19 +319,19 @@ pub(crate) fn atmosphere_drive(v: &mut Option<nfsu2::render::volumetric::Frame>,
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn water_prepare(
     gpu: &Gpu,
-    water: &mut nfsu2::render::water::Water,
+    water: &mut ob_render::render::water::Water,
     world: &World,
     r: &mut WorldRenderer,
     camera: &Camera,
     aspect: f32,
     sections: Option<&[u32]>,
-    fog: Option<nfsu2::fog::Fog>,
+    fog: Option<ob_assets::fog::Fog>,
     env: bool,
     race_reversed: bool,
     clock: f32,
     lag: f32,
     rain: f32,
-    opts: &nfsu2::render::RenderOptions,
+    opts: &ob_render::render::RenderOptions,
 ) {
     let on = opts.animated_water;
     r.set_hide_water(on);
@@ -339,7 +339,7 @@ pub(crate) fn water_prepare(
         return;
     }
     let eye = camera.position;
-    let mut near: Vec<(f32, &nfsu2::render::lamps::Lamp)> = r
+    let mut near: Vec<(f32, &ob_render::render::lamps::Lamp)> = r
         .lamp_list()
         .iter()
         .map(|l| (l.light.position.distance(eye), l))
@@ -350,12 +350,12 @@ pub(crate) fn water_prepare(
         .into_iter()
         .take(8)
         .map(|(_, l)| {
-            let g = nfsu2::render::lamps::gpu_lamp(&l.light, -1);
+            let g = ob_render::render::lamps::gpu_lamp(&l.light, -1);
             (Vec3::from_slice(&g.position[..3]), g.position[3], Vec3::from_slice(&g.colour[..3]), g.colour[3])
         })
         .collect();
     let r = &*r;
-    let view = nfsu2::render::water::View {
+    let view = ob_render::render::water::View {
         camera: *camera,
         aspect,
         reversed_z: opts.reversed_z,
@@ -368,7 +368,7 @@ pub(crate) fn water_prepare(
         rain,
         lamps,
         env: env.then(|| (r.environment(), opts.enhanced_reflections)),
-        min_size: nfsu2::render::main_min_size(opts),
+        min_size: ob_render::render::main_min_size(opts),
         tier: opts.water_tier,
         modern: opts.modern_lighting > 0,
     };
@@ -378,7 +378,7 @@ pub(crate) fn water_prepare(
 /// The cars as boxes for Contact Shadows and Lamp Shadows (clone
 /// deviations, docs/notes/graphics/lamps-shadows.md), the player's first (the headlight's
 /// own car); empty when both are off.
-/// `seconds`: the neon's clock ([`nfsu2::shadow::neon_color`]).
+/// `seconds`: the neon's clock ([`ob_assets::shadow::neon_color`]).
 /// `player_hidden`: the view leaves the player's car out, so its underglow
 /// lights nothing either.
 pub(crate) fn car_occluders(
@@ -390,13 +390,13 @@ pub(crate) fn car_occluders(
     encounters: Option<&Encounters>,
     traffic: Option<&Traffic>,
     seconds: f32,
-    opts: &nfsu2::render::RenderOptions,
+    opts: &ob_render::render::RenderOptions,
     player_hidden: bool,
-) -> Vec<nfsu2::render::lamps::Occluder> {
+) -> Vec<ob_render::render::lamps::Occluder> {
     let contact = opts.contact_shadows;
     // The underglow's light: for the contact shadow and SSAO.
     let glows = contact || opts.ssao > 0.0;
-    if !glows && opts.lamp_shadows == 0 && !nfsu2::render::modern_light::enabled(opts) {
+    if !glows && opts.lamp_shadows == 0 && !ob_render::render::modern_light::enabled(opts) {
         return Vec::new();
     }
     // How much of the footprint the car's underglow lights (its
@@ -404,14 +404,14 @@ pub(crate) fn car_occluders(
     let glow = |car: &Car| {
         if !car.neon.lit
             || car
-                .texture_for(nfsu2::formats::hash::bin_hash_from(nfsu2::formats::hash::bin_hash(&car.name), "_NEON"))
+                .texture_for(ob_formats::formats::hash::bin_hash_from(ob_formats::formats::hash::bin_hash(&car.name), "_NEON"))
                 .is_none()
         {
             return 0.0;
         }
-        nfsu2::shadow::neon_color(&car.neon, seconds, 1.0).map_or(0.0, nfsu2::shadow::neon_light)
+        ob_assets::shadow::neon_color(&car.neon, seconds, 1.0).map_or(0.0, ob_assets::shadow::neon_light)
     };
-    let occ = |car: &Car, state: &CarState| nfsu2::render::lamps::Occluder {
+    let occ = |car: &Car, state: &CarState| ob_render::render::lamps::Occluder {
         transform: state.transform(),
         min: car.shadow_box.0,
         max: car.shadow_box.1,

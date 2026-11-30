@@ -1,35 +1,29 @@
 //! Overbright's simulation layer (ARCHITECTURE.md "Layers"): what advances the world each tick: the driving
 //! physics, the AI and traffic, contacts and smackable props, the weather, the opponents' grids, the camera and
 //! shop scenes, the effect controller and the audio cues' data the simulation posts. On ob-core, ob-formats,
-//! ob-map, ob-settings and ob-assets; the library (`nfsu2`) re-exports every module at its old path.
+//! ob-map, ob-settings and ob-assets.
 
-// The lower layers' modules at the paths these files name (`crate::…`).
-pub(crate) use ob_core::{draw, frame_clock, fxhash, game_fs, game_rng, platform, region};
-pub(crate) use ob_core::env_value_os;
-// What the test kit (`ob_testkit::bind!`) names at the crate root.
-#[cfg(test)]
-pub(crate) use ob_core::{cache, failed_load, fingerprint, prof, race_mode};
-#[cfg(test)]
-pub(crate) use ob_core::{game_root, persist};
-pub(crate) use ob_formats::{exe_tables, formats};
-pub(crate) use ob_settings::extras;
-pub(crate) use ob_assets::{car, glow, ground, handling, narrow, nitrous, particles, performance, race, shadow, world};
-pub(crate) use ob_assets::frontend;
+/// The world (`ob_assets::world`); the prop collision's tests that run the simulation are here.
+pub(crate) mod world {
+    #[cfg(test)]
+    mod prop_collision {
+        mod tests;
+    }
+}
 
 /// This crate's build id (build_support/build_id.rs): the caches its code makes are named and checked by it.
 pub const BUILD_ID: ob_core::cache::BuildId = ob_core::cache::BuildId::from_hex(env!("OB_BUILD_ID"));
 
-// The test kit (crates/ob-testkit, docs/developing/testing.md) for this crate's unit tests, bound to this crate
-// under the name the kit expects.
-#[cfg(test)]
-extern crate self as nfsu2;
+// The test kit (crates/ob-testkit, docs/developing/testing.md) for this crate's unit tests, bound to this crate.
 #[cfg(test)]
 mod testkit {
     ob_testkit::bind!();
 }
 
 pub(crate) mod qol {
-    pub use ob_assets::qol::*;
+    #[cfg(test)]
+    use ob_settings::qol::Enhancements;
+
     /// Test isolation for this crate's unit tests (the settings store is process-wide and libtest runs the tests
     /// side by side; the library's own `qol::test_globals` also resets the renderer's photo mode): one test that
     /// puts values in force or asserts the defaults at a time, the native defaults back when it ends (also on a

@@ -8,7 +8,7 @@
 //! the call relocations, the pointer relocations and the event table.
 
 pub use crate::audio::codec::eaxa::decode_eaxa;
-use crate::formats::bundle::{read_u16, read_u32};
+use ob_formats::formats::bundle::{read_u16, read_u32};
 
 /// One sample of a bank (a "PT" header, 0x727A46).
 #[derive(Clone, Debug)]

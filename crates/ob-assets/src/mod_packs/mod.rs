@@ -18,8 +18,10 @@ mod inside;
 mod layers;
 mod pack_export;
 mod report;
+pub mod strings;
 pub mod sidecar;
 mod stack;
+pub mod ui_art;
 
 pub use inside::{Inside, inside};
 pub use stack::{Layer, LayerKind, hud_layer, texture_layers, texture_stack_dirs};
@@ -36,8 +38,8 @@ use std::sync::RwLock;
 use ob_asset_format::layering::{self, Clash, KindRules};
 use ob_asset_format::modpack::{self, BaseId};
 
-use crate::tools::map::MapMod;
-use crate::tools::map::store;
+use ob_map::tools::map::format::MapMod;
+use ob_map::tools::map::store;
 
 static BASE: RwLock<Option<BaseId>> = RwLock::new(None);
 /// The mounted packs and where each is read from, weakest first.
@@ -63,14 +65,38 @@ pub(crate) static TEST_SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
 /// Tests that set or read the process-wide stack (the mounted base and packs, the cache folder, the map mods'
 /// folders read through `mount_all`) take turns: hold this for the whole test.
 #[cfg(any(test, feature = "dev-harness"))]
-pub fn test_lock() -> std::sync::MutexGuard<'static, ()> {
+pub fn test_lock() -> TestLock {
     static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    LOCK.lock().unwrap_or_else(|e| e.into_inner())
+    let g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    // A test that ran before may have left packs recorded as mounted (`mount` returns early, and keeps them, when
+    // no `order.txt` is there): each test starts with none.
+    ACTIVE.write().unwrap_or_else(|e| e.into_inner()).clear();
+    #[cfg(test)]
+    HELD.with(|h| h.set(true));
+    TestLock { _g: g }
+}
+
+/// The guard of [`test_lock`].
+#[cfg(any(test, feature = "dev-harness"))]
+pub struct TestLock {
+    _g: std::sync::MutexGuard<'static, ()>,
+}
+
+#[cfg(test)]
+thread_local! {
+    static HELD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(test)]
+impl Drop for TestLock {
+    fn drop(&mut self) {
+        HELD.with(|h| h.set(false));
+    }
 }
 
 /// `<app>/mods`.
 pub fn mods_dir() -> PathBuf {
-    modpack::mods_dir(&crate::platform::dirs::app())
+    modpack::mods_dir(&ob_core::platform::dirs::app())
 }
 
 /// This Overbright's version.
@@ -110,7 +136,7 @@ pub fn base_of(spec: &str, base_dir: &Path) -> Option<BaseId> {
 /// The base set a start would mount: the one the game mounted, else the active one on disk (the launcher and the
 /// command-line tools use this one).
 pub fn base_in_use() -> Option<BaseId> {
-    mounted_base().or_else(|| base_of("active", &crate::platform::dirs::app().join("base")))
+    mounted_base().or_else(|| base_of("active", &ob_core::platform::dirs::app().join("base")))
 }
 
 /// What the game mounts from the packs.
@@ -125,6 +151,11 @@ pub struct Mounted {
 /// The folder a mounted pack's files are read from (`map.obmap`, `textures/`).
 pub fn root_of(id: &str) -> Option<PathBuf> {
     ROOTS.read().unwrap_or_else(|e| e.into_inner()).iter().find(|r| r.0 == id).map(|r| r.1.clone())
+}
+
+/// The mounted packs' ids and folders, weakest first.
+pub fn roots() -> Vec<(String, PathBuf)> {
+    ROOTS.read().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
 /// The texture folders of the mounted packs (the world's, or the cars' with `car`), the strongest pack first. None
@@ -177,11 +208,32 @@ fn load(base: Option<&BaseId>, taken: &[String], extra: Option<&str>) -> (modpac
     (plan, out, roots)
 }
 
+/// Makes sure the packs switched on are mounted before something reads their files (the front end's fonts load
+/// before the first map mod is asked for). Nothing switched on: nothing is read.
+pub fn ensure_mounted() {
+    if tried().is_some() || mods_dir().join(modpack::ORDER_FILE).is_file() {
+        crate::tools::map::active();
+    }
+}
+
 /// Mounts the packs switched on in `order.txt`. `taken`: the names the plain map mods already use (a pack with such an
 /// id is not mounted; the log says so).
 pub fn mount(taken: &[String]) -> Mounted {
+    #[cfg(test)]
+    assert!(
+        HELD.with(std::cell::Cell::get),
+        "a test that reaches mod_packs::mount holds mod_packs::test_lock() for its whole run (the mounted packs are process-wide)"
+    );
     let extra = tried();
     if extra.is_none() && !mods_dir().join(modpack::ORDER_FILE).is_file() {
+        // Nothing is on: what an earlier mount left in force (packs, folders, HUD layout, engine tables) is not any
+        // more (the engine tables' mount is a no-op unless an earlier one installed other tables).
+        crate::hud_layout::mount(&[]);
+        ui_art::mount(&[]);
+        strings::mount(&[]);
+        crate::engine_tables::mount(&[]);
+        ROOTS.write().unwrap_or_else(|e| e.into_inner()).clear();
+        ACTIVE.write().unwrap_or_else(|e| e.into_inner()).clear();
         return Mounted::default();
     }
     let base = mounted_base();
@@ -215,6 +267,10 @@ pub fn mount(taken: &[String]) -> Mounted {
             log::warn!("mod packs clash: {} more not listed", clashes.len() - 20);
         }
     }
+    crate::hud_layout::mount(&roots);
+    ui_art::mount(&roots);
+    strings::mount(&roots);
+    crate::engine_tables::mount(&roots);
     *ROOTS.write().unwrap_or_else(|e| e.into_inner()) = roots;
     *ACTIVE.write().unwrap_or_else(|e| e.into_inner()) = out.packs.clone();
     out
@@ -277,7 +333,7 @@ pub fn materialize(p: &modpack::Installed) -> Result<PathBuf, String> {
     };
     let b = Bundle::open(file, bundle::Kind::PackFile).map_err(|e| e.to_string())?;
     let key = b.digest().to_string().replace(':', "-");
-    let cache = crate::cache::dir().unwrap_or_else(|| std::env::temp_dir().join("overbright-cache"));
+    let cache = ob_core::cache::dir().unwrap_or_else(|| std::env::temp_dir().join("overbright-cache"));
     let root = cache.join("mod-packs").join(format!("{}-{}", p.id, &key[..key.len().min(24)]));
     if root.join(".complete").is_file() {
         return Ok(root);
@@ -286,14 +342,14 @@ pub fn materialize(p: &modpack::Installed) -> Result<PathBuf, String> {
     let tmp = cache.join("mod-packs").join(format!(".tmp-{}-{}", p.id, ob_core::unique_tag()));
     let _ = std::fs::remove_dir_all(&tmp);
     let wanted = |path: &str| {
-        path == store::FILE || ["textures/", "world/", "races/", "cars/", "global/"].iter().any(|d| path.starts_with(d))
+        path == store::FILE || ["textures/", "world/", "races/", "cars/", "global/", "frontend/", "text/"].iter().any(|d| path.starts_with(d))
     };
     let mut total = 0u64;
     let r = (|| -> Result<(), String> {
         for e in b.entries().iter().filter(|e| wanted(&e.path)) {
             total += e.size;
-            if total > crate::tools::map::share::MAX_BYTES
-                || (e.path == store::FILE && e.size > crate::tools::map::format::MAX_FILE_BYTES)
+            if total > ob_map::tools::map::share::MAX_BYTES
+                || (e.path == store::FILE && e.size > ob_map::tools::map::format::MAX_FILE_BYTES)
             {
                 return Err("too large for a mod".into());
             }

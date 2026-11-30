@@ -20,6 +20,6 @@ impl Game {
     /// docs/notes/graphics/visual-rating.md).
     pub(crate) fn visual_rating_car(&self, car: &str, ride: &std::collections::BTreeMap<u8, u32>) -> f32 {
         let stock_paint = self.game_data.car_types.iter().find(|t| t.name == car).map_or(0, |t| t.stock_paint);
-        nfsu2::car::ride_visual_rating(&self.game_data.parts, &self.game_data.career.costs, car, stock_paint, ride)
+        ob_assets::car::ride_visual_rating(&self.game_data.parts, &self.game_data.career.costs, car, stock_paint, ride)
     }
 }

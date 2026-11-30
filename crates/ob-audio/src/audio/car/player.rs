@@ -410,15 +410,15 @@ impl PlayerSfx {
             }
             if self.sputter_event.is_none_or(|id| !ev.alive(id)) {
                 let mut first = [0; 11];
-                first[0] = sh.id.clamp(0, 60);
+                first[0] = sh.id.clamp(0, super::tuner::id_max());
                 first[1] = 1;
                 self.sputter_event = ev.module("CAR_Sputter").and_then(|m| ev.play(m, &first));
             }
             let blk = &mut self.sputter_block;
-            blk[0] = sh.id.clamp(0, 60);
+            blk[0] = sh.id.clamp(0, super::tuner::id_max());
             blk[1] = 1;
             blk[2] = (sh.ctx_rpm as i32).clamp(0, 10000);
-            blk[3] = ((car.mix.level(4, 0) * SWTN[sh.entry.min(42)].2) >> 15).clamp(0, 0x8013);
+            blk[3] = ((car.mix.level(4, 0) * super::tables::swtn_volume(sh.entry, 8)) >> 15).clamp(0, 0x8013);
             blk[4] = car.mix.az(4, 0);
             blk[5] = 0;
             blk[6] = 0;

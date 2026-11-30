@@ -14,7 +14,7 @@
 
 pub mod edit;
 // The map data without a world (crates/ob-map), at its old paths.
-pub use ob_map::tools::map::{draw, format, link, ops, race, share, sim, store};
+use ob_map::tools::map::{format, ops, store};
 
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
@@ -42,6 +42,12 @@ pub struct Applied {
     pub added: HashMap<usize, (String, String)>,
     /// The first added placement (all after it are added).
     pub first_added: Option<usize>,
+    /// What the knock-over props of the placements an edit moved, hid or
+    /// added are made from: an original's props as loaded, an added one's
+    /// the prop it copies. A move places these (so the result does not
+    /// depend on the moves before it), and an add that takes after a
+    /// deleted original is still a knock-over prop (`World::add_placement`).
+    pub prop_roots: HashMap<usize, Vec<crate::world::Prop>>,
     pub moved: usize,
     pub deleted: usize,
     /// Edits naming a placement or solid the world does not have.
@@ -55,6 +61,8 @@ pub struct Applied {
     /// A live re-apply changed the world after its loaded state was taken
     /// ([`crate::world::World::reset_to_loaded`] takes it again first).
     pub loaded_stale: bool,
+    /// The texture swaps and tints made (`World::apply_looks`).
+    pub looks: crate::world::LooksApplied,
 }
 
 impl Applied {
@@ -247,6 +255,13 @@ mod only_tests {
 
     #[test]
     fn one_chosen_mod_replaces_the_enabled_list() {
+        // `read_mods` mounts the packs switched on (process-wide): take turns with the tests that set them, and
+        // read a folder of this test's own, never the shared data home.
+        let _stack = crate::mod_packs::test_lock();
+        let home = std::env::temp_dir().join(format!("ob-map-only-home-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(&home).unwrap();
+        ob_core::platform::dirs::set_thread_data_home(home.clone());
         let dir = std::env::temp_dir().join(format!("ob-map-only-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let m = |name: &str| MapMod { name: name.into(), ..Default::default() };
@@ -269,5 +284,6 @@ mod only_tests {
         assert!(read_mods(&dir, Some(gone)).is_empty());
         assert_eq!(std::fs::read_to_string(dir.join(store::ENABLED)).unwrap(), before, "the list is never written");
         let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&home);
     }
 }

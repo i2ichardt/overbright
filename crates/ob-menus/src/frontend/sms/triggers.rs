@@ -1,5 +1,5 @@
-use crate::formats::bundle::{read_u16, read_u32};
-use crate::formats::hash::bin_hash;
+use ob_formats::formats::bundle::{read_u16, read_u32};
+use ob_formats::formats::hash::bin_hash;
 
 /// A world challenge (career chunk 0x34A1B, 0x18 bytes, 28 records;
 /// 0x838424 / count 0x838420), whose message is also the magazine /
@@ -74,7 +74,7 @@ pub fn trigger_labels(t: &MagTrigger, cover: Option<u32>, c: &mut TriggerCounter
         let labels = (
             bin_hash(&format!("SMS_MAG_GENERIC_BODY_{n}")),
             bin_hash(&format!("SMS_MAG_GENERIC_SUBJ_{n}")),
-            crate::formats::hash::bin_hash_from(cover, "_TITLE"),
+            ob_formats::formats::hash::bin_hash_from(cover, "_TITLE"),
         );
         c.magazine += 1;
         return labels;

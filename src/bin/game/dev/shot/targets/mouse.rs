@@ -22,13 +22,13 @@ pub(super) const TARGETS: &[Target] = &[
 pub(super) fn mouse_main(game: &mut Game, _cx: &ShotCtx) -> Result<Mode> {
     game.mode = game.icon_menu(MenuKind::Main);
     let record = |game: &mut Game| {
-        nfsu2::frontend::mouse::begin_frame(true);
+        ob_menus::frontend::mouse::begin_frame(true);
         let _ = game.menu_quads(game.now() + 2000.0);
-        nfsu2::frontend::mouse::begin_frame(true);
+        ob_menus::frontend::mouse::begin_frame(true);
     };
     record(game);
     let frame = game.ui_frame().context("a frame")?;
-    let at = |r: nfsu2::frontend::mouse::Rect| {
+    let at = |r: ob_render::render::native::ui::geom_dump::Rect| {
         let c = (r.lo + r.hi) * 0.5;
         Vec2::new(
             frame.origin.0 + c.x * frame.scale.0 + r.place.x as f32 * frame.reach_x(r.place),
@@ -39,7 +39,7 @@ pub(super) fn mouse_main(game: &mut Game, _cx: &ShotCtx) -> Result<Mode> {
         Mode::Menu(Menu::Icons(m, _)) => m.selected,
         _ => anyhow::bail!("the main menu"),
     };
-    let arrow = nfsu2::frontend::mouse::rect("UI_Main", nfsu2::formats::hash::fe_hash("ScrollBar_Arrow_2"))
+    let arrow = ob_menus::frontend::mouse::rect("UI_Main", ob_formats::formats::hash::fe_hash("ScrollBar_Arrow_2"))
         .context("the right arrow drawn")?;
     game.platform.mouse.at = Some(at(arrow));
     game.platform.mouse.last = game.platform.mouse.at;
@@ -61,8 +61,8 @@ pub(super) fn mouse_drag(game: &mut Game, _cx: &ShotCtx) -> Result<Mode> {
         _ => usize::MAX,
     };
     game.mouse_record();
-    let handle = game.mouse_at("UI_Main", nfsu2::formats::hash::fe_hash("ScrollBar_Handle"))?;
-    let bar = nfsu2::frontend::mouse::bar("UI_Main", "ScrollBar").context("UI_Main's bar")?;
+    let handle = game.mouse_at("UI_Main", ob_formats::formats::hash::fe_hash("ScrollBar_Handle"))?;
+    let bar = ob_menus::frontend::mouse::bar("UI_Main", "ScrollBar").context("UI_Main's bar")?;
     let frame = game.ui_frame().context("a frame")?;
     let before = selected(game);
     let to = handle + Vec2::new(bar.step * 2.5 * frame.scale.0, 0.0);
@@ -72,11 +72,11 @@ pub(super) fn mouse_drag(game: &mut Game, _cx: &ShotCtx) -> Result<Mode> {
         "dragging the handle 2.5 steps right steps the strip on twice ({before} → {})",
         selected(game)
     );
-    anyhow::ensure!(nfsu2::frontend::mouse::drag().is_none(), "the release ends the drag");
+    anyhow::ensure!(ob_menus::frontend::mouse::drag().is_none(), "the release ends the drag");
     // A click on the track left of the handle: one back (0x538B90).
     let after = selected(game);
     game.mouse_record();
-    let back = nfsu2::frontend::mouse::rect_any("UI_Main", nfsu2::formats::hash::fe_hash("ScrollBar_Backing"))
+    let back = ob_menus::frontend::mouse::rect_any("UI_Main", ob_formats::formats::hash::fe_hash("ScrollBar_Backing"))
         .context("the backing")?;
     let p = game.mouse_point(back, Vec2::new(0.02, 0.5)).context("a point")?;
     game.mouse_frame(p, true, 0.0)?;
@@ -99,7 +99,7 @@ pub(super) fn mouse_parts(game: &mut Game, _cx: &ShotCtx) -> Result<Mode> {
     };
     game.mouse_record();
     let back =
-        nfsu2::frontend::mouse::rect_any("UI_GenericParts_Browser", nfsu2::formats::hash::fe_hash("ScrollBar_Backing"))
+        ob_menus::frontend::mouse::rect_any("UI_GenericParts_Browser", ob_formats::formats::hash::fe_hash("ScrollBar_Backing"))
             .context("the strip's backing")?;
     let p = game.mouse_point(back, Vec2::new(0.98, 0.5)).context("a point")?;
     game.mouse_frame(p, true, 0.0)?;
@@ -138,7 +138,7 @@ pub(super) fn mouse_paint(game: &mut Game, _cx: &ShotCtx) -> Result<Mode> {
     }
     game.mode = m;
     game.mouse_record();
-    let swatch = game.mouse_at("UI_Paint", nfsu2::formats::hash::fe_hash("PAINT_SWATCH_3"))?;
+    let swatch = game.mouse_at("UI_Paint", ob_formats::formats::hash::fe_hash("PAINT_SWATCH_3"))?;
     game.mouse_frame(swatch, false, 0.0)?;
     anyhow::ensure!(
         matches!(&game.mode, Mode::Menu(Menu::Paint(p)) if p.selected == Some(2)),
@@ -159,7 +159,7 @@ pub(super) fn mouse_options(game: &mut Game, _cx: &ShotCtx) -> Result<Mode> {
         0.0,
     )));
     game.mouse_record();
-    let rows = nfsu2::frontend::mouse::slider_rows();
+    let rows = ob_menus::frontend::mouse::slider_rows();
     let row = rows.iter().find(|r| r.0 == 1).copied().context("a second row")?;
     let frame = game.ui_frame().context("a frame")?;
     let px = |c: Vec2| {
@@ -172,7 +172,7 @@ pub(super) fn mouse_options(game: &mut Game, _cx: &ShotCtx) -> Result<Mode> {
     );
     let before = game.settings.clone();
     game.mouse_record();
-    let row = nfsu2::frontend::mouse::slider_rows().into_iter().find(|r| r.0 == 1).context("the row")?;
+    let row = ob_menus::frontend::mouse::slider_rows().into_iter().find(|r| r.0 == 1).context("the row")?;
     game.mouse_frame(px(row.4.0 + row.4.1 * 0.5), true, 0.0)?;
     anyhow::ensure!(game.settings != before, "a click on the right arrow changes the value");
     Ok(std::mem::replace(&mut game.mode, Mode::Explore))
@@ -198,7 +198,7 @@ pub(super) fn mouse_settings(game: &mut Game, _cx: &ShotCtx) -> Result<Mode> {
         .iter()
         .position(|r| r.id == options::RowId::AdvancedPage)
         .context("the Advanced row")?;
-    let row = nfsu2::frontend::mouse::slider_rows().into_iter().find(|r| r.0 == advanced).context("the Advanced row")?;
+    let row = ob_menus::frontend::mouse::slider_rows().into_iter().find(|r| r.0 == advanced).context("the Advanced row")?;
     game.mouse_frame(px(row.1 + row.2 * 0.5), false, 0.0)?;
     anyhow::ensure!(
         matches!(&game.mode, Mode::Menu(Menu::Options(o)) if o.selected == advanced),
@@ -210,21 +210,21 @@ pub(super) fn mouse_settings(game: &mut Game, _cx: &ShotCtx) -> Result<Mode> {
         "a click on Advanced opens it"
     );
     game.mouse_record();
-    let row = nfsu2::frontend::mouse::slider_rows().into_iter().find(|r| r.0 == 0).context("the Compare row")?;
+    let row = ob_menus::frontend::mouse::slider_rows().into_iter().find(|r| r.0 == 0).context("the Compare row")?;
     game.mouse_frame(px(row.4.0 + row.4.1 * 0.5), true, 0.0)?;
-    anyhow::ensure!(nfsu2::qol::comparing(), "a click on Compare's right arrow switches it on");
-    nfsu2::frontend::settings_page::reset_session(&game.settings);
+    anyhow::ensure!(ob_settings::qol::comparing(), "a click on Compare's right arrow switches it on");
+    ob_menus::frontend::settings_page::reset_session(&game.settings);
     game.mouse_record();
-    let row = nfsu2::frontend::mouse::slider_rows().into_iter().find(|r| r.0 == 3).context("the Image Quality row")?;
+    let row = ob_menus::frontend::mouse::slider_rows().into_iter().find(|r| r.0 == 3).context("the Image Quality row")?;
     game.mouse_frame(px(row.1 + row.2 * 0.5), false, 0.0)?;
     game.mouse_frame(px(row.1 + row.2 * 0.5), true, 0.0)?;
     anyhow::ensure!(
-        matches!(&game.mode, Mode::Menu(Menu::Options(o)) if o.category == options::Category::Settings(nfsu2::frontend::settings_model::UxGroup::ImageQuality)),
+        matches!(&game.mode, Mode::Menu(Menu::Options(o)) if o.category == options::Category::Settings(ob_menus::frontend::settings_model::UxGroup::ImageQuality)),
         "a click on Image Quality opens it"
     );
     let before = game.settings.clone();
     game.mouse_record();
-    let row = nfsu2::frontend::mouse::slider_rows().into_iter().find(|r| r.0 == 0).context("the first row")?;
+    let row = ob_menus::frontend::mouse::slider_rows().into_iter().find(|r| r.0 == 0).context("the first row")?;
     game.mouse_frame(px(row.4.0 + row.4.1 * 0.5), true, 0.0)?;
     anyhow::ensure!(game.settings != before, "a click on the right arrow changes the value");
     Ok(std::mem::replace(&mut game.mode, Mode::Explore))
@@ -240,7 +240,7 @@ pub(super) fn mouse_perf(game: &mut Game, _cx: &ShotCtx) -> Result<Mode> {
     game.mode = game.perf_package_menu(0);
     let preview = game.shop.perf_parts.as_ref().map(|l| l.preview);
     game.mouse_record();
-    let row = nfsu2::frontend::mouse::slider_rows().into_iter().find(|r| r.0 == 2).context("the third parts row")?;
+    let row = ob_menus::frontend::mouse::slider_rows().into_iter().find(|r| r.0 == 2).context("the third parts row")?;
     let frame = game.ui_frame().context("a frame")?;
     let px = |c: Vec2| {
         Vec2::new(frame.origin.0 + (c.x + 320.0) * frame.scale.0, frame.origin.1 + (c.y + 240.0) * frame.scale.1)
@@ -255,7 +255,7 @@ pub(super) fn mouse_perf(game: &mut Game, _cx: &ShotCtx) -> Result<Mode> {
     let n = b.rows[0].1.len();
     game.mode = Mode::Menu(Menu::BrandSelect(b, pending));
     game.mouse_record();
-    let row = nfsu2::frontend::mouse::slider_rows().into_iter().find(|r| r.0 == 0).context("the brand row")?;
+    let row = ob_menus::frontend::mouse::slider_rows().into_iter().find(|r| r.0 == 0).context("the brand row")?;
     game.mouse_frame(px(row.4.0 + row.4.1 * 0.5), true, 0.0)?;
     anyhow::ensure!(
         matches!(&game.mode, Mode::Menu(Menu::BrandSelect(b, _)) if b.rows[0].2 == n - 1),
@@ -275,7 +275,7 @@ pub(super) fn mouse_perf(game: &mut Game, _cx: &ShotCtx) -> Result<Mode> {
 pub(super) fn mouse_controls(game: &mut Game, _cx: &ShotCtx) -> Result<Mode> {
     game.mode = Mode::Menu(Menu::Controls(screens::ControlsScreen::new(0.0)));
     game.mouse_record();
-    let cell = game.mouse_at("UI_Options_PC_Controller", nfsu2::frontend::mouse::CONTROL_CELL + 2 * 2 + 1)?;
+    let cell = game.mouse_at("UI_Options_PC_Controller", ob_menus::frontend::mouse::CONTROL_CELL + 2 * 2 + 1)?;
     game.mouse_frame(cell, false, 0.0)?;
     anyhow::ensure!(
         matches!(&game.mode, Mode::Menu(Menu::Controls(c)) if c.selected == 2 && c.column == 1 && !c.header),
@@ -336,7 +336,7 @@ pub(super) fn mouse_carlot(game: &mut Game, _cx: &ShotCtx) -> Result<Mode> {
         _ => usize::MAX,
     };
     game.mouse_record();
-    let arrow = game.mouse_at("UI_QRTrackSelect", nfsu2::formats::hash::fe_hash("ScrollBar_Arrow_2"))?;
+    let arrow = game.mouse_at("UI_QRTrackSelect", ob_formats::formats::hash::fe_hash("ScrollBar_Arrow_2"))?;
     game.mouse_frame(arrow, true, 0.0)?;
     anyhow::ensure!(track(game) == 1, "the track select's right arrow steps one ({})", track(game));
     game.quick.tracks = game.quick_track_select(screens::QrMode::Circuit, 0.0);
@@ -348,7 +348,7 @@ pub(super) fn mouse_carlot(game: &mut Game, _cx: &ShotCtx) -> Result<Mode> {
         _ => (usize::MAX, 0),
     };
     game.mouse_record();
-    let back = nfsu2::frontend::mouse::rect_any("UI_QRCarSelect", nfsu2::formats::hash::fe_hash("ScrollBar_Backing"))
+    let back = ob_menus::frontend::mouse::rect_any("UI_QRCarSelect", ob_formats::formats::hash::fe_hash("ScrollBar_Backing"))
         .context("the car bar's backing")?;
     let p = game.mouse_point(back, Vec2::new(0.98, 0.5)).context("a point")?;
     game.mouse_frame(p, true, 0.0)?;

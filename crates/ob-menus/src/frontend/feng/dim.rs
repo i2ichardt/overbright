@@ -137,12 +137,13 @@ pub fn dim_alpha_of(package: &Package, template: &feng::Object) -> Option<f32> {
         return None;
     }
     // The handler's DIM reaches the objects only when it sends the message.
-    let sends = package
+    let handler_script = package
         .objects
         .iter()
         .filter(|o| o.hash == EVENT_HANDLER)
-        .flat_map(|o| o.scripts.iter().filter(|s| s.name == dim.script))
-        .any(|s| !s.events.is_empty());
+        .flat_map(|o| o.scripts.iter())
+        .find(|s| s.name == dim.script);
+    let sends = handler_script.is_some_and(|s| !s.events.is_empty());
     // StopDim (0x538CB0 → 0x538B40) turns the strip's own fade back on
     // (+0xE4 = 1, which StartDim's 0x51FD20 cleared) and sets every icon's
     // alpha by its place (0x52F8D0 → 0x50D8D0, 0x51FD70) at once: the
@@ -151,9 +152,23 @@ pub fn dim_alpha_of(package: &Package, template: &feng::Object) -> Option<f32> {
     if dim.undim_ms.is_some() {
         return None;
     }
-    let s = template.scripts.iter().find(|s| s.name == dim.script).filter(|_| sends)?;
+    if !sends {
+        return None;
+    }
+    // The script the template answers the handler's broadcast with (its
+    // `MsgR` set-script entry, 0x52C7D0): DIM's 0xA301C015 with its own DIM,
+    // FORWARD's 0xAADD0187 with 0xBCBFCC87 (OPTION_1: alpha 120 down to 0
+    // over 100 ms, which every option clone copies; OPTION_MASTER has no
+    // such script and keeps its alpha). Without such an answer, the
+    // template's script of the handler's name.
+    let answer = handler_script.into_iter().flat_map(|h| h.events.iter()).find_map(|e| {
+        let node = template.messages.iter().find(|m| m.message == e.message)?;
+        let name = node.entries.iter().find(|r| r[0] == 0)?[1];
+        template.scripts.iter().find(|s| s.name == name).map(|s| (s, e.time as f32))
+    });
+    let (s, at) = answer.or_else(|| template.scripts.iter().find(|s| s.name == dim.script).map(|s| (s, 0.0)))?;
     let mut a = template.attributes;
-    apply(&mut a, s, dim.age_ms.clamp(0.0, s.length as f32) as u32);
+    apply(&mut a, s, (dim.age_ms - at).clamp(0.0, s.length as f32) as u32);
     Some(a.color()[3])
 }
 
@@ -168,7 +183,7 @@ pub fn script_alpha(template: &feng::Object, script: u32, age_ms: f32) -> Option
         return None;
     }
     let mut a = template.attributes;
-    let t = (age_ms * crate::frontend::feng::script::FE_RATE).clamp(0.0, s.length as f32);
+    let t = (age_ms * ob_core::game_clock::FE_RATE).clamp(0.0, s.length as f32);
     apply(&mut a, s, t as u32);
     Some((a.color()[3] / base).clamp(0.0, 1.0))
 }

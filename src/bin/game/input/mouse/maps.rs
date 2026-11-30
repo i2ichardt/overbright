@@ -4,8 +4,8 @@
 
 use super::{ARROW_1, ARROW_2, LT_ARROW, MINI_MASTER, MouseCtx, PAGE, RT_ARROW};
 use crate::{Game, Menu, Mode};
-use nfsu2::formats::hash::fe_hash;
-use nfsu2::frontend::screens::Key;
+use ob_formats::formats::hash::fe_hash;
+use ob_core::input::Key;
 
 impl Game {
     // UI_CareerWorldMap (0x4E0F60): its ScrollBar arrows step the

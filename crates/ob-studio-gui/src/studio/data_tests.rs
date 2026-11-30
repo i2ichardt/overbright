@@ -15,8 +15,10 @@ use super::super::nav::{Area, Pad};
 use super::super::shot::{frames, raw_input};
 use super::super::workspace::Workspace;
 use super::super::words;
-use crate::tools::map::history::{self, History};
-use crate::tools::map::{CustomRace, MapMod, PropEdit, PropRef, RaceKind, store};
+use ob_studio::history;
+use ob_studio::history::History;
+use ob_map::tools::map::format::{CustomRace, MapMod, PropEdit, PropRef, RaceKind};
+use ob_map::tools::map::store;
 
 fn put(maps: &Path, folder: &str, m: &MapMod) {
     let dir = maps.join(folder);
@@ -58,6 +60,7 @@ fn maps(name: &str) -> PathBuf {
             race("c", "Charlie", 4010, RaceKind::Drift, 1),
         ],
         collision: vec![],
+        looks: vec![],
     };
     put(&d, "harbour-edits", &m);
     std::fs::write(d.join("enabled.txt"), "harbour-edits\n").unwrap();
@@ -255,6 +258,57 @@ fn drawn_at_the_review_sizes_inside_the_page() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The game's own records (Cars, Parts, Preset cars), drawn at the review sizes from records made in the test: the
+/// tabs fit beside the title and the wide tables scroll inside the page.
+#[test]
+fn the_record_kinds_draw_at_the_review_sizes() {
+    use ob_asset_format::records as rec;
+    let dir = maps("draw-records");
+    let records = |kind: &str| -> Vec<Vec<u8>> {
+        (0..3)
+            .map(|i| {
+                let mut r = vec![0u8; rec::record_size(kind)];
+                let name = format!("REC{i}");
+                match kind {
+                    rec::PART => r[0] = i as u8,
+                    rec::PRESET => r[0x28..0x28 + name.len()].copy_from_slice(name.as_bytes()),
+                    _ => r[..name.len()].copy_from_slice(name.as_bytes()),
+                }
+                r
+            })
+            .collect()
+    };
+    for kind in ob_studio::records::KINDS {
+        let originals = records(kind);
+        let rows = ob_studio::records::rows(&originals, &rec::File::new(kind), &rec::Stack::new());
+        assert_eq!(rows.len(), 3, "{kind}");
+        let drawn = matrix::page(
+            &format!("data {kind}"),
+            2,
+            |_, _| {
+                let mut s = Studio::new(dir.clone(), Some("harbour-edits"));
+                s.go(&Address::parse("ob://harbour-edits/@data").unwrap()).unwrap();
+                s.data.set_kind(kind, &rows);
+                s.data.row = Some(1);
+                s
+            },
+            |s, l, size, input| {
+                let last = &s.data.last;
+                let mut p = matrix::inside_view(l, &last.rows);
+                if last.rows.is_empty() || last.header.is_none() {
+                    p.push(format!("{}: no rows or header drawn", size.label()));
+                }
+                if last.focus.is_some() != (input != InputKind::Mouse) {
+                    p.push("the focus ring does not follow the input".into());
+                }
+                p
+            },
+        );
+        assert!(drawn >= 12, "{kind}: {drawn}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 fn races_open(name: &str) -> (PathBuf, Studio) {
     let dir = maps(name);
     let mut s = open(&dir, (1280, 800));
@@ -426,4 +480,486 @@ fn data_opens_on_the_first_tab_with_values() {
     let s = open(&dir, size);
     assert_eq!(s.data.kind, "race");
     assert_eq!(s.data.grid.as_ref().unwrap().counts(), (3, 3));
+}
+
+fn originals() -> Vec<ob_studio::strings::Original> {
+    use ob_formats::formats::hash::bin_hash;
+    let o = |l: &str, t: &str| ob_studio::strings::Original { hash: bin_hash(l), label: Some(l.into()), text: t.into() };
+    vec![
+        o("IND_ALPHA", "Press START"),
+        o("IND_BRAVO", "A much longer text that a dialog shows, with a second sentence that runs on and on across the whole width of the table so the cell has to clip it"),
+        o("IND_CHARLIE", "Back"),
+    ]
+}
+
+/// A Studio on the mod with the game's strings given (no game folder is read).
+fn strings_open(name: &str, size: (u32, u32)) -> (PathBuf, Studio) {
+    let dir = maps(name);
+    let mut s = open(&dir, size);
+    let root = PathBuf::from("no-such-game-folder");
+    s.game = Some(Some(root.clone()));
+    s.text_originals = Some((root, "English".into(), Arc::new(originals())));
+    let rows = s.changes.data().unwrap().rows.clone();
+    s.data.kind = ob_studio::strings::KIND;
+    s.data.load(&rows);
+    s.data_reload();
+    s.data.row = Some(0);
+    (dir, s)
+}
+
+fn strings_file(dir: &Path) -> String {
+    std::fs::read_to_string(dir.join("harbour-edits/text/english/strings.toml")).unwrap_or_default()
+}
+
+#[test]
+fn a_string_is_edited_as_one_undo_step_and_the_tables_come_back() {
+    let size = (1280, 800);
+    let (dir, mut s) = strings_open("strings", size);
+    let g = s.data.grid.as_ref().unwrap();
+    assert_eq!(g.counts(), (3, 3));
+    assert_eq!(g.cell(0, 0).unwrap().text, "IND_ALPHA");
+    // Down to the Text column, Enter edits, Enter keeps: one step in the mod's file.
+    press(&mut s, size, egui::Key::ArrowRight);
+    assert_eq!(s.data.col, 1);
+    press(&mut s, size, egui::Key::Enter);
+    assert_eq!(s.data.editing.as_deref(), Some("Press START"), "row {:?} note {:?}", s.data.row, s.data.note);
+    s.data.editing = Some("Drücke START".into());
+    press(&mut s, size, egui::Key::Enter);
+    assert!(strings_file(&dir).contains("text = \"Drücke START\""), "{:?}", s.data.note);
+    let c = s.data.grid.as_ref().unwrap().cell(0, 1).unwrap();
+    assert_eq!((c.text.as_str(), c.yours, c.original.as_deref()), ("Drücke START", true, Some("Press START")));
+    let (_, l) = frames(&mut s, size, 1.0, 1);
+    assert!(l.problems().is_empty());
+    // The label cannot be changed here.
+    press(&mut s, size, egui::Key::ArrowLeft);
+    press(&mut s, size, egui::Key::Enter);
+    assert!(s.data.editing.is_none());
+    // A text with a NUL is refused and says why.
+    s.data_edit("strings", "strings:IND_BRAVO", "text", "a\0b");
+    assert!(s.data.note.as_deref().unwrap().starts_with("Not changed"), "{:?}", s.data.note);
+    // Ctrl+Z takes the edit back through the history.
+    s.frame(raw_input(size, 1.0, 0, vec![key(egui::Key::Z, true)]));
+    assert!(!strings_file(&dir).contains("Drücke"), "{}", strings_file(&dir));
+    assert_eq!(s.data.grid.as_ref().unwrap().cell(0, 1).unwrap().text, "Press START");
+    // Several strings as one step, then both translators' tables.
+    let edits: Vec<_> = [("strings:IND_ALPHA", "Eins"), ("strings:IND_CHARLIE", "Zurück")]
+        .iter()
+        .map(|(k, t)| ob_studio::data::CellEdit { key: k.to_string(), field: "text", text: t.to_string() })
+        .collect();
+    s.data_ask(Some(super::Ask::Cells { kind: "strings", edits, label: "Fill 2 cells".into(), refused: "Not changed".into() }));
+    assert!(strings_file(&dir).contains("Zurück"));
+    s.data_ask(Some(super::Ask::Export));
+    let reference = ob_studio::browser::gltf::reference_dir(&dir.join("harbour-edits"));
+    let csv = std::fs::read_to_string(reference.join("strings-english.csv")).unwrap();
+    let po = std::fs::read_to_string(reference.join("strings-english.po")).unwrap();
+    assert!(csv.contains("IND_CHARLIE") && csv.contains("Zurück") && po.contains("msgstr \"Zurück\""), "{csv}");
+    // Translate in the PO table and bring it back: one more step.
+    std::fs::write(reference.join("strings-english.po"), po.replace("msgstr \"Zurück\"", "msgstr \"Zurück!\"")).unwrap();
+    s.data_ask(Some(super::Ask::Import));
+    assert!(strings_file(&dir).contains("Zurück!"), "{:?}", s.data.note);
+    assert!(s.data.note.as_deref().unwrap().contains("Import"), "{:?}", s.data.note);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The Strings tab, drawn at the review sizes from strings made in the test: the tab fits beside the others and the
+/// long text clips inside the page.
+#[test]
+fn the_strings_kind_draws_at_the_review_sizes() {
+    let dir = maps("draw-strings");
+    let mut mine = ob_asset_format::strings::Table::default();
+    mine.set(ob_formats::formats::hash::bin_hash("IND_ALPHA"), Some("IND_ALPHA"), "Drücke START");
+    let rows = ob_studio::strings::rows(&originals(), &mine, &[]);
+    let drawn = matrix::page(
+        "data strings",
+        2,
+        |_, _| {
+            let mut s = Studio::new(dir.clone(), Some("harbour-edits"));
+            s.go(&Address::parse("ob://harbour-edits/@data").unwrap()).unwrap();
+            s.data.set_kind(ob_studio::strings::KIND, &rows);
+            s.data.row = Some(1);
+            s
+        },
+        |s, l, size, input| {
+            let last = &s.data.last;
+            let mut p = matrix::inside_view(l, &last.rows);
+            if last.rows.is_empty() || last.header.is_none() {
+                p.push(format!("{}: no rows or header drawn", size.label()));
+            }
+            if last.focus.is_some() != (input != InputKind::Mouse) {
+                p.push("the focus ring does not follow the input".into());
+            }
+            p
+        },
+    );
+    assert!(drawn >= 12, "{drawn}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+fn chord(s: &mut Studio, size: (u32, u32), k: egui::Key) {
+    let m = egui::Modifiers { ctrl: true, command: true, shift: true, ..Default::default() };
+    s.frame(raw_input(
+        size,
+        1.0,
+        0,
+        vec![egui::Event::Key { key: k, physical_key: None, pressed: true, repeat: false, modifiers: m }],
+    ));
+}
+
+fn type_in(s: &mut Studio, size: (u32, u32), text: &str) {
+    s.frame(raw_input(size, 1.0, 0, vec![egui::Event::Text(text.into())]));
+}
+
+fn undo(s: &mut Studio, size: (u32, u32)) {
+    s.frame(raw_input(size, 1.0, 0, vec![key(egui::Key::Z, true)]));
+}
+
+fn language_file(dir: &Path, key: &str) -> String {
+    std::fs::read_to_string(dir.join(format!("harbour-edits/text/{key}/language.toml"))).unwrap_or_default()
+}
+
+/// Add language by keyboard: Ctrl+Shift+L, the name typed, Enter; one history step with the manifest the command line
+/// writes, Ctrl+Z takes it back; a bad name and a language the mod has are refused with the reason.
+#[test]
+fn a_language_is_added_by_keyboard_as_one_undo_step() {
+    use super::super::strings_form::Part;
+    let size = (1280, 800);
+    let (dir, mut s) = strings_open("add-language", size);
+    let before = History::open_read(
+        &dir.join("harbour-edits"),
+        &store::editor_dir(&dir, "harbour-edits"),
+        &ob_studio::mod_docs(&dir.join("harbour-edits")),
+        Arc::new(history::disk::Real),
+    )
+    .unwrap()
+    .seq();
+    chord(&mut s, size, egui::Key::L);
+    assert_eq!(s.strings_form.as_ref().map(|d| d.part()), Some(Part::Name), "{:?}", s.data.note);
+    frames(&mut s, size, 1.0, 2);
+    // A name that is none: refused, the dialog stays and says why.
+    type_in(&mut s, size, "9 lives");
+    press(&mut s, size, egui::Key::Enter);
+    let d = s.strings_form.as_ref().expect("refused: the dialog stays");
+    assert!(d.tried && d.check().unwrap_err().contains("letters, digits"), "{:?}", d.check());
+    s.strings_form.as_mut().unwrap().name = "Klingon".into();
+    press(&mut s, size, egui::Key::Enter);
+    assert!(s.strings_form.is_none(), "{:?}", s.strings_form.as_ref().map(|d| d.failed.clone()));
+    // The manifest the command line writes, and the step is named for it.
+    let want = ob_asset_format::strings::render_language("Klingon");
+    assert_eq!(language_file(&dir, "klingon"), want);
+    assert!(s.data.note.as_deref().unwrap().starts_with("Add language Klingon"), "{:?}", s.data.note);
+    // Again: the mod has it.
+    chord(&mut s, size, egui::Key::L);
+    s.strings_form.as_mut().unwrap().name = "klingon".into();
+    assert!(s.strings_form.as_ref().unwrap().check().unwrap_err().contains("exists already"));
+    press(&mut s, size, egui::Key::Escape);
+    assert!(s.strings_form.is_none());
+    // Ctrl+Z takes the language back.
+    undo(&mut s, size);
+    assert_eq!(language_file(&dir, "klingon"), "", "{:?}", s.verdict);
+    let _ = before;
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Add string by keyboard: the label and the text in the language, Enter; one step, Ctrl+Z takes it back; a name that
+/// is no label is refused. Two languages are one step too.
+#[test]
+fn a_string_is_added_by_keyboard_as_one_undo_step() {
+    let size = (1280, 800);
+    let (dir, mut s) = strings_open("add-string", size);
+    chord(&mut s, size, egui::Key::N);
+    assert!(s.strings_form.is_some(), "{:?}", s.data.note);
+    frames(&mut s, size, 1.0, 2);
+    s.strings_form.as_mut().unwrap().name = "not a label".into();
+    s.strings_form.as_mut().unwrap().texts[0] = "Hello".into();
+    press(&mut s, size, egui::Key::Enter);
+    assert!(s.strings_form.as_ref().unwrap().tried);
+    assert!(s.strings_form.as_ref().unwrap().check().unwrap_err().contains("Not a label"));
+    s.strings_form.as_mut().unwrap().name = "MY_NEW_LABEL".into();
+    s.strings_form.as_mut().unwrap().texts[0] = String::new();
+    // No text yet.
+    assert!(s.strings_form.as_ref().unwrap().check().unwrap_err().contains("at least one language"));
+    s.strings_form.as_mut().unwrap().texts[0] = "Hello there".into();
+    press(&mut s, size, egui::Key::Enter);
+    assert!(s.strings_form.is_none(), "{:?}", s.strings_form.as_ref().map(|d| d.failed.clone()));
+    let file = strings_file(&dir);
+    assert!(file.contains("MY_NEW_LABEL") && file.contains("Hello there"), "{file}");
+    let grid = s.data.grid.as_ref().unwrap();
+    assert_eq!(grid.counts().1, 4, "the new string is a row");
+    undo(&mut s, size);
+    assert!(!strings_file(&dir).contains("MY_NEW_LABEL"), "{}", strings_file(&dir));
+    // Several languages as one step (the history's step, not the window's: the game's strings are given).
+    let originals = originals();
+    let sets: Vec<_> = ["English", "French"]
+        .iter()
+        .map(|l| {
+            let e = ob_studio::data::CellEdit {
+                key: "strings:ANOTHER_LABEL".into(),
+                field: "text",
+                text: format!("Text {l}"),
+            };
+            (l.to_string(), originals.clone(), vec![e])
+        })
+        .collect();
+    let session = None;
+    s.changes.edit_strings_in(session, "harbour-edits", &sets, "Add string ANOTHER_LABEL").unwrap();
+    assert!(strings_file(&dir).contains("Text English"));
+    assert!(
+        std::fs::read_to_string(dir.join("harbour-edits/text/french/strings.toml")).unwrap().contains("Text French")
+    );
+    undo(&mut s, size);
+    assert!(!strings_file(&dir).contains("Text English"));
+    assert!(
+        !std::fs::read_to_string(dir.join("harbour-edits/text/french/strings.toml"))
+            .unwrap_or_default()
+            .contains("Text French")
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The pad: X's menu offers both (here asked as the menu does), D-pad and A and B walk the dialog, ◀ ▶ pick the
+/// language; the page's buttons ask the same.
+#[test]
+fn the_pad_adds_a_language_and_a_string() {
+    use super::super::strings_form::{Mode, Part};
+    let size = (1280, 800);
+    let (dir, mut s) = strings_open("add-pad", size);
+    s.strings_form_open(Mode::Language);
+    s.strings_form.as_mut().unwrap().name = "Elvish".into();
+    s.pad(Pad::A, InputKind::Xbox);
+    assert!(s.strings_form.is_none());
+    assert!(language_file(&dir, "elvish").contains("Elvish"));
+    // The page's Add string button asks as the key does; Down, Down: the text; ◀ ▶ on the language.
+    s.data_ask(Some(super::Ask::AddString));
+    let d = s.strings_form.as_mut().unwrap();
+    d.name = "PAD_LABEL".into();
+    s.pad(Pad::Down, InputKind::Xbox);
+    assert_eq!(s.strings_form.as_ref().unwrap().part(), Part::Language);
+    let n = s.strings_form.as_ref().unwrap().languages.len();
+    let first = s.strings_form.as_ref().unwrap().lang;
+    s.pad(Pad::Right, InputKind::Xbox);
+    assert_eq!(s.strings_form.as_ref().unwrap().lang, (first + 1) % n);
+    s.pad(Pad::Left, InputKind::Xbox);
+    assert_eq!(s.strings_form.as_ref().unwrap().lang, first);
+    s.strings_form.as_mut().unwrap().texts[first] = "Pad text".into();
+    s.pad(Pad::B, InputKind::Xbox);
+    assert!(s.strings_form.is_none());
+    assert!(!strings_file(&dir).contains("PAD_LABEL"));
+    // A on Add writes it.
+    s.strings_form_open(Mode::String);
+    s.strings_form.as_mut().unwrap().name = "PAD_LABEL".into();
+    s.strings_form.as_mut().unwrap().texts[first] = "Pad text".into();
+    for _ in 0..3 {
+        s.pad(Pad::Down, InputKind::Xbox);
+    }
+    assert_eq!(s.strings_form.as_ref().unwrap().part(), Part::Add);
+    s.pad(Pad::A, InputKind::Xbox);
+    assert!(s.strings_form.is_none());
+    assert!(strings_file(&dir).contains("Pad text"), "{:?}", s.data.note);
+    // Off the Strings tab the keys say so and open nothing.
+    s.data.kind = ob_studio::data::KINDS[0];
+    s.strings_form_open(Mode::String);
+    assert!(s.strings_form.is_none());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Both dialogs and the Strings tab with its four buttons at the review sizes, for the mouse, keys and pad: every
+/// part inside the window.
+#[test]
+fn the_strings_dialogs_draw_at_the_review_sizes() {
+    // The thirteen languages of a full game and one a pack adds.
+    const LANGUAGES: [&str; 14] = [
+        "Chinese", "Danish", "Dutch", "English", "French", "German", "Italian", "Japanese", "Korean", "Klingon",
+        "Spanish", "Swedish", "Thailand", "Portuguese",
+    ];
+    use super::super::strings_form::Mode;
+    let dir = maps("draw-strings-form");
+    for mode in [Mode::Language, Mode::String] {
+        let name = if mode == Mode::Language { "strings add language" } else { "strings add string" };
+        let drawn = matrix::page(
+            name,
+            2,
+            |_, _| {
+                let mut s = Studio::new(dir.clone(), Some("harbour-edits"));
+                s.go(&Address::parse("ob://harbour-edits/@data").unwrap()).unwrap();
+                let root = PathBuf::from("no-such-game-folder");
+                s.game = Some(Some(root.clone()));
+                s.text_originals = Some((root, "English".into(), Arc::new(originals())));
+                let rows = ob_studio::strings::rows(&originals(), &Default::default(), &[]);
+                s.data.set_kind(ob_studio::strings::KIND, &rows);
+                s.strings_form_open(mode);
+                let d = s.strings_form.as_mut().unwrap();
+                d.name = "A_rather_long_label_to_see_it_fit_in_the_box".into();
+                if mode == Mode::String {
+                    d.languages = LANGUAGES.map(String::from).to_vec();
+                    d.texts = vec!["A text".into(); LANGUAGES.len()];
+                }
+                s
+            },
+            |s, l, size, _| {
+                let mut p = vec![];
+                // Every language has a chip in the card: its name is drawn, and ← → reach it.
+                if mode == Mode::String {
+                    let (out, _) = frames(s, (size.w, size.h), matrix::scale_of(size), 1);
+                    let mut text = vec![];
+                    fn walk(sh: &egui::Shape, v: &mut Vec<String>) {
+                        match sh {
+                            egui::Shape::Text(t) => v.push(t.galley.text().to_string()),
+                            egui::Shape::Vec(l) => l.iter().for_each(|x| walk(x, v)),
+                            _ => {}
+                        }
+                    }
+                    out.shapes.iter().for_each(|c| walk(&c.shape, &mut text));
+                    for n in LANGUAGES {
+                        if !text.iter().any(|t| t == n) {
+                            p.push(format!("{}: the language {n} has no chip", size.label()));
+                        }
+                    }
+                }
+                if s.strings_form.is_none() {
+                    p.push(format!("{}: the dialog is gone", size.label()));
+                }
+                let h = if mode == Mode::String { 398.0 + 34.0 } else { 258.0 };
+                if l.size.y < h {
+                    p.push(format!("{}: the card does not fit", size.label()));
+                }
+                p
+            },
+        );
+        assert!(drawn >= 12, "{drawn}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// ← → on the language row reach every language, wrapping round.
+#[test]
+fn the_language_row_reaches_every_language() {
+    use super::super::strings_form::Dialog;
+    let all: Vec<String> = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "Klingon"].map(String::from).to_vec();
+    let mut d = Dialog::string(all.clone(), "A");
+    d.step(1);
+    let mut seen = vec![d.lang];
+    for _ in 1..all.len() {
+        assert!(d.pick(1));
+        seen.push(d.lang);
+    }
+    assert_eq!(seen, (0..all.len()).collect::<Vec<_>>());
+    assert!(d.pick(1));
+    assert_eq!(d.lang, 0, "wraps round");
+}
+
+/// The text shapes of a frame, each as (text, the part of it that shows after the clip).
+fn shown_texts(out: &egui::FullOutput) -> Vec<(String, egui::Rect, f32)> {
+    fn walk(shape: &egui::epaint::Shape, clip: egui::Rect, into: &mut Vec<(String, egui::Rect, f32)>) {
+        match shape {
+            egui::epaint::Shape::Vec(v) => v.iter().for_each(|s| walk(s, clip, into)),
+            egui::epaint::Shape::Text(t) => {
+                let whole = t.galley.rect.translate(t.pos.to_vec2());
+                into.push((t.galley.text().to_string(), whole.intersect(clip), whole.width()));
+            }
+            _ => {}
+        }
+    }
+    let mut into = Vec::new();
+    for c in &out.shapes {
+        walk(&c.shape, c.clip_rect, &mut into);
+    }
+    into
+}
+
+/// What the window draws, not what the model holds: with the game's own records (the loader the window uses) every
+/// Data tab shows its column labels and its cells as text a person can read, at the smallest and the largest size.
+/// (The Cars table has dozens of columns; a width of nothing per column once drew it blank.)
+#[test]
+#[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
+fn every_data_tab_draws_readable_labels_and_cells_with_the_games_records() {
+    let root = crate::testkit::game_root();
+    let dir = maps("readable");
+    let mut problems = Vec::new();
+    for kind in ob_studio::data::all_kinds() {
+        for size in [(960u32, 600u32), (1920, 1080)] {
+            let mut s = Studio::new(dir.clone(), Some("harbour-edits"));
+            s.game = Some(Some(root.clone()));
+            s.go(&Address::parse("ob://harbour-edits/@data").unwrap()).unwrap();
+            s.data.set_kind(kind, &[]);
+            s.data_reload();
+            let mut out = None;
+            for i in 0..3 {
+                out = Some(s.frame(raw_input(size, 1.0, i, vec![])));
+            }
+            let texts = shown_texts(&out.unwrap());
+            let Some(grid) = s.data.grid.as_ref() else {
+                problems.push(format!("{kind} {size:?}: no table"));
+                continue;
+            };
+            let records = ob_studio::records::kind(kind).is_some();
+            let rows = grid.counts().1;
+            let first_key = grid.key(0).unwrap_or_default().to_string();
+            if records && rows == 0 {
+                problems.push(format!("{kind} {size:?}: no rows from the game's records"));
+            }
+            let labels: Vec<String> = grid.columns.iter().map(|c| c.label.to_string()).collect();
+            let head = s.data.last.header.unwrap_or(egui::Rect::NOTHING);
+            // The header: the first labels are there and show most of their letters.
+            let seen = |t: &str, area: egui::Rect| {
+                texts.iter().any(|(x, r, whole)| {
+                    x.trim_end_matches(['▲', '▼', ' ']) == t && area.intersects(*r) && r.width() >= 0.6 * whole && r.width() >= 24.0
+                })
+            };
+            for l in labels.iter().take(2) {
+                if !seen(l, head) {
+                    problems.push(format!("{kind} {size:?}: header `{l}` is not readable in {head:?}"));
+                }
+            }
+            if let Some(first) = s.data.last.rows.first() {
+                let readable = texts
+                    .iter()
+                    .filter(|(x, r, whole)| !x.is_empty() && x != "-" && first.intersects(*r) && r.width() >= 0.6 * whole && r.width() >= 8.0)
+                    .count();
+                if readable == 0 {
+                    problems.push(format!("{kind} {size:?}: the first row shows no cell text"));
+                }
+            } else if rows > 0 {
+                problems.push(format!("{kind} {size:?}: {rows} rows but none drawn"));
+            }
+            // The record's name is pinned beside every row (the row header), and no cell shows float noise.
+            if records {
+                for row in 0..s.data.last.rows.len().min(3) {
+                    let key = grid.key(row).unwrap_or_default();
+                    let name = key.split_once(':').map_or(key, |(_, n)| n);
+                    let line = s.data.last.rows[row];
+                    if !name.is_empty() && !texts.iter().any(|(x, r, _)| x == name && line.intersects(*r) && r.left() < line.left() + 150.0) {
+                        problems.push(format!("{kind} {size:?}: row {row} does not show its name `{name}`"));
+                    }
+                }
+                let noisy = texts.iter().filter(|(x, r, _)| {
+                    x.parse::<f32>().is_ok() && x.contains('.') && x.chars().filter(char::is_ascii_digit).collect::<String>().trim_start_matches('0').len() > 6 && s.data.last.rows.iter().any(|l| l.intersects(*r))
+                });
+                if let Some((x, _, _)) = noisy.into_iter().next() {
+                    problems.push(format!("{kind} {size:?}: a cell shows float noise `{x}`"));
+                }
+            }
+            // The last column is reachable: focusing it scrolls the table sideways to it.
+            if let Some(last) = labels.last().filter(|_| labels.len() > 6) {
+                s.data.col = labels.len() - 1;
+                let mut out = None;
+                for i in 3..6 {
+                    out = Some(s.frame(raw_input(size, 1.0, i, vec![])));
+                }
+                let texts = shown_texts(&out.unwrap());
+                let head = s.data.last.header.unwrap_or(egui::Rect::NOTHING);
+                if !texts.iter().any(|(x, r, whole)| x == last && head.intersects(*r) && r.width() >= 24.0_f32.min(*whole)) {
+                    problems.push(format!("{kind} {size:?}: the last column `{last}` does not scroll into view"));
+                }
+                if records {
+                    let name = first_key.split_once(':').map_or(first_key.as_str(), |(_, n)| n);
+                    let line = s.data.last.rows.first().copied().unwrap_or(egui::Rect::NOTHING);
+                    if !name.is_empty() && !texts.iter().any(|(x, r, _)| x == name && line.intersects(*r)) {
+                        problems.push(format!("{kind} {size:?}: the name `{name}` does not stay while scrolled sideways"));
+                    }
+                }
+            }
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(problems.is_empty(), "{problems:#?}");
 }

@@ -9,7 +9,7 @@ use crate::*;
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn pad_only_modern_layout_end_to_end() {
     crate::tests::testkit::game();
-    use nfsu2::pad::host::Btn;
+    use ob_sim::pad::host::Btn;
     let mut game = Game::new().unwrap();
     let mut profile = Profile::new("PADTEST");
     profile.skip_intro(&game.game_data.career, &game.game_data.root, "PEUGOT", &mut game.rng);
@@ -21,16 +21,16 @@ fn pad_only_modern_layout_end_to_end() {
         game.advance_for(1.0 / 60.0).unwrap();
     };
     // Auto (the default) makes a standard pad Modern; no pad: nothing.
-    assert_eq!(game.settings.enh.pad.layout, nfsu2::pad::extras::LAYOUT_AUTO);
-    game.platform.pads = nfsu2::pad::host::Host::scripted("0 connect 1 045e 0b12\n");
+    assert_eq!(game.settings.enh.pad.layout, ob_settings::pad::extras::LAYOUT_AUTO);
+    game.platform.pads = ob_sim::pad::host::Host::scripted("0 connect 1 045e 0b12\n");
     tick(&mut game);
-    assert_eq!(game.platform.pads.devices[0].layout, nfsu2::pad::host::Layout::Modern);
+    assert_eq!(game.platform.pads.devices[0].layout, ob_sim::pad::host::Layout::Modern);
     // (The deviations list reads a process-wide flag that other tests'
     // games reset in parallel; `pad::extras` tests it.)
     assert!(game.platform.pads.any_modern());
     // Original: an Xbox pad's triggers are one axis (lZ) the native
     // defaults do not read.
-    game.settings.enh.pad.layout = nfsu2::pad::extras::LAYOUT_ORIGINAL;
+    game.settings.enh.pad.layout = ob_settings::pad::extras::LAYOUT_ORIGINAL;
     tick(&mut game);
     assert_eq!(game.platform.pads.devices.len(), 1);
     game.platform.pads.devices[0].inputs.triggers = [0.0, 1.0];
@@ -39,7 +39,7 @@ fn pad_only_modern_layout_end_to_end() {
     // Modern: re-presented live.
     game.settings.enh.pad.layout = 1;
     tick(&mut game);
-    assert_eq!(game.platform.pads.devices[0].layout, nfsu2::pad::host::Layout::Modern);
+    assert_eq!(game.platform.pads.devices[0].layout, ob_sim::pad::host::Layout::Modern);
     game.platform.pads.devices[0].inputs.triggers = [0.0, 1.0];
     game.platform.pads.devices[0].inputs.sticks[0] = -1.0;
     tick(&mut game);
@@ -78,7 +78,7 @@ fn pad_only_modern_layout_end_to_end() {
     game.explore(None).unwrap();
     game.settings.enh.pad.pause_on_disconnect = true;
     game.pacing.clock = Some(200.0);
-    game.platform.pads = nfsu2::pad::host::Host::scripted("0 connect 1 045e 0b12\n200.5 disconnect 1\n");
+    game.platform.pads = ob_sim::pad::host::Host::scripted("0 connect 1 045e 0b12\n200.5 disconnect 1\n");
     tick(&mut game);
     assert_eq!(game.platform.pads.devices.len(), 1);
     assert!(matches!(game.mode, Mode::Explore));
@@ -97,7 +97,7 @@ fn pad_only_modern_layout_end_to_end() {
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn both_sticks_quit_from_the_main_menu() {
     crate::tests::testkit::game();
-    use nfsu2::pad::host::Btn;
+    use ob_sim::pad::host::Btn;
     let mut game = Game::new().unwrap();
     game.pacing.clock = Some(100.0);
     let tick = |game: &mut Game| {
@@ -111,11 +111,11 @@ fn both_sticks_quit_from_the_main_menu() {
     };
     let main = |g: &Game| matches!(g.mode, Mode::Menu(Menu::Icons(_, MenuKind::Main)));
     let asked = |g: &Game| matches!(&g.mode, Mode::Menu(Menu::Dialog(d, _)) if d.selected == 1);
-    for layout in [nfsu2::pad::extras::LAYOUT_ORIGINAL, nfsu2::pad::extras::LAYOUT_MODERN] {
+    for layout in [ob_settings::pad::extras::LAYOUT_ORIGINAL, ob_settings::pad::extras::LAYOUT_MODERN] {
         game.settings.enh.pad = Default::default();
         game.settings.enh.pad.layout = layout;
         game.mode = game.icon_menu(MenuKind::Main);
-        game.platform.pads = nfsu2::pad::host::Host::scripted("0 connect 1 045e 0b12\n");
+        game.platform.pads = ob_sim::pad::host::Host::scripted("0 connect 1 045e 0b12\n");
         tick(&mut game);
         assert_eq!(game.platform.pads.devices.len(), 1);
         // Off (native): both sticks do nothing.
@@ -198,14 +198,14 @@ fn front_end_screens() {
     game.menu_tick();
     assert!(matches!(game.mode, Mode::Menu(Menu::EaLogin(_, Some((0x0023_E142, t)))) if !t.is_nan()));
     if let Mode::Menu(Menu::EaLogin(_, Some((_, t)))) = &mut game.mode {
-        *t -= nfsu2::frontend::screens::EaLogin::CONNECT_MS;
+        *t -= ob_menus::frontend::screens::EaLogin::CONNECT_MS;
     }
     game.menu_tick();
     assert!(matches!(&game.mode, Mode::Menu(Menu::Dialog(d, _)) if d.buttons.len() == 1));
     game.menu_key(Key::Accept).unwrap();
     assert!(main(&game));
     // Back on EA Login asks; Yes leaves for the main menu.
-    game.mode = Mode::Menu(Menu::EaLogin(nfsu2::frontend::screens::EaLogin::new(game.now()), None));
+    game.mode = Mode::Menu(Menu::EaLogin(ob_menus::frontend::screens::EaLogin::new(game.now()), None));
     game.menu_key(Key::Back).unwrap();
     game.menu_key(Key::Left).unwrap();
     game.menu_key(Key::Accept).unwrap();
@@ -272,8 +272,15 @@ fn front_end_screens() {
     game.mode = game.icon_menu(MenuKind::CustomizeCategory);
     let custom = game.profile.as_ref().map(|p| p.car.clone());
     // Customize's Back: its car select again (0x55BE00 → 0x5377B0),
-    // whose Back is UI_Main (through the save point when changed).
+    // whose Back is UI_Main (through the save point when changed). Back
+    // plays FORWARD too (0x55E530) and leaves on its 0xE1FDE1D1.
     game.menu_key(Key::Back).unwrap();
+    assert!(
+        matches!(&game.mode, Mode::Menu(Menu::Icons(m, MenuKind::CustomizeCategory)) if m.forward.is_some_and(|f| f.1.is_none()))
+    );
+    let left = game.icon_forward_left().unwrap();
+    assert!(left > 100.0 && left <= 140.0 / 1.2 + 0.01, "{left}");
+    game.icon_forward_finish();
     assert!(matches!(&game.mode, Mode::Menu(Menu::CarLot(l)) if l.state == LotState::Customize));
     game.menu_key(Key::Back).unwrap();
     if matches!(game.mode, Mode::Menu(Menu::McMessage(..))) {
@@ -314,7 +321,7 @@ fn front_end_screens() {
 }
 
 /// A pad on the menus as the production update reads it: one press of `b`.
-fn pad_press(game: &mut Game, b: nfsu2::pad::host::Btn) {
+fn pad_press(game: &mut Game, b: ob_sim::pad::host::Btn) {
     let tick = |game: &mut Game| {
         game.pacing.clock = game.pacing.clock.map(|t| t + 1.0 / 60.0);
         game.advance_for(1.0 / 60.0).unwrap();
@@ -334,7 +341,7 @@ fn pad_game() -> Game {
     profile.skip_intro(&game.game_data.career, &game.game_data.root, "PEUGOT", &mut game.rng);
     game.profile = Some(profile);
     game.pacing.clock = Some(100.0);
-    game.platform.pads = nfsu2::pad::host::Host::scripted("0 connect 1 045e 0b12\n");
+    game.platform.pads = ob_sim::pad::host::Host::scripted("0 connect 1 045e 0b12\n");
     game.advance_for(1.0 / 60.0).unwrap();
     assert_eq!(game.platform.pads.devices.len(), 1);
     game
@@ -356,7 +363,7 @@ fn dialog_text(game: &Game) -> Option<(String, usize)> {
 #[test]
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn pad_b_in_the_garage_asks_as_the_original_back() {
-    use nfsu2::pad::host::Btn;
+    use ob_sim::pad::host::Btn;
     let mut game = pad_game();
     // Opened by Resume / Load.
     game.fe.crib_from_start = true;
@@ -392,7 +399,7 @@ fn pad_b_in_the_garage_asks_as_the_original_back() {
 #[test]
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn pad_b_on_the_post_race_chain_goes_back() {
-    use nfsu2::pad::host::Btn;
+    use ob_sim::pad::host::Btn;
     let mut game = pad_game();
     let p = game.profile.as_mut().unwrap();
     p.stage = 2;

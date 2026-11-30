@@ -43,24 +43,59 @@ pub fn source_mark(p: &Painter, c: Pos2, d: f32, s: Source) {
     }
 }
 
-/// A status lamp centred at `c` (`time`: the busy lamp's turn, seconds).
+/// Name a painted control for the screen reader (egui's accessibility tree): its role is a button and its label the
+/// words the control shows or says.
+pub fn named(resp: egui::Response, label: impl Into<String>) -> egui::Response {
+    let label = label.into();
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label.clone()));
+    resp
+}
+
+/// A status lamp centred at `c` (`time`: the busy lamp's turn, seconds; it stands still under Reduced motion). Each
+/// status has a shape of its own as well as its colour ([`super::access::shape`]): a disc with a tick, a ring with
+/// a dot, a triangle with an exclamation mark, a rounded square with a cross, an open arc.
 pub fn lamp(p: &Painter, c: Pos2, d: f32, m: Mark, time: f32) {
+    use super::access::{MarkShape, reduced_motion, shape};
     let t = tokens();
-    let col = match m {
-        Mark::Ok => rgb(t.ok),
-        Mark::Warn => rgb(t.warn),
-        Mark::Info => rgb(t.info),
-        Mark::Error => rgb(t.err),
-        Mark::Busy => {
-            let r = d / 2.0 - 1.0;
-            let a0 = time * TAU;
+    let k = d / 2.0;
+    let line = |col: Color32| Stroke::new((d / 6.0).clamp(1.2, 2.2), col);
+    match shape(m) {
+        MarkShape::Arc => {
+            let r = k - 1.0;
+            let a0 = if reduced_motion() { 0.0 } else { time * TAU };
             let pts: Vec<Pos2> =
                 (0..=16).map(|i| a0 + i as f32 / 16.0 * 1.5 * PI).map(|a| c + vec2(a.cos(), a.sin()) * r).collect();
             p.add(Shape::line(pts, Stroke::new(1.6, rgb(t.dim))));
-            return;
         }
-    };
-    p.circle_filled(c, d / 2.0, col);
+        MarkShape::Tick => {
+            p.circle_filled(c, k, rgb(t.ok));
+            let g = line(rgb(t.on_mark));
+            p.add(Shape::line(
+                vec![c + vec2(-0.45 * k, 0.02 * k), c + vec2(-0.12 * k, 0.35 * k), c + vec2(0.45 * k, -0.3 * k)],
+                g,
+            ));
+        }
+        MarkShape::Ring => {
+            p.circle_stroke(c, k - 0.8, Stroke::new(1.6, rgb(t.info)));
+            p.circle_filled(c, (k * 0.22).max(1.0), rgb(t.info));
+        }
+        MarkShape::Triangle => {
+            let r = k + 1.0;
+            let tri = vec![c + vec2(0.0, -r), c + vec2(r * 0.95, r * 0.8), c + vec2(-r * 0.95, r * 0.8)];
+            p.add(Shape::convex_polygon(tri, rgb(t.warn), Stroke::new(1.0, rgb(t.warn))));
+            let g = rgb(t.on_warn);
+            p.add(Shape::line(vec![c + vec2(0.0, -0.3 * r), c + vec2(0.0, 0.25 * r)], line(g)));
+            p.circle_filled(c + vec2(0.0, 0.55 * r), (k * 0.15).max(0.8), g);
+        }
+        MarkShape::Square => {
+            let r = Rect::from_center_size(c, vec2(d, d));
+            p.rect_filled(r, CornerRadius::same(3), rgb(t.err));
+            let g = line(rgb(t.on_err));
+            let q = 0.32 * k;
+            p.add(Shape::line(vec![c + vec2(-q, -q), c + vec2(q, q)], g));
+            p.add(Shape::line(vec![c + vec2(-q, q), c + vec2(q, -q)], g));
+        }
+    }
 }
 
 /// A lamp with a check (a verdict card's "ready").
@@ -294,6 +329,33 @@ pub fn rail_icon(p: &Painter, w: Workspace, c: Pos2, col: Color32) {
             p.line_segment([c + vec2(-8.0, -6.0), c + vec2(-8.0, 6.0)], s);
             p.line_segment([c + vec2(8.0, -6.0), c + vec2(8.0, 6.0)], s);
         }
+        Workspace::Agents => {
+            // A small robot head: the box, two eyes, an antenna.
+            p.rect_stroke(egui::Rect::from_center_size(c + vec2(0.0, 2.0), vec2(18.0, 13.0)), 3.0, s, egui::StrokeKind::Inside);
+            p.circle_filled(c + vec2(-3.5, 2.0), 1.6, s.color);
+            p.circle_filled(c + vec2(3.5, 2.0), 1.6, s.color);
+            p.line_segment([c + vec2(0.0, -4.5), c + vec2(0.0, -9.0)], s);
+        }
+        Workspace::Conflicts => {
+            // Two lines that meet and cross: a merge.
+            p.line_segment([c + vec2(-7.0, -8.0), c + vec2(0.0, 0.0)], s);
+            p.line_segment([c + vec2(7.0, -8.0), c + vec2(0.0, 0.0)], s);
+            p.line_segment([c + vec2(0.0, 0.0), c + vec2(0.0, 9.0)], s);
+            p.circle_filled(c + vec2(0.0, 9.0), 1.8, s.color);
+        }
+        Workspace::Extensions => {
+            // A box with a tab: a plug-in.
+            p.rect_stroke(egui::Rect::from_center_size(c + vec2(0.0, 2.0), vec2(16.0, 12.0)), 2.0, s, egui::StrokeKind::Inside);
+            p.line_segment([c + vec2(-3.0, -4.0), c + vec2(-3.0, -9.0)], s);
+            p.line_segment([c + vec2(3.0, -4.0), c + vec2(3.0, -9.0)], s);
+        }
+        Workspace::Automation => {
+            // A gear: a ring with four teeth.
+            p.circle_stroke(c, 5.0, s);
+            for (dx, dy) in [(0.0, -1.0), (1.0, 0.0), (0.0, 1.0), (-1.0, 0.0)] {
+                p.line_segment([c + vec2(dx * 5.5, dy * 5.5), c + vec2(dx * 9.0, dy * 9.0)], s);
+            }
+        }
         Workspace::Races => {
             p.line_segment([c + vec2(-6.0, -9.0), c + vec2(-6.0, 9.0)], s);
             p.add(Shape::line(
@@ -307,6 +369,12 @@ pub fn rail_icon(p: &Painter, w: Workspace, c: Pos2, col: Color32) {
                 s,
             ));
         }
+        Workspace::Looks => {
+            // A picture with a brush stroke across it.
+            p.rect_stroke(egui::Rect::from_center_size(c, vec2(18.0, 18.0)), 2.0, s, egui::StrokeKind::Inside);
+            p.line_segment([c + vec2(-5.0, 5.0), c + vec2(5.0, -5.0)], s);
+            p.line_segment([c + vec2(-5.0, 5.0), c + vec2(-6.0, 7.0)], s);
+        }
         Workspace::Browser => {
             // A magnifier.
             p.circle_stroke(c + vec2(-2.0, -2.0), 6.0, s);
@@ -316,6 +384,12 @@ pub fn rail_icon(p: &Painter, w: Workspace, c: Pos2, col: Color32) {
             // A play triangle over a track line.
             p.add(Shape::closed_line(vec![c + vec2(-5.0, -8.0), c + vec2(6.0, -2.5), c + vec2(-5.0, 3.0)], s));
             p.line_segment([c + vec2(-8.0, 8.0), c + vec2(8.0, 8.0)], s);
+        }
+        Workspace::Hud => {
+            // A screen with a gauge in its corner.
+            p.rect_stroke(egui::Rect::from_center_size(c, vec2(20.0, 14.0)), 2.0, s, egui::StrokeKind::Inside);
+            p.circle_stroke(c + vec2(4.5, 1.5), 3.0, s);
+            p.line_segment([c + vec2(-7.0, -3.0), c + vec2(-2.0, -3.0)], s);
         }
         Workspace::Mod => {
             let top = [c + vec2(0.0, -9.0), c + vec2(8.0, -4.5), c + vec2(0.0, 0.0), c + vec2(-8.0, -4.5)];
@@ -424,6 +498,8 @@ pub struct Card<'a> {
     pub line: &'a str,
     pub main: &'a str,
     pub second: &'a str,
+    /// The card is a warning (a damaged mod): its lamp is the warning's, not the check.
+    pub warn: bool,
 }
 
 /// The card's height at `width` (as high as its words).
@@ -463,6 +539,7 @@ pub fn card(
             p.circle_filled(lamp_c, 10.0, rgb(t.lime));
             p.text(lamp_c, Align2::CENTER_CENTER, n.to_string(), font(SEMI, 13.0), rgb(t.on_play));
         }
+        None if c.warn => lamp(p, lamp_c, 20.0, Mark::Warn, 0.0),
         None => check_lamp(p, lamp_c, 20.0),
     }
     p.text(pos2(card.left() + 48.0, top + 30.0), Align2::LEFT_CENTER, c.head, font(theme::TITLE, 22.0), rgb(t.ink));

@@ -34,7 +34,9 @@ envf     fail    report
 aud      fail    report
 # Image classes of the racing bench's α = 0 frames (perf.sh rate_gates, rateimg.py). orig (Original), step
 # (Extreme with Anti-Aliasing 5, no volumetric fog) and hist (Extreme: the volumetric fog's history, the light
-# streaks, the motion blur's motion and noise phase, all on the ticks) are identical to 60 Hz at 30 / 120 / 200 Hz:
+# streaks, the motion blur's motion and noise phase, all on the ticks) and trail0 (step with Light Trails off: a 30 Hz
+# frame then steps both its ticks itself, no 60 Hz frame drawn between them; the light probes' bakes catch up) are
+# identical to 60 Hz at 30 / 120 / 200 Hz:
 # any difference counts (the light streaks: the harness is always exact; the window falls back to a cheap form when
 # its offscreen tick draws would cost too much, which the gate does not draw). taa (Extreme with TAA) is the one class that differs by nature: the temporal pass
 # accumulates drawn frames (its sub-pixel jitter and the samples averaged depend on the frames drawn); it counts
@@ -43,4 +45,5 @@ aud      fail    report
 images@orig        fail                   -
 images@step        fail                   -
 images@hist        fail                   -
+images@trail0      fail                   -
 images@taa         fail                   -

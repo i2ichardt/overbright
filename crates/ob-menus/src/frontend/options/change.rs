@@ -7,8 +7,8 @@ use super::*;
 /// set: always, its folders come first).
 pub(crate) fn texture_pack_available() -> bool {
     std::env::var_os("NFSU2_WORLD_TEXTURE_PACK").is_some_and(|v| !v.is_empty())
-        || ((crate::upscale_pack::generated() || crate::upscale_pack::imported())
-            && !crate::upscale_pack::job_running())
+        || ((ob_assets::upscale_pack::generated() || ob_assets::upscale_pack::imported())
+            && !ob_assets::upscale_pack::job_running())
 }
 
 pub(crate) fn map_label(mode: u8) -> u32 {
@@ -59,12 +59,12 @@ pub fn change(id: RowId, s: &mut Settings, player: usize, right: bool, has_profi
         // skips the sizes its adapter lacks, 0x86E880; the clone's list
         // holds only the sizes the active path can output,
         // `display::modes_on`).
-        RowId::Resolution => s.resolution = step_mode(&crate::render::display::modes_on(s.fullscreen), s.resolution, right),
+        RowId::Resolution => s.resolution = step_mode(&ob_render::render::display::modes_on(s.fullscreen), s.resolution, right),
         // The size moves to one the new path can output (full
         // screen on Wayland: the desktop's).
         RowId::ScreenMode => {
             s.fullscreen = !s.fullscreen;
-            s.resolution = crate::render::display::fit_mode(&crate::render::display::modes_on(s.fullscreen), s.resolution);
+            s.resolution = ob_render::render::display::fit_mode(&ob_render::render::display::modes_on(s.fullscreen), s.resolution);
         }
         RowId::AspectRatio => s.aspect = 1 - s.aspect.min(1),
         RowId::VsyncOff => s.vsync_off_mailbox = !s.vsync_off_mailbox,
@@ -155,13 +155,13 @@ pub fn change(id: RowId, s: &mut Settings, player: usize, right: bool, has_profi
         | RowId::RayTracing
         | RowId::MainMotionBlur => super::settings_page::step_main(id, s, right),
         RowId::AdvancedPage => {}
-        RowId::FovOffset => s.enh.fov_offset = crate::qol::step_in(&crate::qol::FOV_STEPS, s.enh.fov_offset, right),
-        RowId::HudScale => s.enh.hud_scale = crate::qol::step_in(&crate::qol::HUD_STEPS, s.enh.hud_scale, right),
+        RowId::FovOffset => s.enh.fov_offset = ob_settings::qol::step_in(&ob_settings::qol::FOV_STEPS, s.enh.fov_offset, right),
+        RowId::HudScale => s.enh.hud_scale = ob_settings::qol::step_in(&ob_settings::qol::HUD_STEPS, s.enh.hud_scale, right),
         RowId::HudLayout => s.enh.hud_full_width = !s.enh.hud_full_width,
-        RowId::FrameCap => s.enh.frame_cap = crate::qol::step_in(&crate::qol::CAP_STEPS, s.enh.frame_cap, right),
+        RowId::FrameCap => s.enh.frame_cap = ob_settings::qol::step_in(&ob_settings::qol::CAP_STEPS, s.enh.frame_cap, right),
         RowId::DurableSaves => s.enh.durable_saves = !s.enh.durable_saves,
         RowId::SaveBackups => {
-            s.enh.save_backups = crate::qol::step_in(&crate::qol::BACKUP_STEPS, s.enh.save_backups, right)
+            s.enh.save_backups = ob_settings::qol::step_in(&ob_settings::qol::BACKUP_STEPS, s.enh.save_backups, right)
         }
         RowId::CrashReports => s.enh.crash_reports = !s.enh.crash_reports,
         RowId::ListsOpenInstalled => s.enh.lists_open_installed = !s.enh.lists_open_installed,
@@ -169,7 +169,7 @@ pub fn change(id: RowId, s: &mut Settings, player: usize, right: bool, has_profi
         RowId::FixModels => s.enh.fix_models = !s.enh.fix_models,
         RowId::TrafficDensity => {
             s.enh.traffic_density =
-                crate::qol::step_in(&crate::qol::TRAFFIC_DENSITY_STEPS, s.enh.traffic_density, right)
+                ob_settings::qol::step_in(&ob_settings::qol::TRAFFIC_DENSITY_STEPS, s.enh.traffic_density, right)
         }
         RowId::PhotoMode => s.enh.photo_mode = !s.enh.photo_mode,
         RowId::SkipMovies => {
@@ -182,7 +182,7 @@ pub fn change(id: RowId, s: &mut Settings, player: usize, right: bool, has_profi
         }
         RowId::LowLatency => s.enh.extras.low_latency = !s.enh.extras.low_latency,
         RowId::MarkSpot => {
-            let n = crate::mark_spot::KEYS.len() as u8;
+            let n = ob_settings::extras::MARK_KEYS.len() as u8;
             s.enh.extras.mark_spot =
                 if right { (s.enh.extras.mark_spot + 1) % n } else { (s.enh.extras.mark_spot + n - 1) % n }
         }
@@ -200,39 +200,39 @@ pub fn change(id: RowId, s: &mut Settings, player: usize, right: bool, has_profi
         }
         RowId::HudMinimap => {
             s.enh.extras.hud_minimap =
-                crate::extras::step(&crate::extras::ELEMENT_STEPS, s.enh.extras.hud_minimap, right)
+                ob_settings::extras::step(&ob_settings::extras::ELEMENT_STEPS, s.enh.extras.hud_minimap, right)
         }
         RowId::HudSpeedo => {
-            s.enh.extras.hud_speedo = crate::extras::step(&crate::extras::ELEMENT_STEPS, s.enh.extras.hud_speedo, right)
+            s.enh.extras.hud_speedo = ob_settings::extras::step(&ob_settings::extras::ELEMENT_STEPS, s.enh.extras.hud_speedo, right)
         }
         RowId::HudInfo => {
-            s.enh.extras.hud_info = crate::extras::step(&crate::extras::ELEMENT_STEPS, s.enh.extras.hud_info, right)
+            s.enh.extras.hud_info = ob_settings::extras::step(&ob_settings::extras::ELEMENT_STEPS, s.enh.extras.hud_info, right)
         }
         RowId::ReducedFlashing => s.enh.extras.reduced_flashing = !s.enh.extras.reduced_flashing,
         RowId::PadLayout => {
-            s.enh.pad.layout = crate::pad::extras::cycle(&crate::pad::extras::LAYOUT_STEPS, s.enh.pad.layout, right)
+            s.enh.pad.layout = ob_settings::pad::extras::cycle(&ob_settings::pad::extras::LAYOUT_STEPS, s.enh.pad.layout, right)
         }
         RowId::PadDeadzone => {
             s.enh.pad.deadzone =
-                crate::pad::extras::cycle(&crate::pad::extras::DEADZONE_STEPS, s.enh.pad.deadzone, right)
+                ob_settings::pad::extras::cycle(&ob_settings::pad::extras::DEADZONE_STEPS, s.enh.pad.deadzone, right)
         }
         RowId::PadTriggerDeadzone => {
-            s.enh.pad.trigger_deadzone = crate::pad::extras::cycle(
-                &crate::pad::extras::TRIGGER_DEADZONE_STEPS,
+            s.enh.pad.trigger_deadzone = ob_settings::pad::extras::cycle(
+                &ob_settings::pad::extras::TRIGGER_DEADZONE_STEPS,
                 s.enh.pad.trigger_deadzone,
                 right,
             )
         }
         RowId::PadSaturation => {
             s.enh.pad.saturation =
-                crate::pad::extras::cycle(&crate::pad::extras::SATURATION_STEPS, s.enh.pad.saturation, right)
+                ob_settings::pad::extras::cycle(&ob_settings::pad::extras::SATURATION_STEPS, s.enh.pad.saturation, right)
         }
         RowId::PadSteerCurve => {
             s.enh.pad.steer_curve =
-                crate::pad::extras::cycle(&crate::pad::extras::STEER_CURVE_STEPS, s.enh.pad.steer_curve, right)
+                ob_settings::pad::extras::cycle(&ob_settings::pad::extras::STEER_CURVE_STEPS, s.enh.pad.steer_curve, right)
         }
         RowId::PadRumble => {
-            s.enh.pad.rumble = crate::pad::extras::cycle(&crate::pad::extras::RUMBLE_STEPS, s.enh.pad.rumble, right)
+            s.enh.pad.rumble = ob_settings::pad::extras::cycle(&ob_settings::pad::extras::RUMBLE_STEPS, s.enh.pad.rumble, right)
         }
         RowId::PadPauseOnDisconnect => s.enh.pad.pause_on_disconnect = !s.enh.pad.pause_on_disconnect,
         RowId::PadSafeBind => s.enh.pad.safe_bind = !s.enh.pad.safe_bind,
@@ -300,12 +300,12 @@ pub fn change(id: RowId, s: &mut Settings, player: usize, right: bool, has_profi
         | RowId::HdrGamma
         | RowId::Ssr => {
             // Render Scale is greyed (fixed by SSAA) while SSAA is on.
-            if id == RowId::RenderScale && (crate::qol::ssaa_scale(s.enh.post_aa).is_some() || s.enh.upscale != 0) {
+            if id == RowId::RenderScale && (ob_settings::qol::ssaa_scale(s.enh.post_aa).is_some() || s.enh.upscale != 0) {
                 return;
             }
             // HDR Output's rows are greyed without an HDR signal.
             if matches!(id, RowId::HdrOutput | RowId::HdrPeak | RowId::HdrPaper | RowId::HdrGamma)
-                && crate::qol::hdr_output_signal().is_none()
+                && ob_settings::qol::hdr_output_signal().is_none()
             {
                 return;
             }
@@ -314,7 +314,7 @@ pub fn change(id: RowId, s: &mut Settings, player: usize, right: bool, has_profi
             }
         }
         RowId::Custom(i) => {
-            if i == 14 && crate::qol::msaa_choice(&s.enh).is_some() {
+            if i == 14 && ob_settings::qol::msaa_choice(&s.enh).is_some() {
                 return;
             }
             // The same setting as a Graphics row: while that row is

@@ -3,7 +3,7 @@ use crate::*;
 /// The Career Statistics key: UI_Status_Master's three pages, the career
 /// page's scrolling, and back to free roam.
 pub(crate) fn selftest_status(game: &mut Game) -> Result<()> {
-    use nfsu2::frontend::status::{Row, VISIBLE};
+    use ob_menus::frontend::status::{Row, VISIBLE};
     anyhow::ensure!(matches!(game.mode, Mode::Explore), "free roam before the status screen");
     anyhow::ensure!(game.is_action(KeyCode::KeyT, options::action::CAREER_STATS), "T opens Career Statistics");
     let entered = game.profile.as_ref().map_or(0, |p| p.races_entered);
@@ -23,7 +23,7 @@ pub(crate) fn selftest_status(game: &mut Game) -> Result<()> {
     anyhow::ensure!(st.screen.rating == Some(game.visual_rating()), "the stars' rating");
     let spent = game.profile.as_ref().map_or(0, |p| p.spent);
     anyhow::ensure!(
-        matches!(st.rows.get(3), Some(Row::Value(_, v)) if *v == nfsu2::frontend::grouped(i64::from(spent))),
+        matches!(st.rows.get(3), Some(Row::Value(_, v)) if *v == ob_menus::frontend::grouped(i64::from(spent))),
         "total spent on car"
     );
     let rows = st.rows.len();
@@ -102,7 +102,7 @@ pub(crate) fn selftest_markers(game: &mut Game) -> Result<()> {
         .game_data.career
         .messages
         .iter()
-        .find(|m| m.condition == nfsu2::frontend::sms::condition::TIP && m.value[0] == t.name)
+        .find(|m| m.condition == ob_menus::frontend::sms::condition::TIP && m.value[0] == t.name)
         .context("its message")?;
     let p = game.profile.as_ref().unwrap();
     anyhow::ensure!(
@@ -155,7 +155,7 @@ pub(crate) fn selftest_markers(game: &mut Game) -> Result<()> {
     let shown = game.hud_state.hud.text_of("Cash_Bank").map(str::to_string);
     anyhow::ensure!(
         game.hud_state.hud.bank_pending() == 0
-            && shown.as_deref().is_some_and(|s| s.ends_with(&nfsu2::frontend::hud::grouped_int(b.cash as i32))),
+            && shown.as_deref().is_some_and(|s| s.ends_with(&ob_menus::frontend::hud::grouped_int(b.cash as i32))),
         "Cash_Bank shows it: {shown:?}"
     );
     let p = game.profile.as_ref().unwrap();
@@ -198,7 +198,7 @@ pub(crate) fn selftest_markers(game: &mut Game) -> Result<()> {
 /// HUD's mail flashes and then rests, the Read SMS key (Tab) opens the
 /// mailbox, the message is read there, and leaving files and saves it.
 pub(crate) fn selftest_sms(game: &mut Game) -> Result<()> {
-    use nfsu2::frontend::sms::find;
+    use ob_menus::frontend::sms::find;
     anyhow::ensure!(matches!(game.mode, Mode::Explore), "free roam before the SMS test");
     anyhow::ensure!(game.is_action(KeyCode::Tab, options::action::READ_SMS), "Tab reads SMS");
     let p = game.profile.as_mut().context("a career")?;
@@ -206,7 +206,7 @@ pub(crate) fn selftest_sms(game: &mut Game) -> Result<()> {
         .game_data.career
         .messages
         .iter()
-        .filter(|m| m.condition == nfsu2::frontend::sms::condition::DRIVE_TIME && !p.inbox.contains(m.hash))
+        .filter(|m| m.condition == ob_menus::frontend::sms::condition::DRIVE_TIME && !p.inbox.contains(m.hash))
         .map(|m| (m.hash, m.value[0]))
         .min_by_key(|&(_, t)| t)
         .context("a timed message to come")?;
@@ -256,7 +256,7 @@ pub(crate) fn selftest_sms(game: &mut Game) -> Result<()> {
     anyhow::ensure!(v.lines.first().is_some_and(|l| !l.is_empty() && !l.ends_with("_BODY")), "its body");
     println!(
         "SMS read: {:?} from {:?}, {} lines",
-        nfsu2::frontend::sms::subject_line(&game.game_data.assets, &m, Some(&entry)),
+        ob_menus::frontend::sms::subject_line(&game.game_data.assets, &m, Some(&entry)),
         game.game_data.assets.strings.get(m.sender),
         v.lines.len()
     );
@@ -291,7 +291,7 @@ pub(crate) fn selftest_sms(game: &mut Game) -> Result<()> {
             .game_data.career
             .messages
             .iter()
-            .find(|m| m.condition == nfsu2::frontend::sms::condition::TIP && m.value[0] == t.name)?;
+            .find(|m| m.condition == ob_menus::frontend::sms::condition::TIP && m.value[0] == t.name)?;
         (!game.profile.as_ref()?.inbox.contains(m.hash)).then(|| (t.min, t.max, m.hash, m.value[1]))
     });
     let (min, max, tip, pay) = tip.context("an engage-tip trigger with its message unsent")?;
@@ -340,7 +340,7 @@ pub(crate) fn selftest_challenge(game: &mut Game) -> Result<()> {
         .game_data.career
         .mag_triggers
         .iter()
-        .position(|t| t.name == nfsu2::formats::hash::bin_hash("STAGE_2_SHOW_1"))
+        .position(|t| t.name == ob_formats::formats::hash::bin_hash("STAGE_2_SHOW_1"))
         .context("STAGE_2_SHOW_1")?;
     let t = game.game_data.career.mag_triggers[index].clone();
     anyhow::ensure!(t.kind == 4 && t.condition == 0 && t.count == 4 && t.time == 120, "STAGE_2_SHOW_1's record: {t:?}");
@@ -440,11 +440,11 @@ pub(crate) fn selftest_challenge(game: &mut Game) -> Result<()> {
         "the HUD's challenge clock: {:?}",
         game.hud_state.hud.text_of("CurrentLapTime_2")
     );
-    let drawn = nfsu2::frontend::drawn_texts(|| {
+    let drawn = ob_menus::frontend::drawn_texts(|| {
         game.hud(250.0);
     });
     anyhow::ensure!(
-        drawn.iter().any(|(h, s)| *h == nfsu2::formats::hash::fe_hash("CurrentLapTime_2") && s.contains("1:59")),
+        drawn.iter().any(|(h, s)| *h == ob_formats::formats::hash::fe_hash("CurrentLapTime_2") && s.contains("1:59")),
         "the challenge clock emits visible glyphs after its initial fade"
     );
     // Out of time: the retry; Retry puts the car back at the start.
@@ -505,7 +505,7 @@ pub(crate) fn selftest_challenge(game: &mut Game) -> Result<()> {
     anyhow::ensure!(
         game.hud_state.cash_popup.is_none()
             && popup.as_deref()
-                == Some(&*format!("Bank Reward for Magazine: {}", nfsu2::frontend::hud::grouped_int(paid))),
+                == Some(&*format!("Bank Reward for Magazine: {}", ob_menus::frontend::hud::grouped_int(paid))),
         "the popup: {popup:?}"
     );
     let p = game.profile.as_ref().unwrap();
@@ -517,7 +517,7 @@ pub(crate) fn selftest_challenge(game: &mut Game) -> Result<()> {
         "world challenge {:08X}: done, +${}, cover {:?}",
         t.name,
         p.cash - cash,
-        game.game_data.assets.strings.get(nfsu2::formats::hash::bin_hash_from(milestone.cover, "_TITLE"))
+        game.game_data.assets.strings.get(ob_formats::formats::hash::bin_hash_from(milestone.cover, "_TITLE"))
     );
     // Back to the career as it was.
     game.profile = Some(backup);
@@ -537,7 +537,7 @@ pub(crate) fn selftest_unique_part(game: &mut Game) -> Result<()> {
     let backup = game.profile.clone().context("a career")?;
     let home = game.here().context("driving")?;
     let by =
-        |g: &Game, name: &str| g.game_data.career.mag_triggers.iter().position(|t| t.name == nfsu2::formats::hash::bin_hash(name));
+        |g: &Game, name: &str| g.game_data.career.mag_triggers.iter().position(|t| t.name == ob_formats::formats::hash::bin_hash(name));
     let mut counts = Vec::new();
     for (i, t) in game.game_data.career.mag_triggers.clone().iter().enumerate().filter(|(_, t)| matches!(t.kind, 1 | 2)) {
         game.career_world.challenge = Some(WorldChallenge { index: i, time: 0.0, state: 4, failed: false, heading: 0.0 });
@@ -616,10 +616,10 @@ pub(crate) fn selftest_world_clock(game: &mut Game) -> Result<()> {
     println!(
         "world clock in free roam with traffic: {before:.2} → {:.2} s (world {:.2})",
         d.clock,
-        nfsu2::weather::clock(&d.world)
+        ob_sim::weather::clock(&d.world)
     );
     anyhow::ensure!((ran - 2.0).abs() < 0.05, "the world clock runs with the game ({ran:.3} s in 2 s)");
-    anyhow::ensure!((nfsu2::weather::clock(&d.world) - d.clock).abs() < 1e-3, "the world's copy follows");
+    anyhow::ensure!((ob_sim::weather::clock(&d.world) - d.clock).abs() < 1e-3, "the world's copy follows");
     Ok(())
 }
 

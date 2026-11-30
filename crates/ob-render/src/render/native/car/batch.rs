@@ -37,7 +37,7 @@ impl CarRenderer {
             self.queued.set(Some((lighting.is_frontend(), None)));
             return;
         }
-        let _t = crate::prof::acc::span("cars: uniforms");
+        let _t = ob_core::prof::acc::span("cars: uniforms");
         batch.frame = Some(frame);
         if self.batch_frame_group.is_none() {
             let cube = self

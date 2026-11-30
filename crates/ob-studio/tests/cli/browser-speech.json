@@ -1,0 +1,40 @@
+{
+  "command": "browser.speech",
+  "count": 1,
+  "exit": 0,
+  "format": 1,
+  "found": {
+    "models": 0,
+    "textures": 0
+  },
+  "hits": [
+    {
+      "bank": "UG2_Speech",
+      "bytes": 2560,
+      "entry": 4660,
+      "facts": [
+        {
+          "label": "Bank",
+          "value": "UG2_Speech"
+        },
+        {
+          "label": "Entry",
+          "value": "0x1234"
+        }
+      ],
+      "keys": [
+        1,
+        4
+      ],
+      "line": "2560 bytes · keys 01 04",
+      "line_number": 2,
+      "name": "UG2_Speech 1234 · line 2",
+      "selector": 2,
+      "type": "speech"
+    }
+  ],
+  "language": null,
+  "ok": true,
+  "region": "L4RA",
+  "text": "keys 01"
+}

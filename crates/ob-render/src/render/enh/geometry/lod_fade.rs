@@ -365,7 +365,7 @@ impl WorldRenderer {
         if !on && !stats {
             return None;
         }
-        let _t = crate::prof::acc::span("world: LOD fade");
+        let _t = ob_core::prof::acc::span("world: LOD fade");
         if on {
             self.ensure_fade_pipelines(gpu);
         }

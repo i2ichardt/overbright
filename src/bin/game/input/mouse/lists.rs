@@ -4,15 +4,15 @@
 
 use super::{LT_ARROW, MouseCtx, RT_ARROW};
 use crate::{Game, Menu, Mode};
-use nfsu2::formats::hash::fe_hash;
-use nfsu2::frontend::screens::Key;
+use ob_formats::formats::hash::fe_hash;
+use ob_core::input::Key;
 
 impl Game {
     // MC_List (0x4E8FC0 → 0x54EB90, +0xA4 / +0xA8 = 0): a move over
     // a row selects it, the wheel steps; a click does nothing.
     pub(super) fn mouse_mc_list(&mut self, c: &MouseCtx) -> anyhow::Result<()> {
         let Mode::Menu(Menu::McList(l)) = &self.mode else { return Ok(()) };
-        use nfsu2::frontend::screens::mc_list;
+        use ob_menus::frontend::screens::mc_list;
         let top = l.top;
         let n = l.names.len();
         let row = (0..mc_list::ROWS)
@@ -38,7 +38,7 @@ impl Game {
     // the code that does it is **open**).
     pub(super) fn mouse_sms(&mut self, c: &MouseCtx) -> anyhow::Result<()> {
         let Mode::Menu(Menu::SmsMailbox(mb)) = &self.mode else { return Ok(()) };
-        use nfsu2::frontend::sms::mailbox_objects;
+        use ob_menus::frontend::sms::mailbox_objects;
         let (top, selected, n) = (mb.top, mb.selected, mb.rows.len());
         let package = "UI_SMS_Mailbox";
         if c.m.pressed {

@@ -327,3 +327,113 @@ fn a_texture_file_written_outside_is_one_undoable_step() {
     assert!(!Looks::parse(h.doc(FILE).unwrap_or_default()).unwrap().entries.contains_key(&ROAD));
     let _ = std::fs::remove_dir_all(dir.parent().unwrap());
 }
+
+#[test]
+fn a_save_with_the_same_size_and_file_time_as_the_one_before_is_still_taken_in() {
+    let dir = mod_dir("same-stamp");
+    let edir = dir.join(".editor");
+    let mut w = Workbench::open(&dir, &edir);
+    w.set_racy_window(std::time::Duration::from_secs(10 * 365 * 86_400));
+    let f = w.start(&Looks::default(), ROAD, &fake(), false).unwrap();
+    let work = w.path(&f);
+    let before = std::fs::metadata(&work).unwrap().modified().unwrap();
+    // A coarse file clock: the next save carries the very same size and time.
+    std::fs::write(&work, png(77)).unwrap();
+    std::fs::File::options().write(true).open(&work).unwrap().set_modified(before).unwrap();
+    assert_eq!(std::fs::metadata(&work).unwrap().modified().unwrap(), before);
+    assert_eq!(std::fs::metadata(&work).unwrap().len(), png(10).len() as u64);
+    assert!(w.poll().is_empty(), "not settled yet");
+    let saves = w.poll();
+    assert_eq!(saves.len(), 1, "{saves:?}");
+    assert_eq!(first_pixel(&work), 77);
+    assert!(w.poll().is_empty(), "taken in once");
+    let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+}
+
+/// A stand-in for the system's image program: it only records what it was asked to open.
+#[derive(Default)]
+struct Rec(std::sync::Mutex<Vec<std::path::PathBuf>>);
+
+impl window::Opener for Rec {
+    fn open(&self, path: &Path) -> Result<(), String> {
+        self.0.lock().unwrap().push(path.to_path_buf());
+        Ok(())
+    }
+}
+
+struct NoProgram;
+
+impl window::Opener for NoProgram {
+    fn open(&self, _: &Path) -> Result<(), String> {
+        Err("no program could be started".into())
+    }
+}
+
+#[test]
+fn open_in_paint_program_writes_the_work_file_hands_it_over_and_watches_each_save() {
+    let dir = mod_dir("window");
+    let mut b = window::Bench::new(&dir, &dir.join(".editor"));
+    let rec = Rec::default();
+    let o = b.open(&Looks::default(), ROAD, &fake(), false, &rec).unwrap();
+    // The work file is the command line's: in the mod's work/looks, made from the game's pixels.
+    assert_eq!(o.work_file, dir.join("work/looks/world/ROAD_MAIN.png"));
+    assert_eq!(rec.0.lock().unwrap().as_slice(), [o.work_file.clone()], "the program is asked to open it, once");
+    assert!(o.origin.derived());
+    assert_eq!(first_pixel(&o.work_file), 10);
+    // "Repaint from blank" over a work file that holds paint is refused, as on the command line.
+    assert!(b.open(&Looks::default(), ROAD, &fake(), true, &rec).unwrap_err().contains("holds your paint"));
+    assert_eq!(rec.0.lock().unwrap().len(), 1, "a refused open starts no program");
+    // A save in the program: taken in once it settled, as one step, and the window can read it.
+    std::fs::write(&o.work_file, png(77)).unwrap();
+    let t0 = std::time::Instant::now();
+    while b.state().takes == 0 && t0.elapsed() < std::time::Duration::from_secs(120) {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let st = b.state();
+    assert!(st.running && st.error.is_none(), "{st:?}");
+    let last = st.last.expect("a take-in");
+    assert_eq!(last.id, ROAD);
+    assert!(last.words.starts_with("made step"), "{}", last.words);
+    b.stop();
+    assert!(!b.state().running);
+    let looks = Looks::parse(&std::fs::read_to_string(dir.join(FILE)).unwrap()).unwrap();
+    assert_eq!(looks.entries[&ROAD].origin, Origin::Game);
+    assert_eq!(first_pixel(&dir.join("textures").join(ROAD.pack_file())), 77);
+    // A broken save is said, not taken in.
+    let mut b = window::Bench::new(&dir, &dir.join(".editor"));
+    b.open(&looks, ROAD, &fake(), false, &rec).unwrap();
+    std::fs::write(&o.work_file, b"not a picture").unwrap();
+    let t0 = std::time::Instant::now();
+    while b.state().error.is_none() && t0.elapsed() < std::time::Duration::from_secs(120) {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert!(b.state().error.is_some_and(|e| e.contains("world:0x1A2B3C4D")));
+    drop(b);
+    // Nothing outside the mod's folder was written.
+    let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+}
+
+#[test]
+fn a_program_that_cannot_start_is_an_error_and_nothing_is_watched() {
+    let dir = mod_dir("window-noprog");
+    let mut b = window::Bench::new(&dir, &dir.join(".editor"));
+    let e = b.open(&Looks::default(), ROAD, &fake(), false, &NoProgram).unwrap_err();
+    assert!(e.contains("no program"), "{e}");
+    assert!(!b.state().running);
+    // The game has no such texture: said, no work file.
+    let e = b.open(&Looks::default(), TextureId::new(Domain::World, 5), &fake(), false, &Rec::default()).unwrap_err();
+    assert!(e.contains("no texture"), "{e}");
+    let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+}
+
+#[test]
+fn blank_from_the_window_is_marked_blank() {
+    let dir = mod_dir("window-blank");
+    let mut b = window::Bench::new(&dir, &dir.join(".editor"));
+    let o = b.open(&Looks::default(), WALL, &fake(), true, &Rec::default()).unwrap();
+    assert_eq!(o.origin, Origin::Blank);
+    assert!(!o.origin.derived());
+    assert_eq!(first_pixel(&o.work_file), 255);
+    drop(b);
+    let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+}

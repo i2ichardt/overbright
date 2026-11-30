@@ -52,7 +52,7 @@ fn list_engage_blank_lines() {
         message_box(&assets, "UI_EngageShopDialog", crate::frontend::fe_ids::SHOP_ENGAGE_MESSAGE);
     for shop in &data.shops {
         let label = format!("{}_BODY", shop.name);
-        if let Some(t) = assets.strings.get(crate::formats::hash::bin_hash(&label)) {
+        if let Some(t) = assets.strings.get(ob_formats::formats::hash::bin_hash(&label)) {
             let w = wrap_feng(font, t, width);
             println!("shop {label}: blank {} lines {}", blank_lines(&w), w.trim_end().split('\n').count());
         }
@@ -67,7 +67,7 @@ fn list_engage_blank_lines() {
         labels.extend((1..=n).map(|i| format!("ENGAGE_{set}_RANDOM_{i}")));
     }
     for label in labels {
-        if let Some(t) = assets.strings.get(crate::formats::hash::bin_hash(&label)) {
+        if let Some(t) = assets.strings.get(ob_formats::formats::hash::bin_hash(&label)) {
             let w = wrap_feng(font, t, width);
             let b = blank_lines(&w);
             if b > 0 || t.contains('^') {

@@ -17,16 +17,16 @@ use super::*;
 /// MAX_HP_DATA "%$3.1f %s^@%$d rpm" of the peaks (0x5B5820 / 0x5B56F0:
 /// idle..max in 50 rpm steps), group 0x11BF9934 "FULL", Chart_Legend "Show".
 pub struct DynoChart {
-    pub engine: crate::handling::Engine,
+    pub engine: ob_assets::handling::Engine,
     /// The first dyno run's engine (0x83A734), drawn after it.
-    pub first: Option<crate::handling::Engine>,
+    pub first: Option<ob_assets::handling::Engine>,
     pub metric: bool,
     pub opened: f32,
     /// The pull has been recorded (0x523340 runs once, at its end).
     pub recorded: bool,
-    /// The dyno manager's pull ([`crate::dyno::DynoPull`]); none shows the
+    /// The dyno manager's pull ([`ob_sim::dyno::DynoPull`]); none shows the
     /// pull finished.
-    pub pull: Option<crate::dyno::DynoPull>,
+    pub pull: Option<ob_sim::dyno::DynoPull>,
     /// When the progress reached 1, ms after opening.
     pub finished: Option<f32>,
 }
@@ -55,7 +55,7 @@ impl DynoChart {
     }
 
     /// Torque (N·m or ft-lbs) and power (kW or bhp) at `rpm`.
-    fn values(e: &crate::handling::Engine, rpm: f32, metric: bool) -> (f32, f32) {
+    fn values(e: &ob_assets::handling::Engine, rpm: f32, metric: bool) -> (f32, f32) {
         let t = e.torque.at(rpm) * 1000.0;
         let p = t * rpm * 0.000_104_712_04;
         if metric { (t, p) } else { (t * 0.737_562_1, p * 1.341_022_1) }
@@ -68,7 +68,7 @@ impl DynoChart {
 
     /// Peak (value, rpm) over idle..max in 50 rpm steps (0x5B5820 torque,
     /// 0x5B56F0 power; a later rpm wins only when strictly higher).
-    pub fn peaks(e: &crate::handling::Engine, metric: bool) -> [(f32, f32); 2] {
+    pub fn peaks(e: &ob_assets::handling::Engine, metric: bool) -> [(f32, f32); 2] {
         let mut best = [(0.0, 0.0); 2];
         let mut rpm = e.idle_rpm;
         while rpm < e.max_rpm {
@@ -106,11 +106,11 @@ impl DynoChart {
         for i in 1..=6i64 {
             let n = i.to_string();
             state.text.insert(
-                crate::formats::hash::bin_hash_from(0xEEC8_134F, &n),
+                ob_formats::formats::hash::bin_hash_from(0xEEC8_134F, &n),
                 crate::frontend::grouped((i - 1) * power_step),
             );
             state.text.insert(
-                crate::formats::hash::bin_hash_from(0x22B5_7EB7, &n),
+                ob_formats::formats::hash::bin_hash_from(0x22B5_7EB7, &n),
                 crate::frontend::grouped((i - 1) * torque_step),
             );
         }
@@ -205,9 +205,9 @@ pub struct DynoRun {
 }
 
 impl DynoRun {
-    pub fn of(h: &crate::handling::Handling) -> DynoRun {
+    pub fn of(h: &ob_assets::handling::Handling) -> DynoRun {
         let [torque, power] = DynoChart::peaks(&h.engine, true);
-        let times = crate::handling::launch_times(h, h.type_index);
+        let times = ob_assets::handling::launch_times(h, h.type_index);
         // × 4000 + 0.5, truncated (0x75BED4).
         let ticks = |t: f32| (t * 4000.0 + 0.5) as i32;
         DynoRun {

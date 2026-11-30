@@ -23,10 +23,10 @@ pub fn emissive_name(name: &str) -> bool {
 /// emissive triangles' area-weighted centre and mean colour (the texture's
 /// mean × alpha × the vertex colour × 2, world.efx's), as a point light
 /// whose reach and strength grow with the area.
-pub fn emitters(world: &crate::world::World) -> Vec<Lamp> {
-    use crate::formats::texture::Blend;
+pub fn emitters(world: &ob_assets::world::World) -> Vec<Lamp> {
+    use ob_formats::formats::texture::Blend;
     use std::collections::HashMap;
-    let _span = crate::prof::acc::span("modern lighting: emitters");
+    let _span = ob_core::prof::acc::span("modern lighting: emitters");
     #[derive(Default)]
     struct Cell {
         area: f32,
@@ -39,7 +39,7 @@ pub fn emitters(world: &crate::world::World) -> Vec<Lamp> {
     for p in &world.placements {
         let Some(solid) = world.solids.get(p.solid) else { continue };
         // Hidden at load: race-only scenery (barriers) and markers.
-        if solid.name == crate::render::SKYDOME_SOLID || p.flags & crate::world::HIDDEN_FLAG != 0 {
+        if solid.name == crate::render::SKYDOME_SOLID || p.flags & ob_assets::world::HIDDEN_FLAG != 0 {
             continue;
         }
         for mat in &solid.materials {
@@ -95,7 +95,7 @@ pub fn emitters(world: &crate::world::World) -> Vec<Lamp> {
 pub(in crate::render) static EMITTERS: RwLock<Vec<Lamp>> = RwLock::new(Vec::new());
 
 /// Work out the loaded world's [`emitters`] (at a region's load).
-pub fn load_emitters(world: &crate::world::World) {
+pub fn load_emitters(world: &ob_assets::world::World) {
     let t = std::time::Instant::now();
     let e = emitters(world);
     log::info!("modern lighting: {} emitters in {:.1} ms", e.len(), t.elapsed().as_secs_f64() * 1e3);

@@ -1,0 +1,41 @@
+# streetx_qr_scene, one native boot (DXVK, fixed 1/60 s lockstep, start scene handed over; load 23.5 at the start, 28 at the end:
+# a lockstep record does not depend on the load). Cars: c1 PEUGOT, c2 FOCUS, c3 COROLLA. Columns: original / clone.
+# 'before' = master, 'path' = with the smoothing start tangent, 'after' = with the table heading as well.
+## the driver path at the green (frame 446): y of points 0-2, clone minus original (m)
+c1 before -0.072 -0.025 +0.000 | path +0.000 +0.000 +0.000
+c2 before +0.032 -0.025 +0.000 | path -0.002 +0.000 +0.000
+c3 before -0.107 -0.072 -0.025 | path -0.000 +0.000 +0.000
+## car +0x40C at the green (green-arm boot, same grid) against the forward axis' angles
+c1 fwd (-0.999995, -0.0030609) +0x40C 32768  fine angle 32800  ratio x256 0.784
+c2 fwd (-0.999801, 0.0199648) +0x40C 32544  fine angle 32559  ratio x256 5.112
+c3 fwd (-0.999565, 0.0045543) +0x40C 32736  fine angle 32720  ratio x256 1.166
+## steering at the green (degrees; frame 446) and in the countdown (frame 400)
+c1 446: 7.53662 | before 7.4816895 path 7.4816895 after 7.536621   400: 0 | before 0 after 0
+c2 446: 8.40454 | before 8.377075 path 8.377075 after 8.404541   400: 0 | before 0 after 0
+c3 446: 7.28394 | before 7.3114014 path 7.3114014 after 7.2839355   400: 0 | before 0 after 0
+## FOCUS (c2) launch: gas and speed (m/s), original | before | after
+464 1 0.7425 | 1 0.7396 | 1 0.7396
+466 1 0.9823 | 1 0.9781 | 1 0.9781
+468 1 1.2129 | 0 1.1142 | 1 1.2078
+470 1 1.4380 | 0 1.1654 | 1 1.4322
+472 0 1.4683 | 0 1.1676 | 0 1.4622
+474 0 1.5671 | 0 1.2364 | 0 1.5638
+476 0 1.6908 | 0 1.3052 | 0 1.6876
+478 0 1.8431 | 0 1.3835 | 0 1.8394
+480 0 1.9942 | 0 1.4587 | 0 1.9903
+482 0 2.1703 | 0 1.5553 | 0 2.1672
+484 0 2.3780 | 0 1.6732 | 0 2.3758
+486 0.931 2.6179 | 0 1.8178 | 0.931 2.6154
+488 1 2.8552 | 0 1.9740 | 1 2.8525
+490 1 3.1023 | 0 2.1550 | 1 3.0997
+492 1 3.3470 | 0 2.3617 | 1 3.3446
+494 1 3.5896 | 0.449 2.5916 | 1 3.5873
+496 1 3.8426 | 1 2.8375 | 1 3.8404
+498 1 4.0933 | 1 3.0813 | 1 4.0913
+## position error by second (m, c0..c3), clone against the original
+before 8s:0.0/0.0/0.1/0.0 10s:0.9/0.0/1.0/0.0 12s:1.6/0.2/1.5/0.7
+after 8s:0.0/0.0/0.0/0.0 10s:0.1/0.1/0.2/0.0 12s:0.1/0.5/1.1/1.8
+## first frame where a rival's gas differs by > 0.05: before / after
+c1 none to 720 / none to 720
+c2 468 / none to 720
+c3 none to 720 / none to 720

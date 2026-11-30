@@ -4,8 +4,8 @@
 
 use std::collections::HashSet;
 
-use nfsu2::studio_api::map::edit::MAX_PICK_RADIUS;
-use nfsu2::studio_api::world::{HIDDEN_FLAG, World};
+use ob_assets::tools::map::edit::MAX_PICK_RADIUS;
+pub use ob_assets::world::{HIDDEN_FLAG, World};
 
 /// A browser filter. The categories other than knock-over go by the
 /// solid's name (the game's own naming: XC_CONE, XB_BENCH …); a solid

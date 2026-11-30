@@ -72,6 +72,76 @@ pub struct MapMod {
     /// the JSON when empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub collision: Vec<CollisionEdit>,
+    /// Textures swapped and colours tinted on single props ([`PropLook`]); left out of the JSON when empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub looks: Vec<PropLook>,
+}
+
+/// At most this many props with a changed look in one mod.
+pub const MAX_LOOKS: usize = 50_000;
+/// At most this many swapped textures on one prop.
+pub const MAX_SWAPS: usize = 8;
+/// A tint's channels lie between 0 and this (1 leaves the prop's colour as it is; the result is cut at white).
+pub const MAX_TINT: f32 = 2.0;
+
+/// One texture of a prop put on another: `from` is a texture the prop's model uses, `to` one of the region's own
+/// textures (both by the name the game's files give them, as the Browser shows it).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TextureSwap {
+    pub from: String,
+    pub to: String,
+}
+
+/// The look of one prop of a mod: its textures swapped and/or its colours multiplied by a tint. It belongs to a
+/// prop the mod names (an original placement or one the mod added) and changes that prop only; its model, mapping
+/// and edges stay as they are. Stored as names and numbers: the mod ships no picture for it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PropLook {
+    pub region: String,
+    pub key: super::ops::PropKey,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub swaps: Vec<TextureSwap>,
+    /// Red, green and blue factors (0 to [`MAX_TINT`]) the prop's colours are multiplied by.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tint: Option<[f32; 3]>,
+}
+
+impl PropLook {
+    /// Whether the look changes nothing (no swap and no tint, or a tint of 1).
+    pub fn is_plain(&self) -> bool {
+        self.swaps.is_empty() && self.tint.is_none_or(|t| t == [1.0; 3])
+    }
+
+    /// Whether the look holds values the file can hold (the reader and every op check this one rule).
+    pub fn check(&self) -> Result<(), String> {
+        if !valid_region(&self.region) {
+            return Err(format!("`{}` is not a region name", self.region));
+        }
+        if self.swaps.len() > MAX_SWAPS {
+            return Err(format!("at most {MAX_SWAPS} swapped textures on one prop"));
+        }
+        for (k, w) in self.swaps.iter().enumerate() {
+            if !valid_texture(&w.from) || !valid_texture(&w.to) {
+                return Err("a texture name is printable letters and digits without spaces".into());
+            }
+            if self.swaps[..k].iter().any(|o| o.from == w.from) {
+                return Err(format!("`{}` is swapped twice", w.from));
+            }
+        }
+        if let Some(t) = self.tint
+            && !t.iter().all(|c| c.is_finite() && (0.0..=MAX_TINT).contains(c))
+        {
+            return Err(format!("a tint's red, green and blue are 0 to {MAX_TINT}"));
+        }
+        Ok(())
+    }
+}
+
+/// A texture name: printable ASCII without spaces.
+pub fn valid_texture(s: &str) -> bool {
+    valid_solid(s)
 }
 
 /// At most this many collision edits in one mod.
@@ -609,7 +679,7 @@ impl MapMod {
             }
             if let Some(kind) = l.strip_prefix('[') {
                 let Some(kind) = kind.strip_suffix(']') else { return err(n, "a section name must end with `]`") };
-                if !["prop.move", "prop.delete", "prop.add", "race", "collision.remove", "collision.wall", "collision.ground"]
+                if !["prop.move", "prop.delete", "prop.add", "look", "race", "collision.remove", "collision.wall", "collision.ground"]
                     .contains(&kind)
                 {
                     return err(n, format!("unknown section [{kind}]"));
@@ -669,6 +739,12 @@ impl MapMod {
                         rotation: rotation(ro, rol)?,
                     });
                 }
+                "look" => {
+                    m.looks.push(Self::parse_look(b)?);
+                    if m.looks.len() > MAX_LOOKS {
+                        return err(b.line, format!("more than {MAX_LOOKS} looks"));
+                    }
+                }
                 k if k.starts_with("collision.") => {
                     let e = Self::parse_collision(b)?;
                     e.check().or_else(|e| err(b.line, e))?;
@@ -713,6 +789,14 @@ impl MapMod {
                 return err(b.line, "this placement is already changed by an earlier edit");
             }
         }
+        let mut looked = Vec::new();
+        for (b, l) in blocks.iter().filter(|b| b.kind == "look").zip(&m.looks) {
+            let k = (l.region.to_ascii_lowercase(), l.key.clone());
+            if looked.contains(&k) {
+                return err(b.line, "this prop already has a look in an earlier [look]");
+            }
+            looked.push(k);
+        }
         let mut ids = std::collections::HashSet::new();
         for (b, r) in blocks.iter().filter(|b| b.kind == "race").zip(&m.races) {
             if !ids.insert(r.id.clone()) {
@@ -728,6 +812,45 @@ impl MapMod {
             }
         }
         Ok(m)
+    }
+
+    fn parse_look(b: &Block) -> Result<PropLook, FormatError> {
+        b.check_keys(&["id", "region", "section", "solid", "at", "nth", "swap", "tint"])?;
+        let (r, rl) = b.need("region")?;
+        let region = region(r, rl)?;
+        let key = match b.one("id")? {
+            Some((v, l)) => {
+                if !valid_id(v) {
+                    return err(l, format!("`{v}` is not an id (a-z, 0-9, - and _, at most 40)"));
+                }
+                if let Some((_, l)) = ["section", "solid", "at", "nth"].iter().find_map(|k| b.one(k).ok().flatten()) {
+                    return err(l, "a look of an added prop is named by its `id` alone");
+                }
+                super::ops::PropKey::Added(v.to_string())
+            }
+            None => super::ops::PropKey::Original(prop_ref(b)?),
+        };
+        let mut swaps = Vec::new();
+        for (v, l) in b.all("swap") {
+            let mut w = v.split_whitespace();
+            match (w.next(), w.next(), w.next()) {
+                (Some(from), Some(to), None) => swaps.push(TextureSwap { from: from.into(), to: to.into() }),
+                _ => return err(l, "`swap` is two texture names: the one the prop has, the one it gets"),
+            }
+        }
+        let tint = match b.one("tint")? {
+            Some((v, l)) => {
+                let [x, y, z] = floats::<3>(v, l)?;
+                Some([x, y, z])
+            }
+            None => None,
+        };
+        let look = PropLook { region, key, swaps, tint };
+        look.check().or_else(|e| err(b.line, e))?;
+        if look.swaps.is_empty() && look.tint.is_none() {
+            return err(b.line, "a [look] needs a `swap` or a `tint`");
+        }
+        Ok(look)
     }
 
     fn parse_collision(b: &Block) -> Result<CollisionEdit, FormatError> {
@@ -881,6 +1004,21 @@ impl MapMod {
                 }
             }
         }
+        for l in &self.looks {
+            s.push_str("\n[look]\n");
+            match &l.key {
+                super::ops::PropKey::Original(t) => target(&mut s, t),
+                super::ops::PropKey::Added(id) => {
+                    let _ = writeln!(s, "region = {}\nid = {id}", l.region);
+                }
+            }
+            for w in &l.swaps {
+                let _ = writeln!(s, "swap = {} {}", w.from, w.to);
+            }
+            if let Some([x, y, z]) = l.tint {
+                let _ = writeln!(s, "tint = {x} {y} {z}");
+            }
+        }
         let spot = |p: &Spot| format!("{} {}", v3(p.position), p.heading);
         for r in &self.races {
             let _ = writeln!(s, "\n[race]\nid = {}", r.id);
@@ -938,4 +1076,60 @@ impl MapMod {
 /// Text kept on one line (a line break would start a new key).
 fn one_line(v: &str) -> String {
     v.chars().map(|c| if c.is_control() { ' ' } else { c }).collect::<String>().trim().to_string()
+}
+
+#[cfg(test)]
+mod look_tests {
+    use super::*;
+    use super::super::ops::PropKey;
+
+    const ORIGINAL: &str = "region = L4RA\nsection = 1407\nsolid = XO_CONE_01\nat = 10 20 3\n";
+
+    fn parse(look: &str) -> Result<MapMod, FormatError> {
+        MapMod::parse(&format!("overbright-map 1\nname = T\n\n[look]\n{look}"))
+    }
+
+    #[test]
+    fn a_look_reads_and_writes_back_byte_for_byte() {
+        let text = format!(
+            "overbright-map 1\nname = T\n\n[prop.move]\n{ORIGINAL}position = 11 20 3\nrotation = 1 0 0 0 1 0 0 0 1\n\n[look]\n{ORIGINAL}nth = 2\nswap = CONE_01 CONE_02\nswap = BASE_01 ASPHALT_03\ntint = 1 0.3 0.125\n\n[look]\nregion = L4RA\nid = kiosk-7\ntint = 0 2 0.1\n"
+        );
+        let m = MapMod::parse(&text).unwrap();
+        assert_eq!(m.looks.len(), 2);
+        assert_eq!(m.looks[0].key, PropKey::Original(PropRef { region: "L4RA".into(), section: 1407, solid: "XO_CONE_01".into(), at: Vec3::new(10.0, 20.0, 3.0), nth: 2 }));
+        assert_eq!(m.looks[1].key, PropKey::Added("kiosk-7".into()));
+        assert_eq!(m.write(), text);
+        // The JSON form carries them too, and leaves the field out without any.
+        let json = serde_json::to_string(&m).unwrap();
+        assert_eq!(serde_json::from_str::<MapMod>(&json).unwrap(), m);
+        assert!(!serde_json::to_string(&MapMod::default()).unwrap().contains("looks"));
+    }
+
+    #[test]
+    fn a_mod_without_looks_is_as_it_was() {
+        let text = format!("overbright-map 1\nname = T\n\n[prop.delete]\n{ORIGINAL}");
+        let m = MapMod::parse(&text).unwrap();
+        assert!(m.looks.is_empty());
+        assert_eq!(m.write(), text);
+    }
+
+    #[test]
+    fn a_bad_look_refuses_the_file_with_its_line() {
+        let line = |r: Result<MapMod, FormatError>| r.unwrap_err();
+        // Nothing to change; both name kinds; a swap of one name; a tint out of range; a texture twice; no region.
+        assert!(line(parse(ORIGINAL)).message.contains("needs a `swap` or a `tint`"));
+        assert!(line(parse(&format!("{ORIGINAL}id = a1\ntint = 1 1 1\n"))).message.contains("`id` alone"));
+        assert!(line(parse(&format!("{ORIGINAL}swap = ONLY\n"))).message.contains("two texture names"));
+        assert!(line(parse(&format!("{ORIGINAL}tint = 1 1 2.5\n"))).message.contains("0 to 2"));
+        assert!(line(parse(&format!("{ORIGINAL}tint = 1 -1 1\n"))).message.contains("0 to 2"));
+        assert!(line(parse(&format!("{ORIGINAL}swap = A B\nswap = A C\n"))).message.contains("swapped twice"));
+        assert!(line(parse("section = 1\nsolid = X\nat = 0 0 0\ntint = 1 1 1\n")).message.contains("needs `region`"));
+        assert!(line(parse(&format!("{ORIGINAL}swap = A B\nflavour = 1\n"))).message.contains("unknown key"));
+        let twice = format!("overbright-map 1\n\n[look]\n{ORIGINAL}tint = 1 1 1\n\n[look]\n{ORIGINAL}tint = 0.5 1 1\n");
+        let e = MapMod::parse(&twice).unwrap_err();
+        assert_eq!(e.line, 10, "{e}");
+        assert!(e.message.contains("already has a look"));
+        let nine = (0..=MAX_SWAPS).map(|k| format!("swap = A{k} B{k}\n")).collect::<String>();
+        assert!(line(parse(&format!("{ORIGINAL}{nine}"))).message.contains("at most 8"));
+    }
 }

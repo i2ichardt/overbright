@@ -24,14 +24,14 @@ impl Game {
             _ if self
                 .scenes.shop
                 .as_ref()
-                .is_some_and(|r| matches!(r.scene.kind, nfsu2::shop_scene::SceneKind::Ending(_))) =>
+                .is_some_and(|r| matches!(r.scene.kind, ob_sim::shop_scene::SceneKind::Ending(_))) =>
             {
                 cars.extend(
                     self.scenes.shop.as_ref().and_then(|r| r.companion.as_ref()).map(|c| Some((&c.car, &c.state))),
                 );
             }
             _ => {
-                nfsu2::particles::drain();
+                ob_assets::particles::drain();
                 return;
             }
         }
@@ -51,7 +51,7 @@ impl Game {
         // **Inferred**: her flares fire before the world's particle update
         // (0x492E10) in the frame.
         if let (Mode::Race(_), Some(c)) = (&self.mode, self.scenes.crowd.as_ref()) {
-            let flares = c.set.flares(c.frame / nfsu2::shop_scene::FPS, c.origin, &c.lifts);
+            let flares = c.set.flares(c.frame / ob_assets::world::SCENE_FPS, c.origin, &c.lifts);
             d.effects.system.views = vec![d.camera.position];
             d.effects.flag_girl(&d.world.emitters, &flares);
         }
@@ -63,10 +63,10 @@ impl Game {
         let scene_flames: Vec<f32> = match (&self.mode, self.scenes.shop.as_ref()) {
             (Mode::Race(r), Some(run)) if !run.scene.effect_events.is_empty() => {
                 let at = |slot: usize| {
-                    nfsu2::shop_scene::effects::intensity(
+                    ob_sim::shop_scene::effects::intensity(
                         &run.scene.effect_events,
                         slot,
-                        nfsu2::shop_scene::effects::NITRO,
+                        ob_sim::shop_scene::effects::NITRO,
                         run.frame,
                     )
                 };

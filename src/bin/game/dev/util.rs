@@ -49,7 +49,7 @@ pub(crate) fn answer_yes(game: &mut Game) -> Result<()> {
 /// message and the focused button blank, "empty dialogs" in play).
 pub(crate) fn check_texts_shown(game: &Game, what: &str) -> Result<()> {
     let squash = |t: &str| t.chars().filter(|c| !c.is_whitespace() && *c != '^').collect::<String>();
-    let drawn: Vec<String> = nfsu2::frontend::drawn_texts(|| {
+    let drawn: Vec<String> = ob_menus::frontend::drawn_texts(|| {
         game.menu_quads(game.now() + 1500.0);
     })
     .into_iter()
@@ -86,7 +86,7 @@ pub(crate) fn check_texts_shown(game: &Game, what: &str) -> Result<()> {
 /// Run the career's start scene (`Game::start_career_scene`) to its end.
 pub(crate) fn play_career_scene(game: &mut Game) -> Result<()> {
     let mut frames = 0;
-    while game.scenes.shop.as_ref().is_some_and(|r| r.scene.kind == nfsu2::shop_scene::SceneKind::Career) {
+    while game.scenes.shop.as_ref().is_some_and(|r| r.scene.kind == ob_sim::shop_scene::SceneKind::Career) {
         anyhow::ensure!(frames < 1000, "the career's start scene ends");
         game.advance_for(1.0 / 30.0)?;
         frames += 1;

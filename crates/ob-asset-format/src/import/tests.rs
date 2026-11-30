@@ -111,6 +111,8 @@ fn units_follow_the_layout() {
     let cases = [
         ("GLOBAL/GlobalB.lzc", "global"),
         ("SDATA/sdat.viv", "global"),
+        ("pfdata/MusicSFx.mus", "global"),
+        ("speech/UG2_Speech.big", "global"),
         ("TRACKS/TRACKMAP4001.BIN", "global"),
         ("TRACKS/LOC4DYNTEX.BIN", "global"),
         ("TRACKS/PrecullerBooBooScript.hoo", "global"),

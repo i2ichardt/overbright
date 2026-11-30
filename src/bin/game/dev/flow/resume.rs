@@ -76,7 +76,7 @@ pub(crate) fn flow_resume(game: &mut Game) -> Result<()> {
                     frames as f32 / 60.0,
                     flow_mode(&game.mode),
                     d.clock,
-                    nfsu2::weather::cycle(d.clock, d.camera.position.x),
+                    ob_sim::weather::cycle(d.clock, d.camera.position.x),
                     d.weather.target,
                     d.weather.amount,
                     d.weather.wet,

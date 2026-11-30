@@ -12,10 +12,11 @@
 
 use glam::Vec3;
 
-use nfsu2::studio_api::map::edit;
-use nfsu2::studio_api::world::{World, face_key};
+use ob_assets::tools::map::edit;
+use ob_assets::world::{World, face_key};
 use ob_map::tools::map::format::{
-    CollisionEdit, CustomRace, MAX_COLLISION, MAX_LAPS, MAX_TEXT, MapMod, PropEdit, Spot, check_laps, check_rotation, valid_id, valid_solid,
+    CollisionEdit, CustomRace, MAX_COLLISION, MAX_LAPS, MAX_LOOKS, MAX_TEXT, MapMod, PropEdit, PropLook, Spot, TextureSwap, check_laps, check_rotation, valid_id, valid_solid,
+    valid_texture,
 };
 use ob_map::tools::map::ops::{Change, CollisionKey, Op, PropKey, RacePart, RacePoint, Refused, ensure, max_points, valid_position};
 use ob_map::tools::map::race;
@@ -112,6 +113,22 @@ pub struct Issue {
     pub race: Option<usize>,
     /// The spot to show.
     pub at: Option<Vec3>,
+    /// What Show selects besides the spot: a placement, a drawn wall or ground (its id), a race part.
+    pub prop: Option<usize>,
+    pub wall: Option<String>,
+    pub point: Option<ob_map::tools::map::ops::RacePoint>,
+}
+
+impl Issue {
+    /// An entry with nothing for Show to select but its spot.
+    pub fn at(level: Level, text: String, race: Option<usize>, at: Option<Vec3>) -> Issue {
+        Issue { level, text, race, at, prop: None, wall: None, point: None }
+    }
+
+    /// Whether Show has somewhere to go.
+    pub fn shows(&self) -> bool {
+        self.at.is_some() || self.point.is_some()
+    }
 }
 
 /// One map mod open on one region.
@@ -151,6 +168,12 @@ fn adds(m: &MapMod) -> Vec<&PropEdit> {
     m.props.iter().filter(|e| matches!(e, PropEdit::Add { .. })).collect()
 }
 
+/// Whether a renderer must be built again for `a` after `b`: the added props or the props' looks (the models
+/// they are drawn with) differ.
+fn scenery_differs(a: &MapMod, b: &MapMod) -> bool {
+    adds(a) != adds(b) || a.looks != b.looks
+}
+
 impl MapSession {
     /// A session for `map` (kept in `folder`) on `world`, a region as
     /// loaded without map mods (`World::load`); `map` is applied to it
@@ -185,6 +208,7 @@ impl MapSession {
         // Every request is the same JSON the command-line tool, an operations file and an agent send: each one
         // goes through it (a few microseconds), so a request the UI makes and JSON cannot carry fails its tests.
         let op = through_json(op);
+        let as_json = serde_json::to_value(&op).unwrap_or_default();
         let label = op.label(&self.map);
         let before = self.map.clone();
         let mut change = Change { label, ..Change::default() };
@@ -205,7 +229,7 @@ impl MapSession {
             // (also when the mod came back to what it was: a delete put
             // back by a move leaves it as before, but not the world).
             if self.map != before {
-                let changed_adds = adds(&self.map) != adds(&before);
+                let changed_adds = scenery_differs(&self.map, &before);
                 self.map = before;
                 self.apply(changed_adds);
             } else {
@@ -214,7 +238,19 @@ impl MapSession {
             return Err(e);
         }
         change.changed = self.commit(&change.label);
+        if change.changed {
+            self.keep_script_line(&as_json);
+        }
         Ok(change)
+    }
+
+    /// Record the command line that makes the same edit as the step just made ([`crate::automation::script`]).
+    fn keep_script_line(&self, op: &serde_json::Value) {
+        if let Some(h) = &self.history
+            && let Some(step) = h.steps().last()
+        {
+            let _ = crate::automation::script::record(h.editor_dir(), step.seq, &crate::automation::script::words_of_op(op));
+        }
     }
 
     /// Keep the steps in `history` from now on (the mod's own, opened on
@@ -236,13 +272,12 @@ impl MapSession {
     /// says why.
     pub fn commit(&mut self, label: &str) -> bool {
         let before = self.undo.current().clone();
-        let before_adds: Vec<PropEdit> = adds(&before).into_iter().cloned().collect();
         if !self.undo.record(label, &self.map) {
             // The mod is as before, the world maybe not (see `run`).
             self.settle();
             return false;
         }
-        let changed_adds = adds(&self.map).into_iter().ne(before_adds.iter());
+        let changed_adds = scenery_differs(&self.map, &before);
         if let Some(h) = self.history.as_mut() {
             let docs = [(store::FILE.to_string(), Some(self.map.write()))].into();
             if let Err(e) = h.commit(STUDIO, label, docs) {
@@ -347,7 +382,7 @@ impl MapSession {
     }
 
     fn step_to(&mut self, m: MapMod) {
-        let changed_adds = adds(&self.map) != adds(&m);
+        let changed_adds = scenery_differs(&self.map, &m);
         self.map = m;
         self.mark_dirty();
         self.apply(changed_adds);
@@ -413,6 +448,38 @@ impl MapSession {
         self.placement_of(key).ok_or(Refused::NoPlacement)
     }
 
+    /// The placement a look edit works on and the key its look is kept under (the prop as the file names it).
+    /// A prop another mod added has no look in this one.
+    fn look_target(&self, key: &PropKey) -> Result<(usize, PropKey), Refused> {
+        let i = self.placement(key)?;
+        Ok((i, self.key_of(i).ok_or(Refused::OtherMod)?))
+    }
+
+    /// The index in `map.looks` of the look of `key`.
+    fn look_index(&self, key: &PropKey) -> Option<usize> {
+        self.map.looks.iter().position(|l| l.key == *key && l.region.eq_ignore_ascii_case(&self.region))
+    }
+
+    /// Change the look of `key` with `f` (a new one when it has none); a look that is then plain is taken out.
+    fn edit_look(&mut self, key: PropKey, f: impl FnOnce(&mut PropLook)) -> Result<(), Refused> {
+        let k = match self.look_index(&key) {
+            Some(k) => k,
+            None => {
+                ensure(self.map.looks.len() < MAX_LOOKS, Refused::Full)?;
+                self.map.looks.push(PropLook { region: self.region.clone(), key, swaps: Vec::new(), tint: None });
+                self.map.looks.len() - 1
+            }
+        };
+        f(&mut self.map.looks[k]);
+        let l = &self.map.looks[k];
+        if l.is_plain() {
+            self.map.looks.remove(k);
+            return Ok(());
+        }
+        let ok = l.check();
+        self.check(ok)
+    }
+
     fn race_mut(&mut self, id: &str) -> Result<&mut CustomRace, Refused> {
         self.map.races.iter_mut().find(|r| r.id == id).ok_or(Refused::NoRace)
     }
@@ -462,12 +529,35 @@ impl MapSession {
             Op::Delete { key } => {
                 let i = self.placement(&key)?;
                 edit::delete(&mut self.map, &folder, &mut self.world, &region, i)?;
+                // An added prop taken out takes its look with it.
+                self.map.looks.retain(|l| l.key != key || !matches!(key, PropKey::Added(_)));
                 self.world_changed = true;
             }
             Op::Reset { key } => {
                 let i = self.placement(&key)?;
                 edit::reset(&mut self.map, &folder, &mut self.world, Some(&self.base), i)?;
                 self.world_changed = true;
+            }
+            Op::SwapTexture { key, from, to } => {
+                ensure(valid_texture(&from) && valid_texture(&to), Refused::BadValue)?;
+                let (i, key) = self.look_target(&key)?;
+                let ok = self.world.check_swap(i, &from, &to);
+                self.check(ok)?;
+                self.edit_look(key, |l| {
+                    l.swaps.retain(|w| w.from != from);
+                    if from != to {
+                        l.swaps.push(TextureSwap { from, to });
+                    }
+                })?;
+            }
+            Op::TintProp { key, tint } => {
+                let (_, key) = self.look_target(&key)?;
+                self.edit_look(key, |l| l.tint = tint.filter(|t| *t != [1.0; 3]))?;
+            }
+            Op::RevertLook { key } => {
+                let (_, key) = self.look_target(&key)?;
+                let k = self.look_index(&key).ok_or(Refused::NoLook)?;
+                self.map.looks.remove(k);
             }
             Op::Add { solid, position, rotation, id, ground } => {
                 ensure(valid_position(position) && valid_solid(&solid), Refused::BadValue)?;
@@ -496,6 +586,13 @@ impl MapSession {
                 ensure(valid_position(position), Refused::BadValue)?;
                 let i = self.placement(&key)?;
                 let a = edit::duplicate(&mut self.map, &folder, &mut self.world, &region, i, position)?;
+                // The copy looks like the prop it was made from.
+                let copy = self.map.props[a.edit].add_id().unwrap_or_default().to_string();
+                if let Some(k) = self.key_of(i).and_then(|k| self.look_index(&k)) {
+                    let mut l = self.map.looks[k].clone();
+                    l.key = PropKey::Added(copy);
+                    self.map.looks.push(l);
+                }
                 self.adds_changed = true;
                 c.added.push(PropKey::Added(self.map.props[a.edit].add_id().unwrap_or_default().to_string()));
             }

@@ -105,9 +105,9 @@ pub struct Palette {
 
 impl Palette {
     /// From the world's sky table textures (missing ones stay black).
-    pub fn from_world(world: &crate::world::World) -> Palette {
+    pub fn from_world(world: &ob_assets::world::World) -> Palette {
         let get = |name: &str| {
-            world.textures.get(&crate::formats::hash::bin_hash(name)).map(|t| (t.decode_rgba(), t.width, t.height))
+            world.textures.get(&ob_formats::formats::hash::bin_hash(name)).map(|t| (t.decode_rgba(), t.width, t.height))
         };
         let table = crate::sky::SKY_TABLE;
         Palette {

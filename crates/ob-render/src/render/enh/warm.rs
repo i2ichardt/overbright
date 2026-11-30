@@ -154,7 +154,7 @@ impl ProgramSet {
 /// its own, and by the prepare mode; safe beside a load (each key is built
 /// once, a second asker waits for it). Returns once all are made.
 pub fn drive_programs(gpu: &Gpu, set: &ProgramSet) {
-    let _t = crate::prof::span("programs ahead");
+    let _t = ob_core::prof::span("programs ahead");
     let ProgramSet { opts, format, samples, photo, front_samples, .. } = set;
     let (format, samples, front_samples) = (*format, *samples, *front_samples);
     let mut jobs: Vec<Box<dyn FnOnce() + Send + '_>> = Vec::new();
@@ -200,8 +200,8 @@ pub struct WorldAhead {
 /// with a row that traces, the traced scene's world half
 /// ([`crate::render::rt::prepare`]). Run beside a world loaded ahead in
 /// the menus, and by the prepare mode.
-pub fn world_programs(gpu: &Gpu, set: &ProgramSet, world: &crate::world::World, region: &str) -> WorldAhead {
-    let _t = crate::prof::span("programs ahead: world");
+pub fn world_programs(gpu: &Gpu, set: &ProgramSet, world: &ob_assets::world::World, region: &str) -> WorldAhead {
+    let _t = ob_core::prof::span("programs ahead: world");
     let (opts, samples) = (&set.opts, set.samples);
     let scene = scene_format(opts, set.format);
     let row = opts.particles;

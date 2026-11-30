@@ -37,7 +37,7 @@ fn final_race_ending_keeps_the_car_on_the_road() {
         for _ in 0..30 * 20 {
             game.advance_for(1.0 / 30.0).unwrap();
             let Some(run) = game.scenes.shop.as_ref() else { continue };
-            if run.scene.kind != nfsu2::shop_scene::SceneKind::Ending(n) {
+            if run.scene.kind != ob_sim::shop_scene::SceneKind::Ending(n) {
                 continue;
             }
             let d = game.sim.drive.as_ref().unwrap();
@@ -94,7 +94,7 @@ fn ending_burnout_emits_tyre_smoke() {
             g.particle_effects(dt, &crate::sim::TickSettings::take(&g.settings.custom));
             Ok(())
         }).unwrap();
-        if !game.scenes.shop.as_ref().is_some_and(|r| r.scene.kind == nfsu2::shop_scene::SceneKind::Ending(1)) {
+        if !game.scenes.shop.as_ref().is_some_and(|r| r.scene.kind == ob_sim::shop_scene::SceneKind::Ending(1)) {
             continue;
         }
         frames += 1;
@@ -134,13 +134,13 @@ fn race_start_wheel_phase_survives_scene_placement() {
     let event = game.quick_event(mode);
     game.quick.car = Some("350Z".into());
     // A seed whose draw picks a scene with moving cars (IntroNis08).
-    game.rng = nfsu2::opponents::GameRng(0);
+    game.rng = ob_core::game_rng::GameRng(0);
     game.start_race(event, true, false).unwrap();
     // The intro the race draws (NFSU2_INTRO_NIS=n forces IntroNis<n>).
     let kind = game.scenes.shop.as_ref().unwrap().scene.kind;
     match std::env::var("NFSU2_INTRO_NIS").ok().and_then(|v| v.parse::<u8>().ok()) {
-        Some(n) => assert_eq!(kind, nfsu2::shop_scene::SceneKind::Intro(n)),
-        None => assert!(matches!(kind, nfsu2::shop_scene::SceneKind::Intro(_)), "{kind:?}"),
+        Some(n) => assert_eq!(kind, ob_sim::shop_scene::SceneKind::Intro(n)),
+        None => assert!(matches!(kind, ob_sim::shop_scene::SceneKind::Intro(_)), "{kind:?}"),
     }
     let mut spinning = 0;
     let mut moving = 0;
@@ -193,7 +193,7 @@ fn race_start_wheel_phase_survives_scene_placement() {
     assert!(moving > 0, "the scene exercised moving placements");
     // IntroNis13's Car1 burnout (NFSU2_INTRO_NIS=13); other scenes
     // check the phase hand-off alone.
-    if kind == nfsu2::shop_scene::SceneKind::Intro(13) {
+    if kind == ob_sim::shop_scene::SceneKind::Intro(13) {
         assert!(spinning > 0, "the scripted Car1 burnout reached driven wheels");
     }
     let Mode::Race(race) = &game.mode else { panic!("race") };
@@ -203,7 +203,7 @@ fn race_start_wheel_phase_survives_scene_placement() {
     companion.state.velocity = Vec3::splat(7.0);
     // Explicit synthetic/replay motion initialization; no native placement offset.
     companion.state.publish_forward_speed();
-    let sample = companion.state.begin_world_update(1.0 / nfsu2::shop_scene::FPS);
+    let sample = companion.state.begin_world_update(1.0 / ob_assets::world::SCENE_FPS);
     companion.frame(&run.scene, run.origin, 0.0, 1.0);
     let mut expected = companion.state.clone();
     expected.finish_world_update(sample);
@@ -216,7 +216,7 @@ fn race_start_wheel_phase_survives_scene_placement() {
     assert_eq!(companion.state.world_acceleration, retained, "zero scene dt preserves acceleration");
     companion.frame(&run.scene, run.origin, 1.0, 0.5);
     assert_eq!(companion.state.world_acceleration, retained, "negative scene dt preserves acceleration");
-    let sample = companion.state.begin_world_update(2.0 / nfsu2::shop_scene::FPS);
+    let sample = companion.state.begin_world_update(2.0 / ob_assets::world::SCENE_FPS);
     companion.frame(&run.scene, run.origin, 0.5, 2.5);
     let mut expected = companion.state.clone();
     expected.finish_world_update(sample);
@@ -246,7 +246,7 @@ fn race_start_wheel_phase_survives_scene_placement() {
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn loss_ending_uses_player_slot_for_wheel_controls() {
     testkit::game();
-    use nfsu2::shop_scene::{IntroTable, SceneKind};
+    use ob_sim::shop_scene::{IntroTable, SceneKind};
     let mut game = Game::new().unwrap();
     let mode = screens::QrMode::Circuit;
     game.quick.tracks = game.quick_track_select(mode, 0.0);
@@ -258,13 +258,13 @@ fn loss_ending_uses_player_slot_for_wheel_controls() {
     let table = IntroTable::load(&game.game_data.root).unwrap();
     let seed = (0..1000)
         .find(|seed| {
-            let mut rng = nfsu2::opponents::GameRng(*seed);
+            let mut rng = ob_core::game_rng::GameRng(*seed);
             table
                 .pick_ending(4014, &winner, true, false, &mut rng)
                 .is_some_and(|i| IntroTable::ending_number(table.ending_list[i].hash) == Some(1))
         })
         .expect("native loss variant for EndingNis01");
-    game.rng = nfsu2::opponents::GameRng(seed);
+    game.rng = ob_core::game_rng::GameRng(seed);
     game.play_race_ending(4014, Vec3::ZERO, 0.0, &winner, false, None);
     let run = game.scenes.shop.as_ref().unwrap();
     assert_eq!(run.scene.kind, SceneKind::Ending(1));
@@ -302,7 +302,7 @@ fn loss_ending_uses_player_slot_for_wheel_controls() {
 #[cfg_attr(not(all(ob_game, ob_private)), ignore = "needs NFSU2_ROOT (the player's own game files) and OB_PRIVATE (private captures and saves)")]
 fn shop_and_dyno_scenes_drive_the_car_like_the_original() {
     testkit::game();
-    use nfsu2::shop_scene::SceneKind;
+    use ob_sim::shop_scene::SceneKind;
     let native = |text: &str| -> Vec<(u32, Vec3, Vec3, Vec3)> {
         text.lines()
             .filter(|l| !l.starts_with('#'))
@@ -317,7 +317,7 @@ fn shop_and_dyno_scenes_drive_the_car_like_the_original() {
             })
             .collect()
     };
-    let save = nfsu2::formats::native_save::NativeSave::parse(&testkit::private("tests/fixtures/native_saves/career_complete.sav"))
+    let save = ob_formats::formats::native_save::NativeSave::parse(&testkit::private("tests/fixtures/native_saves/career_complete.sav"))
     .unwrap();
     let run = |kind: SceneKind| -> (Vec<(u32, Vec3)>, Vec<(u32, Vec3)>, Vec3, Car, Vec3) {
         let mut game = Game::new().unwrap();
@@ -469,7 +469,7 @@ fn shop_and_dyno_scenes_drive_the_car_like_the_original() {
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn shop_scene_car_takes_the_30_fps_steps_at_any_frame_rate() {
     testkit::game();
-    use nfsu2::shop_scene::SceneKind;
+    use ob_sim::shop_scene::SceneKind;
     let bits = |v: Vec3| v.to_array().map(f32::to_bits);
     for kind in [SceneKind::Enter, SceneKind::Exit] {
         let mut runs = Vec::new();
@@ -547,8 +547,8 @@ fn shop_scene_car_takes_the_30_fps_steps_at_any_frame_rate() {
 #[cfg_attr(not(all(ob_game, ob_private)), ignore = "needs NFSU2_ROOT (the player's own game files) and OB_PRIVATE (private captures and saves)")]
 fn test_run_drives_off_the_dyno_through_dyno_exit() {
     testkit::game();
-    use nfsu2::shop_scene::SceneKind;
-    let save = nfsu2::formats::native_save::NativeSave::parse(&testkit::private("tests/fixtures/native_saves/career_complete.sav"))
+    use ob_sim::shop_scene::SceneKind;
+    let save = ob_formats::formats::native_save::NativeSave::parse(&testkit::private("tests/fixtures/native_saves/career_complete.sav"))
     .unwrap();
     let mut game = Game::new().unwrap();
     let ctx = career::NativeContext::get().unwrap();
@@ -657,7 +657,7 @@ fn dyno_camera_matches_the_dyno_run_under_wine() {
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn ending_keeps_ai_winner_in_its_channel_without_mutating_replay() {
     testkit::game();
-    use nfsu2::shop_scene::{IntroTable, SceneKind};
+    use ob_sim::shop_scene::{IntroTable, SceneKind};
     let mut game = Game::new().unwrap();
     game.quick.tracks = game.quick_track_select(screens::QrMode::Circuit, 0.0);
     let event = game.quick_event(screens::QrMode::Circuit);
@@ -678,14 +678,14 @@ fn ending_keeps_ai_winner_in_its_channel_without_mutating_replay() {
     let seed_for = |won| {
         (0..1000)
             .find(|seed| {
-                let mut rng = nfsu2::opponents::GameRng(*seed);
+                let mut rng = ob_core::game_rng::GameRng(*seed);
                 table
                     .pick_ending(4014, &winner, true, won, &mut rng)
                     .is_some_and(|i| IntroTable::ending_number(table.ending_list[i].hash) == Some(2))
             })
             .expect("native EndingNis02 variant")
     };
-    game.rng = nfsu2::opponents::GameRng(seed_for(false));
+    game.rng = ob_core::game_rng::GameRng(seed_for(false));
     game.play_race_ending(4014, Vec3::ZERO, 0.0, &winner, false, Some(companion));
     for _ in 0..12 {
         game.shop_scene_frame(1.0 / 60.0);
@@ -728,7 +728,7 @@ fn ending_keeps_ai_winner_in_its_channel_without_mutating_replay() {
     assert!(game.scenes.shop.as_ref().unwrap().companion.is_some());
     game.shop_scene_frame(1.0 / 60.0);
     let supplied = game.scenes.shop.as_mut().unwrap().companion.take();
-    game.rng = nfsu2::opponents::GameRng(seed_for(true));
+    game.rng = ob_core::game_rng::GameRng(seed_for(true));
     game.play_race_ending(4014, Vec3::ZERO, 0.0, &winner, true, supplied);
     let run = game.scenes.shop.as_ref().unwrap();
     assert_eq!(run.car_slot, 1);
@@ -751,10 +751,10 @@ fn ending_keeps_ai_winner_in_its_channel_without_mutating_replay() {
         race.racers.rivals[1].progress.finished = Some(5.0);
         (race.racers.rivals[1].car.name.clone(), race.racers.rivals[1].car.car_type.handling.clone())
     };
-    game.rng = nfsu2::opponents::GameRng(
+    game.rng = ob_core::game_rng::GameRng(
         (0..1000)
             .find(|seed| {
-                let mut rng = nfsu2::opponents::GameRng(*seed);
+                let mut rng = ob_core::game_rng::GameRng(*seed);
                 table
                     .pick_ending(4014, &winner_handling, true, false, &mut rng)
                     .is_some_and(|i| IntroTable::ending_number(table.ending_list[i].hash) == Some(2))
@@ -782,7 +782,7 @@ fn ending_keeps_ai_winner_in_its_channel_without_mutating_replay() {
 fn an_ending_read_ahead_is_the_one_loaded_at_the_finish() {
     testkit::game();
     super::test_isolation::exclusive();
-    use nfsu2::shop_scene::IntroTable;
+    use ob_sim::shop_scene::IntroTable;
     let start = |ahead: bool| {
         let mut game = Game::new().unwrap();
         let mode = screens::QrMode::Circuit;
@@ -807,7 +807,7 @@ fn an_ending_read_ahead_is_the_one_loaded_at_the_finish() {
     for won in [false, true] {
         for n in 1..=4u8 {
             let Some(seed) = (0..2000).find(|seed| {
-                let mut rng = nfsu2::opponents::GameRng(*seed);
+                let mut rng = ob_core::game_rng::GameRng(*seed);
                 table
                     .pick_ending(4014, &winner, true, won, &mut rng)
                     .is_some_and(|i| IntroTable::ending_number(table.ending_list[i].hash) == Some(n))
@@ -816,7 +816,7 @@ fn an_ending_read_ahead_is_the_one_loaded_at_the_finish() {
             };
             let play = |ahead: bool| {
                 let mut game = start(ahead);
-                game.rng = nfsu2::opponents::GameRng(seed);
+                game.rng = ob_core::game_rng::GameRng(seed);
                 game.play_race_ending(4014, Vec3::ZERO, 0.0, &winner, won, None);
                 assert!(game.race_flow.endings_ahead.is_none(), "taken or not made");
                 let run = game.scenes.shop.as_ref().expect("an ending plays");
@@ -842,7 +842,7 @@ fn an_ending_read_ahead_is_the_one_loaded_at_the_finish() {
 #[test]
 #[ignore = "requires original assets; loads every career track (minutes)"]
 fn race_start_crowd_stands_on_the_ground() {
-    use nfsu2::shop_scene::{IntroTable, Scene, SceneKind, origin};
+    use ob_sim::shop_scene::{IntroTable, Scene, SceneKind, origin};
     testkit::game();
     let mut game = Game::new().unwrap();
     game.settings.custom[5] = 1;
@@ -884,15 +884,15 @@ fn race_start_crowd_stands_on_the_ground() {
         for n in scenes {
             let Ok(scene) = Scene::load(&game.game_data.root, SceneKind::Intro(n)) else { continue };
             let Some(set) =
-                nfsu2::game_fs::read(&game.game_data.root, &format!("NIS/Scene_{}_BundleB.bun", scene.kind.name()))
+                ob_core::game_fs::read(&game.game_data.root, &format!("NIS/Scene_{}_BundleB.bun", scene.kind.name()))
                     .ok()
-                    .and_then(|b| nfsu2::character::SceneCharacters::parse(&b).ok())
+                    .and_then(|b| ob_assets::character::SceneCharacters::parse(&b).ok())
             else {
                 continue;
             };
             let mut crowd = SceneCrowd::new(std::sync::Arc::new(set), o, scene.length, &d.world);
             while crowd.frame < crowd.length {
-                let t = crowd.frame / nfsu2::shop_scene::FPS;
+                let t = crowd.frame / ob_assets::world::SCENE_FPS;
                 let probes = crowd.set.ground_probe(t, o, &crowd.lifts);
                 for (lifts, out) in [(&crowd.lifts[..], &mut worst), (&[][..], &mut flat_worst)] {
                     // `posed` leaves out exactly the characters `ground_probe` has no point for.
@@ -920,7 +920,7 @@ fn race_start_crowd_stands_on_the_ground() {
                     }
                 }
                 checked += 1;
-                crowd.advance(10.0 / nfsu2::shop_scene::FPS, &d.world);
+                crowd.advance(10.0 / ob_assets::world::SCENE_FPS, &d.world);
             }
         }
     }
@@ -948,7 +948,7 @@ fn race_start_crowd_stands_on_the_ground() {
 fn the_ending_crowd_goes_with_its_scene_at_the_city_start() {
     testkit::game();
     super::test_isolation::exclusive();
-    use nfsu2::shop_scene::{IntroTable, SceneKind};
+    use ob_sim::shop_scene::{IntroTable, SceneKind};
     let mut game = Game::new().unwrap();
     let mode = screens::QrMode::Circuit;
     game.quick.tracks = game.quick_track_select(mode, 0.0);
@@ -960,13 +960,13 @@ fn the_ending_crowd_goes_with_its_scene_at_the_city_start() {
     let table = IntroTable::load(&game.game_data.root).unwrap();
     let seed = (0..2000)
         .find(|seed| {
-            let mut rng = nfsu2::opponents::GameRng(*seed);
+            let mut rng = ob_core::game_rng::GameRng(*seed);
             table
                 .pick_ending(4014, &winner, true, true, &mut rng)
                 .is_some_and(|i| IntroTable::ending_number(table.ending_list[i].hash) == Some(4))
         })
         .expect("a seed for EndingNis04");
-    game.rng = nfsu2::opponents::GameRng(seed);
+    game.rng = ob_core::game_rng::GameRng(seed);
     game.play_race_ending(4014, Vec3::ZERO, 0.0, &winner, true, None);
     assert!(matches!(game.scenes.shop.as_ref().map(|r| r.scene.kind), Some(SceneKind::Ending(4))));
     assert!(game.scenes.crowd.is_some(), "the ending's characters play");

@@ -29,10 +29,10 @@ use std::sync::Mutex;
 
 use glam::{Mat4, Vec3};
 
-use crate::car::Car;
-use crate::formats::texture::{Blend, Texture};
+use ob_assets::car::Car;
+use ob_formats::formats::texture::{Blend, Texture};
 use crate::render::Gpu;
-use crate::world::World;
+use ob_assets::world::World;
 
 mod geometry;
 pub use geometry::*;
@@ -167,7 +167,7 @@ mod tests {
             hash: 1,
             width: w,
             height: h,
-            format: crate::formats::texture::PixelFormat::Rgba8,
+            format: ob_formats::formats::texture::PixelFormat::Rgba8,
             mip_count: 1,
             data: data.into(),
             palette: vec![],
@@ -246,7 +246,7 @@ mod tests {
             hash: 1,
             width: n as u32,
             height: n as u32,
-            format: crate::formats::texture::PixelFormat::Rgba8,
+            format: ob_formats::formats::texture::PixelFormat::Rgba8,
             mip_count: 9,
             data: data.into(),
             palette: vec![],

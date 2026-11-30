@@ -42,4 +42,4 @@ pub fn parse_streaming_sections(track_bun: &[u8]) -> Result<Vec<StreamingSection
         .collect()
 }
 
-crate::persist!(StreamingSection { name, number, file_offset, size });
+ob_core::persist!(StreamingSection { name, number, file_offset, size });

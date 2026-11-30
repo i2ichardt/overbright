@@ -73,7 +73,7 @@ pub(crate) fn bench_boot(
     );
     println!("boot: GPU device and window state: {:.0} ms", ms(at));
     let builds = super::Builds::now();
-    let pipelines = nfsu2::render::pipelines_built();
+    let pipelines = ob_render::render::pipelines_built();
     game.mode = game.boot_screen(BootStep::Blank);
     let (update, draw, gpu) = frame(game)?;
     let first = Instant::now();
@@ -101,7 +101,7 @@ pub(crate) fn bench_boot(
         "boot: Enter to the title screen: {frames} frames, {:.0} ms, then its first frame: update {update:.1} ms, draw {draw:.1} ms, GPU wait {gpu:.1} ms; process start to the title drawn: {} ms; pipelines {}",
         ms(t),
         age_of(title),
-        nfsu2::render::pipelines_built() - pipelines
+        ob_render::render::pipelines_built() - pipelines
     );
     // Enter on until the front end's garage scene shows (the main menu, or
     // the screen a start without a profile opens on): the frame that makes

@@ -49,7 +49,8 @@ pub use rng::*;
 use spawn::*;
 pub use system::*;
 
-use crate::formats::bundle::{self, read_f32, read_u32};
+use ob_formats::formats::bundle;
+use ob_formats::formats::bundle::{read_f32, read_u32};
 
 /// Chunk id of the emitter descriptions.
 pub const DESCRIPTION_CHUNK: u32 = 0x35021;
@@ -438,8 +439,8 @@ mod tests {
     }
 }
 
-crate::persist!(Library { descriptions, templates });
-crate::persist!(Description {
+ob_core::persist!(Library { descriptions, templates });
+ob_core::persist!(Description {
     name,
     hash,
     texture,
@@ -474,12 +475,12 @@ crate::persist!(Description {
     key_times,
     key_colors
 });
-crate::persist!(Placed { description, state, switch, transform });
-impl crate::cache::Persist for Cubic {
-    fn put(&self, w: &mut crate::cache::Writer) {
-        crate::cache::Persist::put(&self.0, w)
+ob_core::persist!(Placed { description, state, switch, transform });
+impl ob_core::cache::Persist for Cubic {
+    fn put(&self, w: &mut ob_core::cache::Writer) {
+        ob_core::cache::Persist::put(&self.0, w)
     }
-    fn get(r: &mut crate::cache::Reader) -> crate::cache::Got<Self> {
-        crate::cache::Persist::get(r).map(Cubic)
+    fn get(r: &mut ob_core::cache::Reader) -> ob_core::cache::Got<Self> {
+        ob_core::cache::Persist::get(r).map(Cubic)
     }
 }

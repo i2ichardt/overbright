@@ -8,7 +8,7 @@ use crate::upscale_pack::*;
 
 // ------------------------------------------------------------ the choice
 
-pub use crate::qol::pack_choice::{choice, set_choice};
+use ob_settings::qol::pack_choice::choice;
 /// The adapter's dedicated memory in bytes (0 unknown) and whether it is an
 /// integrated / software adapter.
 static VRAM: AtomicU64 = AtomicU64::new(0);
@@ -70,7 +70,7 @@ pub const CAPPED: &[Category] = &[Category::Building, Category::Cutout, Category
 
 /// The default pack folder: `platform::dirs::packs()` (`<data home>/overbright/texture-pack`).
 pub fn pack_dir() -> PathBuf {
-    crate::platform::dirs::packs()
+    ob_core::platform::dirs::packs()
 }
 
 pub fn world_dir() -> PathBuf {

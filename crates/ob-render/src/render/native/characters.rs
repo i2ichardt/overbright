@@ -1,18 +1,18 @@
-//! Drawing the NIS scenes' characters ([`crate::character`]): the posed
+//! Drawing the NIS scenes' characters ([`ob_assets::character`]): the posed
 //! meshes skinned on the CPU into world-space triangles each frame and drawn
 //! through the world pipelines (world.efx, the texture's blend and alpha
 //! test), depth-tested and written. **Not native** shading: the character
 //! effect (render info +0xE8 palette draw) is not traced, so each corner's
 //! vertex colour is the clone's half-Lambert under a fixed sun
-//! ([`crate::character::shade`]), halved for world.efx's ×2.
+//! ([`ob_assets::character::shade`]), halved for world.efx's ×2.
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use glam::{Mat4, Vec3};
 
-use crate::character::{SceneCharacters, SkinBounds, shade};
-use crate::formats::solid::Vertex;
+use ob_assets::character::{SceneCharacters, SkinBounds, shade};
+use ob_formats::formats::solid::Vertex;
 use crate::render::{Effect, Gpu, Pending, PipelineKey, WorldRenderer};
 
 /// Corners a frame may hold (21 crowd members of ~1–2.5k corners and the
@@ -291,7 +291,7 @@ impl CharacterRenderer {
         pass.set_vertex_buffer(1, self.instance.slice(..));
         for &(tex, first, count) in runs {
             let (slot, key) = self.textures[&tex];
-            if key.blend != crate::formats::texture::Blend::None {
+            if key.blend != ob_formats::formats::texture::Blend::None {
                 continue;
             }
             let k = crate::render::DepthKey { reflect: false, alpha_test: key.alpha_test, fade: 0 };
@@ -446,7 +446,7 @@ mod tests {
         .unwrap();
         let mut world = WorldRenderer::new(
             &gpu,
-            &crate::world::World::default(),
+            &ob_assets::world::World::default(),
             wgpu::TextureFormat::Rgba8UnormSrgb,
             &crate::render::RenderOptions::default(),
         );

@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
-use super::{AUTHOR, Done, Env, FAILED, Mod, NO_GAME, OK, USAGE, args, fail, game_root};
+use super::{Done, Env, FAILED, Mod, NO_GAME, OK, USAGE, args, fail, game_root};
 use crate::history::{History, disk};
 use crate::looks::work::{Imported, Workbench};
 use crate::looks::{self, Looks, TextureId};
@@ -19,8 +19,8 @@ pub const POLL: Duration = Duration::from_millis(50);
 pub(super) fn run(name: &str, line: &args::Line, env: &Env, m: &Mod) -> Done {
     let r = match name {
         "looks.open" => open(line, env, m),
-        "looks.import" => import(line, m),
-        "looks.watch" => watch(line, m),
+        "looks.import" => import(line, env, m),
+        "looks.watch" => watch(line, env, m),
         _ => list(m),
     };
     match r {
@@ -38,12 +38,12 @@ fn read_looks(h: &History) -> Result<Looks, Done> {
 }
 
 fn open_read(m: &Mod) -> Result<History, Done> {
-    History::open_read(&m.dir, &m.edir, crate::MOD_DOCS, Arc::new(disk::Real))
+    History::open_read(&m.dir, &m.edir, &crate::mod_docs(&m.dir), Arc::new(disk::Real))
         .map_err(|e| fail(FAILED, format!("{}: {e}", m.dir.display())))
 }
 
-fn open_write(m: &Mod) -> Result<History, Done> {
-    History::open(&m.dir, &m.edir, crate::MOD_DOCS, AUTHOR, Arc::new(disk::Real))
+fn open_write(m: &Mod, author: &str) -> Result<History, Done> {
+    History::open(&m.dir, &m.edir, &crate::mod_docs(&m.dir), author, Arc::new(disk::Real))
         .map_err(|e| fail(FAILED, format!("{}: {e}", m.dir.display())))
 }
 
@@ -65,7 +65,7 @@ fn open(line: &args::Line, env: &Env, m: &Mod) -> Result<Done, Done> {
     } else {
         None
     };
-    let none = crate::studio_api::world::World::default();
+    let none = ob_assets::world::World::default();
     let f = w.start(&looks, id, world.as_ref().unwrap_or(&none), blank).map_err(|e| fail(FAILED, e))?;
     let path = w.path(&f);
     let mut text =
@@ -105,7 +105,7 @@ fn outcome(r: &Imported, doc: &mut Value) -> String {
     }
 }
 
-fn import(line: &args::Line, m: &Mod) -> Result<Done, Done> {
+fn import(line: &args::Line, env: &Env, m: &Mod) -> Result<Done, Done> {
     let id = texture(line)?;
     let mut w = Workbench::open(&m.dir, &m.edir);
     let saved = w.read_now(id).map_err(|e| fail(FAILED, e))?;
@@ -115,26 +115,26 @@ fn import(line: &args::Line, m: &Mod) -> Result<Done, Done> {
         doc["image"] = json!(looks::image_hash(&saved.png));
         return Ok(Done { code: OK, doc, text: vec![format!("Dry run, nothing written: {id} would be taken in")] });
     }
-    let mut h = open_write(m)?;
-    let r = w.import(&mut h, AUTHOR, &saved).map_err(|e| fail(FAILED, e))?;
+    let mut h = open_write(m, &env.author.borrow())?;
+    let r = w.import(&mut h, &env.author.borrow(), &saved).map_err(|e| fail(FAILED, e))?;
     let words = outcome(&r, &mut doc);
     Ok(Done { code: OK, doc, text: vec![format!("{id}: {words}")] })
 }
 
-fn watch(line: &args::Line, m: &Mod) -> Result<Done, Done> {
+fn watch(line: &args::Line, env: &Env, m: &Mod) -> Result<Done, Done> {
     let until = match line.args.get("seconds").and_then(Value::as_f64) {
         Some(s) if s.is_finite() && s >= 0.0 => Some(Instant::now() + Duration::from_secs_f64(s)),
         Some(s) => return Err(fail(USAGE, format!("--seconds: {s} is not a time"))),
         None => None,
     };
-    let mut h = open_write(m)?;
+    let mut h = open_write(m, &env.author.borrow())?;
     let mut w = Workbench::open(&m.dir, &m.edir);
     if w.files().is_empty() {
         return Err(fail(FAILED, "no work files: open a texture first (looks open)"));
     }
     let mut events = Vec::new();
     let mut text = Vec::new();
-    w.watch(&mut h, AUTHOR, POLL, until, &|| false, &mut |id, r| {
+    w.watch(&mut h, &env.author.borrow(), POLL, until, &|| false, &mut |id, r| {
         let mut e = json!({ "texture": id.to_string() });
         let words = match &r {
             Ok(r) => outcome(r, &mut e),

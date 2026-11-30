@@ -253,7 +253,7 @@ pub fn ambient_terms(cube: &[Vec3; 6], native: &[Vec4; 10]) -> [Vec4; 10] {
 
 /// A region's route files: free roam first, then every race's forward file.
 pub fn region_routes(root: &std::path::Path, region: &str) -> Vec<RouteFile> {
-    let mut names: Vec<std::path::PathBuf> = crate::game_fs::list_paths(root, &format!("TRACKS/ROUTES{region}"))
+    let mut names: Vec<std::path::PathBuf> = ob_core::game_fs::list_paths(root, &format!("TRACKS/ROUTES{region}"))
         .unwrap_or_default()
         .into_iter()
         .filter(|p| {
@@ -261,8 +261,8 @@ pub fn region_routes(root: &std::path::Path, region: &str) -> Vec<RouteFile> {
         })
         .collect();
     names.sort();
-    names.insert(0, crate::game_fs::path(root, &format!("TRACKS/ROUTES{region}/RoutesFreeRoam.bin")));
-    names.iter().filter_map(|p| crate::game_fs::read_file(p).ok()).map(|d| RouteFile::parse(&d)).collect()
+    names.insert(0, ob_core::game_fs::path(root, &format!("TRACKS/ROUTES{region}/RoutesFreeRoam.bin")));
+    names.iter().filter_map(|p| ob_core::game_fs::read_file(p).ok()).map(|d| RouteFile::parse(&d)).collect()
 }
 
 /// `NFSU2_PROBE_LOG=1`: the bake and the cars' probe terms in the log (a
@@ -306,6 +306,22 @@ static READ_BACK_LAG: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicB
 /// flight. Off outside the tests that set it ([`set_read_back_lag`]).
 pub fn read_back_lag() -> bool {
     READ_BACK_LAG.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+static READ_BACK_BUSY: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// A check aid (the tests): each probe read-back is seen as still on the
+/// GPU at its first n checks, as on a GPU busy with other work (0: off,
+/// outside the tests that set it, [`set_read_back_busy`]). Unlike
+/// [`read_back_lag`] it ends: a wait for the read-back gets it.
+pub fn read_back_busy() -> u32 {
+    READ_BACK_BUSY.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Sets [`read_back_busy`] for the process (the tests).
+#[doc(hidden)]
+pub fn set_read_back_busy(checks: u32) {
+    READ_BACK_BUSY.store(checks, std::sync::atomic::Ordering::Relaxed);
 }
 
 /// Sets [`read_back_lag`] for the process (the tests).

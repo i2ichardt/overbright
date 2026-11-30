@@ -105,6 +105,11 @@ fn file(dir: &Path, name: &str) -> PathBuf {
     dir.join(format!("{name}.{EXT}"))
 }
 
+/// A run's performance trace (the Chrome trace of its test run, `perf`), kept beside it.
+pub fn trace_path(dir: &Path, name: &str) -> PathBuf {
+    dir.join(format!("{name}.trace.json"))
+}
+
 /// Rename run `from` to `to`; it never replaces another run.
 pub fn rename(dir: &Path, from: &str, to: &str) -> Result<(), String> {
     check_name(to)?;
@@ -118,13 +123,27 @@ pub fn rename(dir: &Path, from: &str, to: &str) -> Result<(), String> {
     if b.exists() {
         return Err(format!("There is a run called {to} already"));
     }
-    std::fs::rename(&a, &b).map_err(|e| format!("{to}: {e}"))
+    std::fs::rename(&a, &b).map_err(|e| format!("{to}: {e}"))?;
+    // Its trace and its notes go with it.
+    let (ta, tb) = (trace_path(dir, from), trace_path(dir, to));
+    if ta.is_file() && !tb.exists() {
+        let _ = std::fs::rename(ta, tb);
+    }
+    // The run's notes (its replay check, its marks' notes) go with it.
+    let notes = super::replay::notes_path(dir, from);
+    if notes.is_file() {
+        std::fs::rename(&notes, super::replay::notes_path(dir, to)).map_err(|e| format!("{to}: {e}"))?;
+    }
+    Ok(())
 }
 
 /// Delete run `name`.
 pub fn delete(dir: &Path, name: &str) -> Result<(), String> {
     check_name(name)?;
-    std::fs::remove_file(file(dir, name)).map_err(|e| format!("{name}: {e}"))
+    std::fs::remove_file(file(dir, name)).map_err(|e| format!("{name}: {e}"))?;
+    let _ = std::fs::remove_file(trace_path(dir, name));
+    let _ = std::fs::remove_file(super::replay::notes_path(dir, name));
+    Ok(())
 }
 
 /// A free run name made from `base` (`-2`, `-3` … when it is taken); the folder is made.

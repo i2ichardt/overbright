@@ -441,7 +441,7 @@ pub fn mean(samples: &[Sample], skip: usize, f: impl Fn(&Sample) -> f32) -> f32 
 
 /// Sleeps until `due` as the frame limiter does (`frame_clock::wait_until`).
 pub fn wait_until(due: Instant) {
-    crate::frame_clock::wait_until(due);
+    ob_core::frame_clock::wait_until(due);
 }
 
 /// Variable refresh detection. wgpu exposes no VRR state (its surface

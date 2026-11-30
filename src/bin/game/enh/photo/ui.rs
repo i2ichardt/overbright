@@ -13,7 +13,7 @@ impl Game {
         let Some(font) = self
             .game_data.assets
             .fonts
-            .get(&nfsu2::formats::hash::bin_hash("CONDUITMDITC_TT21I"))
+            .get(&ob_formats::formats::hash::bin_hash("CONDUITMDITC_TT21I"))
             .or_else(|| self.game_data.assets.fonts.values().next())
         else {
             return Some(out);
@@ -25,7 +25,7 @@ impl Game {
             color: [0.0, 0.0, 0.0, a],
             z: 2.0,
             angle: 0.0,
-            place: nfsu2::render::display::Place::new(0, 1),
+            place: ob_render::render::display::Place::new(0, 1),
         };
         out.push(band(400.0, 480.0, 0.62));
         out.push(Quad { color: [0.98, 0.78, 0.16, 0.9], ..band(400.0, 401.5, 1.0) });
@@ -33,7 +33,7 @@ impl Game {
         let gold = [0.98, 0.80, 0.20, 1.0];
         let grey = [0.62, 0.62, 0.62, 1.0];
         let start = out.len();
-        nfsu2::frontend::text_quads(
+        ob_menus::frontend::text_quads(
             &self.game_data.assets,
             font,
             "PHOTO MODE",
@@ -46,7 +46,7 @@ impl Game {
         );
         let row = Row::ALL[p.selected];
         let line = format!("<  {}: {}  >", row.name(), ph::value(&p.rig, &p.look, row));
-        nfsu2::frontend::text_quads(
+        ob_menus::frontend::text_quads(
             &self.game_data.assets,
             font,
             &line,
@@ -59,7 +59,7 @@ impl Game {
         );
         let next = Row::ALL[(p.selected + 1) % Row::ALL.len()];
         let side = format!("{}: {}", next.name(), ph::value(&p.rig, &p.look, next));
-        nfsu2::frontend::text_quads(
+        ob_menus::frontend::text_quads(
             &self.game_data.assets,
             font,
             &side,
@@ -70,7 +70,7 @@ impl Game {
             1.0,
             &mut out,
         );
-        nfsu2::frontend::text_quads(
+        ob_menus::frontend::text_quads(
             &self.game_data.assets,
             font,
             ph::HELP_KEYS,
@@ -81,7 +81,7 @@ impl Game {
             1.0,
             &mut out,
         );
-        nfsu2::frontend::text_quads(
+        ob_menus::frontend::text_quads(
             &self.game_data.assets,
             font,
             ph::HELP_PAD,
@@ -93,7 +93,7 @@ impl Game {
             &mut out,
         );
         if let Some((text, _)) = &p.status {
-            nfsu2::frontend::text_quads(
+            ob_menus::frontend::text_quads(
                 &self.game_data.assets,
                 font,
                 text,
@@ -106,7 +106,7 @@ impl Game {
             );
         }
         for q in &mut out[start..] {
-            q.place = nfsu2::render::display::Place::new(0, 1);
+            q.place = ob_render::render::display::Place::new(0, 1);
         }
         Some(out)
     }

@@ -126,7 +126,7 @@ pub const VIEW_ORDER: [u16; 5] = [2, 4, 1, 0, 5];
 /// Camera shake by speed (0x452ED0, graph at 0x7EC430): five rows over
 /// speed / top speed × 4 of (sway amplitude, rough-surface amplitude, sway
 /// rate, rough-surface rate).
-pub(super) static SHAKE: crate::exe_tables::Table<[[f32; 4]; 5]> = crate::exe_tables::Table::new(|t| &t.shake);
+pub(super) static SHAKE: ob_formats::exe_tables::Table<[[f32; 4]; 5]> = ob_formats::exe_tables::Table::new(|t| &t.shake);
 /// Sway rates and amplitudes for the four channels (0x7EC480, 0x7EC490):
 /// sideways, up, pitch (degrees), yaw (degrees).
 /// The shake graph's speed scale for a car without its racer info

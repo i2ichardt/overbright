@@ -116,7 +116,7 @@ impl Game {
         }
         // Back from a shop: its drive-out scene (scene type 4, 0x43B000).
         if let Some(i) = leaving.and_then(|h| self.game_data.career.shops.iter().position(|s| s.hash == h)) {
-            self.start_shop_scene(nfsu2::shop_scene::SceneKind::Exit, i);
+            self.start_shop_scene(ob_sim::shop_scene::SceneKind::Exit, i);
         }
         Ok(())
     }
@@ -143,7 +143,7 @@ impl Game {
         let level = if self.race_flow.quick_free_run {
             self.settings.qr[9].traffic as usize
         } else {
-            nfsu2::ai::traffic::FREE_ROAM_LEVEL
+            ob_sim::ai::traffic::FREE_ROAM_LEVEL
         };
         let files = ("RoutesFreeRoam.bin", "PathsFreeRoam.bin");
         // The original loads track 4000 on every free-roam entry, its
@@ -173,7 +173,7 @@ impl Game {
             // other cars (observed under Wine, a community save: three free-roam
             // loads in a row, three different line-ups,
             // docs/notes/parity/drag-drift-outrun-parity.md §0).
-            let _t = nfsu2::prof::span("Encounters::new");
+            let _t = ob_core::prof::span("Encounters::new");
             let human = self.human_perf(ai);
             encounters = Encounters::new(
                 &self.game_data.root,
@@ -204,7 +204,7 @@ impl Game {
         // racers' (0x53F010(3)), then the traffic fill's.
         self.render_infos(1 + if encounters.is_some() { ENCOUNTER_RACERS } else { 0 });
         let mut traffic = {
-            let _t = nfsu2::prof::span("explore Traffic::load");
+            let _t = ob_core::prof::span("explore Traffic::load");
             let mut traffic = Traffic::load(
                 &self.game_data.root,
                 EXPLORE_REGION,
@@ -216,7 +216,7 @@ impl Game {
                 at,
                 level,
                 false,
-                nfsu2::qol::traffic_density(),
+                ob_settings::qol::traffic_density(),
             )
             .map_err(|e| eprintln!("traffic: {e:#}"))
             .ok();
@@ -280,7 +280,7 @@ impl Game {
         }
         self.sim.encounters = encounters;
         if let (Some(w), Some(r)) = (self.platform.window.as_ref(), self.sim.drive.as_ref().and(self.render.world.as_mut())) {
-            warm_shadow_textures(&w.gpu, r, self.sim.traffic.iter().flat_map(|t| t.cars.iter().map(|c| &*c.car)), &nfsu2::render::RenderOptions::in_force());
+            warm_shadow_textures(&w.gpu, r, self.sim.traffic.iter().flat_map(|t| t.cars.iter().map(|c| &*c.car)), &ob_render::render::RenderOptions::in_force());
         }
         // The racers' cars joined here, in the load, rather than in the
         // frame that places the first of them (`Encounters::ready`, a

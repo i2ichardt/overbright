@@ -8,25 +8,26 @@
 //! road network unless the snap mode is Free. Every edit is an
 //! [`Op`] run through [`undo::run`]: one undo step per click, per drag
 //! (on release) and per typed value. The tracks and their road networks
-//! are read through the state's [`MapAssets`](crate::tools::map::assets::MapAssets).
+//! are read through the state's [`MapAssets`](ob_menus::tools::map::assets::MapAssets).
 //!
 //! The armed-tool rule: Select (the default) never adds, a click only
 //! picks; a race tool adds on a click until Esc or another tool; New race
 //! arms Start, and the start placed arms Checkpoint.
 
-use ob_look::words;
 use glam::{Vec2, Vec3};
+use ob_look::words;
 
 use super::state::{EditorState, Mode, Panel, RacePoint, project};
 use super::undo;
 use super::validate::{self, Check, Tested};
-use crate::formats::roads::RoadNet;
-use crate::tools::map::edit::RacePart;
-use crate::tools::map::ops::{Op, kind_title};
-use crate::tools::map::race::{self, RoadPoint};
-use crate::tools::map::{CustomRace, MAX_CHECKPOINTS, MAX_GRID, MAX_LAPS, MapMod, RaceKind, Spot};
+use ob_formats::formats::roads::RoadNet;
+use ob_assets::tools::map::edit::RacePart;
+use ob_map::tools::map::ops::{Op, kind_title};
+use ob_map::tools::map::race;
+use ob_map::tools::map::race::RoadPoint;
+use ob_map::tools::map::format::{CustomRace, MAX_CHECKPOINTS, MAX_GRID, MAX_LAPS, MapMod, RaceKind, Spot};
 
-pub use crate::tools::map::assets::TrackInfo;
+use ob_menus::tools::map::assets::TrackInfo;
 
 /// A click this close (metres) to a race point picks it instead of placing.
 pub const PICK_M: f32 = 5.0;
@@ -77,6 +78,10 @@ pub struct Races {
     /// What the checks and previews were made from.
     seen: Option<(MapMod, Vec<u16>)>,
     pub checks: Vec<Check>,
+    /// The quick checks alone, and the placement run (a few objects a frame; None before the first and after a
+    /// change of the mod starts it again).
+    quick: Vec<Check>,
+    placement: Option<ob_studio::placement_checks::Run>,
     /// Where the inspector's Mode buttons were drawn last (the layout test reads them).
     pub mode_buttons: Vec<egui::Rect>,
     pub previews: Vec<Preview>,
@@ -317,12 +322,12 @@ pub fn preview(net: Option<&RoadNet>, r: &CustomRace, ground: &dyn Fn(Vec2) -> f
     }
 }
 
-fn rgb(c: crate::launch::theme::Rgb) -> egui::Color32 {
+fn rgb(c: ob_look::theme::Rgb) -> egui::Color32 {
     egui::Color32::from_rgb(c.0, c.1, c.2)
 }
 
-fn theme() -> crate::launch::theme::Theme {
-    crate::launch::theme::THEME_A
+fn theme() -> ob_look::theme::Theme {
+    ob_look::theme::THEME_A
 }
 
 /// One row of the race properties: the name in the label column, the
@@ -376,10 +381,11 @@ impl Races {
         }
         let tracks: Vec<u16> = self.tracks(s).iter().map(|t| t.number).collect();
         if self.seen.as_ref().is_some_and(|(m, t)| *m == s.session.map && *t == tracks) {
+            self.tick(s);
             return;
         }
         if self.tested.is_none() {
-            self.tested = Some(Tested::load(&crate::tools::map::store::editor_dir(&s.maps, &s.session.folder)));
+            self.tested = Some(Tested::load(&ob_map::tools::map::store::editor_dir(&s.maps, &s.session.folder)));
         }
         let race_tracks: Vec<u16> = s.session.map.races.iter().map(|r| r.track).collect();
         for t in &race_tracks {
@@ -396,11 +402,68 @@ impl Races {
             }
         }
         let tested = self.tested.clone().unwrap_or_default();
-        self.checks = validate::refresh(s, &tracks, &tested);
+        self.quick = validate::quick(s, &tracks, &tested);
+        self.start_placement(s, &tracks);
+        self.publish(s);
         let ground = |p: Vec2| validate::ground(s, p);
-        self.previews =
-            s.session.map.races.iter().map(|r| preview(s.nets.get(&r.track).and_then(|n| n.as_ref()), r, &ground)).collect();
+        self.previews = s
+            .session
+            .map
+            .races
+            .iter()
+            .map(|r| preview(s.nets.get(&r.track).and_then(|n| n.as_ref()), r, &ground))
+            .collect();
         self.seen = Some((s.session.map.clone(), tracks));
+    }
+
+    /// Start the placement and collision checks over the mod as it is now (the old run is dropped). The roads the
+    /// drawn walls are looked at against are read first when the mod draws any.
+    fn start_placement(&mut self, s: &mut EditorState, tracks: &[u16]) {
+        if !s.session.world.has_floors() {
+            self.placement = None;
+            return;
+        }
+        if !ob_studio::placement_checks::walls_of(&s.session.map, &s.session.region).is_empty() {
+            for t in tracks {
+                self.net(s, *t);
+            }
+        }
+        let scene = ob_studio::placement_checks::scene_of(&s.session.world, &s.session.map, &s.session.region, &s.nets);
+        self.placement = Some(ob_studio::placement_checks::Run::start(scene));
+    }
+
+    /// The quick checks and the placement run's findings so far, in `checks` and the issues.
+    fn publish(&mut self, s: &mut EditorState) {
+        let report = self.placement.as_ref().map(|r| r.report());
+        self.checks = validate::publish(s, self.quick.clone(), report.as_ref());
+    }
+
+    /// Take the next few objects of the placement run (once a frame).
+    fn tick(&mut self, s: &mut EditorState) {
+        let Some(run) = self.placement.as_mut().filter(|r| !r.finished()) else { return };
+        let w = &s.session.world;
+        let ground = |p| w.road_height_below(p);
+        run.step(&ground, ob_studio::placement_checks::PER_FRAME);
+        self.publish(s);
+    }
+
+    /// Whether the placement run is still going (a window keeps drawing frames while it is).
+    pub fn placement_running(&self) -> bool {
+        self.placement.as_ref().is_some_and(|r| !r.finished())
+    }
+
+    /// Stop the placement run: what it found stays, labelled PARTIAL.
+    pub fn cancel_placement(&mut self, s: &mut EditorState) {
+        if let Some(r) = self.placement.as_mut() {
+            r.cancel();
+        }
+        self.publish(s);
+    }
+
+    /// Run the placement checks again from the first object.
+    pub fn recheck_placement(&mut self, s: &mut EditorState) {
+        self.seen = None;
+        self.update(s);
     }
 
     /// Why Test race cannot start for the current race (None: it can).
@@ -504,7 +567,7 @@ impl Races {
         {
             *r = before;
         }
-        s.status = crate::studio::words::DRAG_CANCELLED.into();
+        s.status = crate::studio::words::t(crate::studio::words::DRAG_CANCELLED).into();
     }
 
     /// The drag ended: one undo step.
@@ -962,6 +1025,8 @@ impl Races {
                     at: Some(Vec2::new(x, y)),
                     fix: None,
                     wall: None,
+                    prop: None,
+                    code: None,
                 };
                 validate::show(s, &c);
             }
@@ -984,7 +1049,7 @@ impl Races {
                     let _ = undo::run(s, Op::Group { label, ops: vec![mv] });
                 }
             }
-            if ui.button(words::DELETE).clicked() {
+            if ui.button(words::t(words::DELETE)).clicked() {
                 self.delete_selected(s);
             }
         });
@@ -993,10 +1058,30 @@ impl Races {
     /// The Validation tab.
     pub fn validation(&mut self, s: &mut EditorState, ui: &mut egui::Ui) {
         self.update(s);
+        self.placement_row(s, ui);
         let checks = self.checks.clone();
         if validate::panel(s, &checks, ui) {
             self.update(s);
         }
+    }
+
+    /// The placement run's row above the list: what it is on and Cancel while it runs, Check again after.
+    fn placement_row(&mut self, s: &mut EditorState, ui: &mut egui::Ui) {
+        let Some(run) = &self.placement else { return };
+        let r = run.report();
+        let running = !run.finished();
+        ui.horizontal(|ui| {
+            if running {
+                ui.add(egui::ProgressBar::new(r.done as f32 / r.total.max(1) as f32).desired_width(160.0));
+                ui.label(format!("{} {} / {}", crate::studio::words::t(crate::studio::words::CHECKING_PLACEMENT), r.done, r.total));
+                if ui.button(crate::studio::words::t(crate::studio::words::CANCEL)).clicked() {
+                    self.cancel_placement(s);
+                }
+                ui.ctx().request_repaint();
+            } else if !r.complete && ui.button(crate::studio::words::t(crate::studio::words::CHECK_AGAIN)).clicked() {
+                self.recheck_placement(s);
+            }
+        });
     }
 
     /// The Race tab: the selected race as a strip ([`super::race_strip`]).

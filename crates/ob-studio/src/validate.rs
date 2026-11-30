@@ -54,6 +54,8 @@ pub enum Fix {
     /// Turn the start line (and the grid slots facing its old way) to the
     /// route's driving direction there.
     TurnStart,
+    /// Run the race the other way round on its base track (true: Backward).
+    Direction(bool),
     /// Laps into the range the mode allows.
     Laps(u32),
     /// A free id.
@@ -69,6 +71,8 @@ impl Fix {
             Fix::SnapStart => "Snap start to road".into(),
             Fix::SnapFinish => "Snap finish to route".into(),
             Fix::TurnStart => "Turn start along route".into(),
+            Fix::Direction(true) => "Switch to Backward".into(),
+            Fix::Direction(false) => "Switch to Forward".into(),
             Fix::Laps(n) => format!("Set laps to {n}"),
             Fix::Rename(id) => format!("Rename to {id}"),
         }
@@ -90,16 +94,42 @@ pub struct Check {
     pub fix: Option<Fix>,
     /// The drawn wall or ground the entry names (its id): Show selects it.
     pub wall: Option<String>,
+    /// The placement (index in the world) the entry is about: Show selects it.
+    pub prop: Option<usize>,
+    /// The kind of finding, for scripts (`prop_floating`, `wall_across_road` …); None for the older entries.
+    pub code: Option<&'static str>,
 }
 
 impl Check {
     fn new(level: Level, race: usize, text: String) -> Check {
-        Check { level, ok: false, text, race: Some(race), point: None, at: None, fix: None, wall: None }
+        Check {
+            level,
+            ok: false,
+            text,
+            race: Some(race),
+            point: None,
+            at: None,
+            fix: None,
+            wall: None,
+            prop: None,
+            code: None,
+        }
     }
 
     /// An entry of the mod as a whole (its drawn and removed collision), not of one race.
     pub fn general(level: Level, text: String, at: Vec2) -> Check {
-        Check { level, ok: false, text, race: None, point: None, at: Some(at), fix: None, wall: None }
+        Check {
+            level,
+            ok: false,
+            text,
+            race: None,
+            point: None,
+            at: Some(at),
+            fix: None,
+            wall: None,
+            prop: None,
+            code: None,
+        }
     }
 
     /// Name the drawn wall or ground the entry is about.
@@ -581,7 +611,7 @@ pub fn collision_checks(
 }
 
 /// Where segment `a` → `b` first crosses `line` (None: it does not).
-fn crossing(line: &[Vec2], a: Vec2, b: Vec2) -> Option<Vec2> {
+pub(crate) fn crossing(line: &[Vec2], a: Vec2, b: Vec2) -> Option<Vec2> {
     let d = b - a;
     line.windows(2).find_map(|w| {
         let e = w[1] - w[0];
@@ -635,6 +665,7 @@ pub fn fix_race(map: &mut MapMod, k: usize, fix: &Fix, net: Option<&RoadNet>, gr
     match fix {
         Fix::TryTrack(t) => r.track = *t,
         Fix::Laps(n) => r.laps = *n,
+        Fix::Direction(back) => r.backward = *back,
         Fix::Rename(id) => r.id = id.clone(),
         Fix::SnapStart => {
             let (Some(net), Some(s)) = (net, r.start) else { return false };
@@ -790,5 +821,22 @@ mod floor_tests {
         // The entries about a drawn wall or ground name it, so Show selects it; the removed wall has none to name.
         let named: Vec<Option<&str>> = c.iter().map(|c| c.wall.as_deref()).collect();
         assert_eq!(named, vec![Some("wall-2"), Some("wall-3"), None, Some("ground-1")]);
+    }
+}
+
+#[cfg(test)]
+mod direction_tests {
+    use super::*;
+    use ob_map::tools::map::format::RaceKind;
+
+    #[test]
+    fn the_direction_fix_switches_the_race_both_ways() {
+        let mut map = MapMod { races: vec![CustomRace::new("r", 4001, RaceKind::Sprint)], ..MapMod::default() };
+        assert!(fix_race(&mut map, 0, &Fix::Direction(true), None, &|_| 0.0));
+        assert!(map.races[0].backward);
+        assert_eq!(Fix::Direction(true).label(), "Switch to Backward");
+        assert!(fix_race(&mut map, 0, &Fix::Direction(false), None, &|_| 0.0));
+        assert!(!map.races[0].backward);
+        assert_eq!(Fix::Direction(false).label(), "Switch to Forward");
     }
 }

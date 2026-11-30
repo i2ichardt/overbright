@@ -10,11 +10,12 @@ use std::path::Path;
 use anyhow::{Context, Result};
 use glam::{Mat4, Vec3};
 
-use crate::formats::bundle::{self, id, read_cstr, read_f32, read_u16, read_u32, read_vec3};
-use crate::formats::hash::{bin_hash, bin_hash_from};
-use crate::formats::parts::PartDb;
-use crate::formats::solid::{Solid, parse_solid_list};
-use crate::formats::texture::{Texture, parse_texture_pack};
+use ob_formats::formats::bundle;
+use ob_formats::formats::bundle::{id, read_cstr, read_f32, read_u16, read_u32, read_vec3};
+use ob_formats::formats::hash::{bin_hash, bin_hash_from};
+use ob_formats::formats::parts::PartDb;
+use ob_formats::formats::solid::{Solid, parse_solid_list};
+use ob_formats::formats::texture::{Texture, parse_texture_pack};
 use crate::handling::{Handling, parse_handling};
 
 mod assets;
@@ -77,7 +78,7 @@ pub struct Car {
     /// the car has none, when the game uses [`DEFAULT_HULL`].
     pub hull: Vec<Vec3>,
     /// The hull's vertex links (0x5AFBB0's climb); empty for the default box.
-    pub hull_links: crate::formats::collision::HullLinks,
+    pub hull_links: ob_formats::formats::collision::HullLinks,
     /// The hull's reach (0x5AE530), worked out once at load: its
     /// farthest point from the origin and its highest and lowest z, each
     /// from 0. See [`Car::hull_reach`].
@@ -125,8 +126,8 @@ pub struct Car {
     /// [`light_flares`].
     pub light_flares: Vec<crate::glow::CarFlare>,
     /// The hood, trunk and door animations
-    /// (`CARS\<CAR>\PARTS_ANIMATIONS.BIN`, [`crate::formats::zam`]).
-    pub animations: Option<crate::formats::zam::PartAnimations>,
+    /// (`CARS\<CAR>\PARTS_ANIMATIONS.BIN`, [`ob_formats::formats::zam`]).
+    pub animations: Option<ob_formats::formats::zam::PartAnimations>,
     /// Which animation each channel plays for the fitted parts (0x61F830).
     pub part_styles: crate::part_anim::Styles,
     /// The exhaust markers, car space (the list at render info +0x598 that
@@ -404,6 +405,56 @@ mod shared_part_tests {
         assert!(car.parts.iter().filter(|p| p.is_wheel).all(|p| p.lods.is_some_and(|m| m & 0b1000 == 0)));
     }
 
+    /// 0x634810: a LOD whose solid is missing takes the LOD before it.
+    #[test]
+    fn a_missing_lod_model_takes_the_one_before() {
+        let find = |h: u32| (h < 100).then_some(h as usize);
+        assert_eq!(lod_solids(7, &[0, 11, 12, 13], find), [7, 11, 12, 13]);
+        assert_eq!(lod_solids(7, &[0, 11, 12, 500], find), [7, 11, 12, 12]);
+        assert_eq!(lod_solids(7, &[0, 500, 500, 13], find), [7, 7, 7, 13]);
+        assert_eq!(lod_solids(7, &[0, 11], find), [7, 11]);
+    }
+
+    /// The traffic cars' geometry has no `_BODY_D`; the part list names
+    /// it, so at LOD D (size < 10, past ~110 m) the original draws the C
+    /// body (0x634810) and no wheels: far traffic is a car, not only its
+    /// lights.
+    #[test]
+    #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
+    fn far_traffic_draws_its_c_body_at_lod_d() {
+        let root = crate::testkit::game_root();
+        for name in ["TAXI", "PICKUP", "BUS", "MINIVAN", "4DR_SEDAN"] {
+            let car = Car::load(&root, name).unwrap();
+            let at = |lod: u8| -> Vec<&CarPart> {
+                car.parts.iter().filter(|p| p.lods.is_none_or(|m| m >> lod & 1 != 0)).collect()
+            };
+            let d = at(3);
+            assert!(!d.is_empty(), "{name}: nothing drawn at LOD D");
+            assert!(d.iter().all(|p| !p.is_wheel), "{name}: wheels at LOD D");
+            let c: Vec<usize> = at(2).iter().filter(|p| !p.is_wheel).map(|p| p.solid).collect();
+            assert!(d.iter().all(|p| c.contains(&p.solid)), "{name}: LOD D draws the C models");
+        }
+    }
+
+    /// In game the spoiler and the mirrors are skipped at LOD D
+    /// (0x625A86), so a far racer is its `_BODY_D` alone, even where a
+    /// `_SPOILER_D` exists or a mirror's D falls back to its C.
+    #[test]
+    #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
+    fn far_racer_is_its_d_body_alone() {
+        let root = crate::testkit::game_root();
+        for name in ["RX8", "SKYLINE", "350Z"] {
+            let car = Car::load(&root, name).unwrap();
+            let d: Vec<&str> = car
+                .parts
+                .iter()
+                .filter(|p| p.lods.is_some_and(|m| m & 0b1000 != 0))
+                .map(|p| car.solids[p.solid].name.as_str())
+                .collect();
+            assert_eq!(d, [format!("{name}_KIT00_BODY_D")], "{name}");
+        }
+    }
+
     #[test]
     #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
     fn left_wheels_are_turned_not_mirrored() {
@@ -427,9 +478,11 @@ mod shared_part_tests {
     #[test]
     #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
     fn rachels_brakes_come_from_the_performance_parts() {
+        // Loading a car reads the mounted mod packs (process-wide): take turns with the tests that set them.
+        let _stack = crate::mod_packs::test_lock();
         let root = crate::testkit::game_root();
         let globalb = std::fs::read(root.join("GLOBAL/GLOBALB.BUN")).unwrap();
-        let raw = crate::formats::jdlz::decompress(&std::fs::read(root.join("GLOBAL/GlobalB.lzc")).unwrap()).unwrap();
+        let raw = ob_formats::formats::jdlz::decompress(&std::fs::read(root.join("GLOBAL/GlobalB.lzc")).unwrap()).unwrap();
         let career = bundle::chunks(&raw, 0).find(|c| c.id == 0x8003_4A10).unwrap();
         let packages = crate::performance::parse(career.child(0x34A15).unwrap().body);
         let preset = parse_presets(&globalb).into_iter().find(|p| p.name == "DDAY_PLAYER_CAR").unwrap();
@@ -458,7 +511,7 @@ mod shared_part_tests {
     fn showroom_wheels_take_the_upgraded_record() {
         let root = crate::testkit::game_root();
         let globalb = std::fs::read(root.join("GLOBAL/GLOBALB.BUN")).unwrap();
-        let raw = crate::formats::jdlz::decompress(&std::fs::read(root.join("GLOBAL/GlobalB.lzc")).unwrap()).unwrap();
+        let raw = ob_formats::formats::jdlz::decompress(&std::fs::read(root.join("GLOBAL/GlobalB.lzc")).unwrap()).unwrap();
         let career = bundle::chunks(&raw, 0).find(|c| c.id == 0x8003_4A10).unwrap();
         let packages = crate::performance::parse(career.child(0x34A15).unwrap().body);
         let preset = parse_presets(&globalb).into_iter().find(|p| p.name == "DDAY_PLAYER_CAR").unwrap();
@@ -480,7 +533,7 @@ mod shared_part_tests {
     fn rachels_turbo_level_fires_the_pops() {
         let root = crate::testkit::game_root();
         let globalb = std::fs::read(root.join("GLOBAL/GLOBALB.BUN")).unwrap();
-        let raw = crate::formats::jdlz::decompress(&std::fs::read(root.join("GLOBAL/GlobalB.lzc")).unwrap()).unwrap();
+        let raw = ob_formats::formats::jdlz::decompress(&std::fs::read(root.join("GLOBAL/GlobalB.lzc")).unwrap()).unwrap();
         let career = bundle::chunks(&raw, 0).find(|c| c.id == 0x8003_4A10).unwrap();
         let packages = crate::performance::parse(career.child(0x34A15).unwrap().body);
         let preset = parse_presets(&globalb).into_iter().find(|p| p.name == "DDAY_PLAYER_CAR").unwrap();
@@ -520,6 +573,8 @@ mod shared_part_tests {
     #[test]
     #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
     fn aftermarket_rim_is_a_r_f_b() {
+        // Loading a car reads the mounted mod packs (process-wide): take turns with the tests that set them.
+        let _stack = crate::mod_packs::test_lock();
         let root = crate::testkit::game_root();
         let globalb = std::fs::read(root.join("GLOBAL/GLOBALB.BUN")).unwrap();
         let preset = parse_presets(&globalb).into_iter().find(|p| p.name == "DDAY_PLAYER_CAR").unwrap();
@@ -560,6 +615,8 @@ mod shared_part_tests {
     #[test]
     #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
     fn in_game_brakes_sit_at_the_marker() {
+        // Loading a car reads the mounted mod packs (process-wide): take turns with the tests that set them.
+        let _stack = crate::mod_packs::test_lock();
         let root = crate::testkit::game_root();
         let globalb = std::fs::read(root.join("GLOBAL/GLOBALB.BUN")).unwrap();
         let preset = parse_presets(&globalb).into_iter().find(|p| p.name == "DDAY_PLAYER_CAR").unwrap();
@@ -611,7 +668,7 @@ mod shared_part_tests {
         assert!(types.iter().all(|t| t.composited_skin != t.traffic));
         let car = Car::load(&root, "PICKUP").unwrap();
         let skin = &car.textures[&skin_hash("PICKUP")];
-        assert_eq!((skin.width, skin.height, skin.format), (128, 128, crate::formats::texture::PixelFormat::Dxt1));
+        assert_eq!((skin.width, skin.height, skin.format), (128, 128, ob_formats::formats::texture::PixelFormat::Dxt1));
     }
 
     /// 0x625AE1 / 0x6243F4: Rachel's 350Z's spoiler (group 0, at the
@@ -620,6 +677,8 @@ mod shared_part_tests {
     #[test]
     #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
     fn spoiler_rides_on_the_open_trunk() {
+        // Loading a car reads the mounted mod packs (process-wide): take turns with the tests that set them.
+        let _stack = crate::mod_packs::test_lock();
         let root = crate::testkit::game_root();
         let globalb = std::fs::read(root.join("GLOBAL/GLOBALB.BUN")).unwrap();
         let preset = parse_presets(&globalb).into_iter().find(|p| p.name == "DDAY_PLAYER_CAR").unwrap();
@@ -666,7 +725,7 @@ mod shared_part_tests {
         // not shut (0x6233D9).
         let root = crate::testkit::game_root();
         let globalb = std::fs::read(root.join("GLOBAL/GLOBALB.BUN")).unwrap();
-        let db = crate::formats::parts::PartDb::load(&globalb).unwrap();
+        let db = ob_formats::formats::parts::PartDb::load(&globalb).unwrap();
         let mut after = None;
         let cobra = std::iter::from_fn(|| {
             let p = db.find_after("RX7", 9, after)?;
@@ -745,6 +804,8 @@ mod shared_part_tests {
     #[test]
     #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
     fn dday_car_has_its_shared_parts() {
+        // Loading a car reads the mounted mod packs (process-wide): take turns with the tests that set them.
+        let _stack = crate::mod_packs::test_lock();
         let root = crate::testkit::game_root();
         let globalb = std::fs::read(root.join("GLOBAL/GLOBALB.BUN")).unwrap();
         let preset = parse_presets(&globalb).into_iter().find(|p| p.name == "DDAY_PLAYER_CAR").unwrap();

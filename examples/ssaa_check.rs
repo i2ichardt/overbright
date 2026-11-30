@@ -2,7 +2,10 @@
 //! averages four distinct samples per output pixel; 2x preserves a flat
 //! image at fractional dimensions. No game assets required.
 use anyhow::{Result, ensure};
-use nfsu2::{qol::{self, Enhancements}, render::{Gpu, enhance::{Enhance, Plan}}};
+use ob_settings::qol;
+use ob_settings::qol::Enhancements;
+use ob_render::render::Gpu;
+use ob_render::render::enhance::{Enhance, Plan};
 
 fn main() -> Result<()> {
     let gpu = pollster::block_on(Gpu::new(None, wgpu::Instance::default()))?;
@@ -24,7 +27,7 @@ fn main() -> Result<()> {
         Enhancements { post_aa: aa, ..Default::default() }.apply();
         let mut custom = [0; 22];
         custom[14] = 3;
-        ensure!(nfsu2::render::display::msaa_samples(&custom, &gpu, &nfsu2::render::RenderOptions::in_force()) == 1, "native MSAA must not stack with SSAA");
+        ensure!(ob_render::render::display::msaa_samples(&custom, &gpu, &ob_render::render::RenderOptions::in_force()) == 1, "native MSAA must not stack with SSAA");
         let size = qol::scene_size(out, 1);
         ensure!(size == expected_size, "SSAA {aa}: wrong scene size {size:?}");
         let source = texture(size);
@@ -48,12 +51,12 @@ fn main() -> Result<()> {
         );
         let target = texture(out);
         let mut encoder = gpu.device.create_command_encoder(&Default::default());
-        let plan = Plan::of(&nfsu2::render::RenderOptions::in_force());
+        let plan = Plan::of(&ob_render::render::RenderOptions::in_force());
         ensure!(!plan.fxaa && !plan.smaa && plan.sharpen == 0.0);
         ensure!(plan.any(size, out));
         enhance.run(&gpu, &mut encoder, &source.create_view(&Default::default()), size, &target.create_view(&Default::default()), out, plan);
         gpu.queue.submit([encoder.finish()]);
-        let actual = nfsu2::render::read_back(&gpu, &target, out.0, out.1);
+        let actual = ob_render::render::read_back(&gpu, &target, out.0, out.1);
         for (i, pixel) in actual.chunks_exact(4).enumerate() {
             let expected = if aa == 6 { [60, 120, 180, 255] } else if aa == 9 { [27, 13, 7, 255] } else if aa == 10 { [15, 8, 4, 255] } else { [i as u8 * 12 + 6, 46, 86, 255] };
             ensure!(pixel.iter().zip(expected).all(|(&got, want)| got.abs_diff(want) <= 1), "SSAA {aa} pixel {i}: {pixel:?}, expected {expected:?}");
@@ -78,7 +81,7 @@ fn main() -> Result<()> {
                 let mut encoder = gpu.device.create_command_encoder(&Default::default());
                 enhance.run(&gpu, &mut encoder, &source.create_view(&Default::default()), size, &target.create_view(&Default::default()), out, Plan { fxaa,smaa,sharpen,fsr:false });
                 gpu.queue.submit([encoder.finish()]);
-                let image = nfsu2::render::read_back(&gpu,&target,out.0,out.1);
+                let image = ob_render::render::read_back(&gpu,&target,out.0,out.1);
                 ensure!(image.chunks_exact(4).all(|p| p[3] == 255));
                 images.push(image);
             }
@@ -89,14 +92,14 @@ fn main() -> Result<()> {
     let mut custom = [0;22]; custom[14] = 3;
     for samples in [1,2,4,8,16] {
         Enhancements { post_aa: 10, aa_msaa: samples, aa_filter: 4, ..Default::default() }.apply();
-        let effective = nfsu2::render::display::msaa_samples(&custom, &gpu, &nfsu2::render::RenderOptions::in_force());
+        let effective = ob_render::render::display::msaa_samples(&custom, &gpu, &ob_render::render::RenderOptions::in_force());
         ensure!(effective == qol::supported_msaa(samples as u32));
         println!("SSAA 16x + MSAA {samples}x + SMAA + FXAA: effective MSAA {effective}x");
     }
     println!("32 composed filter/resize/sharpen GPU cases passed");
     Enhancements::default().apply();
     ensure!(qol::scene_size(out, 1) == out);
-    ensure!(!Plan::of(&nfsu2::render::RenderOptions::in_force()).any(out, out), "Off must bypass enhancement passes");
+    ensure!(!Plan::of(&ob_render::render::RenderOptions::in_force()).any(out, out), "Off must bypass enhancement passes");
     println!("Off restores native dimensions and bypasses downsampling");
     Ok(())
 }

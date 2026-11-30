@@ -23,7 +23,7 @@ impl Hud {
             if self.bank_pending != 0 {
                 self.bank_text = Some(format!(
                     "{} {}",
-                    assets.strings.get(crate::outrun::BANK_REWARD).unwrap_or(""),
+                    assets.strings.get(ob_sim::outrun::BANK_REWARD).unwrap_or(""),
                     grouped_int(self.bank_pending as i32)
                 ));
                 s.run(fe_hash("Cash_Bank"), "Cash_Animate", now);

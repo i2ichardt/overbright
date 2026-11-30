@@ -388,8 +388,8 @@ pub fn rows_in(
                 .collect();
             // The action row after World Texture Pack.
             if let Some(i) = v.iter().position(|r| r.id == RowId::TexturePack) {
-                let value = match crate::upscale_pack::job_status() {
-                    crate::upscale_pack::JobStatus::Running(_) | crate::upscale_pack::JobStatus::Cancelling => {
+                let value = match ob_assets::upscale_pack::job_status() {
+                    ob_assets::upscale_pack::JobStatus::Running(_) | ob_assets::upscale_pack::JobStatus::Cancelling => {
                         Some(Value::Text("Running (Select cancels)"))
                     }
                     _ => None,
@@ -408,7 +408,7 @@ pub fn rows_in(
             v
         }
         Category::HdUi => {
-            hd_ui_rows(s.enh.hd_ui, crate::hd_ui_pack::installed(), crate::hd_ui_pack::status(s.enh.hd_ui))
+            hd_ui_rows(s.enh.hd_ui, ob_assets::hd_ui_pack::installed(), ob_assets::hd_ui_pack::status(s.enh.hd_ui))
         }
         Category::Gameplay => vec![
             row(RowId::JumpCamera, 0xF26A_5CBF, Kind::Cycle, on_off(s.jump_camera)),
@@ -487,7 +487,7 @@ pub fn rows_in(
             .map(|(i, &(label, kind, _, _))| {
                 let v = s.custom[i];
                 let id = RowId::Custom(i as u8);
-                if i == 14 && crate::qol::msaa_choice(&s.enh).is_some() {
+                if i == 14 && ob_settings::qol::msaa_choice(&s.enh).is_some() {
                     return Row {
                         enabled: false,
                         ..row(id, label, Kind::Cycle, Some(Value::Owned("Disabled - Enhancements".into())))
@@ -529,7 +529,7 @@ pub fn rows_in(
 /// it resolved the attached pads to ("Auto (Modern)", "Auto (Original)",
 /// "Auto (Mixed)"; "Auto" with no pad).
 pub(crate) fn pad_layout_value(layout: u8) -> Value {
-    use crate::pad::extras::{LAYOUT_AUTO, LAYOUT_NAMES, resolved};
+    use ob_settings::pad::extras::{LAYOUT_AUTO, LAYOUT_NAMES, resolved};
     if layout != LAYOUT_AUTO {
         return Value::Text(LAYOUT_NAMES[usize::from(layout.min(1))]);
     }

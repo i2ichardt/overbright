@@ -14,7 +14,7 @@ pub(crate) struct RoamInput<'a> {
     pub(crate) career: &'a CareerData,
     /// The style manager's trick definitions (the free-roam style
     /// manager's set-up).
-    pub(crate) tricks: &'a [nfsu2::drift::TrickDef],
+    pub(crate) tricks: &'a [ob_sim::drift::TrickDef],
     /// The player's units option.
     pub(crate) metric: bool,
     /// A world challenge runs in a career's free roam (career +0xC08 =
@@ -112,7 +112,7 @@ impl Session<'_> {
             before = d.state.velocity;
             step_explore(d, traffic, self.encounters.as_mut(), controls, dt, &mut self.rng, &mut events.contacts);
             let roam_style = self.roam_style.get_or_insert_with(|| {
-                (nfsu2::drift::StyleManager::new(roam.tricks.to_vec(), 1), 0.0, 0.0, Default::default())
+                (ob_sim::drift::StyleManager::new(roam.tricks.to_vec(), 1), 0.0, 0.0, Default::default())
             });
             let mut others: Vec<(Vec3, Vec3)> =
                 self.traffic.as_ref().filter(|t| t.region == d.region).map_or(Vec::new(), |t| {
@@ -156,7 +156,7 @@ impl Session<'_> {
         let (Some(d), Some(cam)) = (self.drive.as_mut(), self.roam_camera.as_mut()) else { return };
         let routes = self.encounters.as_ref().map(|e| &e.routes);
         let centre = d.state.position + d.state.orientation * Vec3::from(d.car.car_type.handling.centre_of_mass);
-        let s = nfsu2::event_camera::RaceState {
+        let s = ob_sim::event_camera::RaceState {
             racing: true,
             drift: false,
             crash_mode: d.state.crash,

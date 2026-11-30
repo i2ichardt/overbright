@@ -533,7 +533,7 @@ options! {
     hud_full_width: bool = false,
         key "enh.hud_full_width", presets keep, write 38,
         dev [3 flag "HUD full width"],
-        apply [67 call crate::draw::ui_frame::set_hud_full_width],
+        apply [67 call ob_core::draw::ui_frame::set_hud_full_width],
         parse bool;
 
     /// Dynamic Lamps (docs/notes/graphics/lamps-shadows.md): the light packs' lamps as
@@ -910,6 +910,16 @@ options! {
     skip_movies: bool = false,
         key "enh.skip_movies", presets keep, write 72,
         dev [65 custom |s, _, v| if s.skips_movies() { v.push("skip movies".into()) }],
+        apply none,
+        parse bool;
+
+    /// docs/modding/sound-packs.md: the car sound records of an NFSU2 Car Sound Tuner install in the game folder
+    /// (`scripts/CarSoundData`, which engine sound packs are built on), opt-in. Off = native (the executable's
+    /// records: the car sound banks, GINs and mappings of the 2004 game); On = read the way the tuner's plugin
+    /// reads them. The launcher's Mods page sets it ("Car Sound Tuner sounds"); no game-side row. Presets leave it alone.
+    car_sound_tuner: bool = false,
+        key "enh.car_sound_tuner", presets keep, write 73,
+        dev [66 flag "Car Sound Tuner sounds"],
         apply none,
         parse bool;
 }

@@ -20,6 +20,12 @@ art; every pack is one you add yourself.
 | [Texture pack cache](texture-pack-cache.md) | How packs are compressed and cached so loads stay fast. |
 | [Upscaled world texture pack](texture-pack-generator.md) | Making an upscaled pack from your own game files, on your machine. |
 
+## Sound mods
+
+| Page | What it covers |
+|---|---|
+| [Sound packs](sound-packs.md) | Engine and car sound packs in the game folder, the Car Sound Tuner setting, and what to check when a pack is not heard. |
+
 ## Tools
 
 | Page | What it covers |
@@ -29,11 +35,15 @@ art; every pack is one you add yourself.
 | [Getting started with Studio](studio-start.md) | What Studio is in this preview, how to start it from the launcher, and what comes later. |
 | [Overbright Studio](studio.md) | Studio's window (preview): the rail, the docks, Home, World and Races, Changes, addresses, and how it works by keyboard and by pad. |
 | [Studio command-line tool](studio-cli.md) | The map editor's edits, a file of edits with a dry run and the map checks from a shell or a script, with JSON output and fixed exit codes. |
+| [Studio automation](studio-automation.md) | External tools, forms, templates and check rules a mod declares as files, and any history step as a command line you can copy and run. |
+| [Studio HUD](studio-hud.md) | See the in-game HUD on every screen shape and place its parts: offsets, sizes, anchors, each change one step of the mod's history. |
 | [Studio Looks](studio-looks.md) | Paint a game texture in your own paint program: work files, each save one step of the mod's history, live in the test game. |
+| [HUD layout](hud-layout.md) | Move, resize or hide objects of the in-game HUD from a mod pack; the native HUD stays the default. |
+| [Translating the tools' words](translations.md) | A language file for the launcher's, the editor's and Studio's own words. |
 
 ## Asset format (draft)
 
 [asset-format/](asset-format/README.md): the format for base sets and mod packs. It is mostly a design: its core
 library (`crates/ob-asset-format`) exists and tests the examples and schemas, Studio and its command-line tool
 use it for a mod's changes and checks, and the map editor's run files ([runs.md](asset-format/runs.md)) are one
-of its kinds; no program reads game data through it yet.
+of its kinds; no program reads game data through it.

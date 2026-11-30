@@ -256,10 +256,10 @@ mod tests {
         assert!((sharpness(SHARPNESS_STOPS) - 0.8706).abs() < 1e-3);
         // The FSR tiers' render sizes match TAAU's at the same share.
         for (v, f) in [(1u8, 4u8), (2, 5), (3, 6)] {
-            assert_eq!(crate::qol::upscale_share(v), crate::qol::upscale_share(f));
-            assert!(crate::qol::is_fsr(f) && !crate::qol::is_fsr(v));
+            assert_eq!(ob_settings::qol::upscale_share(v), ob_settings::qol::upscale_share(f));
+            assert!(ob_settings::qol::is_fsr(f) && !ob_settings::qol::is_fsr(v));
         }
-        assert_eq!(crate::qol::upscale_size((3840, 2160), crate::qol::upscale_share(4).unwrap()), (2573, 1447));
+        assert_eq!(ob_settings::qol::upscale_size((3840, 2160), ob_settings::qol::upscale_share(4).unwrap()), (2573, 1447));
     }
 
     /// EASU and RCAS on a GPU: a flat image stays flat (the kernel's

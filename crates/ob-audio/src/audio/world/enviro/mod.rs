@@ -92,8 +92,8 @@ use crate::audio::traffic::Doppler;
 use glam::Vec3;
 use std::collections::HashMap;
 
-/// One world-animation entity as 0x439F40 finds it (defined with the world animations, [`crate::world::AnimPoint`]).
-pub use crate::world::AnimPoint;
+/// One world-animation entity as 0x439F40 finds it (defined with the world animations, [`ob_assets::world::AnimPoint`]).
+use ob_assets::world::AnimPoint;
 
 /// The race kind the plane table is picked by (0x476E00).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -214,7 +214,7 @@ mod tests {
     fn l4ra_finds_the_free_roam_planes() {
         let root = crate::testkit::game_root();
         let bun = std::fs::read(root.join("TRACKS/L4RA.BUN")).expect("TRACKS/L4RA.BUN");
-        let wa = crate::formats::world_anim::WorldAnimations::parse(&bun);
+        let wa = ob_formats::formats::world_anim::WorldAnimations::parse(&bun);
         let has =
             |id: u32, hash: u32| wa.instances.iter().any(|i| i.id == id && wa.tree(i.tree).any(|e| e.hash == hash));
         assert!(PLANES.iter().all(|&(id, h)| has(id, h)));

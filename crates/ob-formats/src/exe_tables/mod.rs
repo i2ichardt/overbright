@@ -36,6 +36,7 @@ pub mod third_party;
 pub use tables::*;
 
 use std::sync::LazyLock;
+use std::sync::atomic::{AtomicPtr, Ordering};
 
 /// A table as its users name it: a `static` that reads as the table
 /// (through `Deref`), served from [`tables`].
@@ -66,12 +67,34 @@ impl<T: std::fmt::Debug + ?Sized + 'static> std::fmt::Debug for Table<T> {
     }
 }
 
-/// Every table, built once on first use ([`Tables::builtin`]).
-#[inline]
-pub fn tables() -> &'static Tables {
+/// The built-in tables, built once on first use ([`Tables::builtin`]).
+pub fn builtin() -> &'static Tables {
     static TABLES: LazyLock<Tables> = LazyLock::new(|| {
-        let _t = crate::prof::span("exe_tables::build");
+        let _t = ob_core::prof::span("exe_tables::build");
         Tables::builtin()
     });
     &TABLES
+}
+
+/// The tables a mod pack's override files changed (docs/modding/asset-format/engine-tables.md), or null: the
+/// built-in ones are in use.
+static OVERRIDDEN: AtomicPtr<Tables> = AtomicPtr::new(std::ptr::null_mut());
+
+/// Every table: the built-in ones ([`builtin`]), or the set the mounted packs' override files made ([`install`]).
+#[inline]
+pub fn tables() -> &'static Tables {
+    let p = OVERRIDDEN.load(Ordering::Acquire);
+    if p.is_null() {
+        builtin()
+    } else {
+        // SAFETY: a non-null pointer is a leaked `Box<Tables>` from `install`, never freed.
+        unsafe { &*p }
+    }
+}
+
+/// Puts `t` in use for every table read from now on (None: the built-in tables again). A set once in use is never
+/// freed (a reader may still hold a table of it), so the mount calls this only when the packs' files changed.
+pub fn install(t: Option<Tables>) {
+    let p = t.map_or(std::ptr::null_mut(), |t| Box::into_raw(Box::new(t)));
+    OVERRIDDEN.store(p, Ordering::Release);
 }

@@ -1,12 +1,12 @@
 //! The FEng runtime over one package: [`run_package`] (scripts, timed events, the message pump).
 
-use crate::formats::hash::bin_hash;
+use ob_formats::formats::hash::bin_hash;
 use crate::frontend::feng;
 use crate::frontend::feng::Package;
 use crate::frontend::feng::dim::DIM;
 use crate::frontend::feng::layout::tree::tree_index;
-use crate::frontend::feng::script::FE_RATE;
-use crate::frontend::feng::state::ScreenState;
+use ob_core::game_clock::FE_RATE;
+use ob_assets::frontend::feng::state::ScreenState;
 
 /// What a package's own scripts and message responses did by `now`
 /// (package ms, see `FE_RATE`).

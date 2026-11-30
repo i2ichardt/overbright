@@ -49,11 +49,11 @@ impl TrafficLane {
         own: &Other,
         crossings: &mut Crossings,
         others: &[Other],
-        rng: &mut crate::opponents::GameRng,
+        rng: &mut ob_core::game_rng::GameRng,
     ) -> Option<(Vec<Vec3>, f32)> {
         crossings.leave(me);
         self.heading = Some(own.forward);
-        let (path, target) = self.plan(f, position, speed, true)?;
+        let (path, target) = self.plan(f, position, speed, true, own.half.y)?;
         let p = position.truncate();
         let own = Other { position: p, z: position.z, ..*own };
         let found = (0..self.steps.len()).find_map(|k| {
@@ -94,7 +94,7 @@ impl TrafficLane {
             }
             let limit = self.avoid_update(f, &own, speed, &entries);
             // A lane change rebuilds the path on the new lane.
-            let (path, target) = self.update(f, position, speed)?;
+            let (path, target) = self.plan(f, position, speed, false, own.half.y)?;
             return Some((path, target.min(limit)));
         };
         let s0 = self.steps[0];

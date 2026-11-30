@@ -19,13 +19,16 @@ scripts/checks/baselines.sh record|check|rebless <outdir> <game> …   # the sto
 scripts/checks/loadgate.sh run <outdir> base=<game>[@original|@base] new=<game>[@original|@base]   # the load-speed gate: warm, cold, 4 cores ("Load-speed gate")
 scripts/checks/selfcheck.sh <outdir>             # the gates' self-test: broken inputs must fail, good ones pass (~20 s)
 scripts/checks/devprobes.sh                      # the developer probes (devprobes/) still compile: cargo check -p devprobes
-scripts/checks/crate_layers.sh [repo]            # the crate layers: no new upward reference, package edges only down, no dev-harness in the shipped tree, Studio's crates through `nfsu2::studio_api` only (ARCHITECTURE.md "Layers"; in fast and full)
+scripts/checks/crate_layers.sh [repo]            # the crate layers: no new upward reference, package edges only down, no dev-harness in the shipped tree, Studio's crates without the library `nfsu2` (ARCHITECTURE.md "Layers"; in fast and full)
 scripts/checks/layering.sh [repo]               # the render layers (core/native: no enhancement layer, QoL read or global state beyond layering-allow.txt; render code: no settings read beyond layering-settings-allow.txt), the game names the harness only behind its feature; in fast and full
+scripts/checks/reexports.sh [repo]                # no re-export at an old path of the crate split: no `use ob_*::…` at a crate root and no `pub use ob_*::…` anywhere (src/, crates/, build_support/) beyond reexports-allow.txt (each with its reason); a fixed one is taken off the list; in fast and full
 scripts/checks/stray_opens.sh [repo]            # the stray-open lint: no direct `std::fs` open of a path in production code beyond the counts of stray-opens.txt (a game file is read through `game_fs`, which the asset layer answers); in fast and full
+scripts/checks/docs_later.sh [repo]               # the deferral lint: every "comes later", "not yet", "planned", "(preview)" ... in README.md and the public docs (phrases: docs-later-phrases.txt; lab-record folders: docs-later-skip.txt) names an open issue (`#123` or an issues URL) in its list item, table row or paragraph, or is listed in docs-later-allow.txt (history or a state of the code; one line per wording); in fast and full
 scripts/checks/studio_checks.sh [repo] [part]    # Studio's dependency budget, lint and registry coverage ("Studio checks"; in fast and full)
 scripts/checks/wasm32.sh [repo]                  # the packages on crate-layers.txt's `wasm` line build for wasm32 (part of crate_layers.sh; WASM32_REQUIRED=1 fails where the target is missing)
 scripts/checks/crate_tests.sh [repo]                 # every crate's own unit tests, one crate at a time (`cargo test -p <crate> --lib`; catches tests that only pass with another crate's dev-harness unified in; run by hand and in the nightly set, not in fast)
 scripts/checks/soak_images.sh <game> <outdir> [runs]   # the gate's image dumps N times with one binary (run-to-run flakes; "Image soak")
+scripts/checks/memsoak.sh <game> <outdir>       # the memory soak: shops, car changes and races cycled, the held and the GPU memory must not grow ("Memory soak"; in full)
 scripts/checks/fuzz.sh                           # the fuzz smoke: every parser target on mutated inputs (docs/developing/fuzzing.md; FUZZ_SECS, FUZZ_ITERS, FUZZ_ONLY)
 scripts/checks/release_check.sh [outdir]          # the shipping binary (no dev-harness): no harness strings, harness flags give the usage error
 scripts/checks/resolutions.sh <outdir> [game]    # the resolution matrix, every size x aspect option x 15 screens (docs/notes/graphics/resolutions.md; RES_SET=family|all, RES_MOUSE=1, RES_REPORT_ONLY=1)
@@ -42,7 +45,7 @@ scripts/perf/perf.sh rate <outdir> <game>        # the rate gate v2 alone: hash 
 | set | what |
 |---|---|
 | fast | build (`--features dev-harness`; then `game --dev-harness` must answer `dev-harness: on`, else the set stops: a binary without the harness is never tested), `cargo test --profile gate --no-fail-fast --features dev-harness` (run through `home_mask.sh`: the player's data and cache folders are hidden behind empty ones in a user + mount namespace, and the step fails when the tests wrote anything there, an entry made and removed again included; `home-mask.txt`), `--selftest`, `evidence.sh` (about a second: every claim row of the coverage maps and the deviation table carries an evidence tag; docs/developing/evidence.md), `prepare.sh` (`game --prepare` on empty folders of its own: ends with `ok=1` and its stamp, a second run changes no cache file, a first load after it finds every pipeline in the pipeline cache, a killed run leaves no stamp and the next one passes; docs/developing/prepare.md), the targets of `fast-shots.txt` (31 on 2026-11-11; the count is whatever the file lists, checks.txt prints it), the four flows side by side (`firstrace`, `firstdrag`, `postrace`, `--playthrough`) |
-| full | fast + every target of `shot_targets.py` (274), each run twice and pixdiffed (determinism), intro GPS (offline audio), `--flow rain`, `--selftest-showcase`, explore at 1080p, `--bench drive`, the combination matrix (`scripts/checks/matrix.sh`, the settings model: every Graphics tier on Original and on max, every Customize Display value under max, every pair of rows, every settings-model rule, four scenes, live switches; ~70 s; docs/developing/settings-model.md), `devprobes.sh` (the ~160 developer probes in `devprobes/` type-check; a failure fails the set; `DEVPROBES=1` adds it to fast), `fuzz.sh` (the fuzz smoke, docs/developing/fuzzing.md: 38 targets, 2 s each on mutated inputs over seeds from the player's files; a panic, a call over 3 s or an allocation over 256 MiB fails the set; `FUZZ=1` adds it to fast), `release_check.sh` (the shipping build without `dev-harness`, in `$CARGO_TARGET_DIR/ship`: none of the maintainer's save names, harness flags or harness variables in `strings`, the only `NFSU2_SHOT_*` left those of Mark Spot's report and the renderer's enhancement override, `--selftest` and `--dev-harness` exit 2 with the usage error; prints its size; `RELEASE=1` adds it to fast) , `resolutions.sh` (the resolution-matrix work / the resolution fixes, **a failing step**: `RES_SET=family`, one size per aspect family plus the minimum 640×480 and the portrait 1080×1920, 8 sizes; a FAIL cell fails the set (XFAIL = a case listed in `KNOWN`, the option's own rule), and so does its self-test when a check does not fail on deliberately broken input; prints its `RESOLUTIONS:` and `RESOLUTIONS SELFTEST:` lines into checks.txt; `RES_SET=off` leaves it out; docs/notes/graphics/resolutions.md), `wine_smoke.sh` (the platform work, **report-only** except for the build: the Windows build under Wine, its `WINE_SMOKE:` line and seconds in checks.txt / `steps_s`; a Windows game that does not compile, `WINE_SMOKE: FAIL (build)`, fails the set as `wine_build`; `WINE_SMOKE=off` leaves it out, no wine/Xvfb/podman = skipped; "Wine smoke" below) |
+| full | fast + every target of `shot_targets.py` (274), each run twice and pixdiffed (determinism), intro GPS (offline audio), `--flow rain`, `--selftest-showcase`, explore at 1080p, `--bench drive`, the combination matrix (`scripts/checks/matrix.sh`, the settings model: every Graphics tier on Original and on max, every Customize Display value under max, every pair of rows, every settings-model rule, four scenes, live switches; ~70 s; docs/developing/settings-model.md), `memsoak.sh` (the memory soak, "Memory soak" below; `MEMSOAK=0` leaves it out), `devprobes.sh` (the ~160 developer probes in `devprobes/` type-check; a failure fails the set; `DEVPROBES=1` adds it to fast), `fuzz.sh` (the fuzz smoke, docs/developing/fuzzing.md: 38 targets, 2 s each on mutated inputs over seeds from the player's files; a panic, a call over 3 s or an allocation over 256 MiB fails the set; `FUZZ=1` adds it to fast), `release_check.sh` (the shipping build without `dev-harness`, in `$CARGO_TARGET_DIR/ship`: none of the maintainer's save names, harness flags or harness variables in `strings`, the only `NFSU2_SHOT_*` left those of Mark Spot's report and the renderer's enhancement override, `--selftest` and `--dev-harness` exit 2 with the usage error; prints its size; `RELEASE=1` adds it to fast) , `resolutions.sh` (the resolution-matrix work / the resolution fixes, **a failing step**: `RES_SET=family`, one size per aspect family plus the minimum 640×480 and the portrait 1080×1920, 8 sizes; a FAIL cell fails the set (XFAIL = a case listed in `KNOWN`, the option's own rule), and so does its self-test when a check does not fail on deliberately broken input; prints its `RESOLUTIONS:` and `RESOLUTIONS SELFTEST:` lines into checks.txt; `RES_SET=off` leaves it out; docs/notes/graphics/resolutions.md), `wine_smoke.sh` (the platform work, **report-only** except for the build: the Windows build under Wine, its `WINE_SMOKE:` line and seconds in checks.txt / `steps_s`; a Windows game that does not compile, `WINE_SMOKE: FAIL (build)`, fails the set as `wine_build`; `WINE_SMOKE=off` leaves it out, no wine/Xvfb/podman = skipped; "Wine smoke" below) |
 
 Environment: `CARGO_TARGET_DIR` (default `<repo>/target`), `JOBS` (shots
 side by side, default 4), `DET` (two runs per shot; fast 0, full 1),
@@ -193,6 +196,27 @@ Not standalone (left out of the list: `UNLISTED` in src/bin/game/dev/shot/target
 `finished_career_…`), `vinyl_ask` (fails on a fresh profile, "the vinyl question" not
 reached; open, predates the check harness).
 
+## Memory soak (`memsoak.sh`; in full)
+
+`game --bench soak [cycles]` (src/bin/game/dev/bench/soak.rs) plays what a long session repeats, cycle by
+cycle on the offscreen bench window with the garage's cars built on threads as in the window: a stock car from
+the car lot into the current slot (the car loaded for free roam), two trades back to back at the car lot
+through its own keys, question and save point, free roam, every open list of the body shop
+stepped eight times and a part bought, a rim brand's styles, the paint shop's base paints and the vinyls, a part
+of each performance category bought, the dyno's scene, a stage-1 circuit's start, the in-game map and the SMS
+mailbox, with the sounds on the offline mixer (nothing is heard). After each cycle it prints the memory the game
+holds (`NFSU2_ALLOC_COUNT=1`: the bytes it allocated through its allocator and did not free, without what the
+allocator keeps for reuse), glibc's heap (the drivers' and C libraries' allocations), the resident and private
+memory, the GPU memory the device allocated (the allocator report) and the pipelines made; after the warm-up
+(`NFSU2_SOAK_WARMUP`, 2 cycles) the slope over the cycles is fitted. `memsoak.sh` runs 12 cycles (under a
+minute warm) and fails when the held memory grows more than `MAX_MB` (10) MB per cycle or the GPU's more than
+`MAX_GPU_MB` (2), on a non-zero exit, a panic or validation error, or no `SOAK:` line; `OPTIONS=<options.txt>`
+plays with that options file, `PHASES=lot,trade,shop,rims,paint,perf,dyno,race,map,roam` (`NFSU2_SOAK_PHASES`) runs
+some phases only, to find which one grows; `NFSU2_VRAM_REPORT=<file>` writes the GPU allocations by label after
+each cycle. The resident memory is reported only: glibc's and mimalloc's reuse moves it by ±25 MB a cycle and it
+levels off (measured on Linux / RADV: about 1.2 GB after 3 cycles, then flat over 30 cycles; the held memory
++0.1 MB a cycle, the GPU's flat).
+
 ## Image soak (`soak_images.sh`, `SOAK=N`; 2026-11-11)
 
 ```
@@ -250,6 +274,26 @@ bench path was found that could cause one (of the base: the render workers'
 in-order queue, the main thread's writes after the scene's hand-off, the
 bench's synchronous loads, the fixed clock, the post self-check verdict).
 
+Measured 2026-11-26 (a current master build, gate and release profile,
+race and racing 3840×2160, after a one-off 2-pixel ±1 difference in a 4K
+race set of a gate at load ~24; that gate's frames were gone, so the
+pixels could not be located):
+
+| binary | conditions | runs per scene | differ |
+|---|---|---|---|
+| gate profile | `PAR=2` | 20 | 0 of 19, 0 of 19 |
+| gate profile | `PAR=4 LOAD=12 IOLOAD=1` (load 40) | 40 | 0 of 39, 0 of 39 |
+| gate profile | `PAR=3 LOAD=6`, two Extreme 4K racing benches on the GPU beside it | 40 | 0 of 39, 0 of 39 |
+| release profile | `PAR=4 LOAD=12 IOLOAD=1` | 40 | 0 of 39, 0 of 39 |
+| gate profile | `EVERY=10` (61 frames a run), `PAR=4 LOAD=8`, the two GPU benches | 40 | 0 of 39, 0 of 39 |
+
+Run 1 of every soak equals run 1 of the others (gate and release builds
+alike). The bench steps a fixed 1/60 s per frame and dumps by frame
+number, so load cannot shift a dump to another tick. Still **open**; the
+images gates now keep a differing set's frames and pixel positions
+(`docs/developing/perf-gates.md`, "Evidence of a differing dump set") so
+the next occurrence can be located.
+
 Fixed with it (of the base): `assign_textures`
 (`crates/ob-render/src/render/native/world/build/textures.rs`) numbered the flip-books'
 frames (the world's first texture slots) in `World::texture_animations`'
@@ -290,6 +334,23 @@ the gate's first line):
 | `IGPU_DEVICE` | `IGPU=1` (MESA_VK_DEVICE_SELECT) | `IGPU=1` stops with a message |
 | `SAMPLY` | perf.sh profile | `samply` on PATH |
 | `GATE_EXCLUDE` | gate.sh's rsync of the trees | only `/target*`, `.git`, `scripts/local.env` excluded |
+| `CK_FAST_TMP` | gate.sh, checks.sh, wine_smoke.sh (RAM temp folders, below) | every output stays under OUTDIR on the disk |
+
+### RAM temp folders (`CK_FAST_TMP`)
+
+The short-lived outputs of a run can live in RAM instead of the disk, which spares a slow or nearly full disk the
+writes (a gate's checks write about 2 GB of them: the game's asset cache, the scratch data folders of the shots and
+flows, the home mask, and the Wine smoke's prefix). Set `CK_FAST_TMP` in `scripts/local.env` to a folder on a RAM
+filesystem, for example `/dev/shm/ob-checks`; unset (the default) keeps every output under OUTDIR as before.
+
+- `gate.sh` makes one folder per gate under it and exports it, so the checks it starts use the same one; `checks.sh`
+  and `wine_smoke.sh` started alone make their own.
+- Before using it, the scripts check that the free space (the smaller of the filesystem's and `MemAvailable`) is the
+  space the step needs plus `CK_FAST_MARGIN_MB` (default 8192 MB) and say so when they fall back to the disk.
+- The folder is removed when the script ends, whatever the result (exit trap). `WINE_KEEP_PREFIX=1` keeps the Wine
+  prefix, so it keeps it on the disk.
+- Results, logs, shots and evidence never go there, and neither do build outputs and target folders. The checks'
+  verdicts are the same; only the place of the scratch data differs.
 
 Tools are checked up front (`ck_need_tools`: cargo, timeout, python3, …).
 `RADV_DEBUG=nodcc` stays the parity/check default: only Mesa's RADV reads it.
@@ -475,6 +536,85 @@ holds its cache read), so the verdict names the innermost stage that carries the
 at least 80 % of the largest shift, the one with the smallest base time. `loadgate.sh selftest`: the exact U distribution, 500 generated A/A gates of 60 measures
 (about 1 % flag anything), a planted 25 ms on a quiet stage found, a new 30 ms stage found.
 
+## Affected tests (`scope.py`, `CHECKS_SCOPE`)
+
+The fast set that `gate.sh` runs against a commit base does only what the diff can reach. `scripts/checks/scope.py` takes
+the files changed against the base (committed, staged, unstaged and untracked), maps each `.rs` file under a crate's `src/`,
+`tests/` or `examples/` to its crate (`cargo metadata`), and adds every crate that depends on a changed one, transitively
+(normal, build and dev edges). That is the **affected set**. `checks.sh fast` then
+
+- runs `cargo test` for the affected default-member crates only (`-p` per crate, `nfsu2/dev-harness` when the library is in it),
+- builds only those crates' bins and examples, and
+- skips the parts whose crates are not affected (table below).
+
+The cheap lint steps (provenance, evidence, crate layers, layering, re-exports, stray opens, Studio checks, importer tests) always run.
+
+| part | needs one of these crates affected |
+|---|---|
+| `tests` | its own crate (the affected set) |
+| `bin`: build of the game binary, harness check, selftest, prepare, fast shots, the four flows | the game library `nfsu2` and everything it depends on |
+| `parity.images`, `.window`, `.enhanced`, `.shots`, `.audio`, `.sim`, `.rate` (`perf.sh parity` and its two release builds) | the same |
+| `editor_shots` (`EDITOR_SHOTS=1`) | `ob-studio-gui` and its dependencies |
+
+The table is `scripts/checks/scope-parts.txt` (`@package` = the package and its dependency closure). Because the affected set
+is transitive, any change to a game crate reaches `nfsu2` and so every game part; a Studio-only change (`ob-studio`,
+`ob-studio-gui`, `ob-look`) reaches none of them.
+
+**Everything runs** (scope `all`) when: `CHECKS_SCOPE=all`; the diff is empty; the checkout is on `master`, `main` or a
+`release*` branch; the base is a folder; or any changed file is not a `.rs` file in a crate's `src/`, `tests/` or
+`examples/`: a `Cargo.toml`, `Cargo.lock`, `build.rs`, `build_support/`, a shader, a test fixture, anything under `scripts/`
+(`scripts/checks/**` included), a doc, a root file. `checks.sh full` (the nightly, the release gates) is never scoped, and
+`checks.sh` without `CHECKS_BASE` (which `gate.sh` sets to its base) runs everything. **Merge gates set `CHECKS_SCOPE=all`.**
+
+The scope is printed as `scope: ...` at the top of `checks.txt`, on the `CHECKS:` line, and at the end of the `GATE:` line, e.g.
+`scope: ob-studio, ob-studio-gui (affected) - game binary checks (selftest, prepare, shots, flows) skipped: no affected crate - parity skipped: no affected crate`
+or `scope: all (Cargo.lock (manifest, lock file or build script))`. A gate with no affected parity crate does not build the
+base or the candidate for the parity. `selfcheck.sh scope` has the cases (Studio only, a bottom crate, the safety triggers,
+the env switch).
+
+**What the scope saves (measured 2026-11-28).** One Studio-only change (a comment line in an `ob-studio` source
+file, committed on a scratch branch) gated four times on this machine against the same base, `gate.sh OUT BASE
+extreme` with `CHECKS=fast` through the shared gate queue, twice with its own scope (`ob-studio, ob-studio-gui
+(affected)`) and twice with `CHECKS_SCOPE=all`, alternating. Wall time from the slot to the `GATE:` line; bytes the
+gate wrote are its process tree's `write_bytes` (`/proc/PID/io` of the shell that reaped it: what reached the
+block layer, RAM folders not counted); the disk delta is `/proc/diskstats` for the whole disk over the same time,
+other units' builds and runs included, so it is an upper bound only.
+
+| run | scope | wall | checks | build | tests (binaries) | the gate wrote | read | whole disk | load (median / max) |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | affected | 148 s | 147 s | 73 s | 736 (24), 46 s | 0.38 GB | 0.03 GB | 5.3 GB | 21 / 24 |
+| 1 | all | 1449 s | 614 s | 1 s | 3442 (104), 538 s | 9.77 GB | 2.34 GB | 38.0 GB | 18 / 28 |
+| 2 | affected | 29 s | 28 s | 0 s | 736 (24), 18 s | 0.15 GB | 0.24 GB | 0.7 GB | 18 / 18 |
+| 2 | all | 1207 s | 551 s | 1 s | 3442 (104), 497 s | 9.77 GB | 1.24 GB | 29.4 GB | 8 / 15 |
+
+So a Studio-only gate takes 0.5–2.5 minutes instead of 20–24 and writes 0.15–0.4 GB instead of 9.8 GB: about 10–40×
+less time and 25–65× fewer bytes. The full run's extra time is the game's tests (about 9 minutes), the selftest,
+prepare, the fast shots, the flows and the playthrough (about 1.3 minutes together), then the parity (about 10–14
+minutes: the candidate's two release builds, the shots and dumps of both binaries and the rate gate); its writes
+are mostly those builds and the parity's dumps. Both full runs found the base binary in the base cache (0 s); a run
+without that hit adds about 4.5 minutes for the base build (the same change's first full run, stopped for a release
+gate, missed the cache: 260 s). The first affected run built the Studio crates (73 s); the second found them built.
+
+**What the scope saves for a simulation change (measured 2026-11-28).** A comment line in `ob-sim`'s `lib.rs` (no
+behaviour change), same method as above: `gate.sh OUT BASE extreme`, `CHECKS=fast`, through the gate queue, once with
+its own scope (`nfsu2, ob-audio, ob-launcher, ob-menus, ob-render, ob-sim, ob-studio, ob-studio-gui (affected)`) and
+once with `CHECKS_SCOPE=all`; wall time from the process start (the queue wait was under a minute), bytes from the
+process tree's `/proc/PID/io` `write_bytes`, the disk delta from `/proc/diskstats` for the whole disk (other work
+included: an upper bound).
+
+| run | scope | wall | checks | build | tests (binaries) | the gate wrote | read | whole disk | load at the end |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | affected | 2522 s | 1035 s | 127 s | 2806 (89), 693 s | 12.26 GB | 7.05 GB | 92.1 GB | 9 |
+| 1 | all | 2145 s | 745 s | 77 s | 3494 (106), 614 s | 10.13 GB | 4.56 GB | 67.9 GB | 14 |
+
+A simulation change saves nothing worth the name: the affected set is every crate above `ob-sim`, which is the game
+library and with it all seven parity gates, the parity's two release builds and its dumps (the bulk of the time and
+of the writes), so only about 20 % of the tests (2806 of 3494) and the shots of the other crates are left out. The
+affected run was the slower one here: it missed the base cache (a 244 s base build; the full run hit it) and its
+checks step ran 290 s longer, the machine being busier at that time. One pair of runs, so read it as "about the same
+as a full run", not as a measured difference. The scope pays for changes that stay in the top crates (the Studio
+case above); a change in a crate the game depends on costs the full gate.
+
 ## Self-test of the gates (`selfcheck.sh`)
 
 `scripts/checks/selfcheck.sh OUTDIR [case]` (part of `checks.sh full`, or
@@ -578,12 +718,14 @@ counter); it and `fe` do not read the wall clock.
 **Images**: the racing bench at the numeric rates dumps its α = 0 frames at
 ticks ≡ 0 (mod 6) from the schedule's start (`NFSU2_RATE_DUMP`); `rateimg.py`
 compares them by tick against 60 Hz for `orig` (Original), `step`
-(Extreme with Anti-Aliasing 5 and no volumetric fog) and `hist` (Extreme),
-each AE 0, and `taa` (Extreme with TAA: mean |Δ| ≤ `TAA_MEAN`/255 per frame,
+(Extreme with Anti-Aliasing 5 and no volumetric fog), `hist` (Extreme) and
+`trail0` (`step` with Light Trails off: no 60 Hz frame is drawn between the
+ticks of a 30 Hz frame, so the tick-stepped effects, the light probes' bakes
+among them, step both ticks in one frame), each AE 0, and `taa` (Extreme with TAA: mean |Δ| ≤ `TAA_MEAN`/255 per frame,
 default 2.5; p99.9 is not measured, pixdiff gives no histogram, the max
 channel diff is reported). `images@CLASS fail` in `rate-columns.txt` makes a
 difference (for `taa`: one over its bound) a hard failure of the rate gate;
-all four count. **Audio**: each run's offline mix (`NFSU2_AUDIO_WAV`,
+all five count. **Audio**: each run's offline mix (`NFSU2_AUDIO_WAV`,
 rendered per tick after the tick's sounds: each tick its real-time
 length, 800 frames a RACE tick and 1600 a SCENE tick at 48 kHz, flows and
 benches alike, docs/original/uncapped-fps.md "Audio on ticks"; before: pumped per world update; the bench pumps 800 / 1600 samples per tick in a rate
@@ -651,9 +793,38 @@ cadence) makes tick keying the default for the flows outside rate runs.
 
 ### Base binary cache
 
-`gate.sh` builds the base tree and the new tree and compares their output. With `GATE_BASE_CACHE=<dir>` (set it in
-`scripts/local.env`) the base binary is kept per base source tree (keyed by a hash of `src/`, `examples/`, the build
-files, the build script and the compiler version) and reused by later gates against the same base.
+`gate.sh` builds the base tree and the new tree with the shipped release profile and compares their output. Units
+gated against the same base commit would build the same base binaries again and again (thin LTO, codegen-units 1: the
+compile cache barely helps). With `GATE_BASE_CACHE=<dir>` (machine-local: set it in `scripts/local.env`) the base's
+`game` and `pixdiff` are built once per key and reused (`scripts/checks/base_cache.sh`):
+
+- **Key**: the sha256 of the base commit's git tree (every file the build can read, `Cargo.lock` included, also
+  listed on its own), `perf.sh`'s build step (`harness_features` and `cmd_build`: profile, binaries, features, the
+  variables it unsets), `rustc -vV` (version, commit, LLVM, host target), `cargo -V`, the C linker's version, the cargo
+  configuration outside the tree, and the build environment `perf.sh build` leaves (`CARGO_*`, `RUST*`, `CC`/`CXX`/`AR`,
+  `*FLAGS`, `PKG_CONFIG*`; not the target dir, job count, compiler wrapper, the fast-build overrides it unsets or
+  runtime-only variables). The inputs are kept in `OUTDIR/base-key.txt`. The binaries embed the folder they were built
+  in; that path is left out of the key on purpose: the gate names the private set itself (`OB_PRIVATE`), so a base
+  built in another gate's folder behaves the same.
+- **Hit**: the entry (`<dir>/<key>/`: the files, read only, and `MANIFEST`, their sha256s) is hard-linked (or copied)
+  into `OUTDIR/a` and every sha256 is checked there. A missing file, a missing manifest or a mismatch is reported, the
+  entry dropped and the base rebuilt: a broken entry is never used.
+- **Miss**: the base is built as without the cache, then stored through a temporary folder that is renamed into place
+  only when complete. One lock per key (`flock`): a second gate missing the same key waits for the first one's build
+  and then hits instead of building it too.
+- **Bound**: after a store only the `GATE_BASE_CACHE_KEEP` (default 10) most recently used entries stay; an entry in use
+  (its key locked) is never removed.
+- A base that is a folder, not a commit, never uses the cache (its content has no stable name).
+
+The gate log says which: `gate: base build: cache hit <key> (N s)`, `gate: base build: cache miss <key> (N s)` (with
+`(bad entry: …)` when an entry was dropped), or `gate: base build: miss, no cache (…)`; a hit that waited for another
+gate's build of the same key says `(waited N s for another gate's build of it)` (a hit alone takes well under a
+second). The self-test's
+`base-cache-*` case covers hit, miss, a corrupt entry, a missing file and manifest, a failed build, two gates missing
+one key at once, the bound and the key's inputs.
+
+The other builds in a gate are of the new tree (the checks' build, the new binary, the asset layer's import tool with
+`ASSET_LAYER=1`), which differ from gate to gate, so they are not cached here.
 
 ## Editor shots (`editor_shots.sh`)
 
@@ -688,6 +859,14 @@ a private Xvfb (`-displayfd`, or `WINE_DISPLAY=<n>`), a fresh private `WINEPREFI
 (`winepath` included) gets `DISPLAY` = that Xvfb, no `WAYLAND_DISPLAY` / `XDG_SESSION_TYPE` and
 `XDG_RUNTIME_DIR=<outdir>/xdg`; at the end only that prefix's wineserver (`wineserver -k` with its `WINEPREFIX`)
 and our Xvfb (by PID) are stopped.
+- Wine's kill after a program's exit: once a Windows program has closed its wineserver connection on its way
+  out, the server sends its Unix process SIGKILL if it is still there about half a second later
+  (`server/process.c`, `process_sigkill`). On a busy machine the C library's exit handlers (the Vulkan driver's)
+  can take that long, and a program that did all its work and exited with 0 came back as rc 137 (its shot written,
+  0 pixels off). `scripts/checks/wine_exit_note.c` (built with `cc` into the output dir and preloaded into every
+  headless run) writes the status `exit()` was given before it carries on; rc 137 with the program's own note
+  counts as that status and is listed in a `wine_exit_kills:` line, rc 137 without one (killed before it exited)
+  stays a failure. Without `cc` the runs go as before (`exit notes: off`). `--env-check` proves both cases.
 - `NFSU2_HEADLESS_ONLY`: `checks.sh` exports it for everything it starts, and Wine hands the Unix environment to
   the Windows program, so the windowed steps (`w_window`, `l_play`) drop it (one wrapper, only with our own
   display set); every other Wine run sets it itself (stand-alone runs too), and the Linux reference shots do.
@@ -723,7 +902,11 @@ and our Xvfb (by PID) are stopped.
   (tests/launcher_start.sh under Wine: the failure screen after a crashing start, launcher.log, a panic in the window reported with exit code 101), `l_mouse`
   (tests/launcher_mouse.sh under Wine: the folder browser, This PC and the drives, a game folder and a package
   by the mouse alone, docs/launcher.md "The mouse"), `l_play` (the launcher with
-  "Start the game directly" starts `game.exe` beside it: the game's log reaches the title screen).
+  "Start the game directly" starts `game.exe` beside it: the game's log reaches the title screen), `l_update`
+  (the updater against a fake newer release on 127.0.0.1, scripts/checks/update_fake_release.py, with the build's
+  developer-harness launcher `overbright.exe` beside `game.exe` and its `--update-test` steps: find, download, checksum, unpack beside the running
+  old folder, old kept until the new has started once, removed after, the way back, a wrong checksum refused;
+  `WINE_ONLY=update` runs only this step).
 - The map editor (`overbright-editor.exe` beside the build's programs, `WINE_EDITOR=` to name one; a build made
   here must have it, with `WINE_EXE` and none found it is skipped; `LINUX_EDITOR` draws the references):
   `e_start` (`--shot` with no map mod open, 1280×720), `e_props` (a map mod made here open on the city, the

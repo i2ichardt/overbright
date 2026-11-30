@@ -1,0 +1,19 @@
+{
+  "command": "props.swap",
+  "error": {
+    "kind": "failed",
+    "message": "refused: No such placement",
+    "reason": "no_placement"
+  },
+  "exit": 1,
+  "format": 1,
+  "ok": false,
+  "request": {
+    "from": "WALL_A",
+    "key": {
+      "added": "a9"
+    },
+    "op": "swap_texture",
+    "to": "WALL_B"
+  }
+}

@@ -16,9 +16,11 @@ use ob_studio::changes::{self as model, Clash, From, Row, Show};
 use ob_studio::looks::{Looks, Origin};
 
 use crate::editor::theme::{self, LABEL, SEMI, TITLE, font, rgb, tokens};
-use crate::tools::map::history::{self, History, Outcome};
-use crate::tools::map::session::MapSession;
-use crate::tools::map::{MapMod, store};
+use ob_studio::history;
+use ob_studio::history::{History, Outcome};
+use ob_studio::session::MapSession;
+use ob_map::tools::map::format::MapMod;
+use ob_map::tools::map::store;
 
 use super::draw::{self, Source};
 use super::words;
@@ -39,10 +41,10 @@ pub enum Mode {
 impl Mode {
     pub fn name(&self) -> &'static str {
         match self {
-            Mode::ThisMod => words::THIS_MOD,
-            Mode::Step(_) => words::HISTORY_STEP,
-            Mode::Version(_) => words::COMPARE_VERSIONS,
-            Mode::Clashes => words::CLASHES,
+            Mode::ThisMod => words::t(words::THIS_MOD),
+            Mode::Step(_) => words::t(words::HISTORY_STEP),
+            Mode::Version(_) => words::t(words::COMPARE_VERSIONS),
+            Mode::Clashes => words::t(words::CLASHES),
         }
     }
 
@@ -90,6 +92,8 @@ pub struct Data {
     pub stack: Vec<(String, String)>,
     pub rows: Vec<Row>,
     pub clashes: Vec<Clash>,
+    /// Which values more than one mod changes (the Stack chip's counts), from `clashes`.
+    pub index: super::stack::Index,
     pub steps: Vec<StepInfo>,
     pub versions: Vec<(String, Vec<Row>)>,
     /// The textures the rows name (by texture id): their names and where their pixels started.
@@ -117,7 +121,7 @@ fn looks_of(h: &History) -> Looks {
 fn read_doc(maps: &Path, folder: &str) -> Result<(MapMod, History)> {
     let dir = maps.join(folder);
     let edir = store::editor_dir(maps, folder);
-    let h = History::open_read(&dir, &edir, ob_studio::MOD_DOCS, Arc::new(history::disk::Real))
+    let h = History::open_read(&dir, &edir, &ob_studio::mod_docs(&dir), Arc::new(history::disk::Real))
         .with_context(|| format!("reading the history of {folder}"))?;
     let m = MapMod::parse(h.doc(store::FILE).unwrap_or_default()).map_err(|e| anyhow::anyhow!("{e}"))?;
     Ok((m, h))
@@ -238,6 +242,7 @@ pub fn load(maps: &Path, folder: &str) -> Result<Data> {
         in_game,
         stack: names,
         rows: order(rows),
+        index: super::stack::Index::from_clashes(&clashes),
         clashes,
         steps,
         versions,
@@ -348,7 +353,7 @@ pub fn undo(maps: &Path, folder: &str, redo: bool) -> Result<Option<String>> {
 fn open_write(maps: &Path, folder: &str) -> Result<History> {
     let dir = maps.join(folder);
     let edir = store::editor_dir(maps, folder);
-    let h = History::open(&dir, &edir, ob_studio::MOD_DOCS, history::STUDIO, Arc::new(history::disk::Real))?;
+    let h = History::open(&dir, &edir, &ob_studio::mod_docs(&dir), history::STUDIO, Arc::new(history::disk::Real))?;
     if let Some(owner) = h.read_only_by() {
         let who = owner.map_or("another program".to_string(), |o| o.program.clone());
         bail!("{who} has this mod open; changes wait until it closes the mod");
@@ -379,19 +384,19 @@ pub fn field_rank(field: &str) -> usize {
 /// A field's name on a row.
 pub fn field_name(field: &str) -> String {
     match field {
-        "position" => words::POSITION.into(),
-        "heading" => words::HEADING.into(),
-        "disabled" => words::HIDDEN.into(),
-        "solid" => words::PROP.into(),
-        "name" => words::NAME.into(),
-        "type" => words::RACE_TYPE.into(),
-        "laps" => words::LAPS.into(),
-        "track" => words::BASE_TRACK.into(),
-        "backward" => words::BACKWARD.into(),
-        "checkpoints" => words::CHECKPOINTS.into(),
-        "grid" => words::START_GRID.into(),
-        "race" => words::RACE.into(),
-        "image" => words::IMAGE.into(),
+        "position" => words::t(words::POSITION).into(),
+        "heading" => words::t(words::HEADING).into(),
+        "disabled" => words::t(words::HIDDEN).into(),
+        "solid" => words::t(words::PROP).into(),
+        "name" => words::t(words::NAME).into(),
+        "type" => words::t(words::RACE_TYPE).into(),
+        "laps" => words::t(words::LAPS).into(),
+        "track" => words::t(words::BASE_TRACK).into(),
+        "backward" => words::t(words::BACKWARD).into(),
+        "checkpoints" => words::t(words::CHECKPOINTS).into(),
+        "grid" => words::t(words::START_GRID).into(),
+        "race" => words::t(words::RACE).into(),
+        "image" => words::t(words::IMAGE).into(),
         other => {
             let mut c = other.chars();
             c.next().map_or(String::new(), |f| f.to_uppercase().chain(c).collect())
@@ -450,7 +455,7 @@ pub fn item_words(d: &Data, r: &Row) -> (String, String) {
             .and_then(|v| v.game.clone().or(v.yours.clone()))
             .and_then(|v| v.as_str().map(str::to_string))
             .unwrap_or_else(|| r.key.clone());
-        return (name, words::RACE_ADDED_BY_YOU.into());
+        return (name, words::t(words::RACE_ADDED_BY_YOU).into());
     }
     let parts: Vec<&str> = r.key.split('/').collect();
     let region = parts.first().copied().unwrap_or_default();
@@ -492,6 +497,31 @@ pub enum Action {
     Reset,
     Remove,
     ShowInClashes,
+    /// Give the whole item to the mod that wins it: this mod's edit of it is taken out.
+    TakeTheirs,
+    /// Let this mod win: it moves below no mod that beats it (the load order changes).
+    KeepYours,
+}
+
+impl Action {
+    /// The button's word.
+    pub fn word(&self) -> &'static str {
+        match self {
+            Action::Reset => words::t(words::RESET),
+            Action::Remove => words::t(words::REMOVE),
+            Action::ShowInClashes => words::t(words::SHOW_IN_CLASHES),
+            Action::TakeTheirs => words::t(words::TAKE_THEIRS),
+            Action::KeepYours => words::t(words::KEEP_YOURS),
+        }
+    }
+}
+
+/// One action the page made, for its Ctrl+Z / Ctrl+Y: a step of the mod's history, or a change of the load order
+/// (`enabled.txt`'s text before and after, kept as it was so undo restores the file byte for byte).
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Act {
+    Step,
+    Order { before: Option<Vec<u8>>, after: Option<Vec<u8>>, label: String },
 }
 
 /// What the page asks the shell to do.
@@ -501,6 +531,10 @@ pub enum Ask {
     Go(String),
     /// The page's own mode changed: the window's address changes.
     Moved,
+    /// Take theirs on value row (group, value): made by the shell in the editor session that writes the mod.
+    TakeTheirs(usize, usize),
+    /// Keep yours on value row (group, value).
+    KeepYours(usize, usize),
 }
 
 /// The page's state in one window.
@@ -523,6 +557,9 @@ pub struct Page {
     pub last: Drawn,
     /// The textures' thumbnails, loaded once.
     thumbs: Thumbs,
+    /// What the page made, oldest first (undo takes the last), and what it took back (redo).
+    acts: Vec<Act>,
+    undone: Vec<Act>,
     /// The city's section lists, for what an item touches (from the region World has loaded).
     vis: Option<std::sync::Arc<ob_formats::formats::visibility::Visibility>>,
 }
@@ -598,6 +635,8 @@ impl Page {
             inspector_open: false,
             last: Drawn::default(),
             thumbs: Thumbs::default(),
+            acts: vec![],
+            undone: vec![],
             vis: None,
         }
     }
@@ -739,8 +778,17 @@ impl Page {
         } else if v.yours.is_some() && !v.loses() {
             a.push(Action::Reset);
         }
-        if v.loses() && self.mode != Mode::Clashes {
-            a.push(Action::ShowInClashes);
+        if v.loses() {
+            if self.data().is_some_and(|d| d.in_game) {
+                a.push(Action::TakeTheirs);
+                a.push(Action::KeepYours);
+            }
+            // The Stack chip is where a value several mods change is shown in Clashes; the button stays for a value
+            // the chip does not count.
+            let chipped = self.data().is_some_and(|d| d.index.count(r.kind, &r.key, &v.field).is_some());
+            if self.mode != Mode::Clashes && !chipped {
+                a.push(Action::ShowInClashes);
+            }
         }
         a
     }
@@ -835,7 +883,7 @@ impl Page {
         let Some(d) = self.data() else { return };
         let folder = d.folder.clone();
         if picks.is_empty() {
-            self.note = Some(words::NOTHING_TO_RESET_HERE_PICK_A.into());
+            self.note = Some(words::t(words::NOTHING_TO_RESET_HERE_PICK_A).into());
             return;
         }
         let rows = self.rows();
@@ -854,11 +902,75 @@ impl Page {
             None => reset(&self.maps, &folder, &picks, &label),
         };
         self.note = Some(match done {
-            Ok(l) => format!("{l} · Ctrl+Z takes it back"),
+            Ok(l) => {
+                self.acts.push(Act::Step);
+                self.undone.clear();
+                format!("{l} · Ctrl+Z takes it back")
+            }
             Err(e) => format!("{e:#}"),
         });
         self.picked.clear();
         self.load(&folder);
+    }
+
+    /// "Take theirs" for the item of value row `(g, v)`: the mod that wins it gets it whole, this mod's edit of it
+    /// is taken out in one step.
+    pub fn take_theirs(&mut self, g: usize, v: usize, session: Option<&mut MapSession>) {
+        let rows = self.rows();
+        let Some(r) = rows.get(g) else { return };
+        let Some(val) = r.values.get(v) else { return };
+        if !val.loses() || !self.data().is_some_and(|d| d.in_game) {
+            return;
+        }
+        let who = self.data().map_or(String::new(), |d| who_text(&val.from, &d.stack));
+        let item = self.data().map_or(r.key.clone(), |d| item_words(d, full(d, r)).0);
+        let picks = vec![(r.kind.to_string(), r.key.clone(), "*".to_string())];
+        self.reset_picks_with(session, picks, Some(format!("Took {item} from {who}")));
+    }
+
+    /// "Keep yours" for value row `(g, v)`: this mod goes just above the mod that wins the value in the load order,
+    /// so its values win. One undoable change of `enabled.txt`.
+    pub fn keep_yours(&mut self, g: usize, v: usize) {
+        let rows = self.rows();
+        let Some(val) = rows.get(g).and_then(|r| r.values.get(v)) else { return };
+        let (From::Other(other), Some(d)) = (&val.from, self.data()) else { return };
+        let (folder, other) = (d.folder.clone(), other.clone());
+        let name = who_text(&val.from, &d.stack);
+        let mine = d.name.clone();
+        let before = std::fs::read(self.maps.join("enabled.txt")).ok();
+        let mut order = store::enabled(&self.maps);
+        let (Some(i), Some(j)) = (order.iter().position(|f| *f == folder), order.iter().position(|f| *f == other))
+        else {
+            return;
+        };
+        if i > j {
+            return;
+        }
+        let me = order.remove(i);
+        order.insert(j, me);
+        let label = format!("{mine} now loads after {name}");
+        self.note = Some(match store::set_order(&self.maps, &order) {
+            Ok(()) => {
+                let after = std::fs::read(self.maps.join("enabled.txt")).ok();
+                self.acts.push(Act::Order { before, after, label: label.clone() });
+                self.undone.clear();
+                format!("{label} · Ctrl+Z takes it back")
+            }
+            Err(e) => format!("{e:#}"),
+        });
+        self.load(&folder);
+    }
+
+    /// Put `enabled.txt` back to `text` (None: no file).
+    fn write_order(&self, text: Option<&[u8]>) -> std::io::Result<()> {
+        let path = self.maps.join("enabled.txt");
+        match text {
+            Some(t) => std::fs::write(path, t),
+            None => match std::fs::remove_file(path) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+                _ => Ok(()),
+            },
+        }
     }
 
     /// A cell of the Data page written as one undo step: in `session` when it is the one that writes the mod, else
@@ -887,6 +999,183 @@ impl Page {
         self.write_cells(session, folder, kind, |s| ob_studio::data::edit_cells(s, folder, kind, edits, label))
     }
 
+    /// Record cells of `kind` written as one step of the mod's history (the overlay file `records/<kind>.toml`), all
+    /// or none: in the history the editor session writes through when it has the mod, else in the mod's own.
+    #[allow(clippy::too_many_arguments)]
+    pub fn edit_records(
+        &mut self,
+        session: Option<&mut MapSession>,
+        folder: &str,
+        kind: &str,
+        originals: &[Vec<u8>],
+        edits: &[ob_studio::data::CellEdit],
+        label: &str,
+    ) -> std::result::Result<String, String> {
+        self.write_records(session, folder, kind, originals, edits, label, false)
+    }
+
+    /// The dyno's edits: [`edit_records`](Self::edit_records), each value also held to the range the game's own
+    /// records use unless the mod opted in to going beyond it.
+    #[allow(clippy::too_many_arguments)]
+    pub fn edit_dyno(
+        &mut self,
+        session: Option<&mut MapSession>,
+        folder: &str,
+        originals: &[Vec<u8>],
+        edits: &[ob_studio::data::CellEdit],
+        label: &str,
+    ) -> std::result::Result<String, String> {
+        self.write_records(session, folder, ob_studio::records::CAR, originals, edits, label, true)
+    }
+
+    /// The mod's opt-in to values beyond the original's limits, turned on or off as one step.
+    pub fn set_beyond_limits(
+        &mut self,
+        session: Option<&mut MapSession>,
+        folder: &str,
+        on: bool,
+    ) -> std::result::Result<String, String> {
+        let label = crate::studio::words::t(if on { crate::studio::words::DYNO_STEP_ON } else { crate::studio::words::DYNO_STEP_OFF });
+        let kind = ob_studio::records::CAR;
+        let apply = |h: &mut History| -> std::result::Result<String, String> {
+            let file_name = ob_studio::records::file_of(kind);
+            let mine = ob_studio::records::read(kind, h.doc(file_name).unwrap_or_default())?;
+            let file = ob_studio::dyno::set_beyond(&mine, on);
+            Self::commit_records(h, file_name, &file, label)
+        };
+        if let Some(h) = writer(session, folder).and_then(|s| s.history.as_mut()) {
+            return apply(h);
+        }
+        let mut h = open_write(&self.maps, folder).map_err(|e| format!("{e:#}"))?;
+        apply(&mut h)
+    }
+
+    /// Strings written as one step of the mod's history (`text/<language>/strings.toml`), all or none.
+    #[allow(clippy::too_many_arguments)]
+    pub fn edit_strings(
+        &mut self,
+        session: Option<&mut MapSession>,
+        folder: &str,
+        language: &str,
+        originals: &[ob_studio::strings::Original],
+        edits: &[ob_studio::data::CellEdit],
+        label: &str,
+    ) -> std::result::Result<String, String> {
+        let sets = [(language.to_string(), originals.to_vec(), edits.to_vec())];
+        self.edit_strings_in(session, folder, &sets, label)
+    }
+
+    /// Strings of several languages (each: its name, the game's strings of it, the edits) as one step, all or none.
+    pub fn edit_strings_in(
+        &mut self,
+        session: Option<&mut MapSession>,
+        folder: &str,
+        sets: &[(String, Vec<ob_studio::strings::Original>, Vec<ob_studio::data::CellEdit>)],
+        label: &str,
+    ) -> std::result::Result<String, String> {
+        let apply = |h: &mut History| -> std::result::Result<String, String> {
+            let mut docs = BTreeMap::new();
+            for (language, originals, edits) in sets {
+                let file_name = ob_studio::strings::file_of(language);
+                let mine = ob_studio::strings::read(h.doc(&file_name).unwrap_or_default())?;
+                let table = ob_studio::strings::plan(&mine, originals, edits)
+                    .map_err(|r| format!("{language}: {}", ob_studio::data::refusals_sentence(&r)))?;
+                docs.insert(file_name, Some(ob_studio::strings::write(&table)));
+            }
+            Self::commit_docs_step(h, &docs, label)
+        };
+        self.with_history(session, folder, apply)
+    }
+
+    /// A language the mod adds (its manifest, as `strings addlanguage` writes it) as one step.
+    pub fn add_language(
+        &mut self,
+        session: Option<&mut MapSession>,
+        folder: &str,
+        added: &ob_studio::strings::NewLanguage,
+        label: &str,
+    ) -> std::result::Result<String, String> {
+        // The history knows a language's documents when its folder has them (the command line does the same).
+        std::fs::create_dir_all(self.maps.join(folder).join("text").join(&added.key)).map_err(|e| e.to_string())?;
+        let docs = BTreeMap::from([(added.file.clone(), Some(added.text.clone()))]);
+        self.with_history(session, folder, |h| Self::commit_docs_step(h, &docs, label))
+    }
+
+    fn with_history(
+        &mut self,
+        session: Option<&mut MapSession>,
+        folder: &str,
+        apply: impl FnOnce(&mut History) -> std::result::Result<String, String>,
+    ) -> std::result::Result<String, String> {
+        if let Some(h) = writer(session, folder).and_then(|s| s.history.as_mut()) {
+            return apply(h);
+        }
+        let mut h = open_write(&self.maps, folder).map_err(|e| format!("{e:#}"))?;
+        apply(&mut h)
+    }
+
+    fn commit_docs_step(
+        h: &mut History,
+        docs: &BTreeMap<String, Option<String>>,
+        label: &str,
+    ) -> std::result::Result<String, String> {
+        // A session's history opened before this language existed: it keeps its documents too.
+        docs.keys().for_each(|d| h.add_doc(d));
+        match h.transact(history::STUDIO, label, None, docs, None) {
+            Ok(Outcome::Made(_) | Outcome::Unchanged) => {}
+            Ok(Outcome::Refused(why)) => return Err(why),
+            Ok(o) => return Err(format!("{o:?}")),
+            Err(e) => return Err(e.to_string()),
+        }
+        h.save().map_err(|e| e.to_string())?;
+        Ok(label.to_string())
+    }
+
+    fn commit_records(
+        h: &mut History,
+        file_name: &str,
+        file: &ob_asset_format::records::File,
+        label: &str,
+    ) -> std::result::Result<String, String> {
+        let docs = BTreeMap::from([(file_name.to_string(), Some(ob_studio::records::write(file)))]);
+        match h.transact(history::STUDIO, label, None, &docs, None) {
+            Ok(Outcome::Made(_) | Outcome::Unchanged) => {}
+            Ok(Outcome::Refused(why)) => return Err(why),
+            Ok(o) => return Err(format!("{o:?}")),
+            Err(e) => return Err(e.to_string()),
+        }
+        h.save().map_err(|e| e.to_string())?;
+        Ok(label.to_string())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn write_records(
+        &mut self,
+        session: Option<&mut MapSession>,
+        folder: &str,
+        kind: &str,
+        originals: &[Vec<u8>],
+        edits: &[ob_studio::data::CellEdit],
+        label: &str,
+        limited: bool,
+    ) -> std::result::Result<String, String> {
+        let apply = |h: &mut History| -> std::result::Result<String, String> {
+            let file_name = ob_studio::records::file_of(kind);
+            let mine = ob_studio::records::read(kind, h.doc(file_name).unwrap_or_default())?;
+            if limited {
+                ob_studio::dyno::within(&mine, originals, edits).map_err(|r| ob_studio::data::refusals_sentence(&r))?;
+            }
+            let file = ob_studio::records::plan(&mine, originals, edits)
+                .map_err(|r| ob_studio::data::refusals_sentence(&r))?;
+            Self::commit_records(h, file_name, &file, label)
+        };
+        if let Some(h) = writer(session, folder).and_then(|s| s.history.as_mut()) {
+            return apply(h);
+        }
+        let mut h = open_write(&self.maps, folder).map_err(|e| format!("{e:#}"))?;
+        apply(&mut h)
+    }
+
     /// `f` run in the session that writes the mod, or (races only) in the mod's history.
     fn write_cells(
         &mut self,
@@ -903,7 +1192,7 @@ impl Page {
         }
         let h = open_write(&self.maps, folder).map_err(|e| format!("{e:#}"))?;
         let m = MapMod::parse(h.doc(store::FILE).unwrap_or_default()).map_err(|e| e.to_string())?;
-        let mut s = MapSession::new("L4RA", folder, m, crate::world::World::default());
+        let mut s = MapSession::new("L4RA", folder, m, ob_assets::world::World::default());
         s.keep_in(h);
         let done = f(&mut s).map(|c| c.label);
         if let Some(h) = s.history.as_mut() {
@@ -920,6 +1209,27 @@ impl Page {
     /// [`undo`](Self::undo), made in `session` when it is the one that writes the mod.
     pub fn undo_with(&mut self, redo: bool, session: Option<&mut MapSession>) {
         let Some(folder) = self.data().map(|d| d.folder.clone()) else { return };
+        // The page's own last action was a change of the load order: it is what Ctrl+Z takes back.
+        let next = if redo { self.undone.last() } else { self.acts.last() };
+        if let Some(Act::Order { before, after, label }) = next.cloned() {
+            let r = self.write_order(if redo { after.as_deref() } else { before.as_deref() });
+            self.note = Some(match r {
+                Ok(()) => {
+                    if redo {
+                        self.undone.pop();
+                        self.acts.push(Act::Order { before, after, label: label.clone() });
+                    } else {
+                        self.acts.pop();
+                        self.undone.push(Act::Order { before, after, label: label.clone() });
+                    }
+                    format!("{}: {label}", if redo { words::t(words::REDONE) } else { words::t(words::UNDONE) })
+                }
+                Err(e) => format!("{e}"),
+            });
+            self.load(&folder);
+            return;
+        }
+        let was = if redo { self.undone.pop() } else { self.acts.pop() };
         let done = match writer(session, &folder) {
             Some(s) => {
                 let looks = s.history.as_ref().and_then(|h| h.doc(ob_studio::looks::FILE).map(str::to_string));
@@ -939,12 +1249,23 @@ impl Page {
             }
             None => undo(&self.maps, &folder, redo),
         };
+        if matches!(done, Ok(Some(_))) && was.is_some() {
+            if redo { self.acts.push(Act::Step) } else { self.undone.push(Act::Step) }
+        }
         self.note = Some(match done {
-            Ok(Some(l)) => format!("{}: {l}", if redo { words::REDONE } else { words::UNDONE }),
-            Ok(None) => words::NOTHING_TO_TAKE_BACK.into(),
+            Ok(Some(l)) => format!("{}: {l}", if redo { words::t(words::REDONE) } else { words::t(words::UNDONE) }),
+            Ok(None) => words::t(words::NOTHING_TO_TAKE_BACK).into(),
             Err(e) => format!("{e:#}"),
         });
         self.load(&folder);
+    }
+
+    /// The focused value row's group and value, when it loses to another mod (what Take theirs and Keep yours act on).
+    pub fn focused_loser(&self) -> Option<(usize, usize)> {
+        let (g, v) = *self.lines().get(self.focus)?;
+        let rows = self.rows();
+        let val = rows.get(g)?.values.get(v)?;
+        (self.actions(&rows[g], val).contains(&Action::TakeTheirs)).then_some((g, v))
     }
 
     /// The focused item's address (Show in World / Races; a texture's: the step that last painted it).
@@ -954,6 +1275,24 @@ impl Page {
         jump(self.data()?, &rows[g], Some(&rows[g].values[v].field))
     }
 
+    /// The focused row's item: (kind, key).
+    pub fn focused_item(&self) -> Option<(String, String)> {
+        let rows = self.rows();
+        let (g, _) = *self.lines().get(self.focus)?;
+        Some((rows[g].kind.to_string(), rows[g].key.clone()))
+    }
+
+    /// What the focused row shows in the 3D view: a moved, added or hidden prop's original beside it, a race's
+    /// route against the original's, another mod's version where it wins ([`super::preview`]). None for a row that
+    /// changes nothing against the original, and for a texture.
+    pub fn focused_preview(&self) -> Option<super::preview::Preview> {
+        let rows = self.rows();
+        let (g, _) = *self.lines().get(self.focus)?;
+        let row = &rows[g];
+        let whole = if matches!(self.mode, Mode::ThisMod | Mode::Clashes) { full(self.data()?, row) } else { row };
+        super::preview::of_row(whole)
+    }
+
     /// The focused row's Show action: its word ("Show in World", "Show in Races", "Show in History") and where it
     /// leads. None: the row has nowhere to go (a texture no kept step painted).
     pub fn focused_jump(&self) -> Option<(&'static str, String)> {
@@ -961,6 +1300,34 @@ impl Page {
         let (g, _) = *self.lines().get(self.focus)?;
         let a = self.focused_address()?;
         Some((jump_word(&rows[g]), a))
+    }
+
+    /// Show the rows of one value that several mods change: the Clashes mode, the value's row focused (the item's
+    /// first value row when it has no row of its own); false when the item is not on the page.
+    pub fn focus_value(&mut self, kind: &str, key: &str, field: &str) -> bool {
+        self.show = Show::Mine;
+        self.set_mode(Mode::Clashes);
+        let rows = self.rows();
+        let at = self.lines().iter().position(|(g, v)| {
+            rows[*g].kind == kind && rows[*g].key == key && rows[*g].values[*v].field == field
+        });
+        match at {
+            Some(i) => {
+                self.focus = i;
+                self.picked.clear();
+                true
+            }
+            None => self.focus_item(kind, key),
+        }
+    }
+
+    /// The focused value row's stack: (kind, key, field, mods), when several mods change it.
+    pub fn focused_stack(&self) -> Option<(String, String, String, usize)> {
+        let rows = self.rows();
+        let (g, v) = *self.lines().get(self.focus)?;
+        let (r, val) = (&rows[g], &rows[g].values[v]);
+        let n = self.data()?.index.count(r.kind, &r.key, &val.field)?;
+        Some((r.kind.to_string(), r.key.clone(), val.field.clone(), n))
     }
 
     /// Focus the first value row of item `key` (an item address that leads to Changes); false when it has none.
@@ -1034,9 +1401,9 @@ pub fn jump(d: &Data, r: &Row, field: Option<&str>) -> Option<String> {
 /// The Show button's word for a row.
 pub fn jump_word(r: &Row) -> &'static str {
     match r.kind {
-        map::RACE => words::SHOW_IN_RACES,
-        tex::TEXTURE => words::SHOW_IN_HISTORY,
-        _ => super::words::SHOW_IN_WORLD,
+        map::RACE => words::t(words::SHOW_IN_RACES),
+        tex::TEXTURE => words::t(words::SHOW_IN_HISTORY),
+        _ => super::words::t(words::SHOW_IN_WORLD),
     }
 }
 
@@ -1136,19 +1503,19 @@ impl Page {
 
         // The title line: back crumb, title, the modes with content.
         let y0 = list.top();
-        p.text(pos2(list.left(), y0 + 14.0), Align2::LEFT_CENTER, words::WORLD, draw::label_font(16.0), rgb(t.dim));
+        p.text(pos2(list.left(), y0 + 14.0), Align2::LEFT_CENTER, words::t(words::WORLD), draw::label_font(16.0), rgb(t.dim));
         let after_back = list.left() + 84.0;
-        let kx = draw::glyph(&p, ob_look::legends::Glyph::Key(words::ESC), after_back, y0 + 14.0);
+        let kx = draw::glyph(&p, ob_look::legends::Glyph::Key(words::t(words::ESC)), after_back, y0 + 14.0);
         let title_x = after_back + kx + 16.0;
-        let tg = p.layout_no_wrap(words::CHANGES.into(), font(TITLE, 24.0), rgb(t.lime));
+        let tg = p.layout_no_wrap(words::t(words::CHANGES).into(), font(TITLE, 24.0), rgb(t.lime));
         let tw = tg.size().x;
         p.galley(pos2(title_x, y0 + 14.0 - tg.size().y / 2.0), tg, rgb(t.lime));
-        if ui
+        if super::draw::named(ui
             .interact(
                 Rect::from_min_size(pos2(list.left(), y0), vec2(80.0, 28.0)),
                 egui::Id::unique("chg-back"),
                 egui::Sense::click(),
-            )
+            ), words::BACK)
             .clicked()
         {
             ask = Some(Ask::Go("back".into()));
@@ -1174,7 +1541,7 @@ impl Page {
                 rgb(t.ink)
             };
             p.text(r.center(), Align2::CENTER_CENTER, label, draw::label_font(16.0), col);
-            if ui.interact(r, egui::Id::unique(("chg-mode", m.name())), egui::Sense::click()).clicked() {
+            if super::draw::named(ui.interact(r, egui::Id::unique(("chg-mode", m.name())), egui::Sense::click()), m.name()).clicked() {
                 self.set_mode(m);
                 ask = Some(Ask::Moved);
             }
@@ -1184,7 +1551,7 @@ impl Page {
         let Some(d) = self.data().cloned() else {
             let line = match &self.data {
                 Some(Err(e)) => e.clone(),
-                _ => words::NO_MOD_OPEN_OPEN_ONE_ON_2.into(),
+                _ => words::t(words::NO_MOD_OPEN_OPEN_ONE_ON_2).into(),
             };
             p.text(pos2(list.left(), y0 + 60.0), Align2::LEFT_TOP, line, font("body", 15.0), rgb(t.dim));
             return (ask, drawn);
@@ -1224,13 +1591,13 @@ impl Page {
         let rows = self.rows();
         if self.mode == Mode::ThisMod {
             let fl = Rect::from_min_size(pos2(list.left(), top), vec2(list.width(), 26.0));
-            p.text(pos2(fl.left(), fl.center().y), Align2::LEFT_CENTER, words::SHOW, font("body", 14.0), rgb(t.dim));
+            p.text(pos2(fl.left(), fl.center().y), Align2::LEFT_CENTER, words::t(words::SHOW), font("body", 14.0), rgb(t.dim));
             let mut bx = fl.left() + 44.0;
             for (s, word) in [
-                (Show::Mine, words::EVERYTHING_THIS_MOD_CHANGES),
-                (Show::Losing, words::ONLY_WHAT_LOSES),
-                (Show::Edited, words::ONLY_EDITED),
-                (Show::All, words::ALL_VALUES),
+                (Show::Mine, words::t(words::EVERYTHING_THIS_MOD_CHANGES)),
+                (Show::Losing, words::t(words::ONLY_WHAT_LOSES)),
+                (Show::Edited, words::t(words::ONLY_EDITED)),
+                (Show::All, words::t(words::ALL_VALUES)),
             ] {
                 let g = p.layout_no_wrap(word.into(), font(LABEL, 14.0), rgb(t.ink));
                 let r = Rect::from_min_size(pos2(bx, fl.top() + 1.0), vec2(g.size().x + 28.0, 24.0));
@@ -1381,7 +1748,12 @@ impl Page {
                         let shown = v.game.as_ref().or(v.yours.as_ref());
                         let main = shown.map_or("-".to_string(), |x| value_text(&v.field, x));
                         let acts = self.actions(r, v);
-                        let act_w = if acts.is_empty() { 0.0 } else { 124.0 };
+                        let chip_n = d.index.count(r.kind, &r.key, &v.field).filter(|_| self.mode != Mode::Clashes);
+                        let act_w = if acts.is_empty() {
+                            0.0
+                        } else {
+                            acts.iter().map(|a| a.word().chars().count() as f32 * 7.5 + 34.0).sum::<f32>().max(124.0)
+                        } + chip_n.map_or(0.0, |n| super::stack::chip_width(ui, n) + 6.0);
                         let mut vclip = clip.clone();
                         vclip.set_clip_rect(clip.clip_rect().intersect(Rect::from_min_max(
                             pos2(value_x, line.top()),
@@ -1430,13 +1802,10 @@ impl Page {
                                 draw_thumb(&vclip, tr, th, Source::Original);
                             }
                         }
+                        let mut chip: Option<(Rect, usize)> = None;
                         let mut bx = line.right() - 4.0;
                         for a in acts.iter().rev() {
-                            let word = match a {
-                                Action::Reset => words::RESET,
-                                Action::Remove => words::REMOVE,
-                                Action::ShowInClashes => words::SHOW_IN_CLASHES,
-                            };
+                            let word = a.word();
                             let g = p.layout_no_wrap(word.into(), font(LABEL, 14.0), rgb(t.ink));
                             let br = Rect::from_min_size(
                                 pos2(bx - g.size().x - 28.0, line.top() + 3.0),
@@ -1457,9 +1826,24 @@ impl Page {
                                         self.set_mode(Mode::Clashes);
                                         ask = Some(Ask::Moved);
                                     }
+                                    Action::TakeTheirs => {
+                                        self.picked.clear();
+                                        return (Some(Ask::TakeTheirs(gi, vi)), drawn);
+                                    }
+                                    Action::KeepYours => return (Some(Ask::KeepYours(gi, vi)), drawn),
                                 }
                             }
                             bx = br.left() - 6.0;
+                        }
+                        // The Stack chip: how many mods change this value; it opens it in Clashes.
+                        if self.mode != Mode::Clashes
+                            && let Some(n) = d.index.count(r.kind, &r.key, &v.field)
+                        {
+                            let w = super::stack::chip_width(ui, n);
+                            let br = Rect::from_min_size(pos2(bx - w, line.top() + 3.0), vec2(w, 24.0));
+                            if br.top() >= body.top() && br.bottom() <= body.bottom() {
+                                chip = Some((br, n));
+                            }
                         }
                         if v.loses() {
                             let yours = v.yours.as_ref().map_or(String::new(), |x| value_text(&v.field, x));
@@ -1484,13 +1868,20 @@ impl Page {
                                 rgb(t.dim),
                             );
                         }
-                        if ui.interact(line, egui::Id::unique(("chg-row", li)), egui::Sense::click()).clicked() {
+                        if super::draw::named(ui.interact(line, egui::Id::unique(("chg-row", li)), egui::Sense::click()), words::t(words::VALUE)).clicked() {
                             let shift = ui.input(|i| i.modifiers.shift);
                             if shift {
                                 self.picked.insert(self.focus);
                                 self.picked.insert(li);
                             }
                             self.focus = li;
+                        }
+                        // The chip after the row's own click, so a click on it is the chip's.
+                        if let Some((br, n)) = chip
+                            && super::stack::chip_in(ui, br, n).clicked()
+                        {
+                            self.focus = li;
+                            super::stack::open(ui.ctx(), r.kind, &r.key, &v.field);
                         }
                         if body.expand(1.0).contains_rect(line) {
                             drawn.rows.push(line);
@@ -1505,10 +1896,10 @@ impl Page {
         if rows.is_empty() {
             let line = match &self.mode {
                 Mode::ThisMod if self.show == Show::Losing => {
-                    words::NOTHING_OF_YOURS_LOSES_EVERY_VALUE
+                    words::t(words::NOTHING_OF_YOURS_LOSES_EVERY_VALUE)
                 }
-                Mode::ThisMod => words::NOTHING_CHANGED_YET_THE_ORIGINAL_EVERYWHERE,
-                _ => words::NO_VALUES_DIFFER,
+                Mode::ThisMod => words::t(words::NOTHING_CHANGED_YET_THE_ORIGINAL_EVERYWHERE),
+                _ => words::t(words::NO_VALUES_DIFFER),
             };
             clip.text(pos2(list.left(), y + 10.0), Align2::LEFT_TOP, line, font("body", 15.0), rgb(t.dim));
         }
@@ -1525,13 +1916,13 @@ impl Page {
                 v
             };
             let ty = y + 6.0;
-            let g = clip.layout_no_wrap(words::CLASHES.into(), font(TITLE, 19.0), rgb(t.lime));
+            let g = clip.layout_no_wrap(words::t(words::CLASHES).into(), font(TITLE, 19.0), rgb(t.lime));
             let w = g.size().x;
             clip.galley(pos2(list.left(), ty), g, rgb(t.lime));
             clip.text(
                 pos2(list.left() + w + 6.0, ty + 12.0),
                 Align2::LEFT_CENTER,
-                words::THE_STACK_AS_COLUMNS_IN_YOUR,
+                words::t(words::THE_STACK_AS_COLUMNS_IN_YOUR),
                 font("body", 13.0),
                 rgb(t.dim),
             );
@@ -1541,7 +1932,7 @@ impl Page {
             let col_x = |i: usize| if i == 0 { list.left() + 8.0 } else { list.left() + first_w + cw * (i - 1) as f32 };
             let mut ry = ty + 30.0;
             let head_y = ry + 14.0;
-            clip.text(pos2(col_x(0), head_y), Align2::LEFT_CENTER, words::VALUE, font("body", 12.0), rgb(t.dim));
+            clip.text(pos2(col_x(0), head_y), Align2::LEFT_CENTER, words::t(words::VALUE), font("body", 12.0), rgb(t.dim));
             draw::source_mark(&clip, pos2(col_x(1) + 4.0, head_y), 8.0, Source::Original);
             clip.text(pos2(col_x(1) + 12.0, head_y), Align2::LEFT_CENTER, "original", font("body", 12.0), rgb(t.dim));
             for (i, id) in packs.iter().enumerate() {
@@ -1558,7 +1949,7 @@ impl Page {
             clip.text(
                 pos2(col_x(cols - 1), head_y),
                 Align2::LEFT_CENTER,
-                words::IN_YOUR_GAME,
+                words::t(words::IN_YOUR_GAME),
                 font("body", 12.0),
                 rgb(t.dim),
             );
@@ -1619,10 +2010,10 @@ impl Page {
             None => {
                 let strip = Rect::from_min_max(pos2(inner.right() - 26.0, inner.top()), inner.max);
                 p.rect_filled(strip, 4.0, theme::over(t.panel, t.slab.over(t.page)));
-                let g = p.layout_no_wrap(words::INSPECTOR.into(), draw::label_font(14.0), rgb(t.ink));
+                let g = p.layout_no_wrap(words::t(words::INSPECTOR).into(), draw::label_font(14.0), rgb(t.ink));
                 let pos = Pos2::new(strip.center().x - g.size().y / 2.0, strip.top() + 16.0 + g.size().x);
                 p.add(egui::epaint::TextShape::new(pos, g, rgb(t.ink)).with_angle(-std::f32::consts::FRAC_PI_2));
-                if ui.interact(strip, egui::Id::unique("chg-insp-strip"), egui::Sense::click()).clicked() {
+                if super::draw::named(ui.interact(strip, egui::Id::unique("chg-insp-strip"), egui::Sense::click()), words::INSPECTOR).clicked() {
                     self.inspector_open = !self.inspector_open;
                 }
                 self.inspector_open.then(|| {
@@ -1652,12 +2043,12 @@ impl Page {
         let body = r.shrink2(vec2(14.0, 6.0));
         let mut clip = p.clone();
         clip.set_clip_rect(r);
-        clip.text(body.left_top(), Align2::LEFT_TOP, words::INSPECTOR, draw::label_font(16.0), rgb(t.lime));
+        clip.text(body.left_top(), Align2::LEFT_TOP, words::t(words::INSPECTOR), draw::label_font(16.0), rgb(t.lime));
         let Some(&(g, vi)) = self.lines().get(self.focus) else {
             clip.text(
                 body.left_top() + vec2(0.0, 34.0),
                 Align2::LEFT_TOP,
-                words::NOTHING_SELECTED,
+                words::t(words::NOTHING_SELECTED),
                 font(TITLE, 19.0),
                 rgb(t.ink),
             );
@@ -1764,25 +2155,25 @@ impl Page {
             &clip,
             &mut y,
             Some(Source::Original),
-            words::ORIGINAL,
+            words::t(words::ORIGINAL),
             if row.added { "none: you added it".into() } else { orig },
         );
-        line(&clip, &mut y, Some(Source::Yours), words::YOURS, txt(v.yours.as_ref()));
+        line(&clip, &mut y, Some(Source::Yours), words::t(words::YOURS), txt(v.yours.as_ref()));
         if let From::Other(_) = &v.from {
             line(
                 &clip,
                 &mut y,
                 Some(Source::AnotherMod),
-                words::IN_YOUR_GAME,
+                words::t(words::IN_YOUR_GAME),
                 format!("{} · {}", txt(v.game.as_ref()), who_text(&v.from, &d.stack)),
             );
         }
         if row.kind != tex::TEXTURE {
-            line(&clip, &mut y, None, words::TOUCHES, self.touches(row).line());
+            line(&clip, &mut y, None, words::t(words::TOUCHES), self.touches(row).line());
         }
         let step = last_step(d, row);
         if let Some(s) = step {
-            line(&clip, &mut y, None, words::CHANGED_IN, format!("step {} · {}", s.seq, s.label));
+            line(&clip, &mut y, None, words::t(words::CHANGED_IN), format!("step {} · {}", s.seq, s.label));
         }
         y += 6.0;
         let acts = self.actions(row, v);
@@ -1795,7 +2186,7 @@ impl Page {
             r.right() <= body.right() && ui.put(r, small_button(word, false)).clicked()
         };
         if (acts.contains(&Action::Reset) || acts.contains(&Action::Remove))
-            && button(if acts.contains(&Action::Remove) { words::REMOVE } else { words::RESET }, &mut bx)
+            && button(if acts.contains(&Action::Remove) { words::t(words::REMOVE) } else { words::t(words::RESET) }, &mut bx)
         {
             self.reset();
             ask = Some(Ask::Moved);
@@ -1803,13 +2194,13 @@ impl Page {
         if row.edited()
             && !row.loses()
             && self.mode == Mode::ThisMod
-            && button(words::RETURN_TO_ORIGINAL, &mut bx)
+            && button(words::t(words::RETURN_TO_ORIGINAL), &mut bx)
         {
             self.reset_object(g, None);
             ask = Some(Ask::Moved);
         }
         if let Some(s) = step
-            && button(words::SHOW_IN_HISTORY, &mut bx)
+            && button(words::t(words::SHOW_IN_HISTORY), &mut bx)
         {
             self.set_mode(Mode::Step(s.seq));
             ask = Some(Ask::Moved);
@@ -1818,7 +2209,7 @@ impl Page {
             ask = Some(Ask::Go(item_address(&d.folder, row, Some(&v.field))));
         }
         y += 36.0;
-        let hint = words::PICK_SEVERAL_ROWS_SHIFT_OR_A;
+        let hint = words::t(words::PICK_SEVERAL_ROWS_SHIFT_OR_A);
         let g = clip.layout(hint.into(), font("body", 13.0), rgb(t.dim), body.width());
         clip.galley(pos2(body.left(), y), g, rgb(t.dim));
         let _ = SEMI;

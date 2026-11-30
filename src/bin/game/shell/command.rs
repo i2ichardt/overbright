@@ -14,7 +14,7 @@ pub(crate) enum Command {
     /// `--probe`: the launcher's hardware check (`shell::probe`).
     Probe,
     /// `--support-file [folder]`: the support file for a bug report
-    /// (`nfsu2::diag::support`), with no window.
+    /// (`ob_menus::diag::support`), with no window.
     SupportFile,
     /// `--list-adapters`: the graphics adapters, for the support file.
     ListAdapters,

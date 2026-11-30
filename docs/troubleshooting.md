@@ -30,6 +30,14 @@ folder cannot be written, next to the program, then to the temporary folder. The
   Overbright, wgpu, Vulkan, Mesa, DXVK or Wine;
 - the game folder's check: each file Overbright needs with its size, the SHA-256 of the key files, the edition
   verdict and the mod files found (the same as `game --check-game`);
+- the music: where `SDATA/sdat.viv` (the EA Trax music and the cut scenes' speech) was looked for (the game
+  folder, then on Windows the game disc or the registry's `CD Drive`, then loose `pfdata` / `speech` folders at
+  the top of the game folder: the original's order) and where the music was found, the archive's size, every
+  entry and loose file with its size, and whether the music can play; made in the game, also the music
+  volumes (master, menu music, game music), where the music is (front end, game, score, paused), the mix
+  map's music levels and the song or score piece playing. The game's log has a `music:` line at the start
+  (the archive found, or why no music will play) and one when the first song starts or a song cannot start
+  or decode;
 - the graphics adapters and drivers and the one the game picks (`game --list-adapters`), and the launcher's
   hardware check (`game --probe`), each asked in a process of its own with a 20 s limit: a driver that crashes
   or hangs while listing shows up as that (with its exit code, e.g. `0xc0000005 (access violation)`);
@@ -65,6 +73,13 @@ Studio's version, the mod that was open (its name only), the log's last lines an
 code when the launcher saw it end), and offers **Copy for a bug report**, **Open log folder** and **Open Studio
 again**; the text is redacted the same way. A bad end is told once.
 
+### A test game that stops under Studio
+
+When the game Studio started for a test (Test race, Drive here) ends with an error, Studio's test window shows the
+crash message and the game's last log lines, with **Open log** and **Save support file** (written into the mod's
+`.editor` folder). Attach that support file to a bug report; the full log is the newest `game-<time>.log` in the
+logs folder below. A game that was just closed shows nothing ([the game link](modding/studio.md#the-game-link)).
+
 ## Where the logs are
 
 | File | Windows | Linux |
@@ -75,6 +90,30 @@ again**; the text is redacted the same way. A bad end is told once.
 
 In portable mode (a `portable.txt` beside the programs) all of these are in the `data` folder beside the
 programs; `NFSU2_DATA_DIR` moves them too (docs/playing/platform-dirs.md).
+
+## No music
+
+The EA Trax songs, the score and the cut scenes' speech come from `SDATA/sdat.viv` in the game folder, or from
+the same files unpacked at the top of the game folder (a `pfdata` folder with `MusicSFx.mpf` and `MusicSFx.mus`,
+a `speech` folder), as some installs have them. Overbright looks where the original does: the archive in the
+game folder, then on Windows on the game disc (a CD drive or mounted disc image with `bin.dat` at its root, else
+the registry's `CD Drive`), then the loose folders; the names are found without regard to case.
+
+When the music stays silent:
+
+- The launcher's game check says "Ready, the music won't play" and its Details name what is missing (see "What
+  the game check says"); `game --check-game <folder>` prints the same.
+- The game's log (see "Where the logs are") has a `music:` line near the start: `music: from the game folder
+  (…)` or `music: from loose files in the game folder's pfdata folder (…)` with the size of `MusicSFx.mus` and its
+  number of streams when the music can play, `music: none will play: …` with the reason when it cannot, and
+  `music: first song started: …` once a song plays. A song or score piece that cannot start or decode has a
+  `music: … cannot play` or `not started` line.
+- The support file's music section lists every place looked at, each music file found with its size, and the
+  verdict.
+
+If the files are missing, copy the `SDATA` folder (or the `pfdata` and `speech` folders) from the game disc or a
+full install into the game folder. If they are there and the log says the music plays, check the menu's music
+volume (Audio options) and the sound device.
 
 ## The game's recent events
 
@@ -89,12 +128,21 @@ game's log:
 - when the main thread has not turned for 10 s (a hang, or a very long load), or no frame was drawn for 10 s
   while the window is shown; the end of such a stall is an event too;
 - when the GPU device is lost (a driver reset, a removed GPU);
-- when the window cannot be made.
+- when the window cannot be made;
+- when the game runs out of memory (an allocation that fails).
 
 Reading it for a black screen: `images shown 0` and `no image: …` lines mean the display never took a frame
 (a driver, compositor or full-screen problem: try windowed, update the driver); images shown with a screen
 that stays the same mean the game is drawing a black picture (report the screen named in the list); a
 `stall` line means the game stopped working.
+
+Out of memory: before the game ends with `memory allocation of … bytes failed`, it writes one line to its error
+output (the launcher keeps it among the game's last lines, and the support file shows it), the same line and the
+recent events to its log, and a crash report while Crash Reports is on: `out of memory: an allocation of N bytes
+failed; the game: resident … MB (peak … MB), private … MB; the machine: … MB, … MB available; screen: …; last
+load: …`. On Windows "resident" is the working set and "private" the memory the commit limit counts. Each
+`drive:` line of the log ends with the same figures (`; memory resident … MB …`), so a long session's log shows
+how the game's memory went from drive to drive.
 
 On Windows a crash that is no Rust panic (an access violation in a driver or an overlay that injects itself)
 adds one line to the game's log, `native crash: exception 0x… (…) at <module>+0x…`, before Windows ends the
@@ -111,6 +159,7 @@ is one of these:
 | Ready to play | Every file the game needs is there and is the original release (version 1.2). | Use this folder. |
 | Ready, some movies won't play | Some movies are not in the MOVIES folder. The game skips them, as the original does. | Use this folder; Details lists which ones. |
 | Ready, some menu files are missing | A menu file is missing; some menus may not load. | Use this folder; if a menu fails, save a support file. |
+| Ready, the music won't play | The music files are missing or damaged: `SDATA/sdat.viv` (the EA Trax music and the cut scenes' speech), or the same files unpacked at the top of the game folder (`pfdata/MusicSFx.mpf` and `pfdata/MusicSFx.mus`, `speech/…`). The game runs without them, with the sound effects only. Like the original, Overbright looks for the archive in the game folder, then on Windows on the game disc (a CD drive or mounted disc image with `bin.dat` at its root), else under the registry's `CD Drive`, and then for the loose files. | Copy the SDATA folder from the game disc or a full install into the game folder. |
 | Ready, with changed game files | Some game files are not the original ones (a mod or another release). The game may look or play differently. | Use this folder; attach a support file to any report. |
 | This copy isn't recognised | None of the game files match the release Overbright knows. Overbright asks before it uses the folder. | Choose another folder, or Use it anyway; a support file helps add the release. |
 | The game's text file is missing | The copy has no text file Overbright can show: no `LANGUAGES/English.bin` and no file of another supported language (for example a copy with Korean text only). The game reads its menus and text from such a file and does not start without one. | Choose a copy that has one. |

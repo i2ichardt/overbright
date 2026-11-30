@@ -11,7 +11,7 @@ fn dyno_enter_waveform_capture() {
     crate::tests::testkit::game();
     let save = std::env::var_os("NFSU2_WAVE_SAVE").expect("NFSU2_WAVE_SAVE: the native save to capture");
     let out = std::env::var_os("NFSU2_PATTERN_PCM").expect("NFSU2_PATTERN_PCM: the PCM file to write");
-    let save = nfsu2::formats::native_save::NativeSave::parse(&std::fs::read(save).unwrap()).unwrap();
+    let save = ob_formats::formats::native_save::NativeSave::parse(&std::fs::read(save).unwrap()).unwrap();
     let mut game = Game::new().unwrap();
     let ctx = career::NativeContext::get().unwrap();
     game.settings.apply_native(&save);
@@ -197,7 +197,7 @@ fn free_roam_waveform_capture() {
     crate::tests::testkit::game();
     let save = std::env::var_os("NFSU2_WAVE_SAVE").expect("NFSU2_WAVE_SAVE: the native save to capture");
     let out = std::env::var_os("NFSU2_PATTERN_PCM").expect("NFSU2_PATTERN_PCM: the PCM file to write");
-    let save = nfsu2::formats::native_save::NativeSave::parse(&std::fs::read(save).unwrap()).unwrap();
+    let save = ob_formats::formats::native_save::NativeSave::parse(&std::fs::read(save).unwrap()).unwrap();
     let mut game = Game::new().unwrap();
     let ctx = career::NativeContext::get().unwrap();
     game.settings.apply_native(&save);

@@ -44,21 +44,21 @@ pub(crate) struct Encounters {
     /// (0x42EE2C); LOADING_OPPONENTS (2) is not entered from it.
     pub(crate) state: u8,
     /// The routes' points by place, for `player_node`.
-    pub(crate) grid: Option<nfsu2::formats::ai_routes::PointGrid>,
+    pub(crate) grid: Option<ob_formats::formats::ai_routes::PointGrid>,
     /// The career's state (+0x1AE8: 0 idle, 1 asking for opponents, 2 a
     /// car in reach, 3 none) and timer (+0x1AE4: 30 s from the career
     /// reset 0x532840, kept in `Profile::outrun_timer`; 0 after an
     /// outrun, 0x500CA0; less each frame's dt).
     pub(crate) career: u8,
     pub(crate) timer: f32,
-    pub(crate) routes: nfsu2::ai::route::AiRoutes,
+    pub(crate) routes: ob_sim::ai::route::AiRoutes,
     pub(crate) cars: Vec<EncounterCar>,
     /// The cars' collision state when explore mode has no traffic (the
     /// traffic's field otherwise). Its generator is the world generator
     /// (world +0xF8) for every encounter draw — the spawn searches, the
     /// racers' thinks: with traffic loaded the traffic's field holds it
     /// and [`Encounters::frame`] borrows it for the frame.
-    pub(crate) field: nfsu2::drive::CarField,
+    pub(crate) field: ob_sim::drive::CarField,
     /// The car the player may challenge (player +0x250) and whether the
     /// HUD's encounter icon is up (0x4DB890).
     pub(crate) target: Option<usize>,
@@ -86,7 +86,7 @@ pub(crate) struct Encounters {
     pub(crate) forward: bool,
     /// The opt-in encounter variety's own generator (not the game's:
     /// no native draw reads or moves it).
-    pub(crate) rng: nfsu2::opponents::GameRng,
+    pub(crate) rng: ob_core::game_rng::GameRng,
     /// The last outrun's end for the race-over message (0x5FFF60 shows it
     /// 3 s from the finish tick): won, the bank shown, the race time and
     /// the manager's clock at the end.
@@ -112,7 +112,7 @@ pub(crate) struct Encounters {
 }
 
 pub(crate) type PendingCars = (
-    std::thread::JoinHandle<(Vec<Result<Car>>, Result<std::sync::Arc<nfsu2::ai::route::AiRoutes>>)>,
+    std::thread::JoinHandle<(Vec<Result<Car>>, Result<std::sync::Arc<ob_sim::ai::route::AiRoutes>>)>,
     Vec<(usize, u32)>,
     usize,
 );
@@ -130,7 +130,7 @@ impl Encounters {
     /// for the career `stage`, the network the GPS and traffic read), with
     /// its racing speeds for their best class (0x5DDFD0 / 0x5E8790; no
     /// junction-type adjustment, free roam builds no race road). The looks
-    /// (`nfsu2::ai_looks`): 0x53F010 draws the 8 names first (0x4FE970,
+    /// (`ob_sim::ai_looks`): 0x53F010 draws the 8 names first (0x4FE970,
     /// not shown), and each car gets the stock parts (0x6371A0), a random
     /// paint (0x6371F0) and a level-2 neon (0x6371B0(0x9A, 2)) before its
     /// skill row; then 0x532020(0) dresses every AI racer by its
@@ -143,15 +143,15 @@ impl Encounters {
     pub(crate) fn new(
         root: &std::path::Path,
         caches: &std::sync::Arc<Caches>,
-        car_types: &[nfsu2::car::CarType],
-        parts: &nfsu2::formats::parts::PartDb,
-        perf: (&[nfsu2::performance::Package], &[(String, Vec<u8>)], Option<nfsu2::ai::route::HumanPerf>),
+        car_types: &[ob_assets::car::CarType],
+        parts: &ob_formats::formats::parts::PartDb,
+        perf: (&[ob_assets::performance::Package], &[(String, Vec<u8>)], Option<ob_sim::ai::route::HumanPerf>),
         ai: &AiData,
         track: Option<&career::Track>,
         player: &Car,
         (difficulty, throttle): (usize, usize),
         stage: u32,
-        rng: &mut nfsu2::opponents::GameRng,
+        rng: &mut ob_core::game_rng::GameRng,
         ahead: &mut Vec<(RivalKey, std::thread::JoinHandle<Result<Car>>)>,
     ) -> Result<Encounters> {
         let packages = perf.0;
@@ -169,15 +169,15 @@ impl Encounters {
         // docs/notes/outrun/ai-strength.md). Picked once the cars are in.
         let speeds = track.map(|t| {
             let suv = picks.iter().any(|p| car_types[p.0 as usize].suv);
-            (suv, nfsu2::ai::route::speed_mode(t.flags, t.number))
+            (suv, ob_sim::ai::route::speed_mode(t.flags, t.number))
         });
-        let packages_owned: Vec<nfsu2::performance::Package> = packages.to_vec();
+        let packages_owned: Vec<ob_assets::performance::Package> = packages.to_vec();
         let rows: Vec<(usize, u32)> = picks.iter().map(|p| (p.2, p.3)).collect();
         // A load made ahead for the same arguments ([`EncountersAhead`])
         // is taken as it is.
         let taken: Vec<_> =
             loads.iter().map(|key| ahead.iter().position(|(k, _)| k == key).map(|i| ahead.swap_remove(i).1)).collect();
-        if nfsu2::prof::enabled() {
+        if ob_core::prof::enabled() {
             eprintln!("[time] encounter cars loaded ahead: {} of {}", taken.iter().flatten().count(), loads.len());
         }
         let root_owned = root.to_path_buf();
@@ -214,7 +214,7 @@ impl Encounters {
             })
             .context("the encounter cars' thread")?;
         let file = (*free_roam_routes(caches, root, stage)?).clone();
-        let routes = nfsu2::ai::route::AiRoutes {
+        let routes = ob_sim::ai::route::AiRoutes {
             file,
             track: 4000,
             backward: false,
@@ -232,7 +232,7 @@ impl Encounters {
             // The world generator comes with the world build (0x5FF557,
             // `Game::world_build`); the set-up draws no seeds (docs/original/rng.md: the
             // clone's two extra draws here are gone).
-            field: nfsu2::drive::CarField::new(0),
+            field: ob_sim::drive::CarField::new(0),
             target: None,
             icon: false,
             start: false,
@@ -241,7 +241,7 @@ impl Encounters {
             clock: 0.0,
             race_clock_from: 0.0,
             forward: true,
-            rng: nfsu2::opponents::GameRng::default(),
+            rng: ob_core::game_rng::GameRng::default(),
             result: None,
             road_prev: HashMap::new(),
             road_dt: None,
@@ -257,21 +257,21 @@ impl Encounters {
     /// performance).
     #[allow(clippy::type_complexity)]
     pub(crate) fn picks(
-        car_types: &[nfsu2::car::CarType],
-        parts: &nfsu2::formats::parts::PartDb,
-        perf: (&[nfsu2::performance::Package], &[(String, Vec<u8>)], Option<nfsu2::ai::route::HumanPerf>),
+        car_types: &[ob_assets::car::CarType],
+        parts: &ob_formats::formats::parts::PartDb,
+        perf: (&[ob_assets::performance::Package], &[(String, Vec<u8>)], Option<ob_sim::ai::route::HumanPerf>),
         ai: &AiData,
         player: &Car,
         difficulty: usize,
-        rng: &mut nfsu2::opponents::GameRng,
+        rng: &mut ob_core::game_rng::GameRng,
     ) -> (Vec<(u8, std::collections::BTreeMap<u8, u32>, usize, u32)>, Vec<RivalKey>) {
         let draw = EncounterDraw::new(car_types, ai, player);
         // The draws first (a car's load draws none), then the cars
         // loaded side by side.
-        let _names = nfsu2::frontend::quick_race::draw_names(rng, 8);
-        let t_picks = nfsu2::prof::span("Encounters::new: picks");
+        let _names = ob_menus::frontend::quick_race::draw_names(rng, 8);
+        let t_picks = ob_core::prof::span("Encounters::new: picks");
         let mut picks = Vec::new();
-        for _ in 0..nfsu2::outrun::CARS {
+        for _ in 0..ob_sim::outrun::CARS {
             let Some(p) = draw.pick(car_types, parts, ai, difficulty, rng, &[]) else { break };
             picks.push(p);
         }
@@ -292,7 +292,7 @@ impl Encounters {
     /// leaves no racers (the set-up failed as a whole before).
     pub(crate) fn ready(&mut self) {
         let Some((job, rows, throttle)) = self.pending.take() else { return };
-        let _t = nfsu2::prof::span("Encounters: cars joined");
+        let _t = ob_core::prof::span("Encounters: cars joined");
         let (loaded, routes) = job.join().expect("the encounter cars");
         match routes {
             Ok(r) => self.routes = (*r).clone(),
@@ -318,9 +318,9 @@ impl Encounters {
     }
 
     /// A car as the encounter tests read it.
-    pub(crate) fn view(state: &CarState) -> nfsu2::outrun::Car {
+    pub(crate) fn view(state: &CarState) -> ob_sim::outrun::Car {
         let f = state.forward();
-        nfsu2::outrun::Car {
+        ob_sim::outrun::Car {
             position: state.position,
             velocity: state.velocity,
             forward: Vec2::new(f.x, f.y),
@@ -338,7 +338,7 @@ impl Encounters {
         // (Called once a frame, as the controller's think, 0x42CAA0.)
         let f = &self.routes.file;
         let (record, cp) =
-            self.grid.get_or_insert_with(|| nfsu2::formats::ai_routes::PointGrid::new(f)).nearest(f, state.position)?;
+            self.grid.get_or_insert_with(|| ob_formats::formats::ai_routes::PointGrid::new(f)).nearest(f, state.position)?;
         let dir = f.direction(record, cp, !self.forward);
         let travel = if state.velocity.length() * 2.237 <= 10.0 {
             state.forward().truncate()
@@ -361,9 +361,7 @@ impl Encounters {
     /// byte plus 0.1 m/s (0x5F52D0), the slot stamped, its mode 1 and held
     /// flag clear.
     pub(crate) fn spawn(&mut self, d: &Drive, ai: &AiData, node: Option<(usize, usize, bool)>, traffic: &[Vec2]) {
-        use nfsu2::outrun::{
-            SPAWN_CLEAR, SPAWN_END, SPAWN_FLAG, SPAWN_GAP, SPAWN_SPACING, SPAWN_SPEED_ADD, SPAWN_START, SPAWN_STEP,
-        };
+        use ob_sim::outrun::{SPAWN_CLEAR, SPAWN_END, SPAWN_FLAG, SPAWN_GAP, SPAWN_SPACING, SPAWN_SPEED_ADD, SPAWN_START, SPAWN_STEP};
         if let Some(newest) = self.cars.iter().filter_map(|c| c.placed).reduce(f32::max)
             && self.clock - newest <= SPAWN_GAP
         {
@@ -377,7 +375,7 @@ impl Encounters {
             let Some((record, cp, backward)) = node else { return };
             let f = &self.routes.file;
             let Some(mut at) =
-                nfsu2::ai::traffic::racer_search(f, record, cp, backward, SPAWN_START, false, &mut self.field.rng)
+                ob_sim::ai::traffic::racer_search(f, record, cp, backward, SPAWN_START, false, &mut self.field.rng)
             else {
                 continue;
             };
@@ -417,8 +415,8 @@ impl Encounters {
                     // Road placement publishes its unadjusted lane argument;
                     // preserve the existing route-direction velocity approximation.
                     e.state.set_exported_forward_speed(f32::from(c.lane_speed[usize::from(at.2)]));
-                    e.route = nfsu2::ai::route::RacerRoute::start(&self.routes, e.state.position, dir);
-                    e.driver = nfsu2::ai::driver::AiDriver::new(&e.car.car_type.handling, e.car.car_type.suv, e.cap);
+                    e.route = ob_sim::ai::route::RacerRoute::start(&self.routes, e.state.position, dir);
+                    e.driver = ob_sim::ai::driver::AiDriver::new(&e.car.car_type.handling, e.car.car_type.suv, e.cap);
                     e.unstuck = Default::default();
                     let last_tick = e.controller.schedule.last_tick;
                     e.controller = Default::default();
@@ -437,7 +435,7 @@ impl Encounters {
                     // the MeloMvr (observed under Wine: mode 3 whenever
                     // not on the belt).
                     e.belt_rating = ai.bounds.scale(e.car.car_type.handling.performance_rating);
-                    e.state.melo = Some(nfsu2::melo::Melo::new(&e.car, &e.state, e.belt_rating));
+                    e.state.melo = Some(ob_sim::melo::Melo::new(&e.car, &e.state, e.belt_rating));
                     // The tank is filled at the car's set-up (0x59F9DA),
                     // not by the physics mover: the MeloMvr never runs the
                     // physics step that fills the clone's lazily. The
@@ -445,7 +443,7 @@ impl Encounters {
                     // change, which a placement does not make.
                     let h = &e.car.car_type.handling;
                     if e.state.nitrous.is_none() {
-                        e.state.nitrous = Some(nfsu2::nitrous::Tank::new(h.nitrous_capacity, h.nitrous_shots));
+                        e.state.nitrous = Some(ob_assets::nitrous::Tank::new(h.nitrous_capacity, h.nitrous_shots));
                     }
                     e.driver_plan = Default::default();
                     e.done = None;
@@ -456,7 +454,7 @@ impl Encounters {
                     return;
                 }
                 let Some(next) =
-                    nfsu2::ai::traffic::racer_search(f, at.0, at.1, at.2, SPAWN_STEP, false, &mut self.field.rng)
+                    ob_sim::ai::traffic::racer_search(f, at.0, at.1, at.2, SPAWN_STEP, false, &mut self.field.rng)
                 else {
                     break;
                 };
@@ -470,8 +468,8 @@ impl Encounters {
     /// player loses its held flag and is parked (0x5F6E30).
     pub(crate) fn park_far(&mut self, me: Vec3) {
         for c in self.cars.iter_mut().filter(|c| c.active) {
-            if c.placed.is_some_and(|t| self.clock - t > nfsu2::outrun::PARK_AGE)
-                && c.state.position.truncate().distance(me.truncate()) >= nfsu2::outrun::PARK_DISTANCE
+            if c.placed.is_some_and(|t| self.clock - t > ob_sim::outrun::PARK_AGE)
+                && c.state.position.truncate().distance(me.truncate()) >= ob_sim::outrun::PARK_DISTANCE
             {
                 c.held = false;
                 c.active = false;
@@ -494,7 +492,7 @@ impl Encounters {
     pub(crate) fn deactivate(&mut self, me: Vec3) -> usize {
         let mut n = 0;
         for c in self.cars.iter_mut().filter(|c| c.active) {
-            if c.done.is_some() || c.state.position.truncate().distance(me.truncate()) < nfsu2::outrun::PARK_DISTANCE {
+            if c.done.is_some() || c.state.position.truncate().distance(me.truncate()) < ob_sim::outrun::PARK_DISTANCE {
                 n += 1;
             } else {
                 c.active = false;
@@ -508,14 +506,14 @@ impl Encounters {
     /// 0x513E00, else 3 and no icon); player +0x250 takes the car either way.
     pub(crate) fn scan(&mut self, me: &CarState, stage: u8, closed: bool, challenge: bool) {
         let player = Encounters::view(me);
-        let cars: Vec<Option<nfsu2::outrun::Car>> =
+        let cars: Vec<Option<ob_sim::outrun::Car>> =
             self.cars.iter().map(|c| c.active.then(|| Encounters::view(&c.state))).collect();
         let mut held: Vec<bool> = self.cars.iter().map(|c| c.held).collect();
-        let pick = nfsu2::outrun::pick(&player, &cars, &mut held);
+        let pick = ob_sim::outrun::pick(&player, &cars, &mut held);
         for (c, h) in self.cars.iter_mut().zip(held) {
             c.held = h;
         }
-        let ok = pick.is_some() && nfsu2::outrun::allowed(stage, closed, challenge);
+        let ok = pick.is_some() && ob_sim::outrun::allowed(stage, closed, challenge);
         self.career = if ok { 2 } else { 3 };
         self.icon = ok;
         self.target = pick;
@@ -529,8 +527,8 @@ impl Encounters {
         dt: f32,
         d: &Drive,
         player_node: Option<(usize, usize, bool)>,
-        traffic: &[nfsu2::ai::actions::RoadCar],
-        mut world_field: Option<&mut nfsu2::drive::CarField>,
+        traffic: &[ob_sim::ai::actions::RoadCar],
+        mut world_field: Option<&mut ob_sim::drive::CarField>,
     ) {
         // 609CF0 snapshots human full-car+60 before controller dispatch.
         // Drive is immutably borrowed throughout this think pass; no mover or
@@ -543,7 +541,9 @@ impl Encounters {
         human_road_path(&mut road_cars[0], &d.human_road, &self.routes, &d.car, &d.state);
         road_cars.extend(traffic.iter().copied());
         road_cars.extend(self.cars.iter().enumerate().filter(|(_, c)| c.active).map(|(i, c)| {
-            road_car(i + 1, &c.car, &c.state, self.road_prev.get(&(i + 1)).copied(), true, false, sample_dt)
+            let mut rc = road_car(i + 1, &c.car, &c.state, self.road_prev.get(&(i + 1)).copied(), true, false, sample_dt);
+            rc.action = crate::sim::ai::racer::racer_action(c.controller.actions.as_ref(), &c.unstuck);
+            rc
         }));
         self.road_prev = road_cars.iter().map(|c| (c.id, c.velocity)).collect();
         let racer_count = self.cars.len() as i32;
@@ -592,7 +592,7 @@ impl Encounters {
             sample_dt,
             dt,
         };
-        use nfsu2::ai::encounter_controller::EncounterGoal;
+        use ob_sim::ai::encounter_controller::EncounterGoal;
         for (i, r) in self.cars.iter_mut().enumerate().filter(|(_, c)| c.active) {
             if racing.is_none()
                 && let Some(ended) = self.ended.as_ref()
@@ -625,14 +625,14 @@ impl Encounters {
     pub(crate) fn frame(
         &mut self,
         d: &Drive,
-        traffic: &[nfsu2::ai::actions::RoadCar],
+        traffic: &[ob_sim::ai::actions::RoadCar],
         profile: Option<&Profile>,
         data: &CareerData,
         ai: &AiData,
         metric: bool,
         challenge: bool,
         dt: f32,
-        mut world_field: Option<&mut nfsu2::drive::CarField>,
+        mut world_field: Option<&mut ob_sim::drive::CarField>,
     ) -> Option<bool> {
         self.clock += dt;
         let stage = profile.map_or(0, |p| p.stage);
@@ -689,7 +689,7 @@ impl Encounters {
             }
             // 0x41ACE0 with 0x500CB0: the career asking (and stage 0's
             // 0x86347E clear).
-            1 if self.career == 1 && nfsu2::outrun::allowed(stage, closed, false) => self.state = 3,
+            1 if self.career == 1 && ob_sim::outrun::allowed(stage, closed, false) => self.state = 3,
             3 => {
                 self.ready();
                 // The spawn searches draw on the world generator (0x5EA4F0),
@@ -744,28 +744,28 @@ impl Encounters {
         o.clock += dt;
         let rival = &self.cars[o.opponent];
         let (pv, rv) = (Encounters::view(&d.state), Encounters::view(&rival.state));
-        let node = |(r, c, b): (usize, usize, bool)| nfsu2::outrun::Node {
+        let node = |(r, c, b): (usize, usize, bool)| ob_sim::outrun::Node {
             position: self.routes.file.records[r].points[c].position,
             direction: self.routes.file.direction(r, c, b),
         };
         if o.player_leads {
             let n = player_node.map(node);
             o.player = 0.0;
-            o.rival = nfsu2::outrun::behind(&rv, &pv, n.as_ref());
+            o.rival = ob_sim::outrun::behind(&rv, &pv, n.as_ref());
         } else {
             let n = rival.route.as_ref().and_then(|r| r.node()).map(node);
             o.rival = 0.0;
-            o.player = nfsu2::outrun::behind(&pv, &rv, n.as_ref());
+            o.player = ob_sim::outrun::behind(&pv, &rv, n.as_ref());
         }
         let (first, second) = if o.player_leads { (o.player, o.rival) } else { (o.rival, o.player) };
-        if nfsu2::outrun::second_leads(first, second) {
+        if ob_sim::outrun::second_leads(first, second) {
             o.player_leads = !o.player_leads;
         }
         let lead = if o.player_leads { o.player } else { o.rival };
         o.player -= lead;
         o.rival -= lead;
         let gap = if o.player_leads { o.rival } else { o.player };
-        if !nfsu2::outrun::lost(gap, metric) {
+        if !ob_sim::outrun::lost(gap, metric) {
             return None;
         }
         let (won, time, opponent) = (o.player_leads, o.clock, o.opponent);
@@ -801,11 +801,11 @@ impl Encounters {
 struct EncounterFrame<'a> {
     ai: &'a AiData,
     d: &'a Drive,
-    routes: &'a nfsu2::ai::route::AiRoutes,
+    routes: &'a ob_sim::ai::route::AiRoutes,
     outrun: Option<&'a Outrun>,
     /// The manager's state (3: trying to engage).
     state: u8,
-    road_cars: &'a [nfsu2::ai::actions::RoadCar],
+    road_cars: &'a [ob_sim::ai::actions::RoadCar],
     racer_count: i32,
     target_position: Vec3,
     player: Vec2,
@@ -825,8 +825,8 @@ fn outrun_racer_think(
     i: usize,
     outrun: &Outrun,
     f: &EncounterFrame,
-    field: &mut nfsu2::drive::CarField,
-    goal: nfsu2::ai::encounter_controller::EncounterGoal,
+    field: &mut ob_sim::drive::CarField,
+    goal: ob_sim::ai::encounter_controller::EncounterGoal,
     target_position: Vec3,
 ) {
     let EncounterFrame { ai, d, routes, road_cars, racer_count, player, clock, dt, .. } = *f;
@@ -836,7 +836,7 @@ fn outrun_racer_think(
     let me = road_cars.iter().find(|c| c.id == i + 1).copied().unwrap();
     encounter_racer_think(
         r,
-        ThinkCtx { ai, routes, field_rng: &mut field.rng, clock, dt },
+        ThinkCtx { ai, routes, field_rng: &mut field.rng, clock, tick: d.world_clock.tick, dt },
         EncounterThinkIn {
             others: road_cars,
             me,
@@ -868,8 +868,8 @@ fn outrun_racer_think(
 /// manager engages): its mover timers, the route and target speed, the
 /// line path, GetUnstuck and the driver, then the belt gate
 /// (`goal9_belt_gate`).
-fn goal9_think(r: &mut EncounterCar, i: usize, f: &EncounterFrame, field: &mut nfsu2::drive::CarField) {
-    use nfsu2::ai::driver::DriverInputs;
+fn goal9_think(r: &mut EncounterCar, i: usize, f: &EncounterFrame, field: &mut ob_sim::drive::CarField) {
+    use ob_sim::ai::driver::DriverInputs;
     let EncounterFrame { ai, d, routes, player, clock, dt, .. } = *f;
     let loaded =
         streamed_in(&d.world, d.world.visible_sections_at(d.state.position).map(|(_, l)| l), r.state.position);
@@ -889,7 +889,7 @@ fn goal9_think(r: &mut EncounterCar, i: usize, f: &EncounterFrame, field: &mut n
     let h = &r.car.car_type.handling;
     let suv = r.car.car_type.suv;
     let (mut path, mut target) = (Vec::new(), 0.0);
-    let travel = nfsu2::ai::route::travel(r.state.speed(), r.state.velocity, r.state.forward());
+    let travel = ob_sim::ai::route::travel(r.state.speed(), r.state.velocity, r.state.forward());
     if let Some(route) = &mut r.route {
         let leader = f.outrun.is_some_and(|o| o.opponent == i && !o.player_leads);
         route.outrun_leader_positions = leader.then_some((r.state.position.truncate(), player));
@@ -925,11 +925,11 @@ fn goal9_think(r: &mut EncounterCar, i: usize, f: &EncounterFrame, field: &mut n
         // 40 mph far from the player, 60 mph within 100 m).
         if f.state == 3 {
             let distance = r.state.position.truncate().distance(player);
-            target = target.min(nfsu2::outrun::pursuit_cap(distance, d.state.velocity.length()));
+            target = target.min(ob_sim::outrun::pursuit_cap(distance, d.state.velocity.length()));
         }
         // GetUnstuck's own lane path while it runs (see `racer_think`).
         let (rate, fresh) = if r.unstuck.since.is_some() {
-            (nfsu2::ai::driver::UNSTUCK_LANE_RATE, r.unstuck.first_path())
+            (ob_sim::ai::driver::UNSTUCK_LANE_RATE, r.unstuck.first_path())
         } else {
             (0.05, false)
         };
@@ -939,18 +939,20 @@ fn goal9_think(r: &mut EncounterCar, i: usize, f: &EncounterFrame, field: &mut n
             // distance 10); its chooser 0x42DA70 and action 0x13 ("Drive at
             // offset", 0x42BC50) run on the controller's full think, the
             // action's output kept in between (vt+0x10 false).
-            use nfsu2::ai::actions::{Actions, PURSUIT_DISTANCE, Scene};
+            use ob_sim::ai::actions::{Actions, PURSUIT_DISTANCE, Scene};
             let me = f.road_cars.iter().find(|c| c.id == i + 1).copied();
             let human = f.road_cars.iter().find(|c| c.id == 0).copied();
             if let (Some(me), Some(human)) = (me, human) {
                 let listed = r.controller.actions.as_ref().is_some_and(|a| a.listed.contains(&0));
-                let (along, across) = nfsu2::ai::actions::pursuit_offsets(route, routes, &me, &human, listed);
+                let (along, across) = ob_sim::ai::actions::pursuit_offsets(route, routes, &me, &human, listed);
                 let offset = r.side.step(along, across);
                 r.controller.actions.get_or_insert_with(Actions::default).set_pursuit(0, PURSUIT_DISTANCE, offset);
                 if full {
                     let partners = field.partners(i as u64 + 1);
                     let hits: Vec<usize> = partners.iter().filter(|&&id| id < TRAFFIC_ID).map(|&id| id as usize).collect();
                     let skill = r.speed.skill();
+                    let (road_state, braked) =
+                        ob_sim::ai::actions::hit_inputs(route, routes, &r.state, &r.car.car_type.handling);
                     let scene = Scene {
                         routes,
                         me,
@@ -969,6 +971,8 @@ fn goal9_think(r: &mut EncounterCar, i: usize, f: &EncounterFrame, field: &mut n
                         up_z: (glam::Mat3::from_quat(r.state.orientation) * Vec3::Z).z,
                         forward_speed: r.state.speed(),
                         odds: ai.tuning.pass_odds(skill),
+                        road_state,
+                        braked,
                     };
                     let actions = r.controller.actions.as_mut().unwrap();
                     r.controller.output = Some(actions.think(route, &scene, &ai.tuning, &mut field.rng, false, f.sample_dt));
@@ -1021,6 +1025,7 @@ fn goal9_think(r: &mut EncounterCar, i: usize, f: &EncounterFrame, field: &mut n
         countdown: false,
         since_green: since,
         clock: f64::from(clock),
+        tick: f.d.world_clock.tick,
     };
     // 0x420810 posts driver event 4 when the think planned the
     // path afresh (`RacerRoute::take_replanned`).
@@ -1038,7 +1043,7 @@ fn goal9_think(r: &mut EncounterCar, i: usize, f: &EncounterFrame, field: &mut n
 /// observed, so the world-update slot rule 0x42AC53).
 fn goal9_full_think(r: &mut EncounterCar, i: usize, f: &EncounterFrame) -> bool {
     let EncounterFrame { d, racer_count, dt, .. } = *f;
-    r.controller.schedule.full_think(nfsu2::ai::encounter_controller::ThinkInput {
+    r.controller.schedule.full_think(ob_sim::ai::encounter_controller::ThinkInput {
         dt,
         tick: d.world_clock.tick,
         world_update: d.world_clock.update,
@@ -1067,7 +1072,7 @@ fn goal9_belt_gate(r: &mut EncounterCar, f: &EncounterFrame, loaded: bool, targe
     // prov: inferred game.think
     // with the free-roam load is **inferred**.
     if full && loaded {
-        let gate = nfsu2::ai::encounter_controller::BeltGate {
+        let gate = ob_sim::ai::encounter_controller::BeltGate {
             special_track: false,
             drag: false,
             drift: false,
@@ -1078,7 +1083,7 @@ fn goal9_belt_gate(r: &mut EncounterCar, f: &EncounterFrame, loaded: bool, targe
             wheels_down: r.state.wheels_down() as i32,
             action: Some(if r.unstuck.since.is_some() { 9 } else { 19 }),
             skill: r.speed.skill() as i32,
-            human_distance: nfsu2::ai::encounter_controller::belt_human_distance(
+            human_distance: ob_sim::ai::encounter_controller::belt_human_distance(
                 belt_car_position(&r.car, &r.state),
                 human_car_position,
             ),

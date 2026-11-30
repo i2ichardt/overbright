@@ -6,9 +6,9 @@ use anyhow::{Context, Result};
 use glam::{Vec2, Vec3};
 
 use super::tracks::Track;
-use crate::formats::bundle::{chunks, read_f32, read_u16, read_u32};
-use crate::formats::hash::bin_hash;
-use crate::formats::roads::{RoadNet, RoadRoute};
+use ob_formats::formats::bundle::{chunks, read_f32, read_u16, read_u32};
+use ob_formats::formats::hash::bin_hash;
+use ob_formats::formats::roads::{RoadNet, RoadRoute};
 
 /// A placed marker (TrackPosMarkers*.bin, chunk 0x34146 after 16 bytes:
 /// 0x30-byte records `u32 11, u32 11, u32 name hash, u32 0, f32 x, y, z,
@@ -28,7 +28,7 @@ pub struct Marker {
 }
 
 pub fn load_markers(path: &Path) -> Result<Vec<Marker>> {
-    let data = crate::game_fs::read_file(path).with_context(|| format!("reading {}", path.display()))?;
+    let data = ob_core::game_fs::read_file(path).with_context(|| format!("reading {}", path.display()))?;
     let body = data.get(16..).unwrap_or(&[]);
     Ok(body
         .chunks_exact(0x30)
@@ -80,7 +80,7 @@ impl Route {
 }
 
 pub fn route_path(root: &Path, track: &Track) -> PathBuf {
-    crate::game_fs::path(root, &format!("TRACKS/ROUTES{}/Paths{}.bin", track.region, track.number))
+    ob_core::game_fs::path(root, &format!("TRACKS/ROUTES{}/Paths{}.bin", track.region, track.number))
 }
 
 /// A track's route. The checkpoints are the track's record in the paths
@@ -90,11 +90,11 @@ pub fn route_path(root: &Path, track: &Track) -> PathBuf {
 /// `backward` runs the route the other way with the Backward markers.
 pub fn load_route(root: &Path, track: &Track, backward: bool) -> Result<Route> {
     let path = route_path(root, track);
-    let data = crate::game_fs::read_file(&path).with_context(|| format!("reading {}", path.display()))?;
+    let data = ob_core::game_fs::read_file(&path).with_context(|| format!("reading {}", path.display()))?;
     let mut checkpoints = Vec::new();
     let mut loops = false;
     let mut branches = false;
-    crate::formats::bundle::walk(chunks(&data, 0), &mut |c| {
+    ob_formats::formats::bundle::walk(chunks(&data, 0), &mut |c| {
         if c.id == 0x3414C && checkpoints.is_empty() {
             for r in c.body.chunks_exact(0x110) {
                 if read_u16(r, 0) == track.number {
@@ -111,7 +111,7 @@ pub fn load_route(root: &Path, track: &Track, backward: bool) -> Result<Route> {
     if backward {
         checkpoints.reverse();
     }
-    let markers = load_markers(&crate::game_fs::path(root, &format!("TRACKS/ROUTES{}/TrackPosMarkersAll.bin", track.region)))?;
+    let markers = load_markers(&ob_core::game_fs::path(root, &format!("TRACKS/ROUTES{}/TrackPosMarkersAll.bin", track.region)))?;
     let dir = if backward { "Backward" } else { "Forward" };
     let named = |what: &str| bin_hash(&format!("{dir}{what}"));
     let mine = || markers.iter().filter(|m| m.track == track.number);

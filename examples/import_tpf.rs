@@ -20,8 +20,8 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use anyhow::{Context, Result};
-use nfsu2::formats::tpf;
-use nfsu2::tpf_import as ti;
+use ob_formats::formats::tpf;
+use ob_assets::tpf_import as ti;
 
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();

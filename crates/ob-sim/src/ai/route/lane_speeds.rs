@@ -106,7 +106,7 @@ impl AiRoutes {
         // route manager's 1500 slots): within a record lane 0 runs with the
         // control points, lane 1 against them (0x5D4A30: one sample a lane,
         // linked to the neighbouring points' first samples).
-        let mut samples: crate::fxhash::FxHashMap<LineNode, Vec<LineSample>> = Default::default();
+        let mut samples: ob_core::fxhash::FxHashMap<LineNode, Vec<LineSample>> = Default::default();
         let mut order = Vec::new();
         for id in 0..0x5DC {
             let Some(r) = f.record(id as i16) else { continue };
@@ -139,7 +139,7 @@ impl AiRoutes {
         let point = |f: &RouteFile, (r, p): (i16, i16)| {
             f.record(r).and_then(|r| usize::try_from(p).ok().filter(|&p| p < f.records[r].points.len()).map(|p| (r, p)))
         };
-        let own_of = |j: &crate::formats::ai_routes::Junction| (j.target_record[1], j.target_point[1]);
+        let own_of = |j: &ob_formats::formats::ai_routes::Junction| (j.target_record[1], j.target_point[1]);
         for k in 0..live {
             let j = f.junctions[k];
             let kind = j.kind();
@@ -225,7 +225,7 @@ impl AiRoutes {
         // direction of travel and `reach` or more away; the 11th, or the
         // chain's end, if none is.
         let find = |f: &RouteFile,
-                    samples: &crate::fxhash::FxHashMap<LineNode, Vec<LineSample>>,
+                    samples: &ob_core::fxhash::FxHashMap<LineNode, Vec<LineSample>>,
                     n: LineNode,
                     first: Option<Link>,
                     ahead: bool,
@@ -275,7 +275,7 @@ impl AiRoutes {
             set(f, n, v);
         }
         // The neighbours the speeds pass between (0x5E5AB0 at 1 m).
-        let near: crate::fxhash::FxHashMap<LineNode, Vec<(Option<Link>, Option<Link>)>> = nodes
+        let near: ob_core::fxhash::FxHashMap<LineNode, Vec<(Option<Link>, Option<Link>)>> = nodes
             .iter()
             .map(|&n| {
                 (

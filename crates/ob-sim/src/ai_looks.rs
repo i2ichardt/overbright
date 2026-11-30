@@ -8,9 +8,9 @@
 
 use std::collections::BTreeMap;
 
-use crate::car::CarType;
-use crate::formats::parts::{Part, PartDb};
-use crate::opponents::GameRng;
+use ob_assets::car::CarType;
+use ob_formats::formats::parts::{Part, PartDb};
+use ob_core::game_rng::GameRng;
 
 /// One row of the AI parts table 0x802C50 (14 × 0x1C bytes, count
 /// 0x802DD8): the slot (+0x00), whether a miss keeps the stock part
@@ -93,7 +93,7 @@ impl<'a> Ride<'a> {
     /// The first part for `slot` with `hash` (0x61B990 with a hash, any
     /// level).
     fn named(&self, slot: u8, name: &str) -> Option<&'a Part> {
-        self.db.find(&self.car.name, slot as usize, Some(crate::formats::hash::bin_hash(name)), None)
+        self.db.find(&self.car.name, slot as usize, Some(ob_formats::formats::hash::bin_hash(name)), None)
     }
 
     /// Put a part in a slot (ride +0x590 + 4·slot, then 0x61BCE0); the
@@ -295,7 +295,7 @@ impl<'a> Ride<'a> {
         let paint = self.installed.get(&0x3F).copied().unwrap_or(0);
         if paint != 0 {
             for (body, matches) in &PAINT_MATCHES {
-                if crate::formats::hash::bin_hash(body) == paint {
+                if ob_formats::formats::hash::bin_hash(body) == paint {
                     let i = rng.below(matches.len() as u32) as usize;
                     let j = rng.below(matches.len() as u32) as usize;
                     let (p, q) = (self.named(0x45, matches[i]), self.named(0x47, matches[j]));
@@ -323,9 +323,9 @@ fn pick(rng: &mut GameRng, row: &[i8; 4]) -> usize {
 
 /// The performance categories' levels (0–3) for [`Ride::dress`]: the
 /// upgrade state's floats rounded (0x5995F0), see
-/// [`crate::performance::state_levels`].
-pub fn category_levels(packages: &[crate::performance::Package], fitted: &dyn Fn(u8) -> bool) -> [u8; 10] {
-    crate::performance::state_levels(packages, fitted)
+/// [`ob_assets::performance::state_levels`].
+pub fn category_levels(packages: &[ob_assets::performance::Package], fitted: &dyn Fn(u8) -> bool) -> [u8; 10] {
+    ob_assets::performance::state_levels(packages, fitted)
 }
 
 #[cfg(test)]

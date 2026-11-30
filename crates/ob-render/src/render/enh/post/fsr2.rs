@@ -17,7 +17,7 @@
 use crate::render::Gpu;
 use crate::render::temporal::{GpuCar, MAX_CARS};
 
-pub use crate::qol::fsr2::{MODES, ratio, render_size};
+pub use ob_settings::qol::fsr2::{MODES, ratio, render_size};
 
 /// The jitter's phase count (ffxFsr2GetJitterPhaseCount: 8 × the width
 /// ratio², truncated).

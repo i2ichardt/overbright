@@ -1,0 +1,291 @@
+{
+  "change": {
+    "changed": true,
+    "label": "Race from run: From line",
+    "race": "from-line"
+  },
+  "command": "runs.race",
+  "diff": {
+    "items": [
+      {
+        "after": {
+          "backward": false,
+          "checkpoints": [
+            [
+              0.0,
+              0.0
+            ],
+            [
+              100.0,
+              0.0
+            ],
+            [
+              200.0,
+              0.0
+            ],
+            [
+              300.0,
+              0.0
+            ],
+            [
+              390.0,
+              0.0
+            ]
+          ],
+          "finish": {
+            "heading": 0.0,
+            "position": [
+              390.0,
+              0.0,
+              0.0
+            ]
+          },
+          "grid": [
+            {
+              "heading": 0.0,
+              "position": [
+                -4.0,
+                2.0,
+                0.0
+              ]
+            },
+            {
+              "heading": 0.0,
+              "position": [
+                -4.0,
+                -2.0,
+                0.0
+              ]
+            },
+            {
+              "heading": 0.0,
+              "position": [
+                -11.0,
+                2.0,
+                0.0
+              ]
+            },
+            {
+              "heading": 0.0,
+              "position": [
+                -11.0,
+                -2.0,
+                0.0
+              ]
+            },
+            {
+              "heading": 0.0,
+              "position": [
+                -18.0,
+                2.0,
+                0.0
+              ]
+            },
+            {
+              "heading": 0.0,
+              "position": [
+                -18.0,
+                -2.0,
+                0.0
+              ]
+            },
+            {
+              "heading": 0.0,
+              "position": [
+                -25.0,
+                2.0,
+                0.0
+              ]
+            },
+            {
+              "heading": 0.0,
+              "position": [
+                -25.0,
+                -2.0,
+                0.0
+              ]
+            }
+          ],
+          "id": "from-line",
+          "kind": "sprint",
+          "laps": 1,
+          "name": "From line",
+          "start": {
+            "heading": 0.0,
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "track": 4001
+        },
+        "change": "added",
+        "item": "race:from-line"
+      }
+    ],
+    "lines": [
+      "@@",
+      " start = 30 0 0 0",
+      " finish = 390 0 0 0",
+      "+",
+      "+[race]",
+      "+id = from-line",
+      "+name = From line",
+      "+track = 4001",
+      "+backward = no",
+      "+mode = sprint",
+      "+laps = 1",
+      "+checkpoint = 0 0",
+      "+checkpoint = 100 0",
+      "+checkpoint = 200 0",
+      "+checkpoint = 300 0",
+      "+checkpoint = 390 0",
+      "+grid = -4 2 0 0",
+      "+grid = -4 -2 0 0",
+      "+grid = -11 2 0 0",
+      "+grid = -11 -2 0 0",
+      "+grid = -18 2 0 0",
+      "+grid = -18 -2 0 0",
+      "+grid = -25 2 0 0",
+      "+grid = -25 -2 0 0",
+      "+start = 0 0 0 0",
+      "+finish = 390 0 0 0"
+    ]
+  },
+  "exit": 0,
+  "format": 1,
+  "label": "Race from run: From line",
+  "ok": true,
+  "outcome": "made",
+  "request": {
+    "label": "Race from run: From line",
+    "op": "group",
+    "ops": [
+      {
+        "id": "from-line",
+        "kind": "sprint",
+        "op": "new_race",
+        "track": 4001
+      },
+      {
+        "op": "put_race",
+        "race": "from-line",
+        "to": {
+          "backward": false,
+          "checkpoints": [
+            [
+              0.0,
+              0.0
+            ],
+            [
+              100.0,
+              0.0
+            ],
+            [
+              200.0,
+              0.0
+            ],
+            [
+              300.0,
+              0.0
+            ],
+            [
+              390.0,
+              0.0
+            ]
+          ],
+          "finish": {
+            "heading": 0.0,
+            "position": [
+              390.0,
+              0.0,
+              0.0
+            ]
+          },
+          "grid": [
+            {
+              "heading": 0.0,
+              "position": [
+                -4.0,
+                2.0,
+                0.0
+              ]
+            },
+            {
+              "heading": 0.0,
+              "position": [
+                -4.0,
+                -2.0,
+                0.0
+              ]
+            },
+            {
+              "heading": 0.0,
+              "position": [
+                -11.0,
+                2.0,
+                0.0
+              ]
+            },
+            {
+              "heading": 0.0,
+              "position": [
+                -11.0,
+                -2.0,
+                0.0
+              ]
+            },
+            {
+              "heading": 0.0,
+              "position": [
+                -18.0,
+                2.0,
+                0.0
+              ]
+            },
+            {
+              "heading": 0.0,
+              "position": [
+                -18.0,
+                -2.0,
+                0.0
+              ]
+            },
+            {
+              "heading": 0.0,
+              "position": [
+                -25.0,
+                2.0,
+                0.0
+              ]
+            },
+            {
+              "heading": 0.0,
+              "position": [
+                -25.0,
+                -2.0,
+                0.0
+              ]
+            }
+          ],
+          "id": "from-line",
+          "kind": "sprint",
+          "laps": 1,
+          "name": "From line",
+          "start": {
+            "heading": 0.0,
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "track": 4001
+        }
+      }
+    ]
+  },
+  "step": 1,
+  "via": "file"
+}

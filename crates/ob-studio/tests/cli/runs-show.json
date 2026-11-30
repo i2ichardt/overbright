@@ -12,6 +12,7 @@
   "exit": 0,
   "format": 1,
   "frames": 245,
+  "marks": [],
   "ok": true,
   "problems": [
     {
@@ -33,6 +34,7 @@
       "time": 20.0
     }
   ],
+  "replay_check": null,
   "run": "seed1",
   "seed": 1,
   "span": {

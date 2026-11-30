@@ -6,6 +6,7 @@ address	kind	name	description	confidence	doc_ref
 0x4016B0	function	Tracker_Init	value tracker (update 0x576BC0)	verified	formats.md
 0x401C40	function	AIRoute_LaneLateral	lane lateral position at control point	verified	formats.md:7086
 0x402ED0	function	AI_FindObjectAhead	nearest object in side window ahead	verified	formats.md:7345
+0x4039F0	function	AI_BrakeRate	−(|v|·(H +0x264 + +0x268)/2 + 9.8·m)·(H +0xDC + +0xFC)/2 / m: the braking deceleration 0x40DEE0 applies	verified	formats/ai.md (Racer actions)
 0x405410	function	AI_SetLane	move car to lane	verified	formats.md:7354
 0x409840	function	Traffic_DistToPlayers	least distance to players	verified	formats.md:7699
 0x40AA90	function	AIRoute_LaneEnd	lane end along list	verified	formats.md:7365
@@ -31,20 +32,20 @@ address	kind	name	description	confidence	doc_ref
 0x4140E0	function	AI_IgnoreCrossing	drops crossing car at intersection	verified	formats.md:7346
 0x4146C0	function	AI_LaneWindow	lane window test	verified	formats.md:7353
 0x415130	function	AIRoute_WalkDistance	the placers' route search by distance (a branching search over a 20-entry ring; argument 6 picks the racing-line test, bit 11 and low nibble)	verified	formats.md (Traffic: Placer search)
-0x415B70	function	AIRoute_LaneAtPoint	lane a path keeps at a control point	verified	formats.md:7387
-0x415F80	function	AIDriver_LookAhead	look-ahead point	verified	formats.md:6701
+0x415B70	function	AIRoute_LaneAtPoint	lane a path keeps at a control point; on a change the offset becomes the last path point's lateral off the new lane plus the old (kept on the first point)	verified	formats/ai.md (Traffic, Path)
+0x415F80	function	AIDriver_LookAhead	look-ahead point (driver +0x224 / +0x228, from 0x415630 on the path at driver +0x10)	verified	formats/ai.md (Look-ahead point)
 0x416BB0	function	PlayerSteering_Update	player steering	verified	formats.md:2312
 0x418110	function	Traffic_SpawnPointOK	refuses placement point near players	verified	formats.md:7760
 0x418240	function	Traffic_Spacing	traffic spacing	verified	formats.md:7704
 0x4198C0	function	AIRoute_NearestNode	nearest route node	verified	formats.md:8027
 0x41AF90	function	GPS_Walk	walk along GPS route	verified	formats.md:8528
 0x41D160	function	AIPath_Reset	path rebuild start	inferred	formats.md:7447
-0x41D530	function	AIPath_Build	builds the AI path from the walk: an empty path starts at the road entry +0x28 (nearest walk point) + 1	verified	formats.md (Traffic, Path)
+0x41D530	function	AIPath_Build	builds the AI path from the walk: an empty path starts at the road entry +0x28 (nearest walk point) + 1; room margin = the argument + the own road entry's +0x08 (half width)	verified	formats.md (Traffic, Path)
 0x41D720	function	AIPath_ShiftLateral	shift path laterally (drag lane change)	verified	formats.md:8411
 0x41EC20	function	AIRoute_NextPoint	next control point	verified	formats.md:6849
 0x41FD50	function	AIRoute_SetLaneRoom	writes lane rooms	verified	formats.md:7457
 0x420D40	function	AIAction_FollowLanePath	AI/traffic lane-path follower kept between frames (from 0x42B340)	inferred	formats.md:7017
-0x421030	function	AIDriver_Update	per-driver update with frame dt	verified	formats.md:6655
+0x421030	function	AIDriver_Update	per-driver update with frame dt; the front-wheel angle to +0x1E0 (i16, degrees × 65536 / 360, 0x42201C)	verified	formats/ai.md (Steering)
 0x422220	function	AIRoute_Walk	route walk per control point	verified	formats.md:6849
 0x423C30	function	AIAction_Ctor500	AI action ctor (priority 500, timeout 5 s)	inferred	formats.md:7028
 0x424CB0	function	AIAction_TrafficAvoid_Update	traffic avoid update	verified	formats.md:7338
@@ -570,7 +571,7 @@ address	kind	name	description	confidence	doc_ref
 0x634810	function	CarModel_Build	car model builder	verified	formats.md:1399
 0x636850	function	CarTex_BuildRimRemap	rim texture remap from render info +0x2E0	inferred	formats.md:1089
 0x637050	function	Car_BuildStock	stock car (level-0 part per slot)	verified	formats.md:1368
-0x6373F0	function	CarPreset_ByIndex	car by index (-2 = human's)	inferred	formats.md:5760
+0x6373F0	function	RacerSetup_Init	racer set-up entry: +0x01 racer number (100 + i AI, 0 player, 50 + i traffic), +0x04 kind; car by index (-2 = human's)	verified	formats/ai.md (Walk)
 0x700AFF	function	AV_ContainerWalk	movie chunk container walk	verified	formats.md:10869
 0x702C9D	function	VP6_Decode	VP6 decoder	verified	formats.md:10904
 0x7077B2	function	VP6_Frame	VP6 frame	verified	formats.md
@@ -1173,7 +1174,7 @@ RenderInfo_t+0x2D44	struct-field	RenderInfo_t.part_anims	part animations	verifie
 0x591DA0	function	Body_SlipAngle16	heading16 - velocity16 as radians	verified	formats.md:6221
 0x405B60	function	DriftDriver_SetTargetSpeed	+0x22C, at most 31.29 m/s	verified	formats.md:6221
 0x403AF0	function	Car_PointAhead	point along the heading (5 m at least)	verified	formats.md:6221
-0x415630	function	CarDriver_PathPoint	point a distance along the driver's path	verified	formats.md:6221
+0x415630	function	CarDriver_PathPoint	point a distance along the driver's path, from the first point ahead along the car's velocity (+0x60 / +0x70 to 0x404EF0; backing up: from the last point)	verified	formats.md:6221
 0x484C50	label	SFXCTL_Physics_Update	player physics -> sound context +0x44/+0x48/+0x4C/+0x50/+0x54	verified	formats.md:11886
 0x78A008	vtable	vt_SfxCtlPhysics	SFXCTL_Physics vtable	verified	formats.md:11886
 0x45D370	function	SFXCTL_Physics_Bind	idle/redline/max rpm from tuning +0x1F0/+0x1F4/+0x1F8	verified	formats.md:11886
@@ -2739,7 +2740,7 @@ RenderInfo_t+0x2D44	struct-field	RenderInfo_t.part_anims	part animations	verifie
 0x401990	function	AIAction_IsDone	status ends the action	verified	formats.md:Racer actions
 0x4234A0	function	AIAction_Ctor	base action ctor (type, priority, limit)	verified	formats.md:Racer actions
 0x403820	function	AI_EntryNotBehind	road entry not the car and not wholly behind	verified	formats.md:Racer actions
-0x419E10	function	AI_ListBend	bend of the FuturePoint list ahead	verified	formats.md:Racer actions
+0x419E10	function	AI_ListBend	bend of the FuturePoint list ahead: −(u × v).z of the unit chords A − B, B − C (A the car's point, B at current + (count − current)/2, C the last); positive bending right	verified	formats/ai.md (Racer actions)
 0x403320	function	AI_GotHitTest	IJustGotHit proposal (priority 400)	verified	formats.md:Racer actions
 0x403380	function	Car_IsUpright	body up axis z above a bound	verified	formats.md:Racer actions
 0x42BA20	function	AI_AvoidableTest	AvoidAvoidable proposal (priority 300)	verified	formats.md:Racer actions
@@ -2778,7 +2779,7 @@ RenderInfo_t+0x2D44	struct-field	RenderInfo_t.part_anims	part animations	verifie
 0x593950	function	CarBody_OnContact	car collision body slot +0x48: the other body's car (0 for a non-car) to 0x5F4970	verified	formats.md:Driving vs the original, round 12
 0x5920C0	function	CarState_SetWheelFlag	per-wheel flag byte +0x3B4+i (car +0x40 object): on change zeroes that wheel's arrays incl. bump-stop total +0x330+4i	inferred	formats.md:Driving vs the original, round 12
 0x408280	function	AIVehicleRacer_WillTake	controller vt+0x9C: pass/avoid odds with a 1 s refusal memory	verified	formats.md:Racer actions
-0x423E20	label	AIActionIJustGotHit_Update	IJustGotHit slot 2 (no Ghidra function)	verified	formats.md:Racer actions
+0x423E20	label	AIActionIJustGotHit_Update	IJustGotHit slot 2 (no Ghidra function; traced in the disassembly 0x423E20–0x4241AE): plan away from the hitter, lane path, then off its road and not moving forward (0x40DF50(car, 0) = 1) with the hitter ahead the speed of 0x40DEE0(car, 0.2), else the hitter's speed; 20 m/s floor after 10 s	verified	formats/ai.md (Racer actions)
 0x428FD0	function	AIAvoid_PlanRoad	avoid plan for goal type 1	verified	formats.md:Racer actions
 0x5ECF30	function	Car_SetDebugTint	car +0x97C/+0x980 debug colour	verified	formats.md:Racer actions
 0x4054A0	function	AIDriver_SetSpeed	driver slot +0x38: +0x230..+0x23C	verified	formats.md:Racer actions
@@ -2787,7 +2788,7 @@ RenderInfo_t+0x2D44	struct-field	RenderInfo_t.part_anims	part animations	verifie
 0x42BA80	function	AIActionAvoidAvoidable_Done	slot 6	verified	formats.md:Racer actions
 0x4033D0	function	AIActionAccidentRecovery_Done	slot 6	verified	formats.md:Racer actions
 0x402940	function	AIAction_FollowSpeed	+0x1F0 = target speed less a, +0x1F4 = time	verified	formats.md:Racer actions
-0x40DEE0	function	AIAction_BrakeSpeed	+0x1F0 = speed less k s of braking	verified	formats.md:Racer actions
+0x40DEE0	function	AIAction_BrakeSpeed	+0x1F0 = |v| − t·(|v|·(H +0x264 + +0x268)/2 + 9.8·m)·(H +0xDC + +0xFC)/2 / m, +0x1F4 = t (the braking of 0x4039F0)	verified	formats/ai.md (Racer actions)
 0x6148F0	function	AIPlanner_BuildRoadEntries	road entries builder	verified	formats.md:Racer actions
 0x408740	function	TrafficMover_Ctor	TrafficMover (0x24 bytes): x, y from car +0x60, heading from +0x40C, speed from +0x430	verified	formats.md (Traffic: Probe, resolved 2026-10-31)
 0x41D8D0	function	AIDriver_SpeedControl	gas and brake for the target speed (tracker PID by mode, pedal rate table 0x7E9D10)	verified	formats.md (Traffic: Probe, resolved 2026-10-31)
@@ -2949,7 +2950,7 @@ RenderInfo_t+0x2D44	struct-field	RenderInfo_t.part_anims	part animations	verifie
 0x536C90	function	FE_DrawColoredImage	FEng coloured image: vertex colours from its own corner colours (attributes +0x54..+0x90)	verified	formats.md (Front-end drawing against the original)
 0x51A1C0	function	FE_BuildPoly	FEng polygon from a local box through the object matrix; vertex 0 upper left (u0, v0)	verified	formats.md (Front-end quad submission)
 0x50D8D0	function	IconScroller_EdgeFade	alpha ramp over the strip's ends	verified	formats.md (Front-end drawing against the original)
-0x402CC0	function	AI_BoxAhead	object in the car's travel frame: distance past both boxes and its closing time	verified	formats.md (Traffic, Road entries)
+0x402CC0	function	AI_BoxAhead	object through 0x591FD0 on the car's travel frame, its outputs taken literally (x the first, y the second; not across / ahead): with y >= 0 and |x| within the boxes, distance y less both half lengths, and its closing time	verified	docs/notes/parity/racer-traffic-217.md (The traffic look-ahead)
 0x404910	function	AI_EntryReach	road-entry reach: max(125 m, controller slot +0x60 × speed)	verified	formats.md (Traffic, Road entries)
 0x408C70	function	TrafficCtl_LookTime	traffic controller slot +0x60: 4 s (0x783B80)	verified	formats.md (Traffic, Road entries)
 0x41BF80	function	AICtl_ThinkEnd	end of a think: clears the planner's entry count (+4) and own index (+0x308)	verified	formats.md (Traffic, Road entries)
@@ -2958,7 +2959,7 @@ RenderInfo_t+0x2D44	struct-field	RenderInfo_t.part_anims	part animations	verifie
 0x419B20	function	AIWalk_Locate	walk point nearest a position, its s and lateral off a lane	verified	formats.md (Traffic, Road entries)
 0x4123C0	function	AIWalkPoint_LaneLateral	lateral off a lane at a walk point	verified	formats.md (Traffic, Road entries)
 0x591DF0	function	Car_TravelMatrix	car's 2D frame: velocity direction over 1 m/s, else heading	verified	formats.md (Traffic, Road entries)
-0x591FD0	function	Car_ToTravelFrame	position into the car's travel frame (x right, y ahead)	verified	formats.md (Traffic, Road entries)
+0x591FD0	function	Car_ToTravelFrame	position times the travel matrix's rows (transposed twice, then 0x441000): (r.x*u.y + r.y*u.x, r.y*u.y - r.x*u.x), right/ahead only for travel along y	verified	docs/notes/parity/racer-traffic-217.md (Street X: the contacts)
 0x4AF630	function	UI_CareerCrib_AskExplore	the garage's Return to Explore Mode: GenericDialog_SMALL 0x60B42AFB via 0x5587A0 with No focused (1), StartDim 0x96DDA9E6	verified	internal notes
 0x838568	global	g_MovieQueueMode	movie queue mode (1 event Accept 0x53D640, 4 after race 0x53D7B0); names at 0x8382A0 (4 x 0x40)	verified	internal notes
 0x56E6F0	function	DynoManager_Update	the dyno manager's frame (state +4: 1 shift up, 2 pull, 3 slow, 4 → 0x56E690(1) → 0)	verified	formats.md (Menus round 13)
@@ -3725,13 +3726,13 @@ CarDriver_t+0x1D9	struct-field	CarDriver_t.keep_path	0x420D40 keeps the path's f
 0x40AA20	function	AIWalk_DecayLaneZeroOffset	FuturePoint lane-0 offset decays to 0 by 0.04 m/m (0.2 in some modes) over a step	verified	world-systems-parity.md
 0x570A70	function	Mover_WorldNoticeTrue	mover slot +0x10 (TrafficMover, MeloMvr): returns 1, so 0x4022D0 puts an unloaded car on mode 4	verified	world-systems-parity.md
 0x40A620	function	AIWalk_TrimUnanchored	route manager pass start: drops the walk's trailing points with +0x58 ≠ 0 (8 m points, a turn's corner and target) and the turns (+0xD0) past the count	verified	world-systems-parity.md
-0x41EE20	function	AIWalk_AddTurn	a taken turn junction (bit 26): cuts the corner (drops points within it, one at corner + 3 m), moves the target on, registers the turn (+0xD0, at most 5)	verified	world-systems-parity.md
+0x41EE20	function	AIWalk_AddTurn	a taken turn junction (bit 26): edges of the last point and the target, inside side, s_t; list cut at total − 3 and filled every 3 m to total − 6; apex 3.54 m inside the edge at s_t + 3.54; target walked on to 3 m past the apex; turn registered (+0xD0 < 5)	verified	formats/ai.md (Corner apex)
 0x418AE0	function	AIWalk_FindIntersection	walk +0xC4 = the first walk point (from +0xAD) whose control point carries a usable intersection (0x5D8930); +0xCC the first with a junction of low nibble 9	verified	world-systems-parity.md
 0x413BB0	function	TrafficGoal_TakeBranch	traffic goal slot +0x28: high nibble 2 always, 4 with odds 1/2 (0 for a turn unless the target has the car's lane and it is the car record's highest), 5/7/10 never	verified	world-systems-parity.md
 0x4149E0	function	TrafficGoal_ProposeObey	"Obey traffic intersections" (type 0x11) at priority 600 while walk +0xC4 is set	verified	world-systems-parity.md
 0x41CE30	function	ObeyIntersections_Done	done when walk +0xC4 is -1; a new intersection restarts the action (+0x210, +0x214, +0x218)	verified	world-systems-parity.md
 0x5D8930	function	RoutePoint_HasIntersection	control point flags bits 19..24 an intersection index whose roads both carry record bit 6 (0x410BF0)	verified	world-systems-parity.md
-0x422780	function	AIWalk_TurnSpeedLimits	per registered turn (walk +0xD0): lane speed limits on the points around it (+0x40..+0x50)	inferred	world-systems-parity.md
+0x422780	function	AIWalk_TurnSpeedLimits	per registered turn (walk +0xD0): corner points (0x41F8E0), bend (0x419000), v_t from the circle K1–apex–K3, the points before / after held, traffic lanes 6 m/s ∓ 0.2/m, spread both ways	verified	formats/ai.md (Corner apex)
 0x419670	function	AIWalk_DropBehind	drops the walk points before the car's and takes their s off every point and off +0x354	verified	world-systems-parity.md
 0x783C7C	global	AIWalk_MinStep	3.0: 0x422220 passes over a new walk point less than this on from the last (outside drag races)	verified	world-systems-parity.md
 0x45DB40	label	SFXCTL_Tunnel_Fields	vtable 0x78A064 slot 6: f0..f3 = 0; inside a zone (+0x70) f3 = 1 and f1 (kind 6/7), f2 (kind 0x14) or f0 (else) by +0x78	verified	internal notes
@@ -3775,7 +3776,7 @@ CarDriver_t+0x1D9	struct-field	CarDriver_t.keep_path	0x420D40 keeps the path's f
 0x4043F0	function	AI_AxisInterval	time interval a projection p+v·t lies within ±r	verified	formats.md:Racer actions
 0x404240	function	AI_IntervalOverlap	overlap of two time intervals	verified	formats.md:Racer actions
 0x4040A0	function	AI_PathBoxes	oriented box per path point (half extents × scale)	verified	formats.md:Racer actions
-0x404EF0	function	AI_PathFirstAhead	first path point ahead of the car along its velocity	verified	formats.md:Racer actions
+0x404EF0	function	AI_PathFirstAhead	first path point ahead of the car along its velocity; the answer kept per world tick (path +0x1B4 index, +0x1B8 tick 0x865188), cleared by every path change	verified	formats.md:Racer actions
 0x420B80	function	AI_PredictPath	traffic path from velocity and acceleration, 0.1 s steps	verified	formats.md:Racer actions
 0x420A60	function	AI_LinePath	five points along the velocity or heading	verified	formats.md:Racer actions
 0x425A40	function	AI_PredictObjectPath	an object's predicted path for the sweep (0x420B80)	verified	formats.md:Racer actions
@@ -3878,7 +3879,7 @@ CarDriver_t+0x1D9	struct-field	CarDriver_t.keep_path	0x420D40 keeps the path's f
 0x4242D0	function	AIActionDriveTrafficLane_Update	Drive Traffic Lane (type 7) update: lane path and target speed	verified	original/coverage/traffic-ai.md (Controller)
 0x41CD10	function	AIActionTrafficAvoid_Done	Avoid Cars as a traffic car, slot +0x18: done once the tracked object is gone or pulls away	verified	original/coverage/traffic-ai.md (Avoidance)
 0x412170	function	Intersection_WaitLine	the line 12 m before the crossing road's edge less the car's place on the walk	verified	original/coverage/traffic-ai.md (Intersections)
-0x419000	function	AIWalk_BendTurnLanes	bends the walk points' lane offsets (+0x04) of one turn record (+0xD0, 0x80 bytes) on Hermite curves; from 0x422780	verified	original/coverage/racer-ai.md (Route)
+0x419000	function	AIWalk_BendTurnLanes	bends the walk points' racing line (+0x04) over a turn's four spans on Hermite curves through K0, K1, apex, K3, K4 (lanes 2–5 not bent); from 0x422780	verified	formats/ai.md (Corner apex)
 0x40D980	function	AICtl_HumanSpeedJitter	controller +0x790 = 1 + rand(0.2) − 0.1 every 1 s for a human-class car with car +0x9A8 set, else 1	verified	original/coverage/racer-ai.md (Controller)
 0x4259C0	function	AI_PredictOwnPath	the car's own predicted path (0x420B80) over max(125 m, reach × speed)	inferred	original/coverage/racer-ai.md (No earlier trace)
 0x5C9160	function	FF_PlaySpring	condition slot 0 GUID_Spring (offset, coefficient, saturation): upload when changed, start when not playing; nothing while the puddle damper plays or suspended	verified	formats/front-end.md (Force feedback)
@@ -3920,3 +3921,61 @@ CarDriver_t+0x1D9	struct-field	CarDriver_t.keep_path	0x420D40 keeps the path's f
 0x52EE50	function	Scroller_StepTo	a scroller's new selection: target -item place, ease mode 2 (from the current value and speed)	verified	formats/front-end.md (shop menu animations)
 0x4C0020	function	UI_PostRaceChain_Back	post-race chain Back: cursor +0x38 to the previous node (+0x4) and its package up (0x537990); nothing on the first node (+0x30); from the standings 0x4EA6CA, UI_Sponsorship_new 0x4C1457; the reward 0x4D7362 and UI_SponsorPopup 0x4C12F9 inline it	verified	formats/career-1.md (Post-race chain)
 0x836324	global	g_CribFromCareerStart	set by Career_Start opening UI_CareerCrib (0x495A5C), cleared on leaving it (0x4AF475, 0x4AF60F); the crib Back (0x4AF59F) asks quit-to-main (0xCB5E3178) when set, else Return to Explore Mode (0x60B42AFB)	verified	formats/saves-options.md (Save points)
+0x55F090	function	UI_ChooseRimBrand_Message	rim brand handler: Back plays FORWARD (+0x13C = 0x911AB364, 0x55F1D0), leaves (0x55BE00) on its 0xE1FDE1D1 (0x55F243); accept sets 0x839BBC and 0x55BD70 at the end	verified	notes/front-end/shop-animations.md
+0x5385D0	function	FEScroller_Clear	frees every item clone of a 0x5435E0 scroller (the parts column on leaving a category, 0x55EFEB)	verified	notes/front-end/shop-animations.md
+0x53B640	function	UI_ChoosePerformanceCategory_MaskInput	zeroes UI_ChoosePerformanceCategory's input mask (package +0x1C..+0x28); 0x53B670 **inferred** to set it back	verified	notes/front-end/shop-animations.md
+0x537C70	function	FEPackage_PlayScriptByHash	plays a script by name hash on a package object (FORWARD 0xDE6EFF34 from the shop handlers)	verified	notes/front-end/shop-animations.md
+0x537D50	function	FEPackage_IsScriptPlaying	whether a package object runs the named script now (the shop handlers' FORWARD guard)	verified	notes/front-end/shop-animations.md
+0x5671DA	label	UI_GenericParts_Browser_Back	0x5664A0's 0x911AB364 case: in a list 0x55EF90(1) (ASS); on the strip in a career shop the exit question with MENUFADEOUT; else FORWARD (0xE1FDE1D1 at 0 ms)	verified	notes/front-end/shop-animations.md
+0x79D7A4	const	str_ASS	"ASS": the parts browser's column fade-out script (fe_hash 0x9326) played by 0x55EF90(1)	verified	notes/front-end/shop-animations.md
+0x401D40	function	AIPath_Assign	copies a driver path (count, points, per-point arrays, the 0x404EF0 cache +0x1B4 / +0x1B8)	verified	formats/ai.md (Racer paths, 0x404EF0)
+0x403FC0	function	AIPath_Copy	copy-constructs a driver path (0x4275E0 copies both cars' paths), the 0x404EF0 cache included	verified	formats/ai.md (Racer paths, 0x404EF0)
+0x40F7A0	function	AIPath_DropFront	drops the path points before an index (0x420D40 after 0x404EF0); clears the 0x404EF0 cache	inferred	formats/ai.md (Racer paths, 0x404EF0)
+0x60BD00	function	RoadObject_SetPointers	a road-object node's +0x0C position, +0x10 velocity, +0x14 acceleration, +0x18 forward pointers (car +0x60 / +0x70 / +0x80 / +0x90 from 0x5FBA4E)	verified	formats/ai.md (Road entries)
+0x41C5E0	function	AIRacer_TargetSpeed	offline racer's speed request: route speed (0x411DD0) at the own road entry's +0x10 (with no entries 0x419BC0's) plus the jitter +0x704, times the row's +0x538; in Street X (0x401930) without the jitter, times the row's +0x540; times the catch-up +0x770	verified	docs/notes/parity/racer-traffic-217.md (The target speed)
+0x411DD0	function	AIWalk_SpeedAt	lane speed along the walk at a distance (lane 0 +0x40, lanes 2-5 +0x3C+4*lane), interpolated to the next control point	verified	docs/notes/parity/racer-traffic-217.md (What is open)
+0x437160	function	NIS_PickRaceStartScene	the race start scene pick (0x57FAB1, ECX 0x827E88): 0x436840 case 0/3 into +8 (the scene hash), +0xC / +0x14 / +0x18	verified	racer-traffic-217.md
+0x827E90	global	g_NISRaceSceneHash	g_NISManager +8: the picked race start scene's hash (BinHash("IntroNis<nn>")); read under Wine	verified	racer-traffic-217.md
+0x41F8E0	function	AIWalk_TurnCornerPoints	mode 1 (∓75): corner point at s_t ∓ 37.5 8 m to the outside (5 m inside the edge), plain lane-0 line at s_t ∓ 75, knot s and span indices; mode 2 (∓10) fills only a local array	verified	formats/ai.md (Corner apex)
+0x418A50	function	AIWalk_AppendPointOn	appends a FuturePoint on a given record / control point with s, +0x58 and adjusts (count < 40)	verified	formats/ai.md (Corner apex)
+0x40B0B0	function	FuturePoint_HighestLane	the highest lane 2–5 the point's record has (record +0x82 + vt+8(lane)), else −1	verified	formats/ai.md (Corner apex)
+0x40B2A0	function	FuturePoint_LeftRoom	forward vt+0x0C(lane): −half width +0x14 − (lane place + adjust)	verified	formats/ai.md (Corner apex)
+0x40B1F0	function	FuturePoint_RightRoom	forward vt+0x10(lane): half width +0x16 − (lane place + adjust)	verified	formats/ai.md (Corner apex)
+0x40B840	function	FuturePointB_LeftRoom	backward vt+0x0C(lane): −half width +0x16 − (mapped lane place + adjust)	verified	formats/ai.md (Corner apex)
+0x40B780	function	FuturePointB_RightRoom	backward vt+0x10(lane): the +0x14 half width less the mapped lane place + adjust	inferred	formats/ai.md (Corner apex)
+0x411B50	function	FuturePoint_New	allocates a FuturePoint, forward class 0x784A48 (arg 0) or backward 0x784AA0	verified	formats/ai.md (Corner apex)
+0x40D110	function	FuturePoint_SegmentLength	forward vt+0x40: the control point's length (+0x10)	verified	formats/ai.md (Corner apex)
+0x40D200	function	FuturePointB_SegmentLength	backward vt+0x40: the previous control point's length	verified	formats/ai.md (Corner apex)
+0x40D080	function	FuturePoint_Lane	forward vt+0x08: the lane as is	verified	formats/ai.md (Corner apex)
+0x40D3A0	function	FuturePointB_Lane	backward vt+0x08: lane 0 → 1, 2–5 → 6–9	verified	formats/ai.md (Corner apex)
+0x41A090	function	AIWalk_DebugPoints	diagnostic walk over the list (0x4122C0 position, 0x5D43D0 junctions per point), every result discarded; its only store is Perf_Class's lazy set-up; called by 0x41EE20 with five turns registered and by 0x41CFA0 on a full junction cache	verified	formats/ai.md (Corner apex)
+0x784A48	vtable	FuturePoint_vtable	forward FuturePoint class (0x411B50)	verified	formats/ai.md (Corner apex)
+0x784AA0	vtable	FuturePointB_vtable	backward FuturePoint class (0x411B50)	verified	formats/ai.md (Corner apex)
+0x5E2DB0	function	RoutePoint_LaneOffset	ECX = a control point, arg the lane (2–9): a float that 0x42C950 hands 0x5FBEE0 as the placed car's lateral offset (role inferred from that one caller)	inferred	formats/ai.md (Placement lane and the first think)
+0x7839B0	const	k_AILookTime	driver look-ahead seconds per mode 0–6: 0.55, 0.4, 0.35, 0.55, 0.9, 0.4, 0 (0x415F80; mode 3 the TrafficMover, 4 traffic on the MeloMvr)	verified	formats/ai.md (Look-ahead point)
+0x7839CC	const	k_AILookLeast	driver look-ahead least metres per mode 0–6: 15, 15, 15, 5, 9, 15, 0 (0x415F80)	verified	formats/ai.md (Look-ahead point)
+0x4054D0	function	AIDriver_AngleErrors	the steering's three errors: car heading +0x40C less the direction to the look-ahead point, that blended with the velocity's, atan2(cross-track, 5 m)	verified	formats/ai.md (The car's heading +0x40C)
+0x59FA20	function	Car_SlipAngle	0 while the forward speed car +0x42C < 1, else 0x591DA0 on car +0x40	verified	formats/ai.md (The car's heading +0x40C)
+0x401AA0	function	RouteCP_WayBack	a control point's direction reversed: the previous point's (0x5D8A00), its own for the record's first	verified	formats/ai.md (smoothing 0x41A180)
+0x5D8A00	function	RouteCP_Previous	the control point before this one in its record, null for the first	verified	formats/ai.md (smoothing 0x41A180)
+0x40D090	label	FuturePoint_WayBackFwd	forward point's vt+0x20 (0x784A48) and backward point's vt+0x1C (0x784AA0): 0x401AA0 of its control point	verified	formats/ai.md (smoothing 0x41A180)
+0x40D2C0	label	FuturePoint_OwnDirection	forward point's vt+0x1C and backward point's vt+0x20: the control point's own direction (+0x18 / +0x1A × scale)	verified	formats/ai.md (smoothing 0x41A180)
+0x403BA0	function	Car_PointAheadVelocity	point along the velocity (5 m at least); 0x415F80 without a path at forward speed ≥ 5	verified	formats/ai.md (Look-ahead point)
+0x425910	function	AI_OwnBackingLine	the sweeping car's path going backwards: 0x420A60 along its velocity, its reach long	verified	formats/ai.md (Racer actions)
+0x425980	function	AI_OtherBackingLine	the other car's path going backwards: 0x420A60 along its velocity, 0x60BF20 long	verified	formats/ai.md (Racer actions)
+0x6148B0	function	RoadNode_IsAIRacer	node's car controller kind is 2	verified	formats/ai.md (Racer actions)
+0x60BEF0	function	RoadNode_Controller	node's car controller (car +0x2C), null without a car	verified	formats/ai.md (Racer actions)
+0x40E6E0	function	AIPullOver_SideRoom	(planner, node point b): b +0x16 / 256 − the car's own road entry's +0x08 (planner +0x10 + 0x30·+0x308) − (P − b) × dir, P the car's +0x60, dir = (b +0x18, +0x1A) / 32767; only Pull over's ctor calls it	verified	formats/ai.md (Racer actions)
+0x423B60	function	AIActionPullOver_Ctor	"Pull over" (type 8, priority 600): +0x219 = 0x40E6E0 > 2; created only by 0x426230 for a requested type 8 or an unhandled one	verified	formats/ai.md (Racer actions)
+0x785754	vtable	vt_AIActionPullOver	Pull over action (type 8, name at 0x785778); never created in play	verified	formats/ai.md (Racer actions)
+0x426230	function	AIController_CreateAction	controller vt+0xAC: the action of a type (3, 6 JustDrive, 8 Pull over, 9 GetUnstuck, 13 AccidentRecovery, 16; 22 the goal's chooser +0x38; others Pull over)	verified	formats/ai.md (Racer actions)
+0x41A030	function	AIRoute_BendNear	0x419E10(lane, 0x4198C0(point, 0, lane, 0, 0), band); its only caller 0x41BF10 drops the result	verified	formats/ai.md (Racer actions)
+0x41BF10	function	AIController_Release	racer controller vt+0xB0: road entry calls 0x60C180 / 0x60C060, the dropped 0x41A030, the debug path markers (0x414BF0 / 0x414D20 / 0x40F150) for a car without a racer number, then clears the planner (+0x6E4 +0x04 = 0, +0x308 = 0xFF) and +0x774	inferred	formats/ai.md (Racer actions)
+0x4183F0	function	AIPid_TrackAndAdapt	tracker +0xA8 ← (a2 − a1, dt, no rate a5 ∈ {1,3}, no area a5 ∈ {2,3}), then 0x4182C0(+0x104 − a3, dt, a1)	verified	formats/ai.md (Helpers)
+0x4182C0	function	AIPid_Adapt	adaptive PID step: gain trunc(0x865188 / period × 0.00025) mod 3 stepped by 0x411390 when |term| ≥ its threshold; windows timed by f32(0x865188 × 0.00025)	verified	formats/ai.md (Helpers)
+0x411390	function	AIPid_GainStep	by mode +0x1C (jump table 0x411470); mode 0: −q·rate·x, q = 0x409EA0	verified	formats/ai.md (Helpers)
+0x409EA0	function	AIPid_Sensitivity	mean(dx/dt) / mean(gain steps) clamped ±1000, or the sign of mean(dx/dt) (0 under 0.001)	verified	formats/ai.md (Helpers)
+0x81E7FC	global	g_InvShortUnit	1 / 32767 (set by 0x77A620): i16 directions to unit	verified	formats/ai.md (Racer actions)
+0x4270E0	function	AIController_StreamAction	the controller's action through the field stream (0x578CF0 / 0x5716D0 / 0x571650, type +0x204); rebuilds an action of the stored type with null arguments	inferred	formats/ai.md (Racer actions)
+0x504FA0	function	FEPadState_Update	FE pad state: previous mask = current, current = poll; held bits count the ms (0 on the press)	verified	formats/front-end.md (Held directions repeat)
+0x504FF0	function	FEPadState_HeldMs	the smallest held-ms counter of the bits in a mask	verified	formats/front-end.md (Held directions repeat)

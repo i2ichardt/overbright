@@ -103,8 +103,8 @@ pub(crate) fn selftest_pause_options(game: &mut Game) -> Result<()> {
 /// SDATA/sdat.viv: the career scene's NIS line and the first seconds of
 /// EA Trax song 0 decode, and both chyron packages are there.
 pub(crate) fn selftest_streams(game: &mut Game) -> Result<()> {
-    use nfsu2::audio::{mixer, music, speech};
-    let viv = nfsu2::formats::viv::Viv::mount_game(&game.game_data.root).context("SDATA/sdat.viv")?;
+    use ob_audio::audio::{mixer, music, speech};
+    let viv = ob_formats::formats::viv::Viv::mount_game(&game.game_data.root).context("SDATA/sdat.viv")?;
     let bank = speech::Bank::load(&viv, "nisaudio").context("the NIS bank")?;
     let r = *bank.select(speech::nis::EVENT_END, &speech::nis::CAREER).first().context("CareerNis1's line")?;
     let pcm = bank.decode(&viv, 0x4024, r).context("decoding CareerNis1's line")?;
@@ -293,7 +293,7 @@ pub(crate) fn selftest_menus13(game: &mut Game) -> Result<()> {
 pub(crate) fn selftest_dialogs_loading(game: &mut Game) -> Result<()> {
     // 0x526C50: strlen × CONDUITMDITC_TT21I's line height.
     let font =
-        game.game_data.assets.fonts.get(&nfsu2::formats::hash::bin_hash("CONDUITMDITC_TT21I")).context("CONDUITMDITC_TT21I")?;
+        game.game_data.assets.fonts.get(&ob_formats::formats::hash::bin_hash("CONDUITMDITC_TT21I")).context("CONDUITMDITC_TT21I")?;
     let h = font.line_height;
     let small = (2561.0 / h).ceil() as usize - 1;
     let large = (5122.0 / h).ceil() as usize;
@@ -369,7 +369,7 @@ pub(crate) fn selftest_dialogs_loading(game: &mut Game) -> Result<()> {
             game.mode = game.icon_menu(MenuKind::Crib);
             game.menu_key(Key::Back)?;
             anyhow::ensure!(
-                game.scenes.shop.as_ref().is_none_or(|r| r.scene.kind != nfsu2::shop_scene::SceneKind::Career),
+                game.scenes.shop.as_ref().is_none_or(|r| r.scene.kind != ob_sim::shop_scene::SceneKind::Career),
                 "no career start scene out of the garage with a car"
             );
             game.career_world.career_scene_played = played;

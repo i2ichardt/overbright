@@ -99,6 +99,8 @@ pub enum Command {
     RemoveWall,
     SelectAllOfSolid,
     DropToGround,
+    /// Edit ▸ Revert look: the selected props' swapped textures and tint taken off.
+    RevertLook,
     Rotate90,
     FaceCamera,
     /// Edit ▸ Select street: the selected props' street, up to the junctions at both ends.
@@ -106,7 +108,10 @@ pub enum Command {
     ResetCamera,
     FrameSelection,
     NewRace,
+    /// Test race: the selected race is tested, and becomes the test target F5 repeats.
     TestRace,
+    /// F5: the test target again (what was last chosen to test: a race, a spot, with its car and clock).
+    TestAgain,
     DriveHere,
     /// Start the open test game's run over.
     RestartTest,
@@ -116,16 +121,21 @@ pub enum Command {
     TestWithout,
     /// Ask the open test game what it loaded (the opt-in probe).
     WhatLoaded,
+    /// The notice of a stopped test game: open the game's log file.
+    OpenGameLog,
+    /// The notice of a stopped test game: save a support file into the mod's `.editor` folder.
+    SaveSupportFile,
 }
 
 impl Command {
     /// Every command, for the test that each one has a taker.
-    pub const ALL: [Command; 17] = [
+    pub const ALL: [Command; 21] = [
         Command::Duplicate,
         Command::Delete,
         Command::RemoveWall,
         Command::SelectAllOfSolid,
         Command::DropToGround,
+        Command::RevertLook,
         Command::Rotate90,
         Command::FaceCamera,
         Command::SelectStreet,
@@ -133,11 +143,14 @@ impl Command {
         Command::FrameSelection,
         Command::NewRace,
         Command::TestRace,
+        Command::TestAgain,
         Command::DriveHere,
         Command::RestartTest,
         Command::RecordDrive,
         Command::TestWithout,
         Command::WhatLoaded,
+        Command::OpenGameLog,
+        Command::SaveSupportFile,
     ];
 
     /// What the menu item says when hovered (the test modes say who
@@ -158,6 +171,7 @@ impl Command {
             Command::Duplicate
                 | Command::SelectAllOfSolid
                 | Command::DropToGround
+                | Command::RevertLook
                 | Command::Rotate90
                 | Command::FaceCamera
                 | Command::SelectStreet
@@ -417,7 +431,7 @@ pub const KEYS: &[Binding] = &[
     b("File", "Ctrl+S", words::SAVE, &[Key::S]),
     b("File", "Ctrl+Q", words::QUIT, &[Key::Q]),
     b("File", "Enter", "Confirm a dialog", &[Key::Enter]),
-    b("Run", "F5 / Shift+F5", "Test race / Drive here", &[Key::F5]),
+    b("Run", "F5 / Shift+F5", "Test again (the last test target) / Drive here", &[Key::F5]),
     b("Run", "Ctrl+F5", "Restart race (the open test game)", &[Key::F5]),
     b("Run", "Space", "Play / pause the simulation (its timeline under the view)", &[Key::Space]),
     b(
@@ -533,7 +547,7 @@ pub fn shortcuts(app: &App, ctx: &egui::Context, out: &mut Vec<Action>) {
             post(ctx, Command::RestartTest);
         }
         if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::F5)) {
-            post(ctx, Command::TestRace);
+            post(ctx, Command::TestAgain);
         }
     }
 }
@@ -598,7 +612,7 @@ pub fn bar(app: &App, ui: &mut egui::Ui, out: &mut Vec<Action>) {
             ui.separator();
             mod_file_items(app, ui, out);
             ui.separator();
-            if item(ui, words::QUIT, Some(&QUIT), true) {
+            if item(ui, words::t(words::QUIT), Some(&QUIT), true) {
                 out.push(Action::Quit);
             }
         });
@@ -628,7 +642,7 @@ pub fn bar(app: &App, ui: &mut egui::Ui, out: &mut Vec<Action>) {
 /// File menu has them too).
 pub fn mod_file_items(app: &App, ui: &mut egui::Ui, out: &mut Vec<Action>) {
     let open = app.state.is_some();
-    if item(ui, words::SAVE, Some(&SAVE), open) {
+    if item(ui, words::t(words::SAVE), Some(&SAVE), open) {
         out.push(Action::Save);
     }
     if item(ui, "Mod details…", None, open) {
@@ -651,21 +665,22 @@ pub fn edit_items(app: &App, ui: &mut egui::Ui, out: &mut Vec<Action>) {
     let (u, r) = app.state.as_ref().map_or((None, None), |s| {
         (s.session.undo_label().map(str::to_string), s.session.redo_label().map(str::to_string))
     });
-    let ut = u.as_ref().map_or(words::UNDO.to_string(), |l| format!("Undo: {l}"));
+    let ut = u.as_ref().map_or(words::t(words::UNDO).to_string(), |l| format!("Undo: {l}"));
     if item(ui, &ut, Some(&UNDO), u.is_some()) {
         out.push(Action::Undo);
     }
-    let rt = r.as_ref().map_or(words::REDO.to_string(), |l| format!("Redo: {l}"));
+    let rt = r.as_ref().map_or(words::t(words::REDO).to_string(), |l| format!("Redo: {l}"));
     if item(ui, &rt, Some(&REDO), r.is_some()) {
         out.push(Action::Redo);
     }
     ui.separator();
     let s = app.state.as_ref();
     let dup = duplicate_key(ui.ctx());
-    command(ui, s, words::DUPLICATE, dup, Command::Duplicate);
-    command(ui, s, words::DELETE, "Del", Command::Delete);
+    command(ui, s, words::t(words::DUPLICATE), dup, Command::Duplicate);
+    command(ui, s, words::t(words::DELETE), "Del", Command::Delete);
     command(ui, s, "Select all of this solid", "", Command::SelectAllOfSolid);
     command(ui, s, "Drop to ground", "End", Command::DropToGround);
+    command(ui, s, "Revert look", "", Command::RevertLook);
     command(ui, s, "Rotate 90°", "", Command::Rotate90);
     command(ui, s, "Face camera", "", Command::FaceCamera);
     command(ui, s, "Select street", "", Command::SelectStreet);
@@ -836,12 +851,15 @@ pub fn view_items(app: &App, ui: &mut egui::Ui, out: &mut Vec<Action>) {
 pub fn race_items(app: &App, ui: &mut egui::Ui, out: &mut Vec<Action>) {
     let s = app.state.as_ref();
     command(ui, s, "New race", "", Command::NewRace);
-    command(ui, s, "Test race", "F5", Command::TestRace);
+    command(ui, s, "Test race", "", Command::TestRace);
+    command(ui, s, "Test again", "F5", Command::TestAgain);
     command(ui, s, "Drive here", "Shift+F5", Command::DriveHere);
     command(ui, s, "Restart race", "Ctrl+F5", Command::RestartTest);
     command(ui, s, "Drive to record", "", Command::RecordDrive);
     command(ui, s, "Test without selected props", "", Command::TestWithout);
     command(ui, s, "What the game loaded", "", Command::WhatLoaded);
+    command(ui, s, "Open game log", "", Command::OpenGameLog);
+    command(ui, s, "Save game support file", "", Command::SaveSupportFile);
     ui.separator();
     let why = s.is_none().then_some("Open a map mod first");
     if item_why(ui, "Test car and clock…", "", why) {
@@ -986,11 +1004,11 @@ const LEFT: [Part; 15] = [
 /// The snap button's words: the mode in force, and the steps (props) or the road (race tools) it snaps to.
 fn snap_job(p: &Props, mode: super::state::SnapMode, tool: Tool, tier: usize) -> egui::text::LayoutJob {
     let steps = if tool.armed() {
-        crate::studio::words::SNAP_HINT_ROAD.to_string()
+        crate::studio::words::t(crate::studio::words::SNAP_HINT_ROAD).to_string()
     } else {
         format!("{} m · {}°", trim_num(p.snap_metres), trim_num(p.snap_degrees))
     };
-    let text = format!("{}: {}", crate::studio::words::SNAP, mode.label());
+    let text = format!("{}: {}", crate::studio::words::t(crate::studio::words::SNAP), mode.label());
     label_job(&text, (tier == 0 && mode.snaps()).then_some(steps.as_str()), mode.snaps(), true)
 }
 
@@ -1020,9 +1038,9 @@ fn part_job(
     Some(match part {
         Part::Tool(t) => label_job(t.name(), key(t), tool == t, t.unavailable(s).is_none()),
         Part::Snap => snap_job(p, s.snap_mode, tool, tier),
-        Part::Undo => label_job(words::UNDO, None, false, true),
-        Part::Redo => label_job(words::REDO, None, false, true),
-        Part::Save => label_job(words::SAVE, None, false, true),
+        Part::Undo => label_job(words::t(words::UNDO), None, false, true),
+        Part::Redo => label_job(words::t(words::REDO), None, false, true),
+        Part::Save => label_job(words::t(words::SAVE), None, false, true),
         Part::SlotStart if tier < 2 => {
             let mut j = egui::text::LayoutJob::default();
             j.append("Race", 0.0, egui::TextFormat::simple(egui::FontId::proportional(12.0), theme::dim()));
@@ -1040,7 +1058,7 @@ fn spacing(tier: usize) -> (f32, f32) {
 /// The right group's words: Drive here, Test race.
 fn right_words(tier: usize) -> (&'static str, &'static str) {
     match tier {
-        0 => ("Drive here", "Test race  F5"),
+        0 => ("Drive here", "Test race"),
         1 => ("Drive here", "Test race"),
         _ => ("Drive", "Test race"),
     }
@@ -1165,9 +1183,9 @@ pub fn toolbar(app: &mut App, ui: &mut egui::Ui, out: &mut Vec<Action>) {
                 }
                 Part::Undo | Part::Redo | Part::Save => {
                     let (on, tip, a, name) = match part {
-                        Part::Undo => (s.session.undo_label().is_some(), "Ctrl+Z", Action::Undo, words::UNDO),
-                        Part::Redo => (s.session.redo_label().is_some(), "Ctrl+Y", Action::Redo, words::REDO),
-                        _ => (s.session.dirty, "Ctrl+S", Action::Save, words::SAVE),
+                        Part::Undo => (s.session.undo_label().is_some(), "Ctrl+Z", Action::Undo, words::t(words::UNDO)),
+                        Part::Redo => (s.session.redo_label().is_some(), "Ctrl+Y", Action::Redo, words::t(words::REDO)),
+                        _ => (s.session.dirty, "Ctrl+S", Action::Save, words::t(words::SAVE)),
                     };
                     let Some(j) = r else { continue };
                     let resp = ui.add_enabled(on, egui::Button::new(j)).on_hover_text(tip);
@@ -1453,11 +1471,11 @@ mod tests {
     }
 
     /// A world with one cone to select.
-    fn world() -> crate::world::World {
-        let mut w = crate::world::World::flat(500.0);
-        w.solids = vec![crate::formats::solid::Solid {
+    fn world() -> ob_assets::world::World {
+        let mut w = ob_assets::world::World::flat(500.0);
+        w.solids = vec![ob_formats::formats::solid::Solid {
             name: "XC_CONE_01".into(),
-            hash: crate::formats::hash::bin_hash("XC_CONE_01"),
+            hash: ob_formats::formats::hash::bin_hash("XC_CONE_01"),
             bbox_min: [-0.5, -0.5, 0.0],
             bbox_max: [0.5, 0.5, 1.0],
             textures: Vec::new(),
@@ -1470,7 +1488,7 @@ mod tests {
             markers: Vec::new(),
             light_markers: Vec::new(),
         }];
-        w.placements = vec![crate::world::Placement {
+        w.placements = vec![ob_assets::world::Placement {
             solid: 0,
             low_solid: None,
             mid_solid: None,
@@ -1487,9 +1505,9 @@ mod tests {
     /// every command is offered somewhere.
     #[test]
     fn every_command_offered_is_taken() {
-        use crate::editor::state::RacePoint;
-        use crate::tools::map::Spot;
-        use crate::tools::map::edit::RacePart;
+        use ob_map::tools::map::ops::RacePoint;
+        use ob_map::tools::map::format::Spot;
+        use ob_assets::tools::map::edit::RacePart;
 
         let dir = crate::testkit::Scratch::new("editor-commands");
         // Test race and Drive here save the mod first: a maps "folder" that
@@ -1518,7 +1536,7 @@ mod tests {
                     (s.mode, s.race) = (mode, Some(0));
                     let _ = view;
                     s.selection = vec![0];
-                    use crate::tools::map::ops::CollisionKey as Target;
+                    use ob_map::tools::map::ops::CollisionKey as Target;
                     s.wall = (c == Command::RemoveWall).then(|| crate::editor::collision::Picked {
                         key: Target::Drawn("wall-1".into()),
                         what: "Drawn wall wall-1".into(),
@@ -1529,7 +1547,7 @@ mod tests {
                     });
                     s.point = Some(RacePoint { part: RacePart::Checkpoint, index: 0 });
                     s.maps = match c {
-                        Command::TestRace | Command::DriveHere | Command::RecordDrive | Command::TestWithout => not_a_folder.clone(),
+                        Command::TestRace | Command::TestAgain | Command::DriveHere | Command::RecordDrive | Command::TestWithout => not_a_folder.clone(),
                         _ => dir.path().join("maps"),
                     };
                     if c.unavailable(s).is_some() {
@@ -1540,7 +1558,7 @@ mod tests {
                     let _ = app.frame(raw());
                     assert!(app.untaken.is_empty(), "{c:?} not taken in {mode:?} / {view:?}");
                     let s = app.state.as_ref().unwrap();
-                    if matches!(c, Command::TestRace | Command::DriveHere | Command::RecordDrive | Command::TestWithout) {
+                    if matches!(c, Command::TestRace | Command::TestAgain | Command::DriveHere | Command::RecordDrive | Command::TestWithout) {
                         assert!(
                             s.status.starts_with("The run copy was not written")
                                 || s.status.starts_with("Cannot test")

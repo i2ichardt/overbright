@@ -1,4 +1,4 @@
-use crate::formats::hash::bin_hash;
+use ob_formats::formats::hash::bin_hash;
 
 use super::*;
 

@@ -72,16 +72,18 @@ pub(crate) struct RenderState {
     /// `Drive.car_renderer`), the rivals', traffic's, encounter racers' and
     /// the shop scene's companion's (were their `renderer` fields).
     pub(crate) cars: Keyed<CarRenderer>,
+    /// The ghost's car renderer (`enh::ghost`; built on its first frame).
+    pub(crate) ghost: Option<CarRenderer>,
     /// The race start scene's characters' renderer (was
     /// `SceneCrowd.renderer`), by the crowd's id.
-    pub(crate) crowds: Keyed<nfsu2::render::characters::CharacterRenderer>,
+    pub(crate) crowds: Keyed<ob_render::render::characters::CharacterRenderer>,
     /// The kept region's renderer with the device it is on (was the third
     /// of `Loads.resident`); there only while `loads.resident` is.
     pub(crate) resident: Option<(wgpu::Device, WorldRenderer)>,
     /// The kept region's Animated Water (`Water::for_new_drive`), on the
     /// device of `resident`'s renderer: the next drive on that world takes
     /// it instead of building it again.
-    pub(crate) resident_water: Option<nfsu2::render::water::Water>,
+    pub(crate) resident_water: Option<ob_render::render::water::Water>,
     /// What a kept world made ready ahead leaves for its load besides the
     /// world and its renderer (`loads::kept::KeptExtras`), between taking
     /// the world and building the drive.
@@ -90,7 +92,7 @@ pub(crate) struct RenderState {
     /// its platform renderer and cars with the scene they are drawn in.
     pub(crate) garage: Option<GarageScene>,
     /// Photo mode's grade (was `Photo.grade`), by the photo's id.
-    pub(crate) photo_grades: Keyed<nfsu2::render::photo_grade::PhotoGrade>,
+    pub(crate) photo_grades: Keyed<ob_render::render::photo_grade::PhotoGrade>,
     /// Car renderers built ahead of the frame their car first shows in
     /// (`render::cars_ahead`).
     pub(crate) cars_ahead: super::cars_ahead::CarsAhead,

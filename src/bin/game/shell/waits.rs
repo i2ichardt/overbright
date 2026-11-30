@@ -1,12 +1,12 @@
 //! The game's waits and the drives' frame times in its own log
 //! (docs/developing/waits-log.md; the lines and their logic are
-//! `nfsu2::qol::waits`'s). The frame loop hands each window frame here
+//! `ob_settings::qol::waits`'s). The frame loop hands each window frame here
 //! (`redraw`); a key, a click or a controller's button is noted as it
 //! comes; `drive_in` notes its load's parts. Nothing here changes what is
 //! drawn, heard or simulated: it reads clocks, counters and the mode, and
 //! with the log off (`waits::enabled`) it does nothing but note keys.
 use crate::*;
-use nfsu2::qol::waits;
+use ob_settings::qol::waits;
 
 /// The screen a frame showed, for the log: the mode, the menu, its kind,
 /// a boot movie's step and whether a race is a replay (compared once a
@@ -68,7 +68,7 @@ impl Waits {
 
     /// A drive's load begins (`drive_in`).
     pub(crate) fn load_begin(&mut self, what: &str) {
-        nfsu2::diag::events::record(nfsu2::diag::events::Kind::Load, format!("{what}: loading"));
+        ob_core::diag::events::record(ob_core::diag::events::Kind::Load, format!("{what}: loading"));
         if self.on() {
             self.tracker.load = Some(waits::Load::begin(what.to_string(), Instant::now(), counters()));
         }
@@ -84,8 +84,8 @@ impl Waits {
     /// The load ended; a failed one is no wait of its own (its error is
     /// logged where it is handled).
     pub(crate) fn load_end(&mut self, ok: bool) {
-        nfsu2::diag::events::record(
-            nfsu2::diag::events::Kind::Load,
+        ob_core::diag::events::record(
+            ob_core::diag::events::Kind::Load,
             if ok { "load done" } else { "load FAILED" },
         );
         self.load_part("the rest");
@@ -101,8 +101,8 @@ impl Waits {
 
 /// What the process has done, for a load's line.
 fn counters() -> waits::Counters {
-    let (cache_hits, cache_misses) = nfsu2::cache::open_counts();
-    waits::Counters { pipelines: nfsu2::render::pipelines_built(), cache_hits, cache_misses }
+    let (cache_hits, cache_misses) = ob_core::cache::open_counts();
+    waits::Counters { pipelines: ob_render::render::pipelines_built(), cache_hits, cache_misses }
 }
 
 /// The screen's name in the log: the mode, a menu's kind, a boot
@@ -128,6 +128,19 @@ fn screen_name(game: &Game) -> String {
     }
 }
 
+/// A drive's line with the process's memory after it ("; memory resident
+/// 1200 MB (peak 1350 MB), private 1100 MB"): a long session's log shows
+/// how the memory went, drive by drive. Other lines as they are.
+fn with_memory(line: String) -> String {
+    #[cfg(feature = "mimalloc")]
+    if line.starts_with("drive: ")
+        && let Some(m) = nfsu2::allocator::process_memory()
+    {
+        return format!("{line}; memory {}", m.describe());
+    }
+    line
+}
+
 impl Game {
     fn wait_screen(&self) -> Screen {
         let (menu, kind, boot) = match &self.mode {
@@ -149,7 +162,7 @@ impl Game {
         let screen = self.wait_screen();
         if self.loads.waits.event_screen != Some(screen) {
             self.loads.waits.event_screen = Some(screen);
-            nfsu2::diag::events::record(nfsu2::diag::events::Kind::Screen, screen_name(self));
+            ob_core::diag::events::record(ob_core::diag::events::Kind::Screen, screen_name(self));
         }
         if !self.loads.waits.on() {
             return;
@@ -174,7 +187,7 @@ impl Game {
         tracker.frame(&f, || screen_name(self), counters, &mut |l| lines.push(l));
         self.loads.waits.tracker = tracker;
         for l in lines {
-            self.loads.waits.emit(l);
+            self.loads.waits.emit(with_memory(l));
         }
         if !self.loads.waits.started_logged {
             self.loads.waits.started_logged = true;
@@ -183,7 +196,7 @@ impl Game {
             let line = waits::start_line(waits::since_start_ms(), &first, &start, waits::age_at_main_ms());
             // The cache folder's state read on a thread of its own: its
             // files' sizes may be cold on disk after a reboot.
-            let dir = nfsu2::cache::dir();
+            let dir = ob_core::cache::dir();
             #[cfg(test)]
             if self.loads.waits.captured.is_some() {
                 self.loads.waits.emit(format!("{line}; {}", waits::cache_state(dir.as_deref())));
@@ -207,11 +220,11 @@ impl Game {
             return;
         }
         let mut lines = Vec::new();
-        self.loads.waits.tracker.end(&mut |l| lines.push(l));
+        self.loads.waits.tracker.end(&mut |l| lines.push(with_memory(l)));
         lines.push(format!("wait: the game ran {:.0} s", waits::since_start_ms() / 1000.0));
         for l in lines {
             self.loads.waits.emit(l);
         }
-        nfsu2::qol::log_file::flush(std::time::Duration::from_millis(200));
+        ob_core::log_file::flush(std::time::Duration::from_millis(200));
     }
 }

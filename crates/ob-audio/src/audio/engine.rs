@@ -11,8 +11,9 @@ pub use super::car::tables::{GINS, LEVELS};
 /// The car type's sound index (0x459240's switch; 28 and unknown types
 /// take the default).
 pub fn sound_index(car_type: usize) -> usize {
-    static MAP: crate::exe_tables::Table<[u8; 31]> = crate::exe_tables::Table::new(|t| &t.sound_index);
-    MAP.get(car_type).copied().unwrap_or(0x12) as usize
+    static MAP: ob_formats::exe_tables::Table<[u8; 31]> = ob_formats::exe_tables::Table::new(|t| &t.sound_index);
+    let builtin = MAP.get(car_type).copied().unwrap_or(0x12) as usize;
+    super::car::tuner::sound_index(car_type, builtin)
 }
 
 /// The engine level: 3 with part 0x18 fitted, 2 with 0x13, 1 with 0x0F,
@@ -23,18 +24,25 @@ pub fn level(perf: &BTreeSet<u8>) -> usize {
 
 /// The engine entry a car type plays at its fitted parts.
 pub fn entry(car_type: usize, perf: &BTreeSet<u8>) -> usize {
-    LEVELS.get(sound_index(car_type)).map_or(0, |l| l[level(perf)] as usize)
+    let row = sound_index(car_type);
+    if let Some(m) = super::car::tuner::mapping(row, level(perf)) {
+        return m[0];
+    }
+    LEVELS.get(row).map_or(0, |l| l[level(perf)] as usize)
 }
 
 /// The GIN file for an engine entry (names match the files ignoring
 /// case, as on Windows: "Eclipse_5zigen" is GIN_Eclipse_5Zigen.gin).
 pub fn gin_path(root: &Path, entry: usize) -> Option<PathBuf> {
+    if super::car::tuner::active().is_some() {
+        return gin_file(root, super::car::tuner::engine(entry).rec.gin);
+    }
     gin_file(root, &format!("GIN_{}.gin", GINS.get(entry)?))
 }
 
 /// A GIN file of SOUND/ENGINE by name, ignoring case.
 pub fn gin_file(root: &Path, file: &str) -> Option<PathBuf> {
-    crate::game_fs::find_in(root, "SOUND/ENGINE", file)
+    ob_core::game_fs::find_in(root, "SOUND/ENGINE", file)
 }
 
 #[cfg(test)]

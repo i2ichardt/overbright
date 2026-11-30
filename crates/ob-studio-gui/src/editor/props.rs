@@ -13,11 +13,12 @@ use glam::{Mat3, Mat4, Vec3, Vec4};
 
 use super::state::{EditorState, Panel, SnapMode, project};
 use super::undo::run;
-use crate::draw::camera::Camera;
-use crate::launch::theme::{Rgb, THEME_A};
-use crate::tools::map::edit::{self, PropState, Refused};
-use crate::tools::map::ops::{Change, Op, PropKey};
-use crate::world::World;
+use ob_core::draw::camera::Camera;
+use ob_look::theme::{Rgb, THEME_A};
+use ob_assets::tools::map::edit;
+use ob_assets::tools::map::edit::{PropState, Refused};
+use ob_map::tools::map::ops::{Change, Op, PropKey};
+use ob_assets::world::World;
 
 /// Default snap steps.
 pub const SNAP_METRES: f32 = 0.25;
@@ -156,6 +157,10 @@ pub struct Props {
     /// Where the right button went down over the viewport and the camera
     /// then: a click (no move, no flight) opens the prop menu.
     rmb_from: Option<(Pos2, Vec3)>,
+    /// The tint being typed in the Look section (nothing of it is in the mod until the field is left).
+    tint_shown: Option<[f32; 3]>,
+    /// What the texture lists are narrowed to.
+    texture_filter: String,
 }
 
 impl Default for Props {
@@ -173,6 +178,8 @@ impl Default for Props {
             menu_at: None,
             turn_by: 45.0,
             rmb_from: None,
+            tint_shown: None,
+            texture_filter: String::new(),
         }
     }
 }
@@ -385,6 +392,59 @@ pub fn reset_selection(s: &mut EditorState) {
     run_on(s, "Reset", &of, ops);
 }
 
+/// Put the region's texture `to` where the selection's models have `from` (the props whose model has no `from` are
+/// left out; with none that can, the reason is in the status bar). One undo step.
+pub fn swap_selection(s: &mut EditorState, from: &str, to: &str) {
+    let mut why = None;
+    let (of, ops): (Vec<usize>, Vec<Op>) = editable(s)
+        .into_iter()
+        .filter(|(i, _)| match s.session.world.check_swap(*i, from, to) {
+            Ok(()) => true,
+            Err(e) => {
+                why = Some(e);
+                false
+            }
+        })
+        .map(|(i, key)| (i, Op::SwapTexture { key, from: from.into(), to: to.into() }))
+        .unzip();
+    match (ops.is_empty(), why) {
+        (true, Some(e)) => s.status = e,
+        _ => {
+            run_on(s, "Swap texture", &of, ops);
+        }
+    }
+}
+
+/// Multiply the selection's colours by `tint` (None: take the tint back). One undo step.
+pub fn tint_selection(s: &mut EditorState, tint: Option<[f32; 3]>) {
+    let (of, ops): (Vec<usize>, Vec<Op>) =
+        editable(s).into_iter().map(|(i, key)| (i, Op::TintProp { key, tint })).unzip();
+    run_on(s, "Tint", &of, ops);
+}
+
+/// Take the swapped textures and the tint off the selection (Edit ▸ Revert look); the props with no look have
+/// nothing to go back to.
+pub fn revert_look_selection(s: &mut EditorState) {
+    let (of, ops): (Vec<usize>, Vec<Op>) = editable(s)
+        .into_iter()
+        .filter(|(_, key)| s.session.map.looks.iter().any(|l| l.key == *key))
+        .map(|(i, key)| (i, Op::RevertLook { key }))
+        .unzip();
+    if ops.is_empty() {
+        if !s.selection.is_empty() {
+            s.status = crate::studio::words::t(crate::studio::words::NOTHING_TO_REVERT).into();
+        }
+        return;
+    }
+    run_on(s, "Revert look", &of, ops);
+}
+
+/// The look the mod gives placement `i`.
+fn look_of(s: &EditorState, i: usize) -> Option<&ob_map::tools::map::format::PropLook> {
+    let key = s.session.key_of(i)?;
+    s.session.map.looks.iter().find(|l| l.key == key && l.region.eq_ignore_ascii_case(&s.session.region))
+}
+
 /// Stand the selection upright (heading kept).
 pub fn upright_selection(s: &mut EditorState) {
     let (of, ops): (Vec<usize>, Vec<Op>) = editable(s)
@@ -454,9 +514,9 @@ impl Live {
     /// Each placement to `f(position, rotation)` of its start.
     fn set(&self, s: &mut EditorState, f: impl Fn(Vec3, Mat3) -> (Vec3, Mat3)) {
         for (i, _, t) in &self.starts {
-            let (p, r) = crate::world::parts_of(*t);
+            let (p, r) = ob_assets::world::parts_of(*t);
             let (p, r) = f(p, r);
-            s.session.world.set_placement_transform(*i, crate::world::transform_of(p, r));
+            s.session.world.set_placement_transform(*i, ob_assets::world::transform_of(p, r));
         }
         s.session.world_changed = true;
     }
@@ -466,13 +526,13 @@ impl Live {
         let zs: Vec<f32> = self
             .starts
             .iter()
-            .map(|(_, _, t)| super::validate::ground(s, (crate::world::parts_of(*t).0 + delta).truncate()))
+            .map(|(_, _, t)| super::validate::ground(s, (ob_assets::world::parts_of(*t).0 + delta).truncate()))
             .collect();
         for ((i, _, t), z) in self.starts.iter().zip(zs) {
-            let (p, r) = crate::world::parts_of(*t);
+            let (p, r) = ob_assets::world::parts_of(*t);
             let mut at = p + delta;
             at.z = z;
-            s.session.world.set_placement_transform(*i, crate::world::transform_of(at, r));
+            s.session.world.set_placement_transform(*i, ob_assets::world::transform_of(at, r));
         }
         s.session.world_changed = true;
     }
@@ -482,7 +542,7 @@ impl Live {
         for (i, ..) in &self.starts {
             let Some((p, r)) = edit::placement_parts(&s.session.world, *i) else { continue };
             let (p, r) = f(p, r);
-            s.session.world.set_placement_transform(*i, crate::world::transform_of(p, r));
+            s.session.world.set_placement_transform(*i, ob_assets::world::transform_of(p, r));
         }
         s.session.world_changed = true;
     }
@@ -494,7 +554,7 @@ impl Live {
         for (i, key, t) in self.starts {
             let Some(now) = s.session.world.placements.get(i).map(|p| p.transform) else { continue };
             if now != t {
-                let (p, r) = crate::world::parts_of(now);
+                let (p, r) = ob_assets::world::parts_of(now);
                 out.push((i, key, p, r));
                 s.session.world.set_placement_transform(i, t);
                 s.session.world_changed = true;
@@ -878,7 +938,7 @@ impl Props {
         } else if esc && let Some(live) = self.live.take() {
             live.take_back(s);
             self.voided = true;
-            s.status = crate::studio::words::DRAG_CANCELLED.into();
+            s.status = crate::studio::words::t(crate::studio::words::DRAG_CANCELLED).into();
         } else if esc {
             if s.draw.is_some() {
                 super::collision::step_back(s);
@@ -900,7 +960,7 @@ impl Props {
             s.session.undo();
             s.selection = originals.iter().filter_map(|k| s.session.placement_of(k)).collect();
         }
-        s.status = crate::studio::words::DRAG_CANCELLED.into();
+        s.status = crate::studio::words::t(crate::studio::words::DRAG_CANCELLED).into();
     }
 }
 
@@ -958,6 +1018,24 @@ fn heading(ui: &mut Ui, text: &str) {
     ui.label(RichText::new(text).strong().italics().color(colour(THEME_A.lime)));
 }
 
+/// A section heading with the Stack chip beside it when several enabled mods change the value (`stack`: this
+/// placement's key and the published stack): a click shows the value's rows on Studio's Changes page.
+fn heading_stacked(ui: &mut Ui, text: &str, stack: Option<(&crate::studio::stack::Index, &str, &str)>) {
+    let n = stack.and_then(|(i, key, field)| i.count(ob_studio::changes::map::PLACEMENT, key, field).map(|n| (n, key, field)));
+    match n {
+        None => heading(ui, text),
+        Some((n, key, field)) => {
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(text).strong().italics().color(colour(THEME_A.lime)));
+                if crate::studio::stack::chip(ui, n).clicked() {
+                    crate::studio::stack::open(ui.ctx(), ob_studio::changes::map::PLACEMENT, key, field);
+                }
+            });
+        }
+    }
+}
+
 /// A small outlined tag.
 pub fn tag(ui: &mut Ui, text: &str, col: Color32) {
     egui::Frame::new()
@@ -971,6 +1049,85 @@ pub fn tag(ui: &mut Ui, text: &str, col: Color32) {
 /// focus lost, or a single click step)?
 fn finished(r: &egui::Response) -> bool {
     r.drag_stopped() || r.lost_focus() || (r.changed() && !r.dragged() && !r.has_focus())
+}
+
+impl Props {
+    /// The Look section: a texture list for each surface of the model, the tint and Revert look. The first selected
+    /// prop is shown; a change goes to every selected prop this mod can edit.
+    fn look_section(&mut self, s: &mut EditorState, ui: &mut Ui, first: usize, editable: bool) {
+        use crate::studio::words;
+        heading(ui, words::t(words::LOOK));
+        let surfaces = s.session.world.look_surfaces(first);
+        let look = look_of(s, first).cloned();
+        let mut swap: Option<(String, String)> = None;
+        if surfaces.is_empty() {
+            ui.label(RichText::new(words::t(words::NO_SWAPPABLE)).small().color(colour(THEME_A.dim)));
+        }
+        ui.add_enabled_ui(editable, |ui| {
+            for from in &surfaces {
+                let now = look.as_ref().and_then(|l| l.swaps.iter().find(|w| w.from == *from)).map(|w| w.to.clone());
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(from).small().color(colour(THEME_A.dim)));
+                    egui::ComboBox::from_id_salt(("look-texture", from))
+                        .width(170.0)
+                        .selected_text(now.clone().unwrap_or_else(|| words::t(words::TEXTURE_AS_GAME).to_string()))
+                        .show_ui(ui, |ui| {
+                            ui.add(egui::TextEdit::singleline(&mut self.texture_filter).hint_text(words::t(words::FIND_TEXTURE)));
+                            if ui.selectable_label(now.is_none(), words::t(words::TEXTURE_AS_GAME)).clicked() {
+                                swap = Some((from.clone(), from.clone()));
+                                ui.close();
+                            }
+                            let want = self.texture_filter.to_ascii_lowercase();
+                            let all = s.session.world.swap_choices(from);
+                            let mut shown = 0;
+                            for t in all.iter().filter(|t| want.is_empty() || t.to_ascii_lowercase().contains(&want)) {
+                                if shown == 80 {
+                                    ui.label(RichText::new(words::t(words::MORE_TEXTURES)).small().color(colour(THEME_A.dim)));
+                                    break;
+                                }
+                                shown += 1;
+                                if ui.selectable_label(now.as_deref() == Some(t.as_str()), t).clicked() {
+                                    swap = Some((from.clone(), t.clone()));
+                                    ui.close();
+                                }
+                            }
+                        });
+                });
+            }
+            // The tint: three numbers and the colour they make. Left or Enter in a field is one step.
+            let current = look.as_ref().and_then(|l| l.tint).unwrap_or([1.0; 3]);
+            let mut t = self.tint_shown.unwrap_or(current);
+            let mut done = false;
+            ui.horizontal(|ui| {
+                ui.label(words::t(words::TINT)).on_hover_text(words::t(words::TINT_HINT));
+                for (k, axis) in ["R", "G", "B"].into_iter().enumerate() {
+                    let r = ui.add(
+                        egui::DragValue::new(&mut t[k]).speed(0.01).range(0.0..=ob_map::tools::map::format::MAX_TINT).fixed_decimals(2).prefix(format!("{axis} ")),
+                    );
+                    done |= finished(&r);
+                }
+                let c = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+                let (rect, _) = ui.allocate_exact_size(egui::vec2(28.0, 16.0), egui::Sense::hover());
+                ui.painter().rect_filled(rect, 3.0, Color32::from_rgb(c(t[0]), c(t[1]), c(t[2])));
+                ui.painter().rect_stroke(rect, 3.0, Stroke::new(1.0, colour(THEME_A.dim)), egui::StrokeKind::Inside);
+            });
+            self.tint_shown = (t != current).then_some(t);
+            if done && t != current {
+                self.tint_shown = None;
+                tint_selection(s, Some(t).filter(|t| *t != [1.0; 3]));
+            }
+        });
+        if let Some((from, to)) = swap {
+            self.texture_filter.clear();
+            swap_selection(s, &from, &to);
+        }
+        ui.horizontal(|ui| {
+            if ui.add_enabled(editable && look.is_some(), egui::Button::new(words::t(words::REVERT_LOOK))).clicked() {
+                revert_look_selection(s);
+            }
+        });
+        ui.label(RichText::new(words::t(words::LOOK_NOTE)).small().color(colour(THEME_A.dim)));
+    }
 }
 
 impl Panel for Props {
@@ -1011,7 +1168,19 @@ impl Panel for Props {
                     PropState::OtherMod => colour(THEME_A.warn),
                     _ => colour(THEME_A.lime),
                 };
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| tag(ui, state.name(), col));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    tag(ui, state.name(), col);
+                    // A hidden prop: the mods that hide it (the same value, "hidden").
+                    if state == PropState::Deleted
+                        && let Some(stack) = crate::studio::stack::published(ui.ctx())
+                        && let Some(r) = s.session.world.placement_ref(&s.session.region, first)
+                        && let key = ob_assets::mod_packs::placement_key(&r)
+                        && let Some(n) = stack.count(ob_studio::changes::map::PLACEMENT, &key, "disabled")
+                        && crate::studio::stack::chip(ui, n).clicked()
+                    {
+                        crate::studio::stack::open(ui.ctx(), ob_studio::changes::map::PLACEMENT, &key, "disabled");
+                    }
+                });
             }
         });
         let origin = match state {
@@ -1055,7 +1224,11 @@ impl Panel for Props {
             }
         };
 
-        heading(ui, "Position (m)");
+        // The Stack chips: this prop's values that other enabled mods change too (Studio publishes the stack).
+        let stack = crate::studio::stack::published(ui.ctx());
+        let pkey = s.session.world.placement_ref(&s.session.region, first).map(|r| ob_assets::mod_packs::placement_key(&r));
+        let stacked = |field| stack.as_deref().zip(pkey.as_deref()).map(|(i, k)| (i, k, field));
+        heading_stacked(ui, "Position (m)", stacked("position"));
         let pivot = pivot(s).unwrap_or_default();
         let shown = self.staged.as_ref().and_then(|st| st.position).unwrap_or(pivot);
         let mut p = shown;
@@ -1078,7 +1251,7 @@ impl Panel for Props {
             self.staged.get_or_insert(Staged { of: sel.clone(), position: None, heading: None }).position = Some(p);
         }
 
-        heading(ui, "Rotation");
+        heading_stacked(ui, "Rotation", stacked("heading"));
         let (_, rot) = edit::placement_parts(&s.session.world, first).unwrap_or((Vec3::ZERO, Mat3::IDENTITY));
         let h0 = edit::heading_of(rot);
         let h_shown = self.staged.as_ref().and_then(|st| st.heading).unwrap_or(h0);
@@ -1125,8 +1298,8 @@ impl Panel for Props {
         // Apply: shown while values wait.
         if let Some(st) = self.staged.as_ref() {
             let r = ui.horizontal(|ui| {
-                let b = ui.add(egui::Button::new(crate::studio::words::APPLY)).on_hover_text("Enter");
-                ui.label(RichText::new(crate::studio::words::TYPED_VALUE_WAITING).small().color(colour(THEME_A.dim)));
+                let b = ui.add(egui::Button::new(crate::studio::words::t(crate::studio::words::APPLY))).on_hover_text("Enter");
+                ui.label(RichText::new(crate::studio::words::t(crate::studio::words::TYPED_VALUE_WAITING)).small().color(colour(THEME_A.dim)));
                 b
             });
             self.apply_at = Some(r.inner.rect);
@@ -1157,6 +1330,8 @@ impl Panel for Props {
             }
         });
         ui.separator();
+        self.look_section(s, ui, first, editable);
+        ui.separator();
         heading(ui, "Collision");
         ui.label(RichText::new(if knock {
             "Knock-over props carry their own collision: it moves with the prop."
@@ -1179,16 +1354,16 @@ impl Panel for Props {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::draw::camera::Camera;
-    use crate::tools::map::{MapMod, PropEdit};
+    use ob_core::draw::camera::Camera;
+    use ob_map::tools::map::format::{MapMod, PropEdit};
 
     /// A flat floor at z = 0 with two cones standing on it and a barrier
     /// 2 m above it (the library's `tools::map::edit` tests use the same).
-    fn world() -> crate::world::World {
+    fn world() -> ob_assets::world::World {
         use glam::Mat4;
-        let solid = |name: &str| crate::formats::solid::Solid {
+        let solid = |name: &str| ob_formats::formats::solid::Solid {
             name: name.into(),
-            hash: crate::formats::hash::bin_hash(name),
+            hash: ob_formats::formats::hash::bin_hash(name),
             bbox_min: [-0.5, -0.5, 0.0],
             bbox_max: [0.5, 0.5, 1.0],
             textures: Vec::new(),
@@ -1201,9 +1376,9 @@ pub(crate) mod tests {
             markers: Vec::new(),
             light_markers: Vec::new(),
         };
-        let mut w = crate::world::World::flat(200.0);
+        let mut w = ob_assets::world::World::flat(200.0);
         w.solids = vec![solid("XC_CONE_01"), solid("XC_BARRIER_03")];
-        let place = |solid, at: Vec3| crate::world::Placement {
+        let place = |solid, at: Vec3| ob_assets::world::Placement {
             solid,
             low_solid: None,
             mid_solid: None,
@@ -1224,6 +1399,66 @@ pub(crate) mod tests {
         let world = world();
         let camera = Camera::looking_at(Vec3::new(0.0, -20.0, 10.0), Vec3::new(10.0, 0.0, 0.0));
         EditorState::new("root".into(), "L4RA", "maps".into(), "my-map", MapMod::default(), world, camera)
+    }
+
+    /// The Stack chip beside Position when 3 enabled mods change it, and a click on it asks Studio for that value.
+    #[test]
+    fn the_stack_chip_sits_beside_a_stacked_value_and_a_click_asks_for_it() {
+        use crate::studio::stack::{self, Index, Key, Open};
+        use ob_studio::changes::{Clash, From};
+        let mut s = state();
+        s.selection = vec![0];
+        let key = ob_assets::mod_packs::placement_key(&s.session.world.placement_ref("L4RA", 0).unwrap());
+        let v = |x: f64| Some(toml::Value::Float(x));
+        let clash = Clash {
+            kind: ob_studio::changes::map::PLACEMENT,
+            key: key.clone(),
+            field: "position".into(),
+            stack: vec![("".into(), v(0.0)), ("a".into(), v(1.0)), ("b".into(), v(2.0)), ("c".into(), v(3.0))],
+            winner: From::Other("c".into()),
+        };
+        let ctx = egui::Context::default();
+        let mut p = Props::default();
+        let texts = |out: &egui::FullOutput, w: &str| {
+            fn walk(s: &egui::Shape, w: &str, v: &mut Vec<egui::Pos2>) {
+                match s {
+                    egui::Shape::Text(t) if t.galley.text() == w => v.push(t.pos + t.galley.size() / 2.0),
+                    egui::Shape::Vec(l) => l.iter().for_each(|s| walk(s, w, v)),
+                    _ => {}
+                }
+            }
+            let mut v = vec![];
+            out.shapes.iter().for_each(|c| walk(&c.shape, w, &mut v));
+            v
+        };
+        let input = |events: Vec<egui::Event>| egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(320.0, 600.0))),
+            events,
+            ..Default::default()
+        };
+        let mut run = |p: &mut Props, s: &mut EditorState, events| {
+            crate::editor::run_headless(&ctx, input(events), |ui| p.ui(s, ui))
+        };
+        // No stack published (the editor's own window), or the value is not stacked: no chip.
+        let out = run(&mut p, &mut s, vec![]);
+        assert!(texts(&out, "3 mods").is_empty());
+        stack::publish(&ctx, std::sync::Arc::new(Index::default()));
+        let out = run(&mut p, &mut s, vec![]);
+        assert!(texts(&out, "3 mods").is_empty());
+        stack::publish(&ctx, std::sync::Arc::new(Index::from_clashes(&[clash])));
+        let out = run(&mut p, &mut s, vec![]);
+        let at = texts(&out, "3 mods");
+        assert_eq!(at.len(), 1, "one chip, beside Position only");
+        let ev = |pressed| egui::Event::PointerButton {
+            pos: at[0],
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        run(&mut p, &mut s, vec![egui::Event::PointerMoved(at[0])]);
+        run(&mut p, &mut s, vec![ev(true)]);
+        run(&mut p, &mut s, vec![ev(false)]);
+        assert_eq!(stack::take_open(&ctx), Some(Open(Key::new("placement", &key, "position"))));
     }
 
     #[test]
@@ -1253,7 +1488,7 @@ pub(crate) mod tests {
         // Undo takes back the delete only.
         assert!(crate::editor::undo::undo(&mut s));
         assert_eq!(s.session.world.placements.len(), n + 2);
-        assert!(s.session.world.placements[0].flags & crate::world::HIDDEN_FLAG == 0);
+        assert!(s.session.world.placements[0].flags & ob_assets::world::HIDDEN_FLAG == 0);
         // Reset the dropped barrier: back 2 m up, its edit gone.
         s.selection = vec![2];
         reset_selection(&mut s);

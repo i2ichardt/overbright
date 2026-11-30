@@ -82,7 +82,7 @@ pub fn asin16(x: f32) -> u16 {
 }
 
 #[allow(clippy::excessive_precision, clippy::approx_constant)]
-pub(super) static ASIN_TABLE: crate::exe_tables::Table<[(u16, f32); 208]> = crate::exe_tables::Table::new(|t| &t.asin);
+pub(super) static ASIN_TABLE: ob_formats::exe_tables::Table<[(u16, f32); 208]> = ob_formats::exe_tables::Table::new(|t| &t.asin);
 
 /// A 16-bit angle difference in radians, −π..π.
 pub(super) fn radians16(a: u16) -> f32 {

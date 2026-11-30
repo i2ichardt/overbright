@@ -1,0 +1,77 @@
+{
+  "columns": [
+    {
+      "editable": true,
+      "field": "mass",
+      "label": "Mass",
+      "type": "float"
+    },
+    {
+      "editable": true,
+      "field": "suv",
+      "label": "SUV",
+      "type": "bool"
+    },
+    {
+      "editable": true,
+      "field": "rim.size",
+      "label": "Rim size",
+      "type": "int"
+    }
+  ],
+  "command": "data.show",
+  "count": 2,
+  "exit": 0,
+  "format": 1,
+  "kind": "car",
+  "ok": true,
+  "rows": [
+    {
+      "cells": {
+        "mass": {
+          "from": "original",
+          "original": null,
+          "text": "1.25",
+          "yours": false
+        },
+        "rim.size": {
+          "from": "original",
+          "original": null,
+          "text": "0",
+          "yours": false
+        },
+        "suv": {
+          "from": "original",
+          "original": null,
+          "text": "no",
+          "yours": false
+        }
+      },
+      "key": "car:ALPHA"
+    },
+    {
+      "cells": {
+        "mass": {
+          "from": "original",
+          "original": null,
+          "text": "1.5",
+          "yours": false
+        },
+        "rim.size": {
+          "from": "original",
+          "original": null,
+          "text": "0",
+          "yours": false
+        },
+        "suv": {
+          "from": "original",
+          "original": null,
+          "text": "no",
+          "yours": false
+        }
+      },
+      "key": "car:BRAVO"
+    }
+  ],
+  "total": 2
+}

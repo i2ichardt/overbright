@@ -14,7 +14,7 @@
 //!   dependency. The stored value is never changed by a rule, so turning
 //!   the overriding row off gives the row its own value back. Rules marked
 //!   `engine` are also resolved by the renderer
-//!   ([`crate::qol::Enhancements::effective`]); the others describe what the
+//!   ([`ob_settings::qol::Enhancements::effective`]); the others describe what the
 //!   renderer already does.
 //!
 //! Nothing here is native: these are the clone's own options. The
@@ -28,7 +28,7 @@ use super::graphics_table::{ROWS, normalize};
 use crate::frontend::options::{RowId, Settings};
 #[cfg(any(test, feature = "dev-harness"))]
 use crate::frontend::options::CUSTOM_CAPS;
-use crate::qol;
+use ob_settings::qol;
 
 mod model;
 mod rules;
@@ -234,7 +234,7 @@ mod tests {
     /// every preset's own values where no rule fires and on Original.
     #[test]
     fn engine_rules_match_effective() {
-        use crate::qol::{Enhancements, PRESETS, Preset};
+        use ob_settings::qol::{Enhancements, PRESETS, Preset};
         let mut e = Enhancements::default();
         assert_eq!(e.effective(), e);
         for p in PRESETS {

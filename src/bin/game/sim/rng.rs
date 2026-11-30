@@ -1,7 +1,7 @@
 //! The game's random-number routines on the shared generator (0x7EA624,
 //! `Game::rng`) and the world generator (world +0xF8) in the original's
 //! sites and order (docs/original/rng.md). The draws whose values the
-//! clone does not read are in `nfsu2::rng_sites`.
+//! clone does not read are in `ob_sim::rng_sites`.
 
 use crate::*;
 
@@ -18,10 +18,10 @@ impl Game {
     /// [`Game::menu_car_draw`]). Made again when the window reseeds the
     /// generator from the clock.
     pub(crate) fn boot_draws(&mut self) {
-        self.sim.traffic_paints = nfsu2::rng_sites::traffic_paints(&self.game_data.parts, &self.game_data.car_types);
-        self.sim.lens = nfsu2::weather::LensSetup::boot(&mut self.rng);
-        nfsu2::rng_sites::input_bind(&mut self.rng);
-        nfsu2::rng_sites::model_slots(&mut self.rng, None, &self.sim.traffic_paints);
+        self.sim.traffic_paints = ob_sim::rng_sites::traffic_paints(&self.game_data.parts, &self.game_data.car_types);
+        self.sim.lens = ob_sim::weather::LensSetup::boot(&mut self.rng);
+        ob_sim::rng_sites::input_bind(&mut self.rng);
+        ob_sim::rng_sites::model_slots(&mut self.rng, None, &self.sim.traffic_paints);
         self.sim.menu_car_pending = true;
         if self.audio.is_none() {
             self.menu_car_draw();
@@ -36,7 +36,7 @@ impl Game {
     /// **open**.
     pub(crate) fn menu_car_draw(&mut self) {
         if std::mem::take(&mut self.sim.menu_car_pending) {
-            nfsu2::rng_sites::render_info(&mut self.rng);
+            ob_sim::rng_sites::render_info(&mut self.rng);
         }
     }
 
@@ -44,7 +44,7 @@ impl Game {
     /// 0x6383A5, one `Rand_Int(8)` each; **measured**, the sequence log).
     pub(crate) fn render_infos(&mut self, n: usize) {
         for _ in 0..n {
-            nfsu2::rng_sites::render_info(&mut self.rng);
+            ob_sim::rng_sites::render_info(&mut self.rng);
         }
     }
 
@@ -63,9 +63,9 @@ impl Game {
     /// CARSFX_Stereo's rolls, Traffic_AssignModels (0x412C9A),
     /// SfxCtlEngine's draws and the placed traffic cars' render infos again
     /// ([`Game::traffic_models_draws`]).
-    pub(crate) fn world_build(&mut self) -> nfsu2::opponents::GameRng {
-        let mut world = nfsu2::rng_sites::world_seed(&mut self.rng);
-        nfsu2::rng_sites::model_slots(&mut self.rng, Some(&mut world), &self.sim.traffic_paints);
+    pub(crate) fn world_build(&mut self) -> ob_core::game_rng::GameRng {
+        let mut world = ob_sim::rng_sites::world_seed(&mut self.rng);
+        ob_sim::rng_sites::model_slots(&mut self.rng, Some(&mut world), &self.sim.traffic_paints);
         if let Some(d) = self.sim.drive.as_mut() {
             d.weather.rain_init(&mut self.rng);
         }
@@ -108,18 +108,18 @@ impl Game {
 
     fn audio_objects_draws(&mut self, race: bool) {
         if race {
-            nfsu2::rng_sites::audio_setup::traffic_add(&mut self.rng);
+            ob_sim::rng_sites::audio_setup::traffic_add(&mut self.rng);
         }
-        nfsu2::rng_sites::audio_setup::accel_trans(&mut self.rng);
+        ob_sim::rng_sites::audio_setup::accel_trans(&mut self.rng);
     }
 
     /// CARSFX_Stereo's nine rolls (0x4765F5) after the traffic fill (and
     /// in free roam the slot events), sound on only; the racers' stereo
-    /// objects take them ([`nfsu2::audio::collision::set_stereo_rolls`]).
+    /// objects take them ([`ob_audio::audio::collision::set_stereo_rolls`]).
     pub(crate) fn stereo_rolls(&mut self) {
         if self.audio.is_some() {
-            let rolls = nfsu2::rng_sites::audio_setup::stereo_rolls(&mut self.rng);
-            nfsu2::audio::collision::set_stereo_rolls(&rolls);
+            let rolls = ob_sim::rng_sites::audio_setup::stereo_rolls(&mut self.rng);
+            ob_audio::audio::collision::set_stereo_rolls(&rolls);
         }
     }
 
@@ -128,7 +128,7 @@ impl Game {
     /// given (**measured**: as many as the fill placed).
     pub(crate) fn traffic_models_draws(&mut self, placed: usize) {
         if self.audio.is_some() {
-            nfsu2::rng_sites::audio_setup::engine_controls(&mut self.rng);
+            ob_sim::rng_sites::audio_setup::engine_controls(&mut self.rng);
         }
         self.render_infos(placed);
     }
@@ -169,7 +169,7 @@ impl Game {
         cars: impl Iterator<Item = (&'a crate::sim::car_id::DrawId, &'a Car)>,
     ) {
         let Some(w) = self.platform.window.as_ref() else { return };
-        let opts = nfsu2::render::RenderOptions::in_force();
+        let opts = ob_render::render::RenderOptions::in_force();
         for (id, car) in cars {
             if self.render.cars.get(id).is_none() {
                 self.render.cars.set(id, CarRenderer::new(&w.gpu, car, w.config.format, &opts));

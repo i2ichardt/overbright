@@ -13,9 +13,9 @@ mod testkit;
 fn encounter_class_comes_from_the_upgraded_cars() {
     let root = testkit::game_root();
     let root = std::path::Path::new(&root);
-    let raw = nfsu2::formats::jdlz::decompress(&nfsu2::game_fs::read(&root, "GLOBAL/GlobalB.lzc").unwrap()).unwrap();
-    let career = nfsu2::formats::bundle::chunks(&raw, 0).find(|c| c.id == 0x8003_4A10).expect("career");
-    let packages = nfsu2::performance::parse(career.child(0x34A15).expect("packages").body);
+    let raw = ob_formats::formats::jdlz::decompress(&ob_core::game_fs::read(&root, "GLOBAL/GlobalB.lzc").unwrap()).unwrap();
+    let career = ob_formats::formats::bundle::chunks(&raw, 0).find(|c| c.id == 0x8003_4A10).expect("career");
+    let packages = ob_assets::performance::parse(career.child(0x34A15).expect("packages").body);
     let stock = Car::load(root, "COROLLA").unwrap();
     let upgraded = Car::load_upgraded(root, "COROLLA", &Default::default(), &packages, &|_| true).unwrap();
     let (s, u) = (stock.car_type.handling.performance_class, upgraded.car_type.handling.performance_class);
@@ -58,7 +58,7 @@ fn encounter_nitro_particles_keep_slot_identity() {
         c.state.velocity = Vec3::X * 20.0;
         // Explicit synthetic/replay motion initialization; no native placement offset.
         c.state.publish_forward_speed();
-        let mut drivetrain = nfsu2::handling::Drivetrain::new(&c.car.car_type.handling);
+        let mut drivetrain = ob_assets::handling::Drivetrain::new(&c.car.car_type.handling);
         drivetrain.nitrous = 1;
         c.state.drivetrain = Some(drivetrain);
         c.state.set_gas(1.0); // on the gas: the flame, not the purge (0x5ECDC0)
@@ -97,7 +97,7 @@ fn encounter_recovery_placement_then_contact_consumes_once() {
     let r = &mut encounters.cars[0];
     r.active = true;
     r.state = CarState::placed(&r.car.car_type, &d.world, d.state.position, 0.0);
-    r.route = nfsu2::ai::route::RacerRoute::start(&encounters.routes, r.state.position, r.state.forward().truncate());
+    r.route = ob_sim::ai::route::RacerRoute::start(&encounters.routes, r.state.position, r.state.forward().truncate());
     assert!(reset_encounter(&d.world, r, &encounters.routes, 1));
     let landing = r.state.position;
     let forward = r.state.forward();
@@ -117,7 +117,7 @@ fn encounter_recovery_placement_then_contact_consumes_once() {
     let old_position = r.state.position;
     let samples = [d.state.begin_world_update(0.05), r.state.begin_world_update(0.05)];
     let mut trace = Vec::new();
-    step_explore_traced(d, None, Some(encounters), Controls::default(), 0.05, Some(&mut trace), &mut nfsu2::opponents::GameRng::default(), &mut Default::default());
+    step_explore_traced(d, None, Some(encounters), Controls::default(), 0.05, Some(&mut trace), &mut ob_core::game_rng::GameRng::default(), &mut Default::default());
     let r = &encounters.cars[0];
     assert_eq!(trace.len(), 1, "placement is not repeated during contact restep");
     assert_eq!(trace[0].0 + 1, trace[0].1);
@@ -137,7 +137,7 @@ fn encounter_recovery_placement_then_contact_consumes_once() {
         );
     }
     let mut trace = Vec::new();
-    step_explore_traced(d, None, Some(encounters), Controls::default(), 0.025, Some(&mut trace), &mut nfsu2::opponents::GameRng::default(), &mut Default::default());
+    step_explore_traced(d, None, Some(encounters), Controls::default(), 0.025, Some(&mut trace), &mut ob_core::game_rng::GameRng::default(), &mut Default::default());
     assert!(
         trace.is_empty(),
         "consumed recovery does not repeat with surviving contacts"
@@ -148,7 +148,7 @@ fn encounter_recovery_placement_then_contact_consumes_once() {
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn encounter_loaded_belt_enters_after_native_gates() {
     testkit::game();
-    use nfsu2::ai::encounter_controller::WorldClock;
+    use ob_sim::ai::encounter_controller::WorldClock;
     let mut game = Game::new().unwrap();
     let mut profile = Profile::new("BeltTest");
     profile.skip_intro(&game.game_data.career, &game.game_data.root, "PEUGOT", &mut game.rng);
@@ -174,12 +174,12 @@ fn encounter_loaded_belt_enters_after_native_gates() {
     for wheel in &mut r.state.wheels {
         wheel.on_ground = true;
     }
-    r.route = nfsu2::ai::route::RacerRoute::start(&routes, position, direction);
-    let mut rng = nfsu2::opponents::GameRng(1);
+    r.route = ob_sim::ai::route::RacerRoute::start(&routes, position, direction);
+    let mut rng = ob_core::game_rng::GameRng(1);
     let mut clock = WorldClock { tick: 120000, update: 0 };
     let call = |r: &mut EncounterCar,
                 clock: &mut WorldClock,
-                rng: &mut nfsu2::opponents::GameRng,
+                rng: &mut ob_core::game_rng::GameRng,
                 seconds: f32,
                 gap: f32,
                 full: bool| {
@@ -189,7 +189,7 @@ fn encounter_loaded_belt_enters_after_native_gates() {
         let me = road_car(1, &r.car, &r.state, Some(r.state.velocity), true, false, 1.0 / 60.0);
         encounter_racer_think(
             r,
-            ThinkCtx { ai, routes: &routes, field_rng: rng, clock: seconds, dt: 1.0 / 60.0 },
+            ThinkCtx { ai, routes: &routes, field_rng: rng, clock: seconds, tick: 4000 + (seconds * 4000.0) as u32, dt: 1.0 / 60.0 },
             EncounterThinkIn {
                 others: &[me],
                 me,
@@ -198,7 +198,7 @@ fn encounter_loaded_belt_enters_after_native_gates() {
                 slot: 0,
                 count: 3,
                 world_clock: clock,
-                goal: nfsu2::ai::encounter_controller::EncounterGoal::Lead,
+                goal: ob_sim::ai::encounter_controller::EncounterGoal::Lead,
                 target_position: position,
                 player: human.truncate(),
                 race_clock: seconds,
@@ -235,7 +235,7 @@ fn encounter_loaded_belt_enters_after_native_gates() {
     assert_eq!(r.driver.mover, 3, "rejected loaded belt returns to Melo");
     call(r, &mut clock, &mut rng, 30.6, 180.0, true);
     assert_eq!(r.driver.mover, 4);
-    r.controller.output = Some(nfsu2::ai::actions::Steer { path: Vec::new(), cap: None, pedals: true, reset: false });
+    r.controller.output = Some(ob_sim::ai::actions::Steer { path: Vec::new(), cap: None, pedals: true, reset: false });
     call(r, &mut clock, &mut rng, 30.8, 180.0, true);
     assert!(r.driver_plan.0.is_empty(), "explicit empty driver path is not a missing update");
     assert_eq!(r.driver.mover, 3);
@@ -270,7 +270,7 @@ fn encounter_loaded_belt_enters_after_native_gates() {
     let before = r.state.position;
     let d = game.sim.drive.as_mut().unwrap();
     d.state.position = before - direction.extend(0.0) * 180.0;
-    step_explore(d, None, Some(e), Controls::default(), 1.0 / 240.0, &mut nfsu2::opponents::GameRng::default(), &mut Default::default());
+    step_explore(d, None, Some(e), Controls::default(), 1.0 / 240.0, &mut ob_core::game_rng::GameRng::default(), &mut Default::default());
     let r = &mut e.cars[0];
     assert!(r.state.position.distance(before) > 0.01, "actual world path moves the belt");
     assert!(r.belt.belt.is_some());
@@ -281,13 +281,13 @@ fn encounter_loaded_belt_enters_after_native_gates() {
     assert!(e.outrun.is_none());
     e.think(ai, 1.0 / 240.0, d, None, &[], None);
     assert!(e.cars[0].belt.belt.is_some());
-    step_explore(d, None, Some(e), Controls::default(), 1.0 / 240.0, &mut nfsu2::opponents::GameRng::default(), &mut Default::default());
+    step_explore(d, None, Some(e), Controls::default(), 1.0 / 240.0, &mut ob_core::game_rng::GameRng::default(), &mut Default::default());
     assert!(e.cars[0].belt.belt.as_ref().unwrap().t > belt_time);
     // The world notice (0x4022D0): streamed out, a MeloMvr car goes to
     // mode 4; loaded, the notice changes no mover.
     let r = &mut e.cars[0];
     r.belt.belt = None;
-    r.state.melo = Some(nfsu2::melo::Melo::new(&r.car, &r.state, 5.0));
+    r.state.melo = Some(ob_sim::melo::Melo::new(&r.car, &r.state, 5.0));
     encounter_world_notice(r, true, 20.0);
     assert_eq!(encounter_mover_kind(r), 3);
     encounter_world_notice(r, false, 20.0);
@@ -306,7 +306,7 @@ fn encounter_loaded_belt_enters_after_native_gates() {
     d.state.human = true;
     d.state.velocity = -forward * 10.0;
     d.state.publish_forward_speed();
-    step_explore(d, None, Some(e), Controls::default(), 1.0 / 60.0, &mut nfsu2::opponents::GameRng::default(), &mut Default::default());
+    step_explore(d, None, Some(e), Controls::default(), 1.0 / 60.0, &mut ob_core::game_rng::GameRng::default(), &mut Default::default());
     let r = &mut e.cars[0];
     assert!(r.belt.belt.is_none(), "resolved human contact exits mode4");
     assert_eq!(r.belt_hold, HOLD_TICKS);
@@ -328,7 +328,7 @@ fn encounter_loaded_belt_enters_after_native_gates() {
     let b = CarState::new(Vec3::new(120.1, 0.0, 0.0), std::f32::consts::FRAC_PI_2);
     a.orientation = glam::Quat::IDENTITY;
     assert!(a.position.distance(b.position) > 120.0);
-    let gap = nfsu2::ai::encounter_controller::belt_human_distance(
+    let gap = ob_sim::ai::encounter_controller::belt_human_distance(
         belt_car_position(&r.car, &a),
         belt_car_position(&r.car, &b),
     );
@@ -339,10 +339,8 @@ fn encounter_loaded_belt_enters_after_native_gates() {
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn encounter_controller_full_fallback_and_reset_lifecycle() {
     testkit::game();
-    use nfsu2::ai::{
-        actions::{Actions, Kind},
-        encounter_controller::WorldClock,
-    };
+    use ob_sim::ai::actions::{Actions, Kind};
+    use ob_sim::ai::encounter_controller::WorldClock;
     let mut game = Game::new().unwrap();
     let mut profile = Profile::new("ControllerTest");
     profile.skip_intro(&game.game_data.career, &game.game_data.root, "PEUGOT", &mut game.rng);
@@ -367,19 +365,19 @@ fn encounter_controller_full_fallback_and_reset_lifecycle() {
     r.state.velocity = direction.extend(0.0) * 20.0;
     // Explicit synthetic/replay motion initialization; no native placement offset.
     r.state.publish_forward_speed();
-    r.route = nfsu2::ai::route::RacerRoute::start(&routes, position, direction);
+    r.route = ob_sim::ai::route::RacerRoute::start(&routes, position, direction);
     r.controller = Default::default();
-    let mut rng = nfsu2::opponents::GameRng(1);
+    let mut rng = ob_core::game_rng::GameRng(1);
     let mut clock = WorldClock { tick: 100000, update: 7 };
     let call = |r: &mut EncounterCar,
-                routes: &nfsu2::ai::route::AiRoutes,
+                routes: &ob_sim::ai::route::AiRoutes,
                 clock: &WorldClock,
-                rng: &mut nfsu2::opponents::GameRng,
+                rng: &mut ob_core::game_rng::GameRng,
                 chase| {
         let me = road_car(slot + 1, &r.car, &r.state, Some(r.state.velocity), true, false, 1.0 / 60.0);
         encounter_racer_think(
             r,
-            ThinkCtx { ai, routes, field_rng: rng, clock: 30.0, dt: 1.0 / 60.0 },
+            ThinkCtx { ai, routes, field_rng: rng, clock: 30.0, tick: 124_000, dt: 1.0 / 60.0 },
             EncounterThinkIn {
                 others: &[me],
                 me,
@@ -388,7 +386,7 @@ fn encounter_controller_full_fallback_and_reset_lifecycle() {
                 slot: slot as i32,
                 count: 3,
                 world_clock: clock,
-                goal: if chase { nfsu2::ai::encounter_controller::EncounterGoal::Chase } else { nfsu2::ai::encounter_controller::EncounterGoal::Lead },
+                goal: if chase { ob_sim::ai::encounter_controller::EncounterGoal::Chase } else { ob_sim::ai::encounter_controller::EncounterGoal::Lead },
                 target_position: position,
                 player: position.truncate(),
                 race_clock: 30.0,
@@ -436,7 +434,7 @@ fn encounter_controller_full_fallback_and_reset_lifecycle() {
     assert!(r.controller.suspended, "goal reassignment does not clear suspension");
     assert_eq!(r.controller.speed_callbacks, 0);
     r.state.position = position;
-    r.route = nfsu2::ai::route::RacerRoute::start(&routes, position, direction);
+    r.route = ob_sim::ai::route::RacerRoute::start(&routes, position, direction);
     r.controller.reset_placement((slot + 1) as i16);
     r.controller.actions = None;
     call(r, &routes, &clock, &mut rng, true);
@@ -444,7 +442,7 @@ fn encounter_controller_full_fallback_and_reset_lifecycle() {
     assert_eq!(r.controller.search_callbacks, 1);
     assert_eq!(r.controller.speed_callbacks, 1);
     assert!(r.controller.output.as_ref().is_some_and(|o| !o.path.is_empty()));
-    r.state.nitrous = Some(nfsu2::nitrous::Tank::new(4.0, 2));
+    r.state.nitrous = Some(ob_assets::nitrous::Tank::new(4.0, 2));
     r.state.nitrous.as_mut().unwrap().start();
     r.state.nitrous.as_mut().unwrap().advance(0.75);
     let tank = r.state.nitrous;
@@ -463,21 +461,21 @@ fn encounter_controller_full_fallback_and_reset_lifecycle() {
     let spot = Vec3::new(-220.79, -1577.06, 13.61);
     let heading = Vec2::new(0.9994, -0.0357);
     let player = Vec3::new(-197.13, -1579.65, 13.61);
-    let (pr, pc) = nfsu2::formats::ai_routes::PointGrid::new(&routes.file).nearest(&routes.file, player).unwrap();
+    let (pr, pc) = ob_formats::formats::ai_routes::PointGrid::new(&routes.file).nearest(&routes.file, player).unwrap();
     let target = routes.file.records[pr].points[pc].position;
     r.state = CarState::new(spot, heading.y.atan2(heading.x));
     r.state.velocity = heading.extend(0.0) * 33.4;
     r.state.publish_forward_speed();
-    r.route = nfsu2::ai::route::RacerRoute::start(&routes, spot, heading);
+    r.route = ob_sim::ai::route::RacerRoute::start(&routes, spot, heading);
     r.controller = Default::default();
-    r.controller.assign_goal(nfsu2::ai::encounter_controller::EncounterGoal::Lead);
+    r.controller.assign_goal(ob_sim::ai::encounter_controller::EncounterGoal::Lead);
     r.controller.actions = Some(Actions::default());
-    r.controller.output = Some(nfsu2::ai::actions::Steer { path: vec![spot], cap: None, pedals: true, reset: false });
-    let chase = |r: &mut EncounterCar, clock: &WorldClock, rng: &mut nfsu2::opponents::GameRng| {
+    r.controller.output = Some(ob_sim::ai::actions::Steer { path: vec![spot], cap: None, pedals: true, reset: false });
+    let chase = |r: &mut EncounterCar, clock: &WorldClock, rng: &mut ob_core::game_rng::GameRng| {
         let me = road_car(slot + 1, &r.car, &r.state, Some(r.state.velocity), true, false, 1.0 / 60.0);
         encounter_racer_think(
             r,
-            ThinkCtx { ai, routes: &routes, field_rng: rng, clock: 30.0, dt: 1.0 / 60.0 },
+            ThinkCtx { ai, routes: &routes, field_rng: rng, clock: 30.0, tick: 124_000, dt: 1.0 / 60.0 },
             EncounterThinkIn {
                 others: &[me],
                 me,
@@ -486,7 +484,7 @@ fn encounter_controller_full_fallback_and_reset_lifecycle() {
                 slot: slot as i32,
                 count: 3,
                 world_clock: clock,
-                goal: nfsu2::ai::encounter_controller::EncounterGoal::Chase,
+                goal: ob_sim::ai::encounter_controller::EncounterGoal::Chase,
                 target_position: target,
                 player: player.truncate(),
                 race_clock: 30.0,
@@ -515,10 +513,10 @@ fn encounter_controller_full_fallback_and_reset_lifecycle() {
 fn finished_career_game() -> Game {
     testkit::game();
     let mut game = Game::new().unwrap();
-    let s = nfsu2::formats::native_save::NativeSave::parse(&testkit::private("tests/fixtures/native_saves/career_complete.sav"))
+    let s = ob_formats::formats::native_save::NativeSave::parse(&testkit::private("tests/fixtures/native_saves/career_complete.sav"))
     .unwrap();
     game.profile = Some(Profile::from_native(&s, career::NativeContext::get().unwrap()));
-    game.rng = nfsu2::opponents::GameRng::boot(12345);
+    game.rng = ob_core::game_rng::GameRng::boot(12345);
     game
 }
 
@@ -560,7 +558,7 @@ fn outrun_variety_redraws_a_parked_racer() {
     let before = line_up(&mut game);
     // It sets the Outrun Variety global (docs/developing/test-determinism.md).
     super::test_isolation::exclusive();
-    nfsu2::qol::set_outrun_variety(false);
+    ob_settings::qol::set_outrun_variety(false);
     game.sim.encounters.as_mut().unwrap().cars[1].active = true;
     game.outrun_variety_frame();
     game.sim.encounters.as_mut().unwrap().cars[1].active = false;

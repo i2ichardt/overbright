@@ -4,7 +4,8 @@
 
 use super::MouseCtx;
 use crate::{Game, Menu, Mode};
-use nfsu2::frontend::screens::{self, Key};
+use ob_menus::frontend::screens;
+use ob_core::input::Key;
 
 impl Game {
     // UI_MagazineView (0x565B60): a click on BACK_BUTTON sends Back;
@@ -39,7 +40,7 @@ impl Game {
     // highlights it (0x49A050).
     pub(super) fn mouse_showcase(&mut self, c: &MouseCtx) -> anyhow::Result<()> {
         let Mode::Menu(Menu::Showcase(v)) = &self.mode else { return Ok(()) };
-        use nfsu2::frontend::screens::{ShowcaseMode, showcase};
+        use ob_menus::frontend::screens::{ShowcaseMode, showcase};
         let (mode, option) = (v.mode, v.option);
         let package = "UI_ShowCase_Preview";
         let over = (0..3).find(|&k| c.drawn(package, showcase::BUTTONS[k]));

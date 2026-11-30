@@ -11,8 +11,8 @@ use glam::{Vec2, Vec3};
 
 use super::collision::Show;
 use super::state::{EditorState, RacePoint};
-use crate::draw::camera::Camera;
-use crate::tools::map::edit::RacePart;
+use ob_core::draw::camera::Camera;
+use ob_assets::tools::map::edit::RacePart;
 
 /// Which props the view leaves out.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -252,7 +252,7 @@ pub fn resolve(s: &EditorState, query: &str) -> Result<Target, String> {
     }
     let world = &s.session.world;
     let name = |i: usize| super::props::name(world, i).to_ascii_lowercase();
-    let live = |i: &usize| world.placements[*i].flags & crate::world::HIDDEN_FLAG == 0;
+    let live = |i: &usize| world.placements[*i].flags & ob_assets::world::HIDDEN_FLAG == 0;
     let all: Vec<usize> = (0..world.placements.len()).filter(live).collect();
     let exact: Vec<usize> = all.iter().copied().filter(|&i| name(i) == low).collect();
     let found = if exact.is_empty() { all.into_iter().filter(|&i| name(i).contains(&low)).collect() } else { exact };

@@ -16,9 +16,9 @@ pub(crate) fn headless_aspect(game: &mut Game) {
         Some("wide") => game.settings.aspect = 0,
         _ => {}
     }
-    nfsu2::render::display::set_aspect_mode(if game.settings.aspect == 1 {
-        nfsu2::render::display::AspectMode::Stretched
+    ob_render::render::display::set_aspect_mode(if game.settings.aspect == 1 {
+        ob_render::render::display::AspectMode::Stretched
     } else {
-        nfsu2::render::display::AspectMode::Wide
+        ob_render::render::display::AspectMode::Wide
     });
 }

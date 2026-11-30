@@ -10,7 +10,8 @@ use super::*;
 #[path = "../../../../tests/common/mod.rs"]
 mod testkit;
 
-use nfsu2::render::enh::tick_views::{self, TickFrame, TickOptions, TickView};
+use ob_render::render::enh::tick_views;
+use ob_render::render::enh::tick_views::{TickFrame, TickOptions, TickView};
 
 /// A fresh career's car in the body shop's parts browser.
 fn garage_game() -> Game {
@@ -25,10 +26,11 @@ fn garage_game() -> Game {
 /// A drive's tick: its camera far out in the city, no section of the
 /// platform's drawn from it.
 fn drive_tick(tick: u64, time: f32) -> TickFrame {
-    let camera = nfsu2::render::Camera::new(glam::Vec3::new(1500.0, -800.0, 20.0), 0.3, 0.0);
+    let camera = ob_render::render::Camera::new(glam::Vec3::new(1500.0, -800.0, 20.0), 0.3, 0.0);
     let opts = TickOptions { lod_fade: true, ..Default::default() };
-    let view = TickView { tick, time, clock: time, camera, sections: Some(Vec::new().into()), far: None, opts };
-    TickFrame { views: vec![view], at: tick as f64, lag: 0.0 }
+    let view =
+        TickView { tick, time, clock: time, camera, car: None, sections: Some(Vec::new().into()), far: None, opts };
+    TickFrame { views: vec![view], at: tick as f64, lag: 0.0, live: None }
 }
 
 #[test]
@@ -55,8 +57,8 @@ fn garage_ignores_a_loaded_drives_ticks() {
     for _ in 0..30 {
         game.advance(1.0 / 60.0).unwrap();
     }
-    let settings = nfsu2::render::FrameSettings::new(&game.settings.custom, nfsu2::render::RenderOptions::in_force());
-    let opts = nfsu2::render::RenderOptions { lod_fade: true, ..settings.opts };
+    let settings = ob_render::render::FrameSettings::new(&game.settings.custom, ob_render::render::RenderOptions::in_force());
+    let opts = ob_render::render::RenderOptions { lod_fade: true, ..settings.opts };
     let t = game.draw_clocks(1.0).seconds;
     let mut draw = |frame: Option<TickFrame>| -> Vec<u8> {
         tick_views::publish(frame);
@@ -77,7 +79,7 @@ fn garage_ignores_a_loaded_drives_ticks() {
             None,
             None,
         ));
-        nfsu2::render::read_back(&gpu, &target, w, h)
+        ob_render::render::read_back(&gpu, &target, w, h)
     };
     let alone = draw(None);
     let mut over_drive = Vec::new();

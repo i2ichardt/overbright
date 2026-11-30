@@ -26,14 +26,14 @@ pub(crate) struct BuildKey {
 }
 
 impl BuildKey {
-    pub(crate) fn now(gpu: &Gpu, format: wgpu::TextureFormat, opts: &nfsu2::render::RenderOptions) -> BuildKey {
-        let sampler = nfsu2::render::display::texture_sampler("car", opts.anisotropy);
+    pub(crate) fn now(gpu: &Gpu, format: wgpu::TextureFormat, opts: &ob_render::render::RenderOptions) -> BuildKey {
+        let sampler = ob_render::render::display::texture_sampler("car", opts.anisotropy);
         BuildKey {
             device: gpu.build_tag(),
             format,
             filter: sampler.mag_filter,
             anisotropy: sampler.anisotropy_clamp,
-            packs: nfsu2::render::pack_reload::generation(),
+            packs: ob_render::render::pack_reload::generation(),
         }
     }
 }
@@ -56,7 +56,7 @@ pub(crate) fn build(
     gpu: &Gpu,
     car: &Car,
     format: wgpu::TextureFormat,
-    opts: &nfsu2::render::RenderOptions,
+    opts: &ob_render::render::RenderOptions,
 ) -> Option<(BuildKey, CarRenderer)> {
     let key = BuildKey::now(gpu, format, opts);
     let r = CarRenderer::new(gpu, car, format, opts);
@@ -199,11 +199,11 @@ impl Game {
             return;
         }
         let (gpu, format) = (w.gpu.clone(), w.config.format);
-        let opts = nfsu2::render::RenderOptions::in_force();
+        let opts = ob_render::render::RenderOptions::in_force();
         ahead.job = std::thread::Builder::new()
             .name("cars ahead".into())
             .spawn(move || {
-                let _t = nfsu2::prof::span("car renderers ahead");
+                let _t = ob_core::prof::span("car renderers ahead");
                 let mut built = Vec::new();
                 for (id, car) in wanted {
                     let key = BuildKey::now(&gpu, format, &opts);

@@ -37,12 +37,12 @@
 //! shots) is drawn without a tick: [`still_step`] steps it as a frame
 //! did before.
 use crate::*;
-use nfsu2::fog::FogSample;
-use nfsu2::glow::FlareBlink;
-use nfsu2::horizon_fog::HorizonFog;
-use nfsu2::motion_blur::BlurSnapshot;
-use nfsu2::render::postfx::OverbrightLevel;
-use nfsu2::screen_tint::{ScreenTint, TintSample};
+use ob_assets::fog::FogSample;
+use ob_assets::glow::FlareBlink;
+use ob_assets::horizon_fog::HorizonFog;
+use ob_assets::motion_blur::BlurSnapshot;
+use ob_render::render::postfx::OverbrightLevel;
+use ob_sim::screen_tint::{ScreenTint, TintSample};
 
 /// The drive's visuals of one tick (part of S_n).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -86,7 +86,7 @@ pub(crate) struct Visuals {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct FrameVis {
     pub(crate) tint: ScreenTint,
-    pub(crate) fog: Option<nfsu2::fog::Fog>,
+    pub(crate) fog: Option<ob_assets::fog::Fog>,
     /// The rain tint's colour (truncated, held at S_{n−1} between ticks).
     pub(crate) rain_color: [f32; 3],
     pub(crate) horizon: Option<f32>,
@@ -147,7 +147,7 @@ impl FrameVis {
 pub(crate) fn nitrous_blur(state: &CarState) -> bool {
     let stage = state.drivetrain.as_ref().map_or(0, |t| t.nitrous);
     let speed = state.speed();
-    (1..=3).contains(&stage) && speed > 0.0 && !nfsu2::audio::carfx::purging(stage, speed, state.gas())
+    (1..=3).contains(&stage) && speed > 0.0 && !ob_audio::audio::carfx::purging(stage, speed, state.gas())
 }
 
 /// What a world frame steps, and how.
@@ -200,7 +200,7 @@ pub(crate) fn drive_step(d: &mut Drive, s: Steps) {
 /// once at the drive's camera and drawn at once, as every frame did before
 /// the tick form (`gate_glow` false: the flares are always filled).
 #[cfg_attr(not(feature = "dev-harness"), allow(dead_code))] // the shots' only
-pub(crate) fn still_step(d: &mut Drive, settings: &nfsu2::render::FrameSettings, gate_glow: bool) {
+pub(crate) fn still_step(d: &mut Drive, settings: &ob_render::render::FrameSettings, gate_glow: bool) {
     let switches = settings.switches;
     drive_step(
         d,

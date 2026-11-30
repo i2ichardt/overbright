@@ -2,7 +2,7 @@
   "command": "browser.search",
   "error": {
     "kind": "usage",
-    "message": "--kind: no `model`: use all, models, textures, sounds, strings. Did you mean `models`?",
+    "message": "--kind: no `model`: use all, models, textures, sounds, strings, menus, fonts, animations, magazines, movies, speech. Did you mean `models`?",
     "reason": "bad_kind"
   },
   "exit": 2,

@@ -294,6 +294,30 @@ pix() { "$PIXDIFF" "$@" > "$OUT/pixdiff.tmp" 2>&1; local rc=$?; cat "$OUT/pixdif
 
 npng() { [ -d "$1" ] && find "$1" -maxdepth 1 -name '*.png' | wc -l || echo 0; }
 
+# img_evidence NAME BASEDIR NEWDIR PIXOUT: a dump set that differs keeps its evidence outside OUT (the gate folder is
+# deleted afterwards): $IMAGE_EVIDENCE_DIR (default `overbright-image-evidence` in the system temp folder)/<date-time>-
+# <set>/: pixdiff's lines (where the pixels differ), the load average, both runs' logs and, for each differing frame
+# with at most $IMG_EVID_PIXELS (default 10000) differing pixels (a run-to-run flake, not a real change), at most 3,
+# both sides' PNG. The 20 newest folders stay. Failing to keep evidence never changes the result.
+img_evidence() {
+  local n=$1 b=$2 w=$3 pixout=$4 root=${IMAGE_EVIDENCE_DIR:-${TMPDIR:-/tmp}/overbright-image-evidence} d f kept=0
+  d="$root/$(date +%Y%m%d-%H%M%S)-$n"
+  mkdir -p "$d" 2> /dev/null || return 0
+  { echo "set $n: base $BASE new $NEW; loadavg $(cut -d' ' -f1-3 /proc/loadavg); RADV_DEBUG=${RADV_DEBUG:-}"; echo "$pixout"; } > "$d/pixdiff.txt"
+  for f in "$OUT/base/$n.log" "$OUT/new/$n.log"; do [ -f "$f" ] && cp -- "$f" "$d/$(basename "$(dirname "$f")")-$n.log"; done
+  while IFS= read -r f; do
+    local frame=${f%%:*} px; px=$(echo "$f" | sed -nE 's/^[^:]*: ([0-9]+) of [0-9]+ pixels differ.*/\1/p')
+    [ -n "$px" ] && [ "$px" -le "${IMG_EVID_PIXELS:-10000}" ] && [ $kept -lt 3 ] || continue
+    cp -- "$b/$frame" "$d/base-$frame" 2> /dev/null; cp -- "$w/$frame" "$d/new-$frame" 2> /dev/null; kept=$((kept + 1))
+  done <<< "$pixout"
+  echo "  $n: evidence in $d" >> "$OUT/gates.txt"
+  local all=() i old
+  while IFS= read -r f; do all+=("$f"); done < <(ls -1d "$root"/[0-9]*-*/ 2> /dev/null | sed 's:/$::' | sort)
+  old=$(( ${#all[@]} - 20 ))
+  for (( i = 0; i < old; i++ )); do rm -rf -- "${all[$i]}"; done
+  return 0
+}
+
 # pix_dirs PREFIX [limits]: every dump set PREFIX-* that was run (RUN_NAMES) or exists on either side.
 # A set is bad when either side's run failed, either side has no PNG in it, or pixdiff fails (a frame
 # missing on one side, a size change, over the limits). Exit status 1 when any set is bad or none was compared.
@@ -311,6 +335,7 @@ pix_dirs() {
     fi
     local line; line=$(pix "$b" "$w" "$@"); local rc=$?
     if [ $rc != 0 ] || [ -n "$why" ]; then bad=$((bad + 1)); fi
+    [ $rc = 0 ] || img_evidence "$n" "$b" "$w" "$(cat "$OUT/pixdiff.tmp")"
     echo "  $n: $line${why:+; RUN FAILED: $why}" >> "$OUT/gates.txt"
   done
   echo "$total dump sets, $bad failed (missing, run failed or over the limits)"
@@ -484,9 +509,10 @@ sim_gates() {
 # Flows: firstrace firstdrag postrace menus garage scenes outrun (--flow X) and racing explore replay (--bench X for
 # RATE_SECS (default 10) s of ticks, NFSU2_RATE_TICKS, at every schedule; replay after NFSU2_REPLAY_AFTER=600 race frames). ratediff.py compares each
 # schedule's table with RATE_REF's column by column (first differing tick per column), ratetable.py prints the
-# flows × rates × columns table (the "number to move"). Images (RATE_IMG, default "orig step hist taa"; the racing
+# flows × rates × columns table (the "number to move"). Images (RATE_IMG, default "orig step hist trail0 taa"; the racing
 # bench at the numeric rates, NFSU2_RATE_DUMP: α = 0 frames at ticks ≡ 0 mod 6): rateimg.py against RATE_REF (orig =
-# the racing runs above; step = Extreme with Anti-Aliasing 5 and no volumetric fog; hist = Extreme; taa = Extreme
+# the racing runs above; step = Extreme with Anti-Aliasing 5 and no volumetric fog; hist = Extreme; trail0 = step with
+# Light Trails off (a 30 Hz frame steps both its ticks itself); taa = Extreme
 # with TAA, bounded, not exact: rateimg.py). WAVs: ratewav.py against RATE_REF.
 # Self-test (RATE_SELFTEST, default 300; empty: off): firstrace at RATE_REF and 120 Hz with NFSU2_RATE_SELFTEST=<tick>
 # (one RNG draw per drawn frame from that tick): the comparison must report a difference at or after that tick and
@@ -564,12 +590,15 @@ rate_gates() {
   # Images: the racing bench's α = 0 frames per preset class.
   case " ${RATE_FLOWS:-racing} " in *" racing "*)
     local cls
-    for cls in ${RATE_IMG-orig step hist taa}; do
+    for cls in ${RATE_IMG-orig step hist trail0 taa}; do
       local enh="" dirs=()
       case $cls in
         orig) ;;
         step) enh="$EXTREME;enh.post_aa 5;enh.volumetric_fog 0" ;;
         hist) enh="$EXTREME" ;;
+        # Light Trails off (custom 8): no 60 Hz frame drawn between the ticks of a 30 Hz frame (render::streak), so
+        # the tick-stepped effects step both ticks in one frame (the light probes' bakes catch up).
+        trail0) enh="$EXTREME;enh.post_aa 5;enh.volumetric_fog 0;custom.8 0" ;;
         taa) enh="$EXTREME;enh.post_aa 11" ;;
         *) die "rate: unknown image class $cls" ;;
       esac

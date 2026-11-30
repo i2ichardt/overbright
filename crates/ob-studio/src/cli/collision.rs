@@ -26,7 +26,7 @@ pub(super) fn show(line: &args::Line, env: &Env) -> Done {
         Some(dir) => {
             let dir = std::path::PathBuf::from(dir);
             let edir = dir.join(store::EDITOR_DIR);
-            let h = match History::open_read(&dir, &edir, crate::MOD_DOCS, Arc::new(disk::Real)) {
+            let h = match History::open_read(&dir, &edir, &crate::mod_docs(&dir), Arc::new(disk::Real)) {
                 Ok(h) => h,
                 Err(e) => return fail(FAILED, format!("{}: {e}", dir.display())),
             };

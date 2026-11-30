@@ -28,7 +28,7 @@ pub(crate) fn shot(game: &mut Game, screen: &str, out: &str) -> Result<()> {
     // (the photo check's help-bar still, free roam); `explore_rain`, free
     // roam in the shower at world clock 162 s (the bench's rain scene).
     if screen == "photo" {
-        let dir = nfsu2::frontend::profiles::data_home().join("photo-shot");
+        let dir = ob_menus::frontend::profiles::data_home().join("photo-shot");
         return photo::photo_check(game, &dir.to_string_lossy(), "explore", Some(out));
     }
     let screen = if screen == "explore_rain" {
@@ -66,7 +66,7 @@ fn setup<'s>(game: &mut Game, screen: &'s str, env: &ShotEnv) -> Result<Setup<'s
     // NFSU2_SHOT_SIZE=WxH: another target size (default 1280x960), e.g. a
     // wide one to check how the front end's 640×480 canvas stretches.
     let (width, height) = env.size.unwrap_or((1280u32, 960u32));
-    nfsu2::qol::set_output_size((width, height));
+    ob_settings::qol::set_output_size((width, height));
     headless_aspect(game);
     fake_hdr();
     // NFSU2_SHOT_CLOCK=s (a measuring aid; docs/developing/perf-gates.md): the
@@ -94,7 +94,7 @@ fn setup<'s>(game: &mut Game, screen: &'s str, env: &ShotEnv) -> Result<Setup<'s
     // NFSU2_UNLOCK_ALL=1: the unlock-all byte 0x838464 set, to compare
     // with an original whose byte was poked (`career::UNLOCK_ALL`).
     if std::env::var("NFSU2_UNLOCK_ALL").is_ok_and(|v| v == "1") {
-        nfsu2::frontend::career::UNLOCK_ALL.store(true, std::sync::atomic::Ordering::Relaxed);
+        ob_menus::frontend::career::UNLOCK_ALL.store(true, std::sync::atomic::Ordering::Relaxed);
     }
     // NFSU2_CHEATS="yodogg,gottaedge" (or "all"): those codes typed at the
     // title, for shots of what they open.
@@ -105,7 +105,7 @@ fn setup<'s>(game: &mut Game, screen: &'s str, env: &ShotEnv) -> Result<Setup<'s
     // page preset (its name on the page); NFSU2_SHOT_LEVEL=Low|Medium|High:
     // an Enhanced level. Both as the bench's, before NFSU2_SHOT_ENH.
     if let Ok(name) = std::env::var("NFSU2_SHOT_PRESET") {
-        let preset = nfsu2::qol::PRESETS
+        let preset = ob_settings::qol::PRESETS
             .into_iter()
             .find(|p| p.name().eq_ignore_ascii_case(&name))
             .with_context(|| format!("no preset {name}"))?;
@@ -113,7 +113,7 @@ fn setup<'s>(game: &mut Game, screen: &'s str, env: &ShotEnv) -> Result<Setup<'s
         game.settings.apply_enhancements();
     }
     if let Ok(name) = std::env::var("NFSU2_SHOT_LEVEL") {
-        let level = nfsu2::qol::LEVELS
+        let level = ob_settings::qol::LEVELS
             .into_iter()
             .find(|l| l.name().eq_ignore_ascii_case(&name))
             .with_context(|| format!("no level {name}"))?;
@@ -159,7 +159,7 @@ fn setup<'s>(game: &mut Game, screen: &'s str, env: &ShotEnv) -> Result<Setup<'s
         None => None,
     };
     if let (Some(bytes), Some(ctx)) = (shot_save, career::NativeContext::get()) {
-        let s = nfsu2::formats::native_save::NativeSave::parse(&bytes)?;
+        let s = ob_formats::formats::native_save::NativeSave::parse(&bytes)?;
         // The profile's own options too, as a real load applies them
         // (`Settings::load` on the current profile; units, maps, volumes).
         game.settings.apply_native(&s);
@@ -493,7 +493,7 @@ fn settle_map_widgets(game: &mut Game, at: f32) {
     };
     for i in 0.. {
         let dt = [30u32, 29, 31][i % 3] as f32 * (1.0f32 / 1800.0);
-        real += u64::from(nfsu2::game_clock::clock_4000(dt));
+        real += u64::from(ob_core::game_clock::clock_4000(dt));
         if real > end {
             break;
         }
@@ -534,7 +534,7 @@ fn render_offscreen(game: &mut Game, s: &Setup, env: &ShotEnv) -> Result<Offscre
     let view = target.create_view(&Default::default());
     // The shot's settings, read once (its world's display and
     // switches from `NFS_DETAIL` below).
-    let opts = nfsu2::render::RenderOptions::in_force();
+    let opts = ob_render::render::RenderOptions::in_force();
     // The 3D scene goes to the post passes' back buffer first.
     let mut post = PostFx::new(&gpu, format);
     // NFSU2_MSAA=n, or the Graphics page's MSAA: the scene at that many
@@ -542,7 +542,7 @@ fn render_offscreen(game: &mut Game, s: &Setup, env: &ShotEnv) -> Result<Offscre
     let samples = if std::env::var("NFSU2_MSAA").ok().and_then(|v| v.parse::<u32>().ok()).is_some_and(|n| n > 1)
         || opts.msaa_override().is_some()
     {
-        nfsu2::render::display::msaa_samples(&game.settings.custom, &gpu, &opts)
+        ob_render::render::display::msaa_samples(&game.settings.custom, &gpu, &opts)
     } else {
         1
     };
@@ -558,7 +558,7 @@ fn render_offscreen(game: &mut Game, s: &Setup, env: &ShotEnv) -> Result<Offscre
     let mut ssr = None;
     let mut volumetric = None;
     let mut car_air = None;
-    nfsu2::render::car_lights::publish(Vec::new(), opts.car_lights_next_gen);
+    ob_render::render::car_lights::publish(Vec::new(), opts.car_lights_next_gen);
     // The HUD first, as the window's frame: its update decides whether
     // the rear-view mirror (view 3) is drawn.
     let hud_at: f32 = env.ms.unwrap_or(5000.0);
@@ -591,11 +591,11 @@ fn render_offscreen(game: &mut Game, s: &Setup, env: &ShotEnv) -> Result<Offscre
             // jumped clock must replay it): night from about 61 s on.
             d.time_of_day = TimeOfDay::default().after(d.clock - 1.0);
             for _ in 0..300 {
-                d.time_of_day.update(d.clock, nfsu2::weather::STEP);
-                d.clock += nfsu2::weather::STEP;
-                nfsu2::weather::set_clock(&d.world, d.clock);
+                d.time_of_day.update(d.clock, ob_sim::weather::STEP);
+                d.clock += ob_sim::weather::STEP;
+                ob_sim::weather::set_clock(&d.world, d.clock);
                 let frame = d.weather_frame();
-                d.weather.step(&d.world, &frame, nfsu2::weather::STEP, &mut game.rng);
+                d.weather.step(&d.world, &frame, ob_sim::weather::STEP, &mut game.rng);
             }
         }
         let base_depth = create_depth(&gpu, scene_size.0, scene_size.1);
@@ -606,7 +606,7 @@ fn render_offscreen(game: &mut Game, s: &Setup, env: &ShotEnv) -> Result<Offscre
         let aspect = width as f32 / height as f32;
         // `NFS_DETAIL` presets the custom values as the Level Of Detail does.
         let detail = std::env::var("NFS_DETAIL").ok().and_then(|v| v.parse().ok()).unwrap_or(5);
-        let mut shot_display = Display::from_custom(&nfsu2::frontend::options::custom_presets(detail));
+        let mut shot_display = Display::from_custom(&ob_menus::frontend::options::custom_presets(detail));
         // NFSU2_SHOT_NO_CAR_SHADOW=1 (comparison aid): the cars'
         // shadow texture off (Customize Display's Car Shadow).
         if std::env::var("NFSU2_SHOT_NO_CAR_SHADOW").is_ok_and(|v| v == "1") {
@@ -626,7 +626,7 @@ fn render_offscreen(game: &mut Game, s: &Setup, env: &ShotEnv) -> Result<Offscre
             // The shaders' clock at 0, the blur's at 1 s, the world clock
             // as the drive stands (a still is its own tick).
             clocks: crate::render::clocks::DrawClocks::still(0.0, 1.0, Some(d.clock)),
-            settings: nfsu2::render::FrameSettings { display: shot_display, switches: Switches::from_detail(detail), opts },
+            settings: ob_render::render::FrameSettings { display: shot_display, switches: Switches::from_detail(detail), opts },
             gate_glow: false,
             paused_fallback: false,
             pool_traffic: TrafficSet::None,
@@ -636,7 +636,7 @@ fn render_offscreen(game: &mut Game, s: &Setup, env: &ShotEnv) -> Result<Offscre
             aid_target,
             rollers,
             mover: shot_mover,
-            still: Some(nfsu2::render::blur_dof::SHUTTER as f64),
+            still: Some(ob_render::render::blur_dof::SHUTTER as f64),
             blur_after_upscale: false,
             format,
             stepped: None,
@@ -644,10 +644,10 @@ fn render_offscreen(game: &mut Game, s: &Setup, env: &ShotEnv) -> Result<Offscre
         // NFS_REAR_PNG=path: the mirror's image (view 3) as drawn.
         let mut rear_png = |gpu: &Gpu, r: &WorldRenderer| -> Result<()> {
             if let (Ok(path), Some(texture)) = (std::env::var("NFS_REAR_PNG"), r.rear_view_texture()) {
-                let (w, h) = nfsu2::render::REAR_VIEW_SIZE;
+                let (w, h) = ob_render::render::REAR_VIEW_SIZE;
                 image::save_buffer(
                     &path,
-                    &nfsu2::render::read_back(gpu, texture, w, h),
+                    &ob_render::render::read_back(gpu, texture, w, h),
                     w,
                     h,
                     image::ColorType::Rgba8,
@@ -677,6 +677,7 @@ fn render_offscreen(game: &mut Game, s: &Setup, env: &ShotEnv) -> Result<Offscre
                 encounters: game.sim.encounters.as_ref(),
                 shop_scene: game.scenes.shop.as_ref(),
                 scene_crowd: game.scenes.crowd.as_ref(),
+                ghost: game.ghost.as_ref(),
                 settings: &game.settings,
             },
             encoder,
@@ -727,7 +728,7 @@ fn render_offscreen(game: &mut Game, s: &Setup, env: &ShotEnv) -> Result<Offscre
             std::env::var("NFS_REFLECTION_PNG"),
             game.render.garage.as_ref().and_then(|g| g.renderer.as_ref()).and_then(|r| r.reflection_image()),
         ) {
-            image::save_buffer(&path, &nfsu2::render::read_back(&gpu, texture, w, h), w, h, image::ColorType::Rgba8)?;
+            image::save_buffer(&path, &ob_render::render::read_back(&gpu, texture, w, h), w, h, image::ColorType::Rgba8)?;
         }
     }
     if cleared {
@@ -748,7 +749,7 @@ fn render_offscreen(game: &mut Game, s: &Setup, env: &ShotEnv) -> Result<Offscre
             .sim.drive
             .as_ref()
             .filter(|_| in_game)
-            .map(|d| (d.rain_frame(d.fog.rain_color, None, opts.lens_drops), d.world.textures.get(&nfsu2::formats::hash::bin_hash("RAINDROPPC"))));
+            .map(|d| (d.rain_frame(d.fog.rain_color, None, opts.lens_drops), d.world.textures.get(&ob_formats::formats::hash::bin_hash("RAINDROPPC"))));
         match rain {
             Some((frame, tex)) => post.set_rain(&gpu, frame, tex),
             None => post.set_rain(&gpu, Default::default(), None),
@@ -794,9 +795,9 @@ fn write_outputs(game: &mut Game, s: Setup, keys: Keys, drawn: Offscreen, out: &
         format,
         &mut ui,
         &game.game_data.assets,
-        &nfsu2::render::FrameSettings::new(&game.settings.custom, nfsu2::render::RenderOptions::in_force()),
+        &ob_render::render::FrameSettings::new(&game.settings.custom, ob_render::render::RenderOptions::in_force()),
         (width, height),
-        nfsu2::render::display::front_msaa_samples(&game.settings.custom, &gpu, &nfsu2::render::RenderOptions::in_force()),
+        ob_render::render::display::front_msaa_samples(&game.settings.custom, &gpu, &ob_render::render::RenderOptions::in_force()),
     );
     upload_movie(&mut game.mode, &gpu, &mut ui);
     // NFSU2_SHOT_MS: the front end's time for the shot (default 5000 ms),
@@ -804,15 +805,15 @@ fn write_outputs(game: &mut Game, s: Setup, keys: Keys, drawn: Offscreen, out: &
     let at = after_keys.map_or(hud_at, |ms| keys_at + ms);
     let mut quads = overlay;
     if let Some(image) = rear_image.as_ref() {
-        ui.set_texture_clamped(&gpu, nfsu2::rear_view::TEXTURE, image);
-        quads.insert(0, nfsu2::rear_view::quad());
+        ui.set_texture_clamped(&gpu, ob_render::rear_view::TEXTURE, image);
+        quads.insert(0, ob_render::rear_view::quad());
     }
     if let (Some(start), Some(_)) = (help_start, game.fe.help_cycle) {
         game.fe.help_cycle = Some(screens::HelpCycle::started(start, at));
     }
     settle_map_widgets(game, at);
-    nfsu2::frontend::mouse::install_geom_dump();
-    nfsu2::render::native::ui::geom_dump::begin_layout();
+    ob_menus::frontend::mouse::install_geom_dump();
+    ob_render::render::native::ui::geom_dump::begin_layout();
     quads.extend(game.menu_quads(at));
     quads.extend(game.loading_quads(at));
     // NFSU2_SHOT_FPS=1 (minimal) / standard / full: the performance
@@ -822,8 +823,8 @@ fn write_outputs(game: &mut Game, s: Setup, keys: Keys, drawn: Offscreen, out: &
     if let Ok(layout) = std::env::var("NFSU2_SHOT_FPS")
         && let Some(font) = game.game_data.assets.fonts.values().find(|f| f.name.contains("tt21i"))
     {
-        let mut o = nfsu2::overlay::Overlay::default();
-        o.shown = nfsu2::overlay::Layout::from_index(match layout.as_str() {
+        let mut o = ob_menus::overlay::Overlay::default();
+        o.shown = ob_menus::overlay::Layout::from_index(match layout.as_str() {
             "standard" | "2" => 2,
             "full" | "3" => 3,
             _ => 1,
@@ -831,11 +832,11 @@ fn write_outputs(game: &mut Game, s: Setup, keys: Keys, drawn: Offscreen, out: &
         let info = gpu.adapter.get_info();
         o.pci = Some((info.vendor, info.device));
         o.fake_frames_for_shot(&game.settings.overlay);
-        nfsu2::overlay::record_load(214.0);
-        let display = nfsu2::overlay::DisplayInfo {
+        ob_menus::overlay::record_load(214.0);
+        let display = ob_menus::overlay::DisplayInfo {
             present: "Mailbox".into(),
             latency: 2,
-            low_latency: nfsu2::extras::low_latency(),
+            low_latency: ob_settings::extras::low_latency(),
             frame_cap: game.settings.enh.frame_cap.into(),
             size: (width, height),
             adapter: format!("{} ({:?})", info.name, info.backend),
@@ -847,16 +848,16 @@ fn write_outputs(game: &mut Game, s: Setup, keys: Keys, drawn: Offscreen, out: &
     if std::env::var("NFS_NO_UI").is_ok_and(|v| v == "1") {
         quads.clear();
     }
-    nfsu2::render::display::set_scene_capped(fe_scene_capped(&game.mode, garage_drawn));
+    ob_render::render::display::set_scene_capped(fe_scene_capped(&game.mode, garage_drawn));
     ui.render(&gpu, &game.game_data.assets, &view, (width, height), &quads, !cleared);
-    nfsu2::render::display::set_scene_capped(false);
+    ob_render::render::display::set_scene_capped(false);
     let rgba = if format == wgpu::TextureFormat::Rgba8Unorm {
-        nfsu2::render::read_back(&gpu, &target, width, height)
+        ob_render::render::read_back(&gpu, &target, width, height)
     } else {
         if format == wgpu::TextureFormat::Rgba16Float {
-            over_white(&nfsu2::render::read_back(&gpu, &target, width, height));
+            over_white(&ob_render::render::read_back(&gpu, &target, width, height));
         }
-        nfsu2::render::read_back_rgba8(&gpu, &target)?
+        ob_render::render::read_back_rgba8(&gpu, &target)?
     };
     image::save_buffer(out, &rgba, width, height, image::ColorType::Rgba8)?;
     println!("wrote {out}");
@@ -864,7 +865,7 @@ fn write_outputs(game: &mut Game, s: Setup, keys: Keys, drawn: Offscreen, out: &
     // 1`): the display transform of this frame too, as `<out>.hdr.png`
     // (16-bit PNG of the PQ signal; scRGB is written as PQ) and a
     // tone-mapped preview `<out>.hdr-preview.png`.
-    if let Some(signal) = nfsu2::qol::hdr_output_signal().filter(|_| nfsu2::qol::hdr_output_active()) {
+    if let Some(signal) = ob_settings::qol::hdr_output_signal().filter(|_| ob_settings::qol::hdr_output_active()) {
         // The Display page is the calibration screen (as in `redraw`).
         let pattern = crate::render::frame::hdr_pattern(
             &game.mode,
@@ -873,7 +874,7 @@ fn write_outputs(game: &mut Game, s: Setup, keys: Keys, drawn: Offscreen, out: &
             (width, height),
             std::env::var("NFSU2_HDR_PATTERN").is_ok_and(|v| v == "1"),
         );
-        nfsu2::qol::set_hdr_pattern(pattern);
+        ob_settings::qol::set_hdr_pattern(pattern);
         // For the resolution matrix's check (scripts/checks/resolutions.py):
         // the pattern's pixel box.
         match pattern {

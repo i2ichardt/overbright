@@ -9,7 +9,7 @@
 use glam::Vec3;
 
 use crate::ai::route::{AiRoutes, RacerRoute};
-use crate::opponents::GameRng;
+use ob_core::game_rng::GameRng;
 
 /// The lane record's rate the lane setter gives a racer's lane (0x405410:
 /// 0x7837D8), metres of offset per metre along the path (0x40FC80).
@@ -314,7 +314,7 @@ mod tests {
     /// 1190 (80 m early) for an AI racer (owner kind 2).
     fn lane_table_reads_the_race_coordinate() {
         let data = std::fs::read(crate::testkit::game_root().join("TRACKS/ROUTESL4RB/Routes4213B.bin")).expect("reading the game's data file");
-        let routes = AiRoutes { file: crate::formats::ai_routes::RouteFile::parse(&data), track: 0x1075, backward: true, race_coords: false, resets: Vec::new(), blocks: Vec::new() };
+        let routes = AiRoutes { file: ob_formats::formats::ai_routes::RouteFile::parse(&data), track: 0x1075, backward: true, race_coords: false, resets: Vec::new(), blocks: Vec::new() };
         let heading = glam::Vec2::new(0.927, 0.374);
         let mut route = RacerRoute::start(&routes, Vec3::new(-281.3, -2121.1, -1.8), heading).expect("on the drag road");
         assert!(route.has_lane(&routes, 2) && route.has_lane(&routes, 3));
@@ -342,7 +342,7 @@ mod tests {
     #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
     fn lane_room_matches_the_originals_walk_points() {
         let data = std::fs::read(crate::testkit::game_root().join("TRACKS/ROUTESL4RB/Routes4213B.bin")).expect("reading the game's data file");
-        let f = crate::formats::ai_routes::RouteFile::parse(&data);
+        let f = ob_formats::formats::ai_routes::RouteFile::parse(&data);
         let r = f.record(270).expect("record 270");
         let native = [(-6.46555, 24.5423), (-12.4485, 18.5593), (-17.943, 13.0648), (-24.0481, 6.95975)];
         for (l, (lo, hi)) in (2..=5).zip(native) {
@@ -360,7 +360,7 @@ mod tests {
     #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
     fn avoid_without_a_lane_drives_the_records_path_from_here() {
         let data = std::fs::read(crate::testkit::game_root().join("TRACKS/ROUTESL4RB/Routes4213B.bin")).expect("reading the game's data file");
-        let routes = AiRoutes { file: crate::formats::ai_routes::RouteFile::parse(&data), track: 0x1075, backward: true, race_coords: false, resets: Vec::new(), blocks: Vec::new() };
+        let routes = AiRoutes { file: ob_formats::formats::ai_routes::RouteFile::parse(&data), track: 0x1075, backward: true, race_coords: false, resets: Vec::new(), blocks: Vec::new() };
         let heading = glam::Vec2::new(0.927, 0.374);
         let here = Vec3::new(-281.3, -2121.1, -1.8);
         let route = RacerRoute::start(&routes, here, heading).expect("on the drag road");
@@ -389,7 +389,7 @@ mod tests {
     #[cfg_attr(not(all(ob_game, ob_private)), ignore = "needs NFSU2_ROOT (the player's own game files) and OB_PRIVATE (private captures and saves)")]
     fn drag_walks_join_records_and_bend_lanes_as_the_original() {
         let data = std::fs::read(crate::testkit::game_root().join("TRACKS/ROUTESL4RB/Routes4213B.bin")).expect("reading the game's data file");
-        let routes = AiRoutes { file: crate::formats::ai_routes::RouteFile::parse(&data), track: 0x1075, backward: true, race_coords: false, resets: Vec::new(), blocks: Vec::new() };
+        let routes = AiRoutes { file: ob_formats::formats::ai_routes::RouteFile::parse(&data), track: 0x1075, backward: true, race_coords: false, resets: Vec::new(), blocks: Vec::new() };
         let tsv = crate::testkit::private_str("docs/evidence/native-ai/walk-adjust-native.tsv");
         let (mut key, mut list) = (String::new(), Vec::new());
         let (mut found, mut total) = (0, 0);
@@ -433,7 +433,7 @@ mod tests {
     fn drag_wall_and_hit_actions_take_the_lane_at_the_car() {
         use crate::ai::actions::{Actions, CarPath, DragTouch, Kind, RoadCar, Scene};
         let data = std::fs::read(crate::testkit::game_root().join("TRACKS/ROUTESL4RB/Routes4213B.bin")).expect("reading the game's data file");
-        let routes = AiRoutes { file: crate::formats::ai_routes::RouteFile::parse(&data), track: 0x1075, backward: true, race_coords: false, resets: Vec::new(), blocks: Vec::new() };
+        let routes = AiRoutes { file: ob_formats::formats::ai_routes::RouteFile::parse(&data), track: 0x1075, backward: true, race_coords: false, resets: Vec::new(), blocks: Vec::new() };
         let heading = glam::Vec2::new(0.927, 0.374);
         let here = Vec3::new(-281.3, -2121.1, -1.8);
         let route = RacerRoute::start(&routes, here, heading).expect("on the drag road");
@@ -452,6 +452,9 @@ mod tests {
             ghosted: false,
             acceleration: Vec3::ZERO,
             path: CarPath::default(),
+            forward_speed: 0.0,
+            velocity_forward: 0.0,
+            action: Kind::JustDrive.type_id(),
         };
         let me = car(1, here);
         let side = glam::Vec2::new(heading.y, -heading.x).extend(0.0);
@@ -474,6 +477,8 @@ mod tests {
             up_z: 1.0,
             forward_speed: 30.0,
             odds: 1.0,
+            road_state: 0,
+            braked: 0.0,
         };
         let mut rng = GameRng::default();
         let mut a = Actions::default();
@@ -482,16 +487,23 @@ mod tests {
         let wall = DragTouch { wall: true, hard: &[] };
         let steer = a.drag_think(&route, &scene(&[]), &mut lane, &driven, &wall, &mut rng).expect("the wall action drives");
         assert_eq!((a.kind, a.priority), (Kind::DragWall, 300));
+        // The wall action's update asks no nitrous (0x4249C0).
+        assert!(a.updated && !a.nitrous_query);
         assert_eq!((lane.lane, lane.rate), (Some(near), AI_RATE));
         assert_eq!(steer.path, route.lane_path(&routes, here, near, AI_RATE, ROOM_MARGIN + 0.9));
         // No wall now: done, and the lane action drives the lane taken.
         assert!(a.drag_think(&route, &scene(&[]), &mut lane, &driven, &DragTouch::default(), &mut rng).is_none());
         assert_eq!((a.kind, a.priority, lane.lane), (Kind::DragLane, 0, Some(near)));
+        // The lane action's update asks (0x424386 → 0x40E390); a new action
+        // starts with its ask (+0x1FF) clear (0x423539).
+        assert!(a.nitrous_query);
+        a.nitrous_request = true;
         // A hard racer contact: the got-hit action, kept over a wall contact
         // while the racer stays in contact, done once it is not.
         let hard = DragTouch { wall: false, hard: &[2] };
         a.drag_think(&route, &scene(&[2]), &mut lane, &driven, &hard, &mut rng).expect("the got-hit action drives");
         assert_eq!((a.kind, a.priority, a.target), (Kind::DragHit, 400, Some(2)));
+        assert!(!a.nitrous_query && !a.nitrous_request);
         a.drag_think(&route, &scene(&[2]), &mut lane, &driven, &wall, &mut rng);
         assert_eq!(a.kind, Kind::DragHit);
         a.drag_think(&route, &scene(&[]), &mut lane, &driven, &wall, &mut rng);

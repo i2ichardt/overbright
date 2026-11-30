@@ -4,9 +4,9 @@
 
 use super::{LT_ARROW, MouseCtx, RT_ARROW};
 use crate::{Game, Menu, Mode};
-use nfsu2::formats::hash::fe_hash;
-use nfsu2::frontend::mouse as fm;
-use nfsu2::frontend::screens::Key;
+use ob_formats::formats::hash::fe_hash;
+use ob_menus::frontend::mouse as fm;
+use ob_core::input::Key;
 
 impl Game {
     // UI_Paint (0x563420): on the slots the strip (0x543D50); in a

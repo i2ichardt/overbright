@@ -3,16 +3,16 @@
 
 use std::collections::HashMap;
 
-use nfsu2::world::World;
+use ob_assets::world::World;
 
 fn main() -> anyhow::Result<()> {
     // A developer tool: the developer cache, never the player's (docs/developing/asset-cache.md).
-    nfsu2::platform::dirs::developer_program();
+    ob_core::platform::dirs::developer_program();
     env_logger::init();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let track = args.first().cloned().unwrap_or_else(|| "L4RA".into());
     let find = args.iter().position(|a| a == "--find").and_then(|i| args.get(i + 1));
-    let world = World::load(&nfsu2::game_root(), &track)?;
+    let world = World::load(&ob_core::game_root(), &track)?;
 
     let vertices: usize = world.solids.iter().map(|s| s.vertices.len()).sum();
     let triangles: usize = world.placements.iter().map(|p| world.solids[p.solid].indices.len() / 3).sum();

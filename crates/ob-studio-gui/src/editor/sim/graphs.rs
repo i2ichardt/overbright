@@ -7,10 +7,12 @@
 use egui::{Align2, Color32, Pos2, Rect, Sense, Stroke, vec2};
 
 use super::panel::{Shared, Sim, clock, ghost_colour, label_name};
+use super::ai::{self, Span, Tracks};
 use super::telemetry::{self, Line, Series, Telemetry};
 use crate::editor::overlay::colour;
 use crate::editor::state::{EditorState, Panel};
 use crate::editor::theme::{self, LABEL, font};
+use crate::studio::words;
 
 /// A graph's least height (points); below it the tab scrolls.
 pub const GRAPH_MIN_H: f32 = 64.0;
@@ -18,6 +20,10 @@ pub const GRAPH_MIN_H: f32 = 64.0;
 const SIDE_BY_SIDE_FROM: f32 = 560.0;
 /// The gap between two graphs (points).
 const GAP: f32 = 8.0;
+/// An AI track's height (points).
+const STRIP_H: f32 = 22.0;
+/// The row of the car's name and the readouts over the graphs (points).
+const HEADER_H: f32 = 36.0;
 /// m/s to km/h.
 const KMH: f32 = 3.6;
 
@@ -97,6 +103,45 @@ pub fn car(sim: &Sim) -> Option<u32> {
         .or(racers.first().copied())
 }
 
+/// The colour an action is drawn in (the strips and the marks over the 3D view).
+pub fn action_colour(word: &str) -> Color32 {
+    match word {
+        "just-drive" => colour::DIM,
+        "pass" => colour::SELECT,
+        "pursuit" => colour::INK,
+        "block" | "avoid" | "drag-lane" => colour::WARN,
+        "got-hit" | "recover" | "drag-wall" | "drag-hit" => colour::ERROR,
+        _ => ghost_colour(),
+    }
+}
+
+/// An action as the window says it (a word the table does not have: as the file has it).
+pub fn action_name(word: &str) -> String {
+    let known = match word {
+        "just-drive" => words::AI_JUST_DRIVE,
+        "pass" => words::AI_PASS,
+        "block" => words::AI_BLOCK,
+        "got-hit" => words::AI_GOT_HIT,
+        "avoid" => words::AI_AVOID,
+        "recover" => words::AI_RECOVER,
+        "pursuit" => words::AI_PURSUIT,
+        "drag-lane" => words::AI_DRAG_LANE,
+        "drag-wall" => words::AI_DRAG_WALL,
+        "drag-hit" => words::AI_DRAG_HIT,
+        _ => return word.to_string(),
+    };
+    words::t(known).to_string()
+}
+
+/// A goal as the window says it.
+pub fn goal_name(word: &str) -> String {
+    match word {
+        "race" => words::t(words::RACE).to_string(),
+        "pursuit" => words::t(words::AI_GOAL_PURSUIT).to_string(),
+        w => w.to_string(),
+    }
+}
+
 /// The bottom tab.
 pub struct TelemetryTab(pub Shared);
 
@@ -121,6 +166,10 @@ impl Panel for TelemetryTab {
         let line = line_of(s, sim);
         let a = telemetry::of(&sim.rec, id, line.as_ref());
         let b = sim.ghost.as_ref().map(|g| telemetry::of(g, id, line.as_ref()));
+        let tracks = ai::of(&sim.rec, id);
+        let avail = ui.available_height();
+        let mut graphs_drawn: Vec<Rect> = Vec::new();
+        egui::ScrollArea::vertical().id_salt("runs.telemetry").auto_shrink([false, false]).show(ui, |ui| {
         let racers = sim.rec.racers();
         ui.horizontal_wrapped(|ui| {
             let mut pick = None;
@@ -155,7 +204,8 @@ impl Panel for TelemetryTab {
             }
         });
         let w = ui.available_width();
-        let h = ui.available_height().max(GRAPH_MIN_H);
+        let ai_h = if tracks.is_some() { 2.0 * (STRIP_H + 4.0) } else if sim.rec.ai.is_empty() { 20.0 } else { 0.0 };
+        let h = (avail - HEADER_H - ai_h).max(GRAPH_MIN_H);
         let side = w >= SIDE_BY_SIDE_FROM;
         let channels = Channel::of(&a);
         let cols = if side { 2 } else { 1 };
@@ -168,15 +218,69 @@ impl Panel for TelemetryTab {
                 for &c in row {
                     let (r, resp) = ui.allocate_exact_size(vec2(gw, gh), Sense::click_and_drag());
                     drawn.graphs.push(r);
-                    plot(ui, r, &resp, c, &a, b.as_ref(), sim, (lo, hi), &mut scrub);
+                    plot(ui, r, &resp, c, &a, b.as_ref(), tracks.as_ref(), sim, (lo, hi), &mut scrub);
                 }
             });
+        }
+        match &tracks {
+            Some(t) => {
+                ai_strips(ui, w, t, sim, (lo, hi), &mut scrub);
+            }
+            None if sim.rec.ai.is_empty() => {
+                ui.label(egui::RichText::new(words::t(words::AI_NONE)).font(font("body", 13.0)).color(theme::dim()));
+            }
+            None => {}
         }
         if let Some(t) = scrub {
             sim.play.seek_frame(&sim.rec, t);
         }
-        ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("runs.graphs"), drawn.graphs));
+            graphs_drawn = drawn.graphs;
+        });
+        ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("runs.graphs"), graphs_drawn));
     }
+}
+
+/// The AI tracks under the plots: the action and the goal over the run's time, each stretch in its own colour with
+/// its word in it when it is wide enough; a click or drag scrubs the playback, the hover says the word and when.
+fn ai_strips(ui: &mut egui::Ui, w: f32, t: &Tracks, sim: &Sim, (lo, hi): (f32, f32), scrub: &mut Option<f32>) {
+    for (title, spans, goal) in [(words::AI_ACTION, &t.actions, false), (words::AI_GOAL, &t.goals, true)] {
+        let (r, resp) = ui.allocate_exact_size(vec2(w, STRIP_H), Sense::click_and_drag());
+        let p = ui.painter_at(r);
+        let tk = theme::tokens();
+        p.rect_filled(r, 4.0, theme::rgb(tk.rail).gamma_multiply(0.5));
+        let to = |time: f32| r.left() + (time - lo) / (hi - lo).max(1e-6) * r.width();
+        for s in spans {
+            let band = Rect::from_min_max(Pos2::new(to(s.from.max(lo)), r.top() + 1.0), Pos2::new(to(s.to.min(hi)).max(to(s.from.max(lo)) + 1.0), r.bottom() - 1.0));
+            let name = if goal { goal_name(&s.word) } else { action_name(&s.word) };
+            let col = if goal { goal_colour(&s.word) } else { action_colour(&s.word) };
+            p.rect_filled(band, 2.0, col.gamma_multiply(0.45));
+            if band.width() > 8.0 * name.chars().count() as f32 * 0.9 {
+                p.with_clip_rect(band).text(band.left_center() + vec2(4.0, 0.0), Align2::LEFT_CENTER, name, font("body", 12.0), colour::INK);
+            }
+        }
+        let tag = p.layout_no_wrap(words::t(title).to_string(), font(LABEL, 11.0), theme::dim());
+        let at = Pos2::new(r.right() - tag.size().x - 6.0, r.center().y - tag.size().y / 2.0);
+        p.rect_filled(Rect::from_min_size(at, tag.size()).expand2(vec2(3.0, 0.0)), 2.0, colour::SHADOW);
+        p.galley(at, tag, theme::dim());
+        let x = to(sim.play.time.clamp(lo, hi));
+        p.line_segment([Pos2::new(x, r.top()), Pos2::new(x, r.bottom())], Stroke::new(1.5, colour::SELECT));
+        if let Some(at) = resp.hover_pos().filter(|_| !resp.dragged()) {
+            let time = lo + ((at.x - r.left()) / r.width().max(1.0)).clamp(0.0, 1.0) * (hi - lo);
+            let word = if goal { t.goal_at(time) } else { t.action_at(time) };
+            let said = word.map_or(String::new(), |s: &Span| if goal { goal_name(&s.word) } else { action_name(&s.word) });
+            resp.clone().on_hover_text(format!("{}: {said} · {}", words::t(title), clock(time)));
+        }
+        if (resp.clicked() || resp.dragged())
+            && let Some(at) = resp.interact_pointer_pos()
+        {
+            *scrub = Some(lo + ((at.x - r.left()) / r.width().max(1.0)).clamp(0.0, 1.0) * (hi - lo));
+        }
+        ui.add_space(4.0);
+    }
+}
+
+fn goal_colour(word: &str) -> Color32 {
+    if word == "race" { colour::DIM } else { colour::WARN }
 }
 
 fn key(ui: &mut egui::Ui, c: Color32, text: &str) {
@@ -223,6 +327,7 @@ fn plot(
     c: Channel,
     a: &Telemetry,
     b: Option<&Telemetry>,
+    ai: Option<&Tracks>,
     sim: &Sim,
     (lo, hi): (f32, f32),
     scrub: &mut Option<f32>,
@@ -250,8 +355,10 @@ fn plot(
     };
     let sb = b.and_then(|b| series(b, c));
     let k = c.scale();
+    // The speed the AI aimed for, over the speed driven.
+    let target = ai.filter(|_| c == Channel::Speed).map(|t| &t.target).filter(|t| !t.is_empty());
     let (mut ymin, mut ymax) = (f32::INFINITY, f32::NEG_INFINITY);
-    for s in [Some(sa), sb].into_iter().flatten() {
+    for s in [Some(sa), sb, target].into_iter().flatten() {
         if let Some((l, h)) = telemetry::range(s) {
             ymin = ymin.min(l * k);
             ymax = ymax.max(h * k);
@@ -300,6 +407,16 @@ fn plot(
     };
     if let Some(s) = sb {
         draw(s, ghost_colour(), 1.5);
+    }
+    if let Some(s) = target {
+        draw(s, colour::WARN, 1.2);
+        p.text(
+            Pos2::new(area.right() - 4.0, rect.top() + 4.0),
+            Align2::RIGHT_TOP,
+            words::t(words::AI_TARGET_SPEED),
+            font(LABEL, 12.0),
+            colour::WARN,
+        );
     }
     draw(sa, colour::SELECT, 1.8);
     // The car's events: a tick on the bottom edge, the checkpoints dim.

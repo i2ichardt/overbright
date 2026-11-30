@@ -53,7 +53,7 @@ pub(crate) struct FeState {
     pub(crate) splash_seen: bool,
     /// The cheat codes typed at the title screen (the manager 0x865930's
     /// ring; its input is on while UG_LS_Splash is up).
-    pub(crate) cheat_input: nfsu2::frontend::cheats::Input,
+    pub(crate) cheat_input: ob_menus::frontend::cheats::Input,
     /// The bank of the career in memory while no profile is current
     /// (0x861E74): the boot's reset (0x60384F → 0x532840) leaves it 0, and
     /// a bonus code on the title pays into it (0x5760B0). A profile

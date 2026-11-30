@@ -269,7 +269,7 @@ impl Game {
         if let Mode::Menu(Menu::Icons(m, _)) = &mut self.mode {
             let preview = preview.unwrap_or(current);
             for (k, (_, values)) in m.bars.iter_mut().enumerate() {
-                let pick = |r: &nfsu2::performance::Ratings| [r.acceleration, r.top_speed, r.handling][k];
+                let pick = |r: &ob_assets::performance::Ratings| [r.acceleration, r.top_speed, r.handling][k];
                 if let Some(v) = values.get_mut(0) {
                     *v = (pick(&current), pick(&preview));
                 }

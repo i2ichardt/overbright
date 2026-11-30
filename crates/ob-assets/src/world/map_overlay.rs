@@ -11,7 +11,7 @@ use std::sync::Arc;
 use glam::{Mat3, Mat4, Vec3};
 
 use super::*;
-use crate::tools::map::{MapMod, PropEdit, PropRef};
+use ob_map::tools::map::format::{MapMod, PropEdit, PropRef};
 use super::prop_collision::SceneryEdit;
 
 /// Why an edit is left out when the base set has nothing it can name (the install is not the one the mod was made
@@ -61,7 +61,7 @@ impl World {
     /// The solid's index by name.
     pub fn solid_named(&self, name: &str) -> Option<usize> {
         self.solid_by_hash
-            .get(&crate::formats::hash::bin_hash(name))
+            .get(&ob_formats::formats::hash::bin_hash(name))
             .copied()
             .filter(|&i| self.solids[i].name == name)
             .or_else(|| self.solids.iter().position(|s| s.name == name))
@@ -119,7 +119,7 @@ impl World {
             self.placements[..first_added]
                 .iter()
                 .enumerate()
-                .filter(move |(_, p)| p.section == r.section && p.solid == solid)
+                .filter(move |(_, p)| p.section == r.section && self.origin_solid(p.solid) == solid)
                 .map(move |(i, _)| (i, self.original_position(i).unwrap_or(Vec3::NAN)))
         };
         let (_, near) = candidates()
@@ -144,19 +144,19 @@ impl World {
         let at = self.original_position(i)?;
         let nth = match self.map_overlay.index.finds.as_deref() {
             Some(f) if i >= f.n => return None,
-            Some(f) => f.by_key.get(&(p.section, p.solid)).map_or(0, |l| {
+            Some(f) => f.by_key.get(&(p.section, self.origin_solid(p.solid))).map_or(0, |l| {
                 l.iter().take_while(|&&j| (j as usize) < i).filter(|&&j| f.at[j as usize] == at).count()
             }),
             None => self.placements[..i]
                 .iter()
                 .enumerate()
-                .filter(|(j, q)| q.section == p.section && q.solid == p.solid && self.original_position(*j) == Some(at))
+                .filter(|(j, q)| q.section == p.section && self.origin_solid(q.solid) == self.origin_solid(p.solid) && self.original_position(*j) == Some(at))
                 .count(),
         };
         Some(PropRef {
             region: region.to_string(),
             section: p.section,
-            solid: self.solids.get(p.solid)?.name.clone(),
+            solid: self.solids.get(self.origin_solid(p.solid))?.name.clone(),
             at,
             nth: nth as u32,
         })
@@ -182,10 +182,12 @@ impl World {
             .filter(|(.., e)| e.region().eq_ignore_ascii_case(region))
             .collect();
         let drawn = super::DrawnCollision::of(region, mods.iter().flat_map(|(_, m)| &m.collision));
-        if edits.is_empty() && drawn.is_empty() {
+        let looks: Vec<(&str, &crate::tools::map::PropLook)> =
+            mods.iter().flat_map(|(f, m)| m.looks.iter().map(move |l| (f.as_str(), l))).collect();
+        if edits.is_empty() && drawn.is_empty() && looks.iter().all(|(_, l)| !l.region.eq_ignore_ascii_case(region)) {
             return;
         }
-        let _t = crate::prof::span("World: map mods");
+        let _t = ob_core::prof::span("World: map mods");
         self.index_originals();
         // The originals named first, all on the world as it stands, so an
         // edit never sees another's move (twins at one place keep their
@@ -246,7 +248,10 @@ impl World {
                 }
             }
         }
-        self.map_overlay.collision = self.apply_map_collision(&scenery, &drawn);
+        // (A mod with only looks leaves the collision alone.)
+        if !(scenery.is_empty() && drawn.is_empty()) {
+            self.map_overlay.collision = self.apply_map_collision(&scenery, &drawn);
+        }
         let applied = &self.map_overlay;
         if applied.missing > 0 {
             log::warn!(
@@ -271,6 +276,7 @@ impl World {
         if applied.collision.unmatched > 0 {
             log::warn!("map mods: {} removed collision face(s) for {region} are not in its collision", applied.collision.unmatched);
         }
+        self.apply_looks(region, &looks);
         self.light_placements = Default::default();
         self.light_by_section = Default::default();
         self.retake_loaded();
@@ -285,19 +291,24 @@ impl World {
     /// The loaded state taken again from the world as it is now (after
     /// its mods), for [`World::reset_to_loaded`].
     pub fn retake_loaded(&mut self) {
-        let mut w = crate::cache::Writer::default();
+        let mut w = ob_core::cache::Writer::default();
         self.put_rest(&mut w);
         self.loaded = w.buf.into();
         self.map_overlay.loaded_stale = false;
     }
 
-    /// Move placement `i` (its knock-over prop's rest pose with it).
+    /// Move placement `i` (its knock-over prop with it: rest pose and
+    /// world box, made from the prop as loaded, [`Prop::placed_at`]).
     pub fn set_placement_transform(&mut self, i: usize, t: Mat4) {
         let Some(p) = self.placements.get_mut(i) else { return };
         p.transform = t;
         self.changed.push(i);
-        for s in self.smackables.iter_mut().filter(|s| s.placement == i) {
-            s.rest = t;
+        let solid = &self.solids[p.solid];
+        let roots = self.map_overlay.prop_roots.entry(i).or_insert_with(|| {
+            self.smackables.iter().filter(|s| s.placement == i).cloned().collect()
+        });
+        for (s, root) in self.smackables.iter_mut().filter(|s| s.placement == i).zip(roots.iter()) {
+            *s = Prop { placement: i, ..root.placed_at(solid, t) };
         }
     }
 
@@ -310,6 +321,11 @@ impl World {
         for l in self.link_placements.iter_mut().filter(|l| **l == Some(i)) {
             *l = None;
         }
+        let props = &self.smackables;
+        self.map_overlay
+            .prop_roots
+            .entry(i)
+            .or_insert_with(|| props.iter().filter(|s| s.placement == i).cloned().collect());
         self.smackables.retain(|s| s.placement != i);
     }
 
@@ -343,12 +359,12 @@ impl World {
                 })
                 .map(|(i, _)| i)
         };
-        let template = near(&|p| p.solid == s);
+        let template = near(&|p| self.origin_solid(p.solid) == s);
         let section_of = near(&|_| true).map_or(0, |i| self.placements[i].section);
         let (low_solid, mid_solid, flags, cull_radius) = match template {
             Some(i) => {
                 let p = &self.placements[i];
-                (p.low_solid, p.mid_solid, p.flags & !ADDED_DROPS, p.cull_radius)
+                (p.low_solid.map(|x| self.origin_solid(x)), p.mid_solid.map(|x| self.origin_solid(x)), p.flags & !ADDED_DROPS, p.cull_radius)
             }
             None => {
                 let so = &self.solids[s];
@@ -366,8 +382,21 @@ impl World {
             flags,
             cull_radius,
         });
-        if let Some(prop) = template.and_then(|ti| self.smackables.iter().find(|p| p.placement == ti)).cloned() {
-            self.smackables.push(Prop { placement: i, rest: t, ..prop });
+        // The copy is made from the template's prop as loaded (kept when
+        // an edit moved or deleted it: a copy of a deleted cone is a cone),
+        // as the live re-apply takes it from the original world.
+        let root = template.and_then(|ti| match self.map_overlay.prop_roots.get(&ti) {
+            Some(roots) => roots.first().cloned(),
+            None => self.smackables.iter().find(|p| p.placement == ti).cloned(),
+        });
+        match root {
+            Some(root) => {
+                self.smackables.push(Prop { placement: i, ..root.placed_at(&self.solids[s], t) });
+                self.map_overlay.prop_roots.insert(i, vec![root]);
+            }
+            None => {
+                self.map_overlay.prop_roots.remove(&i);
+            }
         }
         Some(i)
     }
@@ -786,8 +815,9 @@ impl AddsCtx<'_> {
         let (low_solid, mid_solid, flags, cull_radius, prop) = match template.map(|n| n.pid) {
             Some(Pid::Orig(j)) => {
                 let p = &self.base.placements[j as usize];
-                let deleted = as_of(run_of(self.entries, j), k as u32, self.order).1;
-                let prop = self.base.prop_of.get(&(j as usize)).copied().filter(|_| !deleted);
+                // Deleted or not, the original's prop (a copy of a cone is
+                // a cone).
+                let prop = self.base.prop_of.get(&(j as usize)).copied();
                 (p.low_solid, p.mid_solid, p.flags & !ADDED_DROPS, p.cull_radius, prop)
             }
             Some(Pid::Add(sr)) => {
@@ -865,6 +895,9 @@ impl World {
     /// for every later call: an edit then re-derives the placements from
     /// original and mod without a reload.
     pub fn reapply_map_mod(&mut self, region: &str, folder: &str, map: &MapMod) -> bool {
+        // The looks come off first (the edits below work on the models as loaded) and are made again at the end.
+        let looks_before = self.look_state();
+        self.strip_looks();
         self.index_originals();
         let finds = self.map_overlay.index.finds.clone().unwrap_or_else(|| unreachable!());
         let n = finds.n;
@@ -1111,10 +1144,12 @@ impl World {
                 (0..adds.len()).filter(|&k| results[k].as_ref().is_some_and(|r| r.prop.is_some())).map(|k| index_of[k]),
             )
             .collect();
+        let solids = &self.solids;
+        let solid_of = |p: &Prop| &solids[base.placements[p.placement].solid];
         let add_prop = |k: usize| {
             let r = results[k].as_ref().unwrap_or_else(|| unreachable!());
             let root = &base.smackables[r.prop.unwrap_or_else(|| unreachable!())];
-            Prop { placement: index_of[k], rest: r.placement.transform, ..root.clone() }
+            Prop { placement: index_of[k], ..root.placed_at(solid_of(root), r.placement.transform) }
         };
         let with_prop: Vec<usize> =
             (0..adds.len()).filter(|&k| results[k].as_ref().is_some_and(|r| r.prop.is_some())).collect();
@@ -1124,7 +1159,7 @@ impl World {
                 .smackables
                 .iter()
                 .filter(|p| p.placement >= n || !deleted_now(p.placement))
-                .map(|p| Prop { rest: moved_to(p.placement).unwrap_or(p.rest), ..p.clone() })
+                .map(|p| moved_to(p.placement).map_or_else(|| p.clone(), |t| p.placed_at(solid_of(p), t)))
                 .collect();
             fresh.extend(with_prop.iter().map(|&k| add_prop(k)));
             *s = fresh;
@@ -1135,7 +1170,7 @@ impl World {
             for (p, b) in s[..originals].iter_mut().zip(kept_base) {
                 let rest = moved_to(b.placement).unwrap_or(b.rest);
                 if p.rest != rest {
-                    p.rest = rest;
+                    *p = b.placed_at(solid_of(b), rest);
                     any = true;
                 }
             }
@@ -1151,11 +1186,25 @@ impl World {
                 } else if let Some(r) = &results[k]
                     && p.rest != r.placement.transform
                 {
-                    p.rest = r.placement.transform;
+                    *p = add_prop(k);
                     any = true;
                 }
             }
         }
+        // What the props are made from, as a full apply leaves it (an edit
+        // made in place next, `set_placement_transform` / `add_placement`,
+        // places these): the originals' as loaded, each add's root.
+        let mut roots: HashMap<usize, Vec<Prop>> = HashMap::new();
+        for en in &entries {
+            let j = en.j as usize;
+            roots.entry(j).or_insert_with(|| base.smackables.iter().filter(|p| p.placement == j).cloned().collect());
+        }
+        for k in 0..adds.len() {
+            if let Some(pi) = results[k].as_ref().and_then(|r| r.prop) {
+                roots.insert(index_of[k], vec![base.smackables[pi].clone()]);
+            }
+        }
+        self.map_overlay.prop_roots = roots;
         if lights {
             self.light_placements = Default::default();
             self.light_by_section = Default::default();
@@ -1199,6 +1248,11 @@ impl World {
         }
         (live.entries, live.adds, live.order) = (entries, adds, order);
         self.map_overlay.index.live = Some(live);
+        let looks: Vec<(&str, &crate::tools::map::PropLook)> = map.looks.iter().map(|l| (folder, l)).collect();
+        self.apply_looks(region, &looks);
+        if self.look_state() != looks_before {
+            any = true;
+        }
         self.map_overlay.loaded_stale |= any;
         any
     }
@@ -1296,7 +1350,7 @@ mod tests {
     fn solid(name: &str) -> Solid {
         Solid {
             name: name.into(),
-            hash: crate::formats::hash::bin_hash(name),
+            hash: ob_formats::formats::hash::bin_hash(name),
             bbox_min: [-0.5, -0.5, 0.0],
             bbox_max: [0.5, 0.5, 1.0],
             textures: Vec::new(),
@@ -1315,7 +1369,7 @@ mod tests {
         Prop {
             placement,
             scenery: key as u16,
-            info: crate::formats::smackable::ObjectInfo {
+            info: ob_formats::formats::smackable::ObjectInfo {
                 name: format!("ZCS_Prop{key}"),
                 key,
                 mass: 0.1 * key as f32,

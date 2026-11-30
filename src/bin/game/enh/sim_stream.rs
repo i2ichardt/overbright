@@ -8,17 +8,15 @@
 //! player's car parked. No window and no audio device are opened. Each
 //! tick's cars and the race's events go to `--stream <file>` (`-` or no
 //! flag: standard output) in the editor's stream format
-//! (`nfsu2::tools::map::sim::format`). The run is deterministic for its seed
+//! (`ob_map::tools::map::sim::format`). The run is deterministic for its seed
 //! (`--sim-seed`, default 1). It ends at the race's results, after
 //! `--sim-seconds` (default 900 for a race, 120 in free roam), or when
 //! standard input reads `quit`. Nothing is saved.
 use crate::*;
 
-use nfsu2::tools::map::sim::detect::{Tick, Watch, checkpoints_passed};
-use nfsu2::tools::map::sim::format::{
-    CarInfo, CarKind, CarLook, CarSample, Drive, Event, EventKind, Frame, Header, LIGHT_BRAKE, LIGHT_HEAD, Line,
-    ResultRow, SCHEMA, SCHEMA_DRIVE, SimMode, StateHash, VERSION, Wheels,
-};
+use ob_map::tools::map::sim::detect::{Tick, Watch, checkpoints_passed};
+use ob_map::tools::map::sim::format::{AiSample, CarInfo, CarKind, CarLook, CarSample, Drive, Event, EventKind, Frame, Header, Input, LIGHT_BRAKE, LIGHT_HEAD, Line, ResultRow, SCHEMA, SCHEMA_AI, SCHEMA_DRIVE, SCHEMA_INPUTS, SimMode, StateHash, VERSION, Wheels};
+use ob_map::tools::map::sim::live;
 
 /// The stream's ids: the player's slot 0, opponents from 1, traffic from
 /// 100, street racers from 200 (by their place in the game's lists).
@@ -27,7 +25,7 @@ const ENCOUNTER_ID: u32 = 200;
 /// One update of the original's 60 fps cadence, ns.
 const TICK_NS: u64 = 1_000_000_000 / 60;
 
-/// The opt-in channels of a run file beyond the poses (`--run-channels drive,hash`, runs.md): all off writes the
+/// The opt-in channels of a run file beyond the poses (`--run-channels drive,hash,ai`, runs.md): all off writes the
 /// file as before. Reading them changes nothing in the run.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Channels {
@@ -35,17 +33,23 @@ pub(crate) struct Channels {
     pub(crate) drive: bool,
     /// The state hash every tick (the header's `hash=1`) instead of every 60.
     pub(crate) hash: bool,
+    /// The player's inputs of each tick (`I`, `ob.run/1.2`), so the run can be replayed from them.
+    pub(crate) inputs: bool,
+    /// Each AI car's action, goal, target speed and aim (`ob.run/1.3`'s `A` records).
+    pub(crate) ai: bool,
 }
 
 impl Channels {
-    /// `drive`, `hash` (a `,`-separated list); a usage error for anything else.
+    /// `drive`, `hash`, `inputs`, `ai` (a `,`-separated list); a usage error for anything else.
     pub(crate) fn parse(s: &str) -> std::result::Result<Channels, String> {
         let mut c = Channels::default();
         for w in s.split(',') {
             match w {
                 "drive" => c.drive = true,
                 "hash" => c.hash = true,
-                _ => return Err(format!("--run-channels: `{w}` is not a channel (drive, hash)")),
+                "inputs" => c.inputs = true,
+                "ai" => c.ai = true,
+                _ => return Err(format!("--run-channels: `{w}` is not a channel (drive, hash, inputs, ai)")),
             }
         }
         Ok(c)
@@ -58,13 +62,21 @@ impl Channels {
 
     /// The schema id of a file written with these channels (1.0 when none: the file is as it was).
     fn schema(self) -> &'static str {
-        if self.drive || self.hash { SCHEMA_DRIVE } else { SCHEMA }
+        if self.ai {
+            SCHEMA_AI
+        } else if self.inputs {
+            SCHEMA_INPUTS
+        } else if self.drive || self.hash {
+            SCHEMA_DRIVE
+        } else {
+            SCHEMA
+        }
     }
 }
 
 /// A run file being written by the window's test run.
 pub(crate) struct Recorder {
-    out: Streamer<Box<dyn std::io::Write>>,
+    pub(crate) out: Streamer<Box<dyn std::io::Write>>,
     mode: SimMode,
 }
 
@@ -76,6 +88,41 @@ pub(crate) struct SimRun {
     pub(crate) stream: Option<String>,
     pub(crate) seed: u64,
     pub(crate) seconds: Option<f32>,
+}
+
+/// The ticks between two `A` records of a car that did not change its action or goal.
+const AI_EVERY: u64 = 6;
+
+/// What an AI racer was doing this tick, as the run file words it.
+struct AiNow {
+    action: &'static str,
+    goal: &'static str,
+    view: crate::sim::ai::AiView,
+}
+
+/// The run file's word for a running action.
+fn action_word(k: ob_sim::ai::actions::Kind) -> &'static str {
+    use ob_sim::ai::actions::Kind;
+    match k {
+        Kind::JustDrive => "just-drive",
+        Kind::Pass => "pass",
+        Kind::Block => "block",
+        Kind::GotHit => "got-hit",
+        Kind::Avoid => "avoid",
+        Kind::Recover => "recover",
+        Kind::OffsetPursuit => "pursuit",
+        Kind::DragLane => "drag-lane",
+        Kind::DragWall => "drag-wall",
+        Kind::DragHit => "drag-hit",
+    }
+}
+
+/// The run file's word for a goal.
+fn goal_word(g: &ob_sim::ai::actions::Goal) -> &'static str {
+    match g {
+        ob_sim::ai::actions::Goal::Race => "race",
+        ob_sim::ai::actions::Goal::OffsetPursuit { .. } => "pursuit",
+    }
 }
 
 /// One racer's run as last seen, for its events.
@@ -102,6 +149,8 @@ pub(crate) struct Streamer<W: std::io::Write> {
     /// when that is not written yet.
     hash: StateHash,
     unwritten: Option<u64>,
+    /// Each car's action and goal as last written (the `A` record is written when they change, and every sixth tick).
+    ai_seen: HashMap<u32, (String, String)>,
     /// Events and frames written (the tests read them back).
     pub(crate) lines: u64,
     pub(crate) channels: Channels,
@@ -109,15 +158,42 @@ pub(crate) struct Streamer<W: std::io::Write> {
     raced: bool,
     /// Written by the window's test run: a pause menu is not the end of the run (only the results are).
     windowed: bool,
+    /// Live telemetry (`--telemetry`): the player's car each tick as a JSON line to a local port.
+    telemetry: Option<live::Sender>,
+    /// The player's inputs of the tick under way (the inputs channel), written before its frame.
+    pub(crate) input: Option<Input>,
+    /// Problem marks dropped in the tick under way (the test game's mark key), written after its frame.
+    pub(crate) marks: u32,
+    /// Problem marks written so far.
+    marked: u32,
+    /// The header of a run with the inputs channel, written with the first frame (whether the run has sound is
+    /// known then: the window opens its audio after the recording started).
+    held_header: Option<Header>,
 }
 
 impl<W: std::io::Write> Streamer<W> {
     pub(crate) fn new(out: W) -> Streamer<W> {
-        Streamer { out, tick: 0, named: Default::default(), looks: HashMap::new(), seen: HashMap::new(), road: None, green: false, hash: StateHash::default(), unwritten: None, lines: 0, channels: Channels::default(), raced: false, windowed: false }
+        Streamer { out, tick: 0, named: Default::default(), looks: HashMap::new(), seen: HashMap::new(), road: None, green: false, hash: StateHash::default(), unwritten: None, ai_seen: HashMap::new(), lines: 0, channels: Channels::default(), raced: false, windowed: false, telemetry: None, input: None, marks: 0, marked: 0, held_header: None }
     }
 
     pub(crate) fn with_channels(out: W, channels: Channels) -> Streamer<W> {
         Streamer { channels, ..Streamer::new(out) }
+    }
+
+    /// Send each tick's telemetry line to `to` as well (a local address; the run is read, never changed).
+    pub(crate) fn with_telemetry(mut self, to: Option<std::net::SocketAddr>) -> Result<Streamer<W>> {
+        self.telemetry = to.map(live::Sender::new).transpose().map_err(anyhow::Error::msg)?;
+        Ok(self)
+    }
+
+    /// The problem marks so far, the one under way's included.
+    pub(crate) fn marked_count(&self) -> u32 {
+        self.marked + self.marks
+    }
+
+    /// The ticks written so far (the next frame's tick).
+    pub(crate) fn tick(&self) -> u64 {
+        self.tick
     }
 
     fn put(&mut self, l: &Line) -> Result<()> {
@@ -127,6 +203,10 @@ impl<W: std::io::Write> Streamer<W> {
     }
 
     pub(crate) fn header(&mut self, h: Header) -> Result<()> {
+        if self.channels.inputs {
+            self.held_header = Some(h);
+            return Ok(());
+        }
         self.put(&Line::Header(h))
     }
 
@@ -140,6 +220,9 @@ impl<W: std::io::Write> Streamer<W> {
     }
 
     pub(crate) fn end(&mut self, why: &str) -> Result<()> {
+        if let Some(h) = self.held_header.take() {
+            self.put(&Line::Header(h))?;
+        }
         self.last_hash()?;
         self.put(&Line::End(why.to_string()))?;
         self.out.flush()?;
@@ -148,9 +231,16 @@ impl<W: std::io::Write> Streamer<W> {
 
     /// This tick's cars and events.
     pub(crate) fn frame(&mut self, game: &Game, dt: f32) -> Result<()> {
+        if let Some(mut h) = self.held_header.take() {
+            h.sound = Some(game.audio.is_some());
+            self.put(&Line::Header(h))?;
+        }
         let mut cars: Vec<(CarSample, String, CarLook, Exact)> = Vec::new();
         let mut events = Vec::new();
+        let mut ai_now: Vec<(u32, AiNow)> = Vec::new();
         let drive_on = self.channels.drive;
+        // The drive channels are read for the telemetry too; the file gets them only when asked for.
+        let drive_read = drive_on || self.telemetry.is_some();
         let sample = |id: u32, kind: CarKind, car: &Car, st: &CarState| {
             (
                 CarSample {
@@ -163,7 +253,7 @@ impl<W: std::io::Write> Streamer<W> {
                     checkpoint: 0,
                     place: 0,
                     wheels: Some(wheels(kind, car, st)),
-                    drive: drive_on.then(|| drive(st)),
+                    drive: drive_read.then(|| drive(st)),
                 },
                 look(id, car),
                 (st.velocity, st.spin),
@@ -191,14 +281,19 @@ impl<W: std::io::Write> Streamer<W> {
                     });
                 }
                 let place = |racer: usize| r.order.iter().position(|&k| k == racer).map_or(0, |p| p as u32 + 1);
-                let mut racers: Vec<(u32, CarKind, &Car, &CarState, &Progress, String)> = Vec::new();
+                let mut racers: Vec<(u32, CarKind, &Car, &CarState, &Progress, String, Option<AiNow>)> = Vec::new();
                 if let Some(d) = game.sim.drive.as_ref() {
-                    racers.push((0, CarKind::Player, &d.car, &d.state, &r.racers.me, d.car.car_type.name.clone()));
+                    let ai = r.autopilot.as_ref().filter(|a| a.racing).map(|a| AiNow { action: "just-drive", goal: "race", view: a.view });
+                    racers.push((0, CarKind::Player, &d.car, &d.state, &r.racers.me, d.car.car_type.name.clone(), ai));
                 }
                 for (i, rv) in r.racers.rivals.iter().enumerate() {
-                    racers.push((i as u32 + 1, CarKind::Racer, &rv.car, &rv.state, &rv.progress, rv.name.clone()));
+                    let ai = AiNow { action: action_word(rv.actions.kind), goal: goal_word(&rv.actions.goal), view: rv.view };
+                    racers.push((i as u32 + 1, CarKind::Racer, &rv.car, &rv.state, &rv.progress, rv.name.clone(), Some(ai)));
                 }
-                for (id, kind, car, st, prog, name) in racers {
+                for (id, kind, car, st, prog, name, ai) in racers {
+                    if let Some(a) = ai {
+                        ai_now.push((id, a));
+                    }
                     let (mut s, look, exact) = sample(id, kind, car, st);
                     let (lap, _) = prog.lap();
                     s.lap = lap.max(0);
@@ -294,8 +389,47 @@ impl<W: std::io::Write> Streamer<W> {
         }
         self.hash.tick(self.tick);
         self.unwritten = Some(self.tick);
-        let frame = Frame { tick: self.tick, time, cars: cars.into_iter().map(|c| c.0).collect() };
+        let mut frame = Frame { tick: self.tick, time, cars: cars.into_iter().map(|c| c.0).collect() };
+        if let Some(t) = self.telemetry.as_mut() {
+            if let Some(me) = frame.cars.iter().find(|c| c.id == 0) {
+                t.send(&live::line(self.tick, time, me, self.hash));
+            }
+            if !drive_on {
+                for c in &mut frame.cars {
+                    c.drive = None;
+                }
+            }
+        }
+        let input = self.input.take();
+        if self.channels.inputs {
+            // A tick nothing was noted for (no driving input read) still has its line: the replay puts it back.
+            let i = input.unwrap_or_default();
+            self.put(&Line::Input(Input { tick: self.tick, dt, ..i }))?;
+        }
+        // The player's problem marks: where the car is now, the checkpoint it heads for.
+        let next = frame.cars.iter().find(|c| c.id == 0).map_or(0, |c| if c.place > 0 { c.checkpoint + 1 } else { 0 });
+        for _ in 0..std::mem::take(&mut self.marks) {
+            self.marked += 1;
+            events.push(Event { tick: self.tick, time, kind: EventKind::Mark, car: 0, checkpoint: next, value: 0.0 });
+        }
         self.put(&Line::Frame(frame))?;
+        if self.channels.ai {
+            for (car, a) in ai_now {
+                let now = (a.action.to_string(), a.goal.to_string());
+                let changed = self.ai_seen.get(&car) != Some(&now);
+                if changed || self.tick % AI_EVERY == 0 {
+                    self.put(&Line::Ai(AiSample {
+                        tick: self.tick,
+                        car,
+                        action: now.0.clone(),
+                        goal: now.1.clone(),
+                        target_speed: a.view.target_speed,
+                        aim: a.view.aim,
+                    }))?;
+                    self.ai_seen.insert(car, now);
+                }
+            }
+        }
         for e in events {
             self.put(&Line::Event(e))?;
         }
@@ -460,6 +594,12 @@ impl Game {
             hash_every: if channels.hash { 1 } else { 0 },
             ..Default::default()
         };
+        // What a replay starts the same run with (the inputs channel's; a file without it is as it was).
+        if channels.inputs {
+            header.car = t.car.clone().unwrap_or_default();
+            header.clock = t.clock;
+            header.at = t.at;
+        }
         if let Some(id) = &t.race
             && let Mode::Race(r) = &self.mode
         {
@@ -475,10 +615,35 @@ impl Game {
     /// (`record_tick`; the same file as a simulation's, the player's slot driven by its player).
     pub(crate) fn start_recording(&mut self, t: &crate::shell::cli::MapTest, path: &std::path::Path, seed: u64) -> Result<()> {
         let file = std::fs::File::create(path).with_context(|| format!("--record {}", path.display()))?;
-        let mut s = Streamer::with_channels(Box::new(std::io::LineWriter::new(file)) as Box<dyn std::io::Write>, t.channels);
+        let mut s = Streamer::with_channels(Box::new(std::io::LineWriter::new(file)) as Box<dyn std::io::Write>, t.channels)
+            .with_telemetry(t.telemetry)?;
         s.windowed = true;
         let mode = if t.race.is_some() { SimMode::Race } else { SimMode::World };
         s.header(self.run_header(t, mode, seed, t.channels))?;
+        self.recorder = Some(Recorder { out: s, mode });
+        Ok(())
+    }
+
+    /// `--telemetry <port>` without `--record`: the window's run sends its lines and writes no file (a recording
+    /// that is open sends them itself). Also after a restart, which ended the recording.
+    pub(crate) fn start_telemetry(&mut self, t: &crate::shell::cli::MapTest) -> Result<()> {
+        if t.telemetry.is_none() || self.recorder.is_some() {
+            return Ok(());
+        }
+        let mut s = Streamer::with_channels(Box::new(std::io::sink()) as Box<dyn std::io::Write>, t.channels)
+            .with_telemetry(t.telemetry)?;
+        s.windowed = true;
+        let mode = if t.race.is_some() { SimMode::Race } else { SimMode::World };
+        self.recorder = Some(Recorder { out: s, mode });
+        Ok(())
+    }
+
+    /// A recording that writes nothing (a take-over without `--record`): the replay's feed counts its ticks.
+    pub(crate) fn start_quiet_recording(&mut self, t: &crate::shell::cli::MapTest) -> Result<()> {
+        let c = Channels { inputs: true, ..t.channels };
+        let mut s = Streamer::with_channels(Box::new(std::io::sink()) as Box<dyn std::io::Write>, c).with_telemetry(t.telemetry)?;
+        s.windowed = true;
+        let mode = if t.race.is_some() { SimMode::Race } else { SimMode::World };
         self.recorder = Some(Recorder { out: s, mode });
         Ok(())
     }
@@ -487,7 +652,11 @@ impl Game {
     /// recording that cannot be written stops with a log line, the run goes on.
     pub(crate) fn record_tick(&mut self, dt: f32) {
         let Some(mut rec) = self.recorder.take() else { return };
-        match rec.out.step(self, rec.mode, dt) {
+        let r = rec.out.step(self, rec.mode, dt);
+        // What the tick noted and no frame took (a tick that wrote nothing) is not the next tick's.
+        rec.out.input = None;
+        rec.out.marks = 0;
+        match r {
             Ok(None) => self.recorder = Some(rec),
             Ok(Some(why)) => {
                 let _ = rec.out.end(why);
@@ -514,7 +683,7 @@ impl Game {
     ) -> Result<&'static str> {
         // The run's random numbers from its seed (0x57ECC0's boot seed),
         // and the start-up's draws after it, as a game start.
-        self.rng = nfsu2::opponents::GameRng::boot(run.seed);
+        self.rng = ob_core::game_rng::GameRng::boot(run.seed);
         self.boot_draws();
         self.start_map_test(t)?;
         out.header(self.run_header(t, run.mode, run.seed, out.channels))?;
@@ -550,7 +719,7 @@ pub(crate) fn run(game: &mut Game, t: &crate::shell::cli::MapTest, run: &SimRun)
             Box::new(std::io::BufWriter::new(std::fs::File::create(path).with_context(|| format!("--stream {path}"))?))
         }
     };
-    let mut s = Streamer::with_channels(sink, t.channels);
+    let mut s = Streamer::with_channels(sink, t.channels).with_telemetry(t.telemetry)?;
     // Studio's link (`--studio-link`): the run answers a probe and ends on a
     // stop command, besides `quit` on standard input.
     let link = std::cell::RefCell::new(t.link.clone().map(|d| crate::shell::studio_link::Link::new(d).with_cap(t.mem_cap)));
@@ -567,7 +736,8 @@ pub(crate) fn run(game: &mut Game, t: &crate::shell::cli::MapTest, run: &SimRun)
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nfsu2::tools::map::{CustomRace, MapMod, RaceKind, store};
+    use ob_map::tools::map::format::{CustomRace, MapMod, RaceKind};
+    use ob_map::tools::map::store;
 
     /// A mod in this test's data folder with a short sprint over the first
     /// three checkpoints of a career sprint's track.
@@ -579,8 +749,8 @@ mod tests {
     fn sprint_mod_with(
         game: &Game,
         folder: &str,
-        props: Vec<nfsu2::tools::map::PropEdit>,
-        collision: Vec<nfsu2::tools::map::CollisionEdit>,
+        props: Vec<ob_map::tools::map::format::PropEdit>,
+        collision: Vec<ob_map::tools::map::format::CollisionEdit>,
     ) {
         let event = game
             .game_data
@@ -599,7 +769,7 @@ mod tests {
         let dir = store::maps_dir();
         store::save(&dir, folder, &m).unwrap();
         store::set_enabled(&dir, folder, true).unwrap();
-        nfsu2::tools::map::reload_active();
+        ob_assets::tools::map::reload_active();
     }
 
     fn simulate(seed: u64, seconds: f32) -> (String, &'static str) {
@@ -611,8 +781,8 @@ mod tests {
         seed: u64,
         seconds: f32,
         folder: &str,
-        props: Vec<nfsu2::tools::map::PropEdit>,
-        collision: Vec<nfsu2::tools::map::CollisionEdit>,
+        props: Vec<ob_map::tools::map::format::PropEdit>,
+        collision: Vec<ob_map::tools::map::format::CollisionEdit>,
     ) -> (String, &'static str) {
         // The mod is written before the game that runs it starts (its
         // start preloads the region with the mods as they are then).
@@ -698,16 +868,16 @@ mod tests {
         assert!(past(&ticks) > 20.0, "the racers pass the spot without the mod");
 
         // Street lights with collision of their own, moved 1 m apart across the road.
-        let world = nfsu2::world::World::load(&nfsu2::game_root(), "L4RA").unwrap();
+        let world = ob_assets::world::World::load(&ob_core::game_root(), "L4RA").unwrap();
         let light = world.solid_named("XO_STREETLIGHTD_1A_00").unwrap();
-        let props: Vec<nfsu2::tools::map::PropEdit> = (0..world.placements.len())
+        let props: Vec<ob_map::tools::map::format::PropEdit> = (0..world.placements.len())
             .filter(|&i| {
                 let p = &world.placements[i];
                 p.solid == light && !world.collision_of_placement(light, p.transform).is_empty()
             })
             .take(41)
             .enumerate()
-            .map(|(k, i)| nfsu2::tools::map::PropEdit::Move {
+            .map(|(k, i)| ob_map::tools::map::format::PropEdit::Move {
                 target: world.placement_ref("L4RA", i).unwrap(),
                 position: line + across * (k as f32 - 20.0) - Vec3::Z * 0.6,
                 rotation: glam::Mat3::IDENTITY,
@@ -741,7 +911,7 @@ mod tests {
         };
         assert!(past(&ticks) > 20.0, "the racers pass the spot without the wall");
         let foot = line - Vec3::Z * 0.6;
-        let wall = nfsu2::tools::map::CollisionEdit::Wall {
+        let wall = ob_map::tools::map::format::CollisionEdit::Wall {
             id: "wall-1".into(),
             region: "L4RA".into(),
             from: foot - across * 25.0,
@@ -791,7 +961,7 @@ mod tests {
     #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
     fn the_channels_change_nothing_in_the_run() {
         let off = simulate_channels(7, 30.0, Channels::default());
-        let on = simulate_channels(7, 30.0, Channels { drive: true, hash: true });
+        let on = simulate_channels(7, 30.0, Channels { drive: true, hash: true, inputs: false, ai: false });
         assert!(off.starts_with("OBSIM 1 schema=ob.run/1.0 ") && !off.lines().next().unwrap().contains("hash="), "{}", off.lines().next().unwrap());
         assert!(on.lines().next().unwrap().starts_with("OBSIM 1 schema=ob.run/1.1 ") && on.lines().next().unwrap().ends_with(" hash=1"));
         let sum = ob_asset_format::kinds::run::check_run(&on).unwrap();
@@ -822,15 +992,45 @@ mod tests {
         assert!(drive.iter().map(|c| d(c).gear).collect::<std::collections::BTreeSet<_>>().len() >= 2, "it shifted");
     }
 
+    /// The AI channel is read from the game and changes nothing in it: the same seed writes the same poses, events
+    /// and hashes with it on and off; the `A` records name the racers' actions, goals, target speeds and aims, the
+    /// player's slot (the AI drives it in a simulation) included, and the file says `ob.run/1.3` (runs.md 3.3).
+    #[test]
+    #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
+    fn the_ai_channel_changes_nothing_in_the_run() {
+        let base = Channels { drive: true, hash: true, inputs: false, ai: false };
+        let off = simulate_channels(7, 30.0, base);
+        let on = simulate_channels(7, 30.0, Channels { ai: true, ..base });
+        assert!(on.lines().next().unwrap().starts_with("OBSIM 1 schema=ob.run/1.3 "), "{}", on.lines().next().unwrap());
+        let sum = ob_asset_format::kinds::run::check_run(&on).unwrap();
+        assert_eq!((sum.schema.as_str(), sum.ended), ("ob.run/1.3", true));
+        let keep = |s: &str| -> Vec<String> { s.lines().skip(1).filter(|l| !l.starts_with("A ")).map(str::to_string).collect() };
+        assert!(keep(&off) == keep(&on), "poses, events, hashes and results are the same with the AI channel on");
+        let ai: Vec<ob_map::tools::map::sim::format::AiSample> = on
+            .lines()
+            .filter_map(|l| Line::parse(l).unwrap())
+            .filter_map(|l| if let Line::Ai(a) = l { Some(a) } else { None })
+            .collect();
+        assert!(!ai.is_empty(), "the racers have records");
+        let cars: std::collections::BTreeSet<u32> = ai.iter().map(|a| a.car).collect();
+        assert!(cars.contains(&0) && cars.len() > 1, "the player's slot and the racers: {cars:?}");
+        let known = ["just-drive", "pass", "block", "got-hit", "avoid", "recover", "pursuit", "drag-lane", "drag-wall", "drag-hit"];
+        assert!(ai.iter().all(|a| known.contains(&a.action.as_str()) && matches!(a.goal.as_str(), "race" | "pursuit")), "words");
+        assert!(ai.iter().any(|a| a.target_speed > 10.0 && a.aim.is_some()), "they aimed at a speed and a point");
+        // A record when the action changes and every sixth tick: far fewer than a tick for each car.
+        let ticks = on.lines().filter(|l| l.starts_with("F ")).count();
+        assert!(ai.len() < ticks * cars.len() / 3, "{} records over {ticks} ticks", ai.len());
+    }
+
     /// The window's recording (`--record`): a run of `seconds` at `fps` frames a second, with the recorder on
     /// (its file) or off; and the player's car at the end (position, velocity: exact bits).
     fn recorded(fps: f32, seconds: f32, record: bool) -> (String, [u32; 6]) {
         sprint_mod_with(&Game::new().unwrap(), "rec-run", Vec::new(), Vec::new());
         let mut game = Game::new().unwrap();
         game.profile = None;
-        let c = Channels { drive: true, hash: true };
+        let c = Channels { drive: true, hash: true, inputs: false, ai: false };
         let t = crate::shell::cli::MapTest { folder: "rec-run".into(), race: Some("short".into()), channels: c, ..Default::default() };
-        game.rng = nfsu2::opponents::GameRng::boot(5);
+        game.rng = ob_core::game_rng::GameRng::boot(5);
         game.boot_draws();
         game.start_map_test(&t).unwrap();
         let path = std::env::temp_dir().join(format!("ob-record-{}-{fps}-{record}.obrun", std::process::id()));
@@ -869,6 +1069,342 @@ mod tests {
             assert!(n > 300, "{fps} fps: {n} lines");
             assert!(a[..n] == b[..n], "{fps} fps: the same frames and hashes as at 60");
         }
+    }
+
+    /// The window's run of `seconds` at 60 fps, recorded (the drive channels and the hash of every tick) and/or
+    /// sending its telemetry to a local port: the run file's text, the lines received, and the player's car at the
+    /// end (exact bits).
+    fn telemetered(seconds: f32, record: bool, send: bool) -> (String, Vec<String>, [u32; 6]) {
+        sprint_mod_with(&Game::new().unwrap(), "rec-run", Vec::new(), Vec::new());
+        let rx = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        rx.set_nonblocking(true).unwrap();
+        let mut game = Game::new().unwrap();
+        game.profile = None;
+        let c = Channels { drive: true, hash: true, inputs: false, ai: false };
+        let telemetry = send.then(|| rx.local_addr().unwrap());
+        let t = crate::shell::cli::MapTest { folder: "rec-run".into(), race: Some("short".into()), channels: c, telemetry, ..Default::default() };
+        game.rng = ob_core::game_rng::GameRng::boot(5);
+        game.boot_draws();
+        game.start_map_test(&t).unwrap();
+        let path = std::env::temp_dir().join(format!("ob-telemetry-{}-{record}-{send}.obrun", std::process::id()));
+        if record {
+            game.start_recording(&t, &path, 5).unwrap();
+        } else {
+            game.start_telemetry(&t).unwrap();
+        }
+        let mut got = Vec::new();
+        let mut buf = [0u8; 2048];
+        for _ in 0..(seconds * 60.0) as usize {
+            game.advance(1.0 / 60.0).unwrap();
+            while let Ok(n) = rx.recv(&mut buf) {
+                got.push(String::from_utf8(buf[..n].to_vec()).unwrap());
+            }
+        }
+        game.end_recording("quit");
+        let st = &game.sim.drive.as_ref().expect("the player's car").state;
+        let bits = [st.position.x, st.position.y, st.position.z, st.velocity.x, st.velocity.y, st.velocity.z].map(f32::to_bits);
+        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        let _ = std::fs::remove_file(&path);
+        (text, got, bits)
+    }
+
+    /// Live telemetry: every tick's line parses and has the run file's channels for that tick (position, speed,
+    /// gear, rpm, the pedals, the state hash); the run is the same, bit for bit, with it on and off, and the file
+    /// written with it is the file written without it; a telemetry-only run writes no file.
+    #[test]
+    #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
+    fn telemetry_lines_match_the_run_file_tick_for_tick_and_change_nothing() {
+        let (file, lines, on_bits) = telemetered(10.0, true, true);
+        let (plain, none, off_bits) = telemetered(10.0, true, false);
+        assert!(none.is_empty(), "no flag, nothing sent");
+        assert_eq!(on_bits, off_bits, "the player's car is the same with telemetry on and off");
+        assert_eq!(file, plain, "the run file is the same with telemetry on and off");
+        let frames: Vec<CarSample> = Vec::new();
+        let _ = frames;
+        let mut run: std::collections::BTreeMap<u64, (f32, CarSample)> = Default::default();
+        let mut hashes: std::collections::BTreeMap<u64, String> = Default::default();
+        for l in file.lines().filter_map(|l| Line::parse(l).unwrap()) {
+            match l {
+                Line::Frame(f) => {
+                    if let Some(c) = f.cars.iter().find(|c| c.id == 0) {
+                        run.insert(f.tick, (f.time, *c));
+                    }
+                }
+                Line::Hash { tick, hash } => {
+                    hashes.insert(tick, format!("{:016x}", hash.0));
+                }
+                _ => {}
+            }
+        }
+        assert!(lines.len() > 300 && lines.len() == run.len(), "{} lines for {} ticks", lines.len(), run.len());
+        for (k, l) in lines.iter().enumerate() {
+            assert!(l.ends_with('\n'), "one line a datagram");
+            let v: serde_json::Value = serde_json::from_str(l.trim_end()).unwrap();
+            let tick = v["tick"].as_u64().unwrap();
+            assert_eq!(tick, k as u64, "the lines come tick by tick");
+            let (time, c) = &run[&tick];
+            let d = c.drive.expect("the file has the drive channels");
+            let num = |key: &str| v[key].as_f64().unwrap();
+            let same = |got: f64, want: String| assert_eq!(format!("{got}").parse::<f64>().unwrap(), want.parse::<f64>().unwrap(), "{key_} at tick {tick}", key_ = want);
+            same(num("time"), format!("{time:.3}"));
+            same(num("x"), format!("{:.2}", c.position.x));
+            same(num("y"), format!("{:.2}", c.position.y));
+            same(num("z"), format!("{:.2}", c.position.z));
+            same(num("speed"), format!("{:.2}", c.speed));
+            assert_eq!(v["gear"].as_i64(), Some(i64::from(d.gear)), "gear at tick {tick}");
+            same(num("rpm"), format!("{:.0}", d.rpm));
+            same(num("throttle"), format!("{:.3}", d.throttle));
+            same(num("brake"), format!("{:.3}", d.brake));
+            same(num("handbrake"), format!("{:.3}", d.handbrake));
+            same(num("steer"), format!("{:.3}", d.steer));
+            assert_eq!(v["nitrous"].as_u64(), Some(u64::from(d.nitrous)), "nitrous at tick {tick}");
+            assert_eq!(v["hash"].as_str(), hashes.get(&tick).map(String::as_str), "state hash at tick {tick}");
+        }
+        // Telemetry alone: the lines come and the run's car is the same; the file channels stay as asked.
+        let (nofile, only, only_bits) = telemetered(10.0, false, true);
+        assert!(nofile.is_empty() && only.len() == lines.len());
+        assert_eq!(only_bits, off_bits, "telemetry without a recording changes nothing either");
+        assert_eq!(only, lines, "the same lines with and without the file");
+    }
+
+    /// Telemetry on a file that does not ask for the drive channels still sends them, and leaves the file as it is
+    /// without them.
+    #[test]
+    #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
+    fn telemetry_reads_the_drive_channels_without_putting_them_in_the_file() {
+        sprint_mod_with(&Game::new().unwrap(), "rec-run", Vec::new(), Vec::new());
+        let rx = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        rx.set_nonblocking(true).unwrap();
+        let mut texts = Vec::new();
+        for send in [None, Some(rx.local_addr().unwrap())] {
+            let mut game = Game::new().unwrap();
+            game.profile = None;
+            let t = crate::shell::cli::MapTest { folder: "rec-run".into(), race: Some("short".into()), telemetry: send, ..Default::default() };
+            game.rng = ob_core::game_rng::GameRng::boot(5);
+            game.boot_draws();
+            game.start_map_test(&t).unwrap();
+            let path = std::env::temp_dir().join(format!("ob-telemetry-plain-{}-{}.obrun", std::process::id(), send.is_some()));
+            game.start_recording(&t, &path, 5).unwrap();
+            for _ in 0..300 {
+                game.advance(1.0 / 60.0).unwrap();
+            }
+            game.end_recording("quit");
+            texts.push(std::fs::read_to_string(&path).unwrap());
+            let _ = std::fs::remove_file(&path);
+        }
+        assert_eq!(texts[0], texts[1], "the file does not change");
+        assert!(texts[0].lines().next().unwrap().contains("schema=ob.run/1.0"), "and stays the plain file");
+        let mut buf = [0u8; 2048];
+        let n = rx.recv(&mut buf).unwrap();
+        let v: serde_json::Value = serde_json::from_slice(&buf[..n]).unwrap();
+        assert!(v["gear"].is_i64() && v["rpm"].is_number(), "{v}");
+    }
+
+    /// The window run of `seconds` at `fps` frames a second with the hash of every tick written, with the ghost of
+    /// `ghost` (a run file's text) or without: the written frames and hashes, the player's car at the end (exact
+    /// bits), and, after each frame, where the ghost was: (its tick, its position, the race clock).
+    fn raced(fps: f32, seconds: f32, ghost: Option<&str>) -> (Vec<String>, [u32; 6], Vec<(u64, Vec3, f32)>) {
+        sprint_mod_with(&Game::new().unwrap(), "rec-run", Vec::new(), Vec::new());
+        let mut game = Game::new().unwrap();
+        game.profile = None;
+        let c = Channels { drive: true, hash: true, inputs: false, ai: false };
+        let t = crate::shell::cli::MapTest { folder: "rec-run".into(), race: Some("short".into()), channels: c, ..Default::default() };
+        game.rng = ob_core::game_rng::GameRng::boot(5);
+        game.boot_draws();
+        game.start_map_test(&t).unwrap();
+        let path = std::env::temp_dir().join(format!("ob-ghost-{}-{fps}-{}.obrun", std::process::id(), ghost.is_some()));
+        game.start_recording(&t, &path, 5).unwrap();
+        if let Some(text) = ghost {
+            let track = game.sim.map_race.as_ref().map(|m| m.track);
+            game.ghost = Some(crate::enh::ghost::GhostCar::from_text(&game.game_data.root, text, Some("short"), track).unwrap());
+        }
+        let mut seen = Vec::new();
+        for _ in 0..(seconds * fps) as usize {
+            game.advance(1.0 / fps).unwrap();
+            if let (Some(g), Mode::Race(r)) = (game.ghost.as_ref(), &game.mode)
+                && let (Some(tick), Some(p)) = (g.ghost.tick(), g.ghost.pose())
+            {
+                seen.push((tick, p.position, r.timing.clock));
+            }
+        }
+        game.end_recording("quit");
+        let st = &game.sim.drive.as_ref().expect("the player's car").state;
+        let bits = [st.position.x, st.position.y, st.position.z, st.velocity.x, st.velocity.y, st.velocity.z].map(f32::to_bits);
+        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        let _ = std::fs::remove_file(&path);
+        let frames = text.lines().filter(|l| l.starts_with("F ") || l.starts_with("H ")).map(String::from).collect();
+        (frames, bits, seen)
+    }
+
+    /// A recorded drive with the inputs channel: `seconds` at 60 fps, the player driving (the throttle on, the
+    /// steering swinging, the camera changed now and then) and a problem mark dropped; its run file's text.
+    fn driven_record(seconds: f32) -> String {
+        sprint_mod_with(&Game::new().unwrap(), "rec-run", Vec::new(), Vec::new());
+        let mut game = Game::new().unwrap();
+        game.profile = None;
+        let c = Channels { drive: true, hash: true, inputs: true, ai: false };
+        let t = crate::shell::cli::MapTest { folder: "rec-run".into(), race: Some("short".into()), channels: c, ..Default::default() };
+        game.rng = ob_core::game_rng::GameRng::boot(5);
+        game.boot_draws();
+        game.start_map_test(&t).unwrap();
+        // One file per call: two tests record at once in the same process, and one's clean-up must not
+        // remove the other's file.
+        static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let n = CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let path = std::env::temp_dir().join(format!("ob-replay-rec-{}-{n}.obrun", std::process::id()));
+        game.start_recording(&t, &path, 5).unwrap();
+        // The window opens its sound after the recording starts: the tick's sounds draw on the game's random
+        // numbers (a mixer with no device here, nothing heard).
+        game.audio = Some(game.new_audio(ob_audio::audio::mixer::Mixer::offline(48_000)));
+        for f in 0..(seconds * 60.0) as usize {
+            let s = f as f32 / 60.0;
+            game.dev.replay_controls = Some(Controls {
+                throttle: if s > 4.0 { 0.9 + 0.1 * (s * 0.7).sin() } else { 0.0 },
+                brake: if (s % 5.0) > 4.6 { 0.5 } else { 0.0 },
+                steer: 0.6 * (s * 0.9).sin(),
+                nitrous: (s % 7.0) > 6.0,
+                ..Default::default()
+            });
+            if f % 240 == 120 {
+                let mut acts = [false; 18];
+                acts[ob_menus::frontend::options::action::CAMERA] = true;
+                game.dispatch(None, None, acts, &mut || {}).unwrap();
+            }
+            if f == 400 {
+                game.recorder.as_mut().unwrap().out.marks += 1;
+            }
+            game.advance(1.0 / 60.0).unwrap();
+        }
+        game.dev.replay_controls = None;
+        game.end_recording("quit");
+        let text = std::fs::read_to_string(&path).unwrap();
+        let _ = std::fs::remove_file(&path);
+        text
+    }
+
+    /// `run`'s file replayed headless at `fps` (`--replay … --replay-fps`): the replay's run file.
+    fn replayed(run: &str, fps: f32) -> String {
+        let dir = std::env::temp_dir();
+        let (src, out) = (dir.join(format!("ob-replay-src-{}-{fps}.obrun", std::process::id())), dir.join(format!("ob-replay-out-{}-{fps}.obrun", std::process::id())));
+        std::fs::write(&src, run).unwrap();
+        let mut game = Game::new().unwrap();
+        game.profile = None;
+        let t = crate::shell::cli::MapTest {
+            folder: "rec-run".into(),
+            race: Some("short".into()),
+            replay: Some(src.clone()),
+            replay_fps: Some(fps),
+            replay_stream: Some(out.display().to_string()),
+            ..Default::default()
+        };
+        crate::enh::replay::run(&mut game, &t).unwrap();
+        let text = std::fs::read_to_string(&out).unwrap();
+        let _ = (std::fs::remove_file(&src), std::fs::remove_file(&out));
+        text
+    }
+
+    /// The cross-rate replay check: a drive recorded with its inputs, replayed from them at 30, 60, 120 and 200
+    /// frames a second, has every tick's state hash, frame and inputs of the recording; the inputs read back
+    /// exactly; the problem mark is in the run; and the recording itself leaves the drive as it is without it.
+    #[test]
+    #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
+    fn a_recorded_drive_replays_from_its_inputs_identically_at_any_rate() {
+        let run = driven_record(14.0);
+        let info = ob_map::tools::map::sim::complete::check_complete(&run).unwrap();
+        assert!(info.inputs && info.hash_every_tick, "the inputs channel in every tick");
+        assert!(run.lines().next().unwrap().contains("schema=ob.run/1.2") && run.lines().next().unwrap().ends_with(" sound=1"));
+        ob_asset_format::kinds::run::check_run(&run).unwrap();
+        assert_eq!(run.lines().filter(|l| l.contains(" mark 0 ")).count(), 1, "the problem mark");
+        assert!(run.lines().any(|l| l.starts_with("I ") && l.ends_with(" 8")), "a camera press noted");
+        let moved = run.lines().filter(|l| l.starts_with("F ")).last().unwrap().split(' ').nth(5).unwrap().parse::<f32>().unwrap();
+        assert!(moved.abs() > 0.0, "the car drove");
+        let keep = |t: &str| -> Vec<String> {
+            t.lines().filter(|l| l.starts_with("F ") || l.starts_with("H ") || l.starts_with("I ")).map(String::from).collect()
+        };
+        let a = keep(&run);
+        assert!(a.len() > 1500, "{} lines", a.len());
+        for fps in [30.0, 60.0, 120.0, 200.0] {
+            let b = keep(&replayed(&run, fps));
+            let first = a.iter().zip(&b).position(|(x, y)| x != y);
+            assert_eq!(first.map(|k| (&a[k], &b[k])), None, "{fps} fps: the first line that differs");
+            assert_eq!(a.len(), b.len(), "{fps} fps: every tick replayed");
+        }
+    }
+
+    /// Take over here: the run replayed to a tick, then the player's own input; the ticks before are the run's.
+    #[test]
+    #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
+    fn taking_over_starts_at_the_runs_state_of_that_tick() {
+        let run = driven_record(14.0);
+        let src = std::env::temp_dir().join(format!("ob-takeover-{}.obrun", std::process::id()));
+        let rec = std::env::temp_dir().join(format!("ob-takeover-rec-{}.obrun", std::process::id()));
+        std::fs::write(&src, &run).unwrap();
+        let mut game = Game::new().unwrap();
+        game.profile = None;
+        let c = Channels { drive: true, hash: true, inputs: true, ai: false };
+        let t = crate::shell::cli::MapTest { folder: "rec-run".into(), race: Some("short".into()), channels: c, ..Default::default() };
+        let header = game.start_feed(&src, Some(500)).unwrap();
+        game.rng = ob_core::game_rng::GameRng::boot(header.seed);
+        game.boot_draws();
+        game.start_map_test(&t).unwrap();
+        game.start_recording(&t, &rec, header.seed).unwrap();
+        game.feed_prefix(&header).unwrap();
+        assert!(game.feed.is_none(), "the player drives from tick 500");
+        assert_eq!(game.recorder.as_ref().unwrap().out.tick(), 500);
+        for _ in 0..60 {
+            game.advance(1.0 / 60.0).unwrap();
+        }
+        game.end_recording("quit");
+        let text = std::fs::read_to_string(&rec).unwrap();
+        let _ = (std::fs::remove_file(&src), std::fs::remove_file(&rec));
+        let hashes = |t: &str| -> Vec<String> { t.lines().filter(|l| l.starts_with("H ")).map(String::from).collect() };
+        let (a, b) = (hashes(&run), hashes(&text));
+        assert_eq!(a[..500], b[..500], "the ticks before the take-over are the run's");
+        assert!(b.len() >= 540 && a.len() > 540, "the player drove on: {} of {}", b.len(), a.len());
+        assert_ne!(a[540], b[540], "the player's own (empty) input from there, not the run's");
+    }
+
+    /// A ghost of a recorded run: at every frame of every rate it is at the recorded tick of the race clock and at
+    /// the recorded place; and the race with it has every frame and every state hash of the race without it.
+    #[test]
+    #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
+    fn a_ghost_follows_its_run_at_any_rate_and_leaves_the_race_alone() {
+        let text = simulate_channels(7, 30.0, Channels { drive: true, hash: true, inputs: false, ai: false });
+        let run = ob_map::tools::map::sim::ghost::GhostRun::read(&text).unwrap();
+        let (plain, plain_bits, none) = raced(60.0, 14.0, None);
+        assert!(none.is_empty(), "no ghost unless asked");
+        for fps in [30.0, 60.0, 120.0, 200.0] {
+            let (frames, bits, seen) = raced(fps, 14.0, Some(&text));
+            assert!(seen.len() > 100 && seen.iter().any(|s| s.2 > 1.0), "{fps} fps: the ghost was shown on {} frames, into the race", seen.len());
+            for (tick, at, clock) in &seen {
+                let p = run.poses.iter().find(|p| p.tick == *tick).expect("a recorded tick");
+                assert_eq!(*at, p.car.position, "{fps} fps: the ghost at tick {tick} is where the run was");
+                // The clock moves once per scene frame (two ticks apart) before the green; in the race it moves each tick.
+                let slack = if *clock < 0.0 { 2.5 / 60.0 } else { 1.0 / 120.0 };
+                assert!((p.time - clock).abs() <= slack, "{fps} fps: tick {tick} ({}) is the race clock {clock}", p.time);
+            }
+            if fps == 60.0 {
+                assert_eq!(bits, plain_bits, "the player's car is the same with the ghost");
+                assert!(frames == plain, "every frame and hash of the race is the same with the ghost");
+            } else {
+                let n = frames.len().min(plain.len());
+                assert!(n > 300 && frames[..n] == plain[..n], "{fps} fps: the race is the same with the ghost");
+            }
+        }
+    }
+
+    /// `--ghost` refuses a run that is not complete or not of this race, in words.
+    #[test]
+    #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
+    fn a_ghost_is_refused_for_an_incomplete_or_foreign_run() {
+        let text = simulate_channels(7, 5.0, Channels { drive: true, hash: true, inputs: false, ai: false });
+        let root = ob_core::game_root();
+        let cut: String = text.lines().filter(|l| !l.starts_with("END")).map(|l| format!("{l}\n")).collect();
+        let e = crate::enh::ghost::GhostCar::from_text(&root, &cut, Some("short"), None).err().unwrap().to_string();
+        assert!(e.contains("no end line"), "{e}");
+        let e = crate::enh::ghost::GhostCar::from_text(&root, &text, Some("other"), None).err().unwrap().to_string();
+        assert!(e.contains("race short") && e.contains("race other"), "{e}");
+        assert!(crate::enh::ghost::GhostCar::from_text(&root, &text, Some("short"), None).is_ok());
     }
 
     #[test]

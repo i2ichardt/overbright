@@ -39,9 +39,9 @@
 //! load); Car_Frame's place in the update relative to the particle update
 //! (the clone fires the pops with the other car effects, after it).
 
-use crate::car::Car;
+use ob_assets::car::Car;
 use crate::drive::CarState;
-use crate::handling::{Shift, NEUTRAL};
+use ob_assets::handling::{Shift, NEUTRAL};
 
 /// 0x7A5D3C: the pop's intensity per turbo level.
 pub const POP_SCALE: f32 = 0.285_714_3;

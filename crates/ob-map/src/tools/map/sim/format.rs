@@ -12,6 +12,7 @@
 //!                                   id kind x y z qx qy qz qw speed lap checkpoint place
 //!                                   [steer0 steer1 roll0..3 lift0..3 lights]
 //! E 640 8.217 checkpoint 2 3 0.000  an event: tick time kind car checkpoint value
+//! A 640 3 pass race 41.35 x y z     an AI car's action, goal, target speed and aim (`ob.run/1.3`)
 //! H 659 5c1c3ad4e8f20b17            the state hash: last tick, hash (every 60 ticks
 //!                                   and after the last tick)
 //! R 0 1 83.410 41.200 42.210,41.200 a result: car place time best laps
@@ -49,6 +50,12 @@ pub const SCHEMA: &str = "ob.run/1.0";
 /// The schema id of a run written with the drive channels or a state hash at another interval (`ob.run/1.1`:
 /// the car's gear, rpm and pedals after its lights, the header's `hash=`).
 pub const SCHEMA_DRIVE: &str = "ob.run/1.1";
+/// The schema id of a run written with the AI channel (`ob.run/1.3`: the `A` records).
+pub const SCHEMA_AI: &str = "ob.run/1.3";
+/// The schema id of a run written with the inputs channel (`ob.run/1.2`: an `I` line before each `F` with the
+/// player's controls of that tick as exact numbers, and the header's `car=`, `clock=` and `at=`), so the run can
+/// be replayed from its inputs.
+pub const SCHEMA_INPUTS: &str = "ob.run/1.2";
 
 /// What runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -76,6 +83,15 @@ pub struct Header {
     pub checkpoints: u32,
     /// How often the file carries the state hash, in ticks (`hash=`; 0: the default, [`StateHash::EVERY`]).
     pub hash_every: u64,
+    /// The test car the run was asked with (`car=`; empty: the save's or the first Quick Race car).
+    pub car: String,
+    /// The world clock the run was asked to start at (`clock=`, seconds; none: the game's own).
+    pub clock: Option<f32>,
+    /// Free roam's start: the spot and heading (degrees around +z from +x) the run began at (`at=x,y,z,heading`).
+    pub at: Option<(Vec3, f32)>,
+    /// Whether the run had sound (`sound=1`): the tick's sounds draw on the game's random numbers, so a replay
+    /// runs them too (with no device).
+    pub sound: Option<bool>,
 }
 
 impl Header {
@@ -225,6 +241,69 @@ impl Drive {
     }
 }
 
+/// What an AI car was doing at one tick (the AI channel, `ob.run/1.3`'s `A` record): its running action and goal as
+/// words, the speed it aimed for and the farthest point of the path it drove.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AiSample {
+    pub tick: u64,
+    pub car: u32,
+    /// The running action: `just-drive`, `pass`, `block`, `got-hit`, `avoid`, `recover`, `pursuit`, `drag-lane`,
+    /// `drag-wall`, `drag-hit` (a reader shows a word it does not know as it is).
+    pub action: String,
+    /// The goal: `race`, `pursuit`.
+    pub goal: String,
+    /// The target speed (m/s).
+    pub target_speed: f32,
+    /// The farthest point of the driven path, when the think made one.
+    pub aim: Option<Vec3>,
+}
+
+/// The driving actions of [`Input::acts`] a tick applied (the keys' and the pads' presses).
+pub const ACT_SHIFT_UP: u8 = 1;
+pub const ACT_SHIFT_DOWN: u8 = 2;
+pub const ACT_RESET: u8 = 4;
+pub const ACT_CAMERA: u8 = 8;
+
+/// The player's inputs of one tick (the inputs channel, `ob.run/1.2`): everything the tick took from the keys,
+/// pads and wheel, as exact numbers, so the run is replayed from them (Rust writes a float's shortest decimal that
+/// reads back to the same bits).
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub struct Input {
+    pub tick: u64,
+    /// The tick's length (s), as the tick clock gave it.
+    pub dt: f32,
+    /// The driving controls the tick handed the car (after the script's hold, before the hydraulics).
+    pub throttle: f32,
+    pub brake: f32,
+    pub handbrake: f32,
+    /// -1 (left) .. 1 (right).
+    pub steer: f32,
+    /// A wheel's range when a wheel drives (none: keys and pads).
+    pub wheel: Option<f32>,
+    pub nitrous: bool,
+    /// The actions held (`ob_sim::pad::act` bits; the hydraulics read them).
+    pub held: u64,
+    /// [`ACT_SHIFT_UP`] | [`ACT_SHIFT_DOWN`] | [`ACT_RESET`] | [`ACT_CAMERA`]: what the tick's presses did.
+    pub acts: u8,
+}
+
+impl Input {
+    /// The same inputs, compared by their bits (a replay puts them back exactly).
+    pub fn same(&self, o: &Input) -> bool {
+        let b = |i: &Input| {
+            (
+                i.tick,
+                [i.dt, i.throttle, i.brake, i.handbrake, i.steer].map(f32::to_bits),
+                i.wheel.map(f32::to_bits),
+                i.nitrous,
+                i.held,
+                i.acts,
+            )
+        };
+        b(self) == b(o)
+    }
+}
+
 /// One car at one tick.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CarSample {
@@ -298,10 +377,12 @@ pub enum EventKind {
     Stuck,
     /// Driving against the race's direction for a while.
     WrongWay,
+    /// A problem mark the player dropped while driving (the test game's mark key; `checkpoint` the next one).
+    Mark,
 }
 
 impl EventKind {
-    pub const ALL: [EventKind; 7] = [
+    pub const ALL: [EventKind; 8] = [
         EventKind::Start,
         EventKind::Checkpoint,
         EventKind::Lap,
@@ -309,6 +390,7 @@ impl EventKind {
         EventKind::Crash,
         EventKind::Stuck,
         EventKind::WrongWay,
+        EventKind::Mark,
     ];
 
     pub fn word(self) -> &'static str {
@@ -320,6 +402,7 @@ impl EventKind {
             EventKind::Crash => "crash",
             EventKind::Stuck => "stuck",
             EventKind::WrongWay => "wrong-way",
+            EventKind::Mark => "mark",
         }
     }
 
@@ -403,9 +486,13 @@ pub enum Line {
     Look(CarLook),
     Frame(Frame),
     Event(Event),
+    /// What an AI car did in the tick before it (`ob.run/1.3`).
+    Ai(AiSample),
     Result(ResultRow),
     /// The state hash after a tick.
     Hash { tick: u64, hash: StateHash },
+    /// The player's inputs of the tick after it (`I`, the inputs channel).
+    Input(Input),
     /// The end: `finish`, `quit`, `limit` or `error <why>`.
     End(String),
 }
@@ -421,6 +508,12 @@ fn parse_opt(s: &str) -> Result<Option<f32>, String> {
 /// One-line names: no line breaks, no `|`.
 fn clean(name: &str) -> String {
     name.chars().map(|c| if c.is_control() || c == '|' { ' ' } else { c }).collect::<String>().trim().to_string()
+}
+
+/// A word of the file: lower case, digits and `-`, never empty.
+fn clean_word(w: &str) -> String {
+    let c: String = w.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' { c.to_ascii_lowercase() } else { '-' }).collect();
+    if c.is_empty() { "-".into() } else { c }
 }
 
 impl Line {
@@ -445,6 +538,18 @@ impl Line {
                 );
                 if h.hash_every != 0 {
                     let _ = write!(o, " hash={}", h.hash_every);
+                }
+                if !h.car.is_empty() {
+                    let _ = write!(o, " car={}", clean(&h.car).replace(' ', "_"));
+                }
+                if let Some(c) = h.clock {
+                    let _ = write!(o, " clock={c}");
+                }
+                if let Some((p, hd)) = h.at {
+                    let _ = write!(o, " at={},{},{},{hd}", p.x, p.y, p.z);
+                }
+                if let Some(on) = h.sound {
+                    let _ = write!(o, " sound={}", u8::from(on));
                 }
             }
             Line::Car(c) => {
@@ -504,6 +609,12 @@ impl Line {
                 let _ =
                     write!(o, "E {} {:.3} {} {} {} {:.3}", e.tick, e.time, e.kind.word(), e.car, e.checkpoint, e.value);
             }
+            Line::Ai(a) => {
+                let _ = write!(o, "A {} {} {} {} {:.2}", a.tick, a.car, clean_word(&a.action), clean_word(&a.goal), a.target_speed);
+                if let Some(p) = a.aim {
+                    let _ = write!(o, " {:.2} {:.2} {:.2}", p.x, p.y, p.z);
+                }
+            }
             Line::Result(r) => {
                 let laps: Vec<String> = r.laps.iter().map(|t| format!("{t:.3}")).collect();
                 let laps = if laps.is_empty() { "-".to_string() } else { laps.join(",") };
@@ -511,6 +622,22 @@ impl Line {
             }
             Line::Hash { tick, hash } => {
                 let _ = write!(o, "H {tick} {:016x}", hash.0);
+            }
+            Line::Input(i) => {
+                let wheel = i.wheel.map_or_else(|| "-".to_string(), |w| w.to_string());
+                let _ = write!(
+                    o,
+                    "I {} {} {} {} {} {} {wheel} {} {:x} {}",
+                    i.tick,
+                    i.dt,
+                    i.throttle,
+                    i.brake,
+                    i.handbrake,
+                    i.steer,
+                    u8::from(i.nitrous),
+                    i.held,
+                    i.acts
+                );
             }
             Line::End(why) => {
                 let _ = write!(o, "END {}", clean(why));
@@ -547,6 +674,14 @@ impl Line {
                         "laps" => h.laps = v.parse().map_err(|_| format!("OBSIM: bad laps `{v}`"))?,
                         "checkpoints" => h.checkpoints = v.parse().map_err(|_| format!("OBSIM: bad count `{v}`"))?,
                         "hash" => h.hash_every = v.parse().map_err(|_| format!("OBSIM: bad hash interval `{v}`"))?,
+                        "car" => h.car = v.to_string(),
+                        "sound" => h.sound = Some(v == "1"),
+                        "clock" => h.clock = Some(v.parse().map_err(|_| format!("OBSIM: bad clock `{v}`"))?),
+                        "at" => {
+                            let n: Vec<f32> = v.split(',').map(str::parse).collect::<Result<_, _>>().map_err(|_| format!("OBSIM: bad spot `{v}`"))?;
+                            let [x, y, z, hd] = n[..] else { return Err(format!("OBSIM: bad spot `{v}`")) };
+                            h.at = Some((Vec3::new(x, y, z), hd));
+                        }
                         _ => {}
                     }
                 }
@@ -639,6 +774,21 @@ impl Line {
                     value: num(w.next(), "value")?,
                 })
             }
+            "A" => {
+                let mut w = rest.split_whitespace();
+                let tick = int(w.next(), "tick")? as u64;
+                let car = int(w.next(), "car")? as u32;
+                let action = w.next().ok_or("A: no action")?.to_string();
+                let goal = w.next().ok_or("A: no goal")?.to_string();
+                let target_speed = num(w.next(), "target speed")?;
+                let aim = match (w.next(), w.next(), w.next()) {
+                    (Some(x), Some(y), Some(z)) => {
+                        Some(Vec3::new(num(Some(x), "x")?, num(Some(y), "y")?, num(Some(z), "z")?))
+                    }
+                    _ => None,
+                };
+                Line::Ai(AiSample { tick, car, action, goal, target_speed, aim })
+            }
             "R" => {
                 let mut w = rest.split_whitespace();
                 let car = int(w.next(), "car")? as u32;
@@ -660,6 +810,21 @@ impl Line {
                 let h = w.next().ok_or("H: no hash")?;
                 let hash = u64::from_str_radix(h, 16).map_err(|_| format!("H: bad hash `{h}`"))?;
                 Line::Hash { tick, hash: StateHash(hash) }
+            }
+            "I" => {
+                let mut w = rest.split_whitespace();
+                let tick = int(w.next(), "tick")? as u64;
+                let dt = num(w.next(), "dt")?;
+                let throttle = num(w.next(), "throttle")?;
+                let brake = num(w.next(), "brake")?;
+                let handbrake = num(w.next(), "handbrake")?;
+                let steer = num(w.next(), "steer")?;
+                let wheel = parse_opt(w.next().ok_or("I: no wheel")?).map_err(|e| format!("I: {e}"))?;
+                let nitrous = int(w.next(), "nitrous")? != 0;
+                let h = w.next().ok_or("I: no held")?;
+                let held = u64::from_str_radix(h, 16).map_err(|_| format!("I: bad held `{h}`"))?;
+                let acts = int(w.next(), "acts")? as u8;
+                Line::Input(Input { tick, dt, throttle, brake, handbrake, steer, wheel, nitrous, held, acts })
             }
             "END" => Line::End(rest.trim().to_string()),
             _ => return Ok(None),
@@ -726,6 +891,7 @@ mod tests {
                 laps: 2,
                 checkpoints: 5,
                 hash_every: 0,
+                ..Default::default()
             }),
             Line::Header(Header {
                 version: VERSION,
@@ -737,7 +903,33 @@ mod tests {
                 laps: 1,
                 checkpoints: 3,
                 hash_every: 1,
+                ..Default::default()
             }),
+            Line::Header(Header {
+                version: VERSION,
+                schema: SCHEMA_INPUTS.into(),
+                mode: SimMode::World,
+                seed: 123_456_789_012,
+                hash_every: 1,
+                car: "RX8".into(),
+                clock: Some(1234.5),
+                at: Some((Vec3::new(-310.25, 88.125, 4.5), 92.5)),
+                sound: Some(true),
+                ..Default::default()
+            }),
+            Line::Input(Input {
+                tick: 15,
+                dt: 31.0 / 1800.0,
+                throttle: 0.123_456_79,
+                brake: 1.0e-7,
+                handbrake: -0.0,
+                steer: -0.987_654_3,
+                wheel: Some(0.55),
+                nitrous: true,
+                held: 0x8000_0000_0000_0013,
+                acts: ACT_SHIFT_UP | ACT_CAMERA,
+            }),
+            Line::Input(Input { tick: 16, dt: 1.0 / 60.0, ..Default::default() }),
             Line::Header(Header { version: VERSION, mode: SimMode::World, seed: 1, ..Default::default() }),
             Line::Car(CarInfo { id: 0, kind: CarKind::Player, name: "Peugeot 206".into() }),
             Line::Car(CarInfo { id: 104, kind: CarKind::Traffic, name: String::new() }),
@@ -757,6 +949,15 @@ mod tests {
             }),
             Line::Look(CarLook { id: 104, model: "COROLLA".into(), camber_bits: 0, parts: Vec::new() }),
             Line::Event(Event { tick: 640, time: 8.25, kind: EventKind::Stuck, car: 2, checkpoint: 3, value: 4.0 }),
+            Line::Ai(AiSample {
+                tick: 15,
+                car: 1,
+                action: "pass".into(),
+                goal: "race".into(),
+                target_speed: 41.25,
+                aim: Some(Vec3::new(-300.5, 88.0, 4.5)),
+            }),
+            Line::Ai(AiSample { tick: 16, car: 0, action: "just-drive".into(), goal: "race".into(), target_speed: 0.0, aim: None }),
             Line::Result(ResultRow { car: 0, place: 1, time: Some(83.41), best: Some(41.2), laps: vec![42.21, 41.2] }),
             Line::Result(ResultRow { car: 3, place: 0, time: None, best: None, laps: Vec::new() }),
             Line::Hash { tick: 659, hash: StateHash(0x5c1c_3ad4_e8f2_0b17) },
@@ -786,8 +987,28 @@ mod tests {
             assert_eq!(l.write(), line);
             tags.insert(line.split(' ').next().unwrap());
         }
-        let known: std::collections::BTreeSet<&str> = run::RUN.iter().map(|r| r.tag).collect();
+        // Every record but the inputs (the replay example's) and the AI channel's (its own example).
+        let known: std::collections::BTreeSet<&str> =
+            run::RUN.iter().map(|r| r.tag).filter(|t| !matches!(*t, "I" | "A")).collect();
         assert_eq!(tags, known);
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/modding/asset-format/examples/runs/ai.obrun");
+        let ai = std::fs::read_to_string(path).unwrap();
+        run::check_run(&ai).unwrap();
+        let mut seen_ai = false;
+        for line in ai.lines() {
+            let l = Line::parse(line).unwrap().unwrap_or_else(|| panic!("unknown here: {line}"));
+            assert_eq!(l.write(), line);
+            seen_ai |= matches!(l, Line::Ai(_));
+        }
+        assert!(seen_ai);
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/modding/asset-format/examples/runs/replay.obrun");
+        let example = std::fs::read_to_string(path).unwrap();
+        assert_eq!(run::check_run(&example).unwrap().schema, SCHEMA_INPUTS);
+        for line in example.lines() {
+            let l = Line::parse(line).unwrap().unwrap_or_else(|| panic!("unknown here: {line}"));
+            assert_eq!(l.write(), line);
+        }
+        assert!(example.lines().any(|l| l.starts_with("I ")) && example.contains(" mark "), "inputs and a mark");
     }
 
     #[test]
@@ -834,6 +1055,7 @@ mod tests {
                     }
                     assert_eq!(a.cars.len(), b.cars.len());
                 }
+                (Line::Input(a), Line::Input(b)) => assert!(a.same(b), "every input exact: {a:?} {b:?}"),
                 _ => assert_eq!(&back, &l),
             }
         }

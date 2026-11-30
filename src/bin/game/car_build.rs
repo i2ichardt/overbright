@@ -9,7 +9,7 @@ impl Game {
         if self.quick.car.is_none()
             && let Some(p) = self.profile.as_ref()
         {
-            all.extend(p.perf_uniques.iter().filter(|&&i| i < 10).map(|&i| nfsu2::performance::UNIQUE_BASE + i));
+            all.extend(p.perf_uniques.iter().filter(|&&i| i < 10).map(|&i| ob_assets::performance::UNIQUE_BASE + i));
         }
         all
     }
@@ -23,7 +23,7 @@ impl Game {
         if let Some(p) = self.profile.as_ref().filter(|p| !p.car.is_empty()) {
             self.fit_aero(&p.car, &p.installed, &mut fitted);
         }
-        nfsu2::performance::upgrade(&mut record, &self.game_data.career.packages, &|id| fitted.contains(&id));
+        ob_assets::performance::upgrade(&mut record, &self.game_data.career.packages, &|id| fitted.contains(&id));
         Some(record)
     }
 
@@ -40,7 +40,11 @@ impl Game {
     /// career match only without the D-Day car's body aero (score 0.6085
     // prov: open game.human_perf-2
     /// against 0.6585 with it). The dyno tuning is left out (**open**).
-    pub(crate) fn human_perf(&self, ai: &AiData) -> Option<nfsu2::ai::route::HumanPerf> {
+    pub(crate) fn human_perf(&self, ai: &AiData) -> Option<ob_sim::ai::route::HumanPerf> {
+        self.human_perf_in(ai, ob_core::race_mode::RaceMode::FreeRoam)
+    }
+
+    pub(crate) fn human_perf_in(&self, ai: &AiData, race: ob_core::race_mode::RaceMode) -> Option<ob_sim::ai::route::HumanPerf> {
         let (car, perf) = match self.profile.as_ref() {
             _ if self.quick.car.is_some() => (self.quick.car.clone()?, std::collections::BTreeSet::new()),
             Some(p) if !p.car.is_empty() => {
@@ -57,24 +61,24 @@ impl Game {
         let all = self.with_uniques(&perf);
         let (_, record) = self.game_data.car_records.iter().find(|(n, _)| n.eq_ignore_ascii_case(&car))?;
         let mut record = record.clone();
-        nfsu2::performance::upgrade(&mut record, &self.game_data.career.packages, &|id| all.contains(&id));
-        let mut h = nfsu2::handling::parse_handling(&record);
-        nfsu2::handling::setup_performance(&mut h, nfsu2::race::RaceMode::FreeRoam);
-        Some(nfsu2::ai::route::HumanPerf {
+        ob_assets::performance::upgrade(&mut record, &self.game_data.career.packages, &|id| all.contains(&id));
+        let mut h = ob_assets::handling::parse_handling(&record);
+        ob_assets::handling::setup_performance(&mut h, ob_core::race_mode::RaceMode::FreeRoam);
+        Some(ob_sim::ai::route::HumanPerf {
             rating: h.performance_rating,
-            score: nfsu2::ai::route::handling_score(&record, &ai.bounds),
-            nitrous: (nfsu2::performance::state_float(&self.game_data.career.packages, &|id| perf.contains(&id), 2) + 0.5) as u8,
+            score: ob_sim::ai::route::fitted_score(&record, &self.game_data.career.packages, &all, &ai.bounds, race),
+            nitrous: (ob_assets::performance::state_float(&self.game_data.career.packages, &|id| perf.contains(&id), 2) + 0.5) as u8,
         })
     }
 
     /// The career car's stock and upgraded car-type records.
     pub(crate) fn tuning_records(&self) -> Option<(Vec<u8>, Vec<u8>)> {
         let p = self.profile.as_ref()?;
-        let g = nfsu2::car::shared_file(&nfsu2::game_fs::path(&self.game_data.root, "GLOBAL/GLOBALB.BUN")).ok()?;
-        let stock = nfsu2::car::car_type_records(&g).ok()?.into_iter().find(|(n, _)| n.eq_ignore_ascii_case(&p.car))?.1;
+        let g = ob_assets::car::shared_file(&ob_core::game_fs::path(&self.game_data.root, "GLOBAL/GLOBALB.BUN")).ok()?;
+        let stock = ob_assets::car::car_type_records(&g).ok()?.into_iter().find(|(n, _)| n.eq_ignore_ascii_case(&p.car))?.1;
         let mut up = stock.clone();
         let perf = self.with_uniques(&p.perf);
-        nfsu2::performance::upgrade(&mut up, &self.game_data.career.packages, &|id| perf.contains(&id));
+        ob_assets::performance::upgrade(&mut up, &self.game_data.career.packages, &|id| perf.contains(&id));
         Some((stock, up))
     }
 
@@ -100,25 +104,25 @@ impl Game {
     }
 
     /// The career car's handling with its performance parts.
-    pub(crate) fn tuned_handling(&self) -> Option<nfsu2::handling::Handling> {
+    pub(crate) fn tuned_handling(&self) -> Option<ob_assets::handling::Handling> {
         let p = self.profile.as_ref()?;
         let perf = self.with_uniques(&p.perf);
         let fitted = |id: u8| perf.contains(&id);
-        let g = nfsu2::car::shared_file(&nfsu2::game_fs::path(&self.game_data.root, "GLOBAL/GLOBALB.BUN")).ok()?;
-        nfsu2::car::parse_car_type_upgraded(&g, &p.car, &self.game_data.career.packages, &fitted).ok().map(|t| t.handling)
+        let g = ob_assets::car::shared_file(&ob_core::game_fs::path(&self.game_data.root, "GLOBAL/GLOBALB.BUN")).ok()?;
+        ob_assets::car::parse_car_type_upgraded(&g, &p.car, &self.game_data.career.packages, &fitted).ok().map(|t| t.handling)
     }
 
     /// The career car's handling with its performance parts and the dyno's
     /// sliders (the dyno race's racer, 0x526980(1): built with the mode's
     /// settings and the sliders 0x83A611 copied over; the tuning object's
     /// block, which the screens' writer 0x5B3FB0 tunes in place).
-    pub(crate) fn dyno_handling(&self) -> Option<nfsu2::handling::Handling> {
+    pub(crate) fn dyno_handling(&self) -> Option<ob_assets::handling::Handling> {
         let p = self.profile.as_ref()?;
         let perf = self.with_uniques(&p.perf);
         let fitted = |id: u8| perf.contains(&id);
         let settings = self.dyno_settings();
-        let g = nfsu2::car::shared_file(&nfsu2::game_fs::path(&self.game_data.root, "GLOBAL/GLOBALB.BUN")).ok()?;
-        nfsu2::car::parse_car_type_tuned(&g, &p.car, &self.game_data.career.packages, &fitted, Some((&self.game_data.career.tuning, &settings)))
+        let g = ob_assets::car::shared_file(&ob_core::game_fs::path(&self.game_data.root, "GLOBAL/GLOBALB.BUN")).ok()?;
+        ob_assets::car::parse_car_type_tuned(&g, &p.car, &self.game_data.career.packages, &fitted, Some((&self.game_data.career.tuning, &settings)))
             .ok()
             .map(|t| t.handling)
     }
@@ -145,7 +149,7 @@ impl Game {
         self.fit_aero(&car, &installed, &mut perf);
         // The career ride built from the record (0x503880: 0x631D30 per
         // slot, so 0x61BCE0's derived slots even over stale ones).
-        let installed = nfsu2::car::with_derived_slots(&installed, &self.game_data.parts, &car);
+        let installed = ob_assets::car::with_derived_slots(&installed, &self.game_data.parts, &car);
         (car, installed, perf)
     }
 
@@ -160,6 +164,6 @@ impl Game {
         let level = |slot: u8| {
             installed.get(&slot).and_then(|&h| self.game_data.parts.find(car, slot as usize, Some(h), None)).map(|p| p.level)
         };
-        nfsu2::performance::fit_aero(perf, &self.game_data.career.packages, &level);
+        ob_assets::performance::fit_aero(perf, &self.game_data.career.packages, &level);
     }
 }

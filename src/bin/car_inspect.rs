@@ -2,18 +2,19 @@
 //! full names, and the textures and light materials their materials use.
 use std::collections::HashMap;
 
-use nfsu2::formats::bundle::{self, id};
-use nfsu2::formats::hash::bin_hash;
-use nfsu2::formats::solid::parse_solid_list;
-use nfsu2::formats::texture::parse_texture_pack;
+use ob_formats::formats::bundle;
+use ob_formats::formats::bundle::id;
+use ob_formats::formats::hash::bin_hash;
+use ob_formats::formats::solid::parse_solid_list;
+use ob_formats::formats::texture::parse_texture_pack;
 
 fn main() -> anyhow::Result<()> {
     // A developer tool: the developer cache, never the player's (docs/developing/asset-cache.md).
-    nfsu2::platform::dirs::developer_program();
+    ob_core::platform::dirs::developer_program();
     let car = std::env::args().nth(1).unwrap_or_else(|| "240SX".into());
-    let root = nfsu2::game_root();
+    let root = ob_core::game_root();
     let mut names: HashMap<u32, String> = HashMap::new();
-    for file in [nfsu2::game_fs::path(&root, &format!("CARS/{car}/TEXTURES.BIN")), nfsu2::game_fs::path(&root, "CARS/TEXTURES.BIN")] {
+    for file in [ob_core::game_fs::path(&root, &format!("CARS/{car}/TEXTURES.BIN")), ob_core::game_fs::path(&root, "CARS/TEXTURES.BIN")] {
         let data = std::fs::read(&file)?;
         bundle::walk(bundle::chunks(&data, 0), &mut |c| {
             if c.id == id::TEXTURE_PACK {
@@ -24,9 +25,9 @@ fn main() -> anyhow::Result<()> {
         });
     }
     // Light materials from GLOBALB (name at +0x14 of each 0xA0 record).
-    let globalb = nfsu2::game_fs::read(&root, "GLOBAL/GLOBALB.BUN")?;
+    let globalb = ob_core::game_fs::read(&root, "GLOBAL/GLOBALB.BUN")?;
     for c in bundle::chunks(&globalb, 0).filter(|c| c.id == 0x0013_5200) {
-        let name = nfsu2::formats::bundle::read_cstr(c.body, 0x14, 0x1C);
+        let name = ob_formats::formats::bundle::read_cstr(c.body, 0x14, 0x1C);
         names.insert(bin_hash(&name), format!("LM:{name}"));
     }
     if std::env::args().any(|a| a == "--textures") {
@@ -35,7 +36,7 @@ fn main() -> anyhow::Result<()> {
         println!("{}", v.join(" "));
         return Ok(());
     }
-    let data = nfsu2::game_fs::read(&root, &format!("CARS/{car}/GEOMETRY.BIN"))?;
+    let data = ob_core::game_fs::read(&root, &format!("CARS/{car}/GEOMETRY.BIN"))?;
     let mut lists = Vec::new();
     bundle::walk(bundle::chunks(&data, 0), &mut |c| {
         if c.id == id::SOLID_LIST {

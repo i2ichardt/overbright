@@ -351,10 +351,11 @@ arrived.
   clock). The held button acts once a press (`held_fired`, no timer). The
   controller's FE stick repeat (`FeRepeat`, Modern layout only; native
   passes tick 0) counts the game clock's 60 Hz ticks, already tick-derived
-  . The keyboard has no held-key repeat in the clone (the system's
-  repeats are dropped, as before); whether the original repeats held FE
-  keys (0x54D4C0's direction auto-repeat "after 0x140 then 200", formats.md)
-  and on which clock is **open**.
+  . The system's key repeats are dropped; a held arrow (and a held
+  d-pad direction) repeats as 0x54D4C0 does, **traced** and observed under
+  Wine: 320 package ms after the press, then every 120, counted in the
+  ticks' package ms (`ob_menus::frontend::dir_repeat`, formats/front-end.md
+  "Held directions repeat"), so on the same ticks at any display rate.
 * **Pads:** polled once per tick already (`pad_frame`, the tick's input
   phase, right after the queued keys), hot-plug unchanged.
 * **The injection point** (window and harness):
@@ -835,7 +836,10 @@ Library half `crates/ob-render/src/render/enh/tick_views.rs`, game half
     simulated basins (the steps' impulses) are decided at the newest tick's
     eye and view and kept between ticks (`Water::tick_pick`); its steps were
     already keyed on the world clock (one per 1/60 s of it).
-  - Light probes: at most one new bake a tick.
+  - Light probes: one bake step a tick (the next probe planned round
+    the tick's car, `TickView::car`, drawn with the tick's sections and
+    clock; the probe before it stored), so a 30 Hz frame bakes two;
+    docs/notes/graphics/lighting2.md.
 * **Clocks:** the rain ripples' (Wet Roads), the wet cars' and the
   Next-Gen atmosphere's noise clock is the world clock less the frame's lag
   (`tick_views::drawn_clock`), as the water's already was: exactly the

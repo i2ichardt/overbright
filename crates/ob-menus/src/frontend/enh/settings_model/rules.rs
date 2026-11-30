@@ -31,7 +31,7 @@ pub struct Rule {
     pub by_name: &'static str,
     /// What the player reads (the detail line, plain words).
     pub reason: &'static str,
-    /// The renderer resolves it too ([`crate::qol::Enhancements::effective`]
+    /// The renderer resolves it too ([`ob_settings::qol::Enhancements::effective`]
     /// or the pass's own code), not only the page.
     pub engine: bool,
     /// The audit's measurement (docs/developing/settings-model.md "Audit").

@@ -1,6 +1,12 @@
 # Asset format: cars (car types, handling, parts, performance, presets, car units)
 
-Status: **draft 1 — design, not implemented yet.** Part of the [Overbright asset format](README.md); rules from [conventions.md](conventions.md),
+Status: **partly implemented.** What a mod pack can change today is a car's values (car, handling, engine,
+gearbox, aero, brakes, nitrous), the performance packages' prices and gains, and the preset rides' parts, as
+**record overlays**: `records/car.toml`, `records/part.toml` and `records/preset.toml`, field by field over the
+game's own records with the original's value as a guard ([records.md](records.md); Studio's Data page and the
+`data` commands edit them). The whole-record files below (`ob.car-type`, `ob.car-presets`, `ob.part-db`,
+`ob.performance`, car units) and their importer are the design of the full format and are **not implemented**; the
+overlays take the place of the merges of §4.2 for the fields records.md lists. A car's engine curve, gears and shift points are edited as curves on Studio's Dyno ([studio.md](../studio.md#dyno)); the values stay inside the range the game's own cars use unless the mod sets `beyond_limits` ([records.md](records.md)). Part of the [Overbright asset format](README.md); rules from [conventions.md](conventions.md),
 [layout.md](layout.md), [layering.md](layering.md) and [residual.md](residual.md) apply and are not repeated.
 
 Rule prefix: `CRS`. Field meanings and their tags (**verified**, **inferred**, **open**) come from

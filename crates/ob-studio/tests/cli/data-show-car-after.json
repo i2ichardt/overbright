@@ -1,0 +1,30 @@
+{
+  "columns": [
+    {
+      "editable": true,
+      "field": "mass",
+      "label": "Mass",
+      "type": "float"
+    }
+  ],
+  "command": "data.show",
+  "count": 1,
+  "exit": 0,
+  "format": 1,
+  "kind": "car",
+  "ok": true,
+  "rows": [
+    {
+      "cells": {
+        "mass": {
+          "from": "yours",
+          "original": "1.25",
+          "text": "1.4",
+          "yours": true
+        }
+      },
+      "key": "car:ALPHA"
+    }
+  ],
+  "total": 2
+}

@@ -3,8 +3,8 @@
 
 mod common;
 
-use nfsu2::formats::bundle;
-use nfsu2::formats::collision::{COLLISION_PACK, CollisionPack};
+use ob_formats::formats::bundle;
+use ob_formats::formats::collision::{COLLISION_PACK, CollisionPack};
 
 const REGIONS: [&str; 8] = ["L4RA", "L4RB", "L4RC", "L4RD", "L4RF", "L4RG", "L4RH", "L4RR"];
 
@@ -14,7 +14,7 @@ fn every_original_collision_pack_writes_back_byte_for_byte() {
     let root = common::game_root();
     let (mut total, mut same, mut bad) = (0usize, 0usize, Vec::new());
     for region in REGIONS {
-        let path = nfsu2::game_fs::path(&root, &format!("TRACKS/STREAM{region}.BUN"));
+        let path = ob_core::game_fs::path(&root, &format!("TRACKS/STREAM{region}.BUN"));
         let Ok(data) = std::fs::read(&path) else { continue };
         for chunk in bundle::chunks(&data, 0).filter(|c| c.id == COLLISION_PACK) {
             total += 1;
@@ -33,7 +33,7 @@ fn every_original_collision_pack_writes_back_byte_for_byte() {
 }
 
 fn packs_of_region(root: &std::path::Path, region: &str) -> Vec<CollisionPack> {
-    let data = std::fs::read(nfsu2::game_fs::path(root, &format!("TRACKS/STREAM{region}.BUN"))).unwrap();
+    let data = std::fs::read(ob_core::game_fs::path(root, &format!("TRACKS/STREAM{region}.BUN"))).unwrap();
     bundle::chunks(&data, 0).filter(|c| c.id == COLLISION_PACK).map(|c| CollisionPack::parse(c).unwrap()).collect()
 }
 
@@ -42,8 +42,8 @@ fn packs_of_region(root: &std::path::Path, region: &str) -> Vec<CollisionPack> {
 #[test]
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn a_face_on_a_section_edge_is_written_into_every_pack_that_holds_it() {
-    use nfsu2::formats::collision::{CollisionFace, face_record};
-    use nfsu2::world::{LocalFace, packs_of, world_face, write_edited_packs};
+    use ob_formats::formats::collision::{CollisionFace, face_record};
+    use ob_assets::world::{LocalFace, packs_of, world_face, write_edited_packs};
     let root = common::game_root();
     let base = packs_of_region(&root, "L4RA");
     assert!(write_edited_packs(&base, &Default::default(), &[]).unwrap().is_empty(), "no edit, nothing written");

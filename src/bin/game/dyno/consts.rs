@@ -41,7 +41,7 @@ pub(crate) const DYNO_TRACK: u16 = 4706;
 /// within 5.0 … 7.2; it starts at the far end).
 pub(crate) const DYNO_DISTANCE: (f32, f32) = (5.0, 7.2);
 
-pub(crate) fn dyno_camera(position: Vec3, orientation: glam::Quat, distance: f32) -> nfsu2::render::Camera {
+pub(crate) fn dyno_camera(position: Vec3, orientation: glam::Quat, distance: f32) -> ob_render::render::Camera {
     let turn = |b: u16| b as i16 as f32 * std::f32::consts::TAU / 65536.0;
     let yaw = turn(0xE270);
     let pitch = turn(0x70A0u16.wrapping_add(0x8000));
@@ -52,7 +52,7 @@ pub(crate) fn dyno_camera(position: Vec3, orientation: glam::Quat, distance: f32
     let back = -forward * yaw.cos() + left * yaw.sin();
     let eye = target + (back * pitch.cos() - up * pitch.sin()) * distance;
     let fov = 8000.0 * std::f32::consts::TAU / 65536.0;
-    let mut camera = nfsu2::render::Camera::look_at(eye, target, Vec3::Z, fov);
+    let mut camera = ob_render::render::Camera::look_at(eye, target, Vec3::Z, fov);
     camera.game_fov = Some(fov);
     camera
 }

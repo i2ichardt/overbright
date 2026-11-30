@@ -38,7 +38,7 @@ pub struct Rain {
     pub(super) count: u32,
     /// +0xC0: a thunder line plays (cleared by [`Rain::thunder_done`]).
     pub thunder_playing: bool,
-    pub(super) rng: crate::opponents::GameRng,
+    pub(super) rng: ob_core::game_rng::GameRng,
     /// The FX_Weather events started (checks).
     pub started: usize,
 }
@@ -72,7 +72,7 @@ impl EnvSfx {
                     r.event = ev.module("FX_Weather").and_then(|m| ev.play(m, &[0; 6]));
                     r.started += r.event.is_some() as usize;
                     r.stopping = false;
-                    if crate::env_set!("NFSU2_AUDIO_DEBUG") {
+                    if ob_core::env_set!("NFSU2_AUDIO_DEBUG") {
                         eprintln!("audio: rain FX_Weather starts (rain {:.3}, level {})", i.rain, i.mix.level(9, 0));
                     }
                 }

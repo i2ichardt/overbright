@@ -99,7 +99,7 @@ pub const STOCK_RIMS: u32 = fe_ids::STOCK_RIMS;
 /// [`SUV_RIM_BRANDS`], equal to that switch for every listed brand).
 pub fn rim_brand_name(
     brands: &[crate::frontend::career::Brand],
-    strings: &crate::frontend::feng::strings::Strings,
+    strings: &ob_assets::frontend::feng::strings::Strings,
     brand: u32,
 ) -> String {
     if let Some(b) = brands.iter().find(|b| b.hash == brand) {
@@ -160,6 +160,25 @@ pub struct PartsBrowser {
 /// 0x84FBF415 to the screen at 100 ms.
 pub const ASSLESS_SCRIPT: u32 = 0x66EC_937D;
 
+/// The ASS script (fe_hash 0x00009326): leaving a category (Back in a list,
+/// 0x5671DA → UI_PartsBrowser_LeaveCategory 0x55EF90(1), 0x55F032) plays it
+/// on UI_GenericParts_Browser's Event Handler (0x537C10(package,
+/// 0x47FF4E7C, "ASS", 1)), which sends 0xA301B4A2 to every object; the
+/// parts column's frame, bar, arrows and handle answer with their own ASS
+/// (alpha from 150 down to 0 over 100 ms) and the handler sends 0x34F8A1DE
+/// to the screen at 100 ms (0x5665CC: +0xDF = 1). The column's items go at
+/// once: 0x55EF90 clears its scroller (0x5385D0 frees every clone).
+/// Observed under Wine at 60 fps (main-menu Customize, Front Bumpers):
+/// the dots gone on the first frame, the bar, handle and arrow down to
+/// nothing over five frames.
+pub const ASS_SCRIPT: u32 = 0x0000_9326;
+
+/// How long the column stays drawn after a list closes (ASS's 100 package
+/// ms in screen ms).
+fn ass_ms() -> f32 {
+    100.0 / ob_core::game_clock::FE_RATE
+}
+
 /// What a parts browser's scrollers and list are doing (both scrollers are
 /// 0x5435E0's, whose ease is [`ScrollEase`], 0.3 s): the strip's and the
 /// column's scroll in items with the index they move to, and when the
@@ -169,6 +188,9 @@ pub struct BrowserMotion {
     strip: Option<(usize, usize, ScrollEase)>,
     column: Option<(usize, ScrollEase)>,
     list_opened: Option<f32>,
+    /// The list closed (Back) at this time with the column on this part
+    /// of so many: its frame and bar fade out with ASS ([`ASS_SCRIPT`]).
+    list_closed: Option<(f32, usize, usize)>,
 }
 
 pub const TITLE: u32 = fe_ids::UI_MAIN_TITLE;
@@ -224,13 +246,18 @@ impl PartsBrowser {
             _ => m.strip = Some((n, self.category, ScrollEase::at(self.category as f32))),
         }
         match (self.part, &mut m.column) {
-            (None, _) => {
+            (None, column) => {
+                if let Some((at, _)) = column {
+                    let n = self.categories.get(self.category).map_or(0, |c| c.parts.len());
+                    m.list_closed = Some((now, *at, n));
+                }
                 m.column = None;
                 m.list_opened = None;
             }
             (Some(i), None) => {
                 m.column = Some((i, ScrollEase::at(i as f32)));
                 m.list_opened = Some(now);
+                m.list_closed = None;
             }
             (Some(i), Some((at, ease))) => {
                 if *at != i {
@@ -310,7 +337,7 @@ impl PartsBrowser {
                 Key::Accept => match self.categories.get(self.category).filter(|c| !c.locked) {
                     Some(c) if c.action == CategoryAction::Open => return BrowserKey::Open,
                     Some(c) if matches!(c.action, CategoryAction::Toggle(_)) => return BrowserKey::Toggle,
-                    Some(c) if !c.parts.is_empty() => self.part = self.opening_part(crate::qol::lists_open_installed()),
+                    Some(c) if !c.parts.is_empty() => self.part = self.opening_part(ob_settings::qol::lists_open_installed()),
                     _ => {}
                 },
                 Key::Back => return BrowserKey::Leave,
@@ -480,7 +507,27 @@ impl PartsBrowser {
             // entering a category (0x55EDE0) nothing hides the strip:
             // under Wine (main-menu Customize, Front Bumpers' parts) its
             // icons, handle and arrows stay as on the categories.
+            // A list just closed in UI_GenericParts_Browser: the column's
+            // own objects run ASS ([`ASS_SCRIPT`]) from the Back, its bar
+            // where it was (**inferred**: nothing moves the handle before
+            // the fade ends).
+            let closing = match (self.package, self.part, self.motion.list_closed) {
+                ("UI_GenericParts_Browser", None, Some((t, i, n))) if now - t < ass_ms() => Some((t, i, n)),
+                _ => None,
+            };
+            if let Some((t, i, n)) = closing {
+                state.played.push((crate::frontend::EVENT_HANDLER, ASS_SCRIPT, t - self.opened));
+                state.hidden.insert(fe_ids::MINI_MASTER);
+                scroll_bar_at(&mut state, package, "SideScrollBar", false, 1, n, if n == 0 { 0 } else { i + 1 });
+                if i == 0 {
+                    state.hidden.insert(fe_ids::SIDESCROLLBAR_ARROW_1);
+                }
+                if i + 1 >= n {
+                    state.hidden.insert(fe_ids::OBJ_640F0F23);
+                }
+            }
             match self.part.zip(category) {
+                None if closing.is_some() => {}
                 None => {
                     // The parts column's scroller (group 0x4A1316E9, its
                     // master 0x38E39AD7 / frame 0xD82B4A08, arrows

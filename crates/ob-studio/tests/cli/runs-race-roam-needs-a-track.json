@@ -1,0 +1,11 @@
+{
+  "command": "runs.race",
+  "error": {
+    "kind": "failed",
+    "message": "no race from roam: the run is not of a race: say which base track the race is on",
+    "reason": "no_race"
+  },
+  "exit": 1,
+  "format": 1,
+  "ok": false
+}

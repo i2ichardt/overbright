@@ -3,10 +3,12 @@
 //! window. Everything here but `app` runs without a window, so the tests
 //! run headless.
 
+pub mod anim_play;
 pub mod app;
 pub mod browser;
 pub mod camera;
 pub mod collision;
+pub mod crash_note;
 pub mod menu;
 pub mod modes;
 pub mod overlay;
@@ -17,6 +19,8 @@ pub mod roads;
 pub mod sim;
 pub mod state;
 pub mod street;
+pub mod target;
+pub mod run_race;
 pub mod testplay;
 pub mod theme;
 pub mod thumbs;

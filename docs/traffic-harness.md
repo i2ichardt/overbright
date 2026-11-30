@@ -41,12 +41,20 @@ Scenarios (`--scen`):
 |---|---|---|
 | `stand` | career free roam (stage 1), the player standing at `TRAFH_AT` (default 462.4, −46.2, heading −20.2°, the garage exit) | the stage-1 save's free roam (the same spot), the player standing |
 | `bot` | free roam, the scripted player on the route from that spot (`OUT/route.tsv`) | the same route, the same player rules |
-| `outrun` | (not yet) | an encounter car's challenge taken from free roam, the throttle held (see below) |
+| `outrun` | (not yet, #419) | an encounter car's challenge taken from free roam, the throttle held (see below) |
 | `qr:circuit`, `qr:sprint`, `qr:drag` | Quick Race of that mode, its first track, traffic level 3, from the green; the player holds the throttle (`TRAFH_DRIVER=auto` the autopilot), in a drag the drag bot | the same through the menus (the mode list position is assumed for sprint and drag; check `OUT/*.nav/menu-*.png`, `--menu` overrides) |
+| `qr:streetx` | Quick Race Street X, no traffic; `TRAFH_TRACK_ID=4602` takes the track the original's harness save opens on (Industrial Park Track 2; this game's fresh profile has it locked) | the same through the menus (Street X is the fifth mode; the run is refused unless race type 0x89E7B0 reads 1, as observed for Street X) |
 
 `--track N` picks a Quick Race's track: N Right presses on the track list (0 the first; with the
 harness's save, circuit 1 is 4001 Outer Ring, circuit 0 is 4014; `TRAFH_TRACK` on this game's side). The
 original's table header carries `trackpos=N`, this game's `track=<id>`.
+`TRAFH_TRACK_ID=<id>` picks a track by id on this game's side (opened if locked), `TRAFH_SAVE=<native
+save>` loads that save as the profile instead of a fresh one. A race's tables list the rivals' cars as
+`# rival` lines (model, performance rating and class, mass, upgrade state, hull half box), the
+original's also the racers' car pointers once (`# ptrs`), which its rivals' target column names.
+`tools/parity/racerstats.py` summarises the rivals of race tables (car / wall contact episodes,
+AvoidAvoidable episodes, lap times, speed at 1 / 2 / 3 s), rows thinned to one per 0.2 s so both
+games' polls count alike.
 
 `run` options: `--seeds` (`0-2`, `0,4,7`; 0 is the default stream, n the traffic seed knob
 `NFSU2_TRAFFIC_SEED`; a seed over 0 also seeds the shared generator as a boot of its own, so
@@ -199,7 +207,12 @@ as negative ids); `TRAFH_NAT_ENT=1` (the original) writes `L<lane> own=s:off:acr
 pt=<record>:<cp>:<metres past it>` from the entries the car's last think left (planner at controller
 +0x54) — its own entry and the tracked car's, `off` off the planner's lane as 0x402ED0 reads it. The
 original's poll then reads about half as many samples a second; the statistics are per sample.
-`TRAFH_NAT_WORLD=1` (the original) adds comment lines per sample: `# n` the player's place, facing and
+`TRAFH_PLAN=1` (this game) writes each traffic row's note as `st=<steering, degrees> la=<the look-ahead
+point x,y> v*=<the plan's target speed> p=<the plan's first six points> w=<the walk: record:point/lane …>`,
+the driver's view after the car's frame. `TRAFH_NAT_PLAN=1` (the original) writes the same view from each
+traffic car's driver (car +0x30) as its last update left it: `st=<+0x1E0, degrees> la=<+0x224, +0x228>
+i=<the first point ahead, path +0x1B4> n=<the path's count> p=<its first six points>` (path = driver +0x10:
+count byte, points from +0x10, 0x10 bytes each; `tools/parity/trafh_native.py`). In a race both flags also end each rival's note with `,st=<degrees>,la=<x>;<y>,p=<x>;<y>|…` (the wheel angle, the look-ahead point and the driven path's first six points; the same driver fields). `TRAFH_NAT_WORLD=1` (the original) adds comment lines per sample: `# n` the player's place, facing and
 road node (controller +0x0C: the point's place and race coordinate +0x08, as the placer 0x42E9F0 reads it),
 `# c` each traffic car's race coordinate (+0x8FC) and `# w` the world's tracked count (+0x14), coordinates
 (+0xE0 / +0xE4) and places (+0x80 / +0x90) that 0x5F12B0 / 0x5F0FC0 measure from, and the player's +0x8FC.
@@ -239,7 +252,7 @@ at Minimum, one with Difficulty set to Easy instead): `trafh_native.py` reads th
   offers the challenge, takes it, chases the rival (throttle held, steering at it) and logs the table with the race type in the player's note
   (`race_type7` while the outrun runs). The parity cave's outrun start (outrun_traffic_p12) died in
   every recording here (three tries, with and without the table poll beside it), so this start
-  uses no cave. This game's side has no outrun session yet; `tools/parity/par2trafh.py OUT
+  uses no cave. This game's side has no outrun session; `tools/parity/par2trafh.py OUT
   [native]` turns any parity record with traffic fields into a table (e.g. `parity.py clone`).
 - Older native walk logs (trafwalk.py's native-walk.tsv): `tools/parity/walk2trafh.py LOG [scenario]`.
 

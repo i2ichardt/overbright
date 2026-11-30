@@ -338,7 +338,7 @@ pub(crate) fn dump(game: &mut Game, n: u64, alpha: f32, width: u32, height: u32)
         return Ok(());
     }
     w.settle();
-    let mut pixels = nfsu2::render::read_back(&w.gpu, w.offscreen.as_ref().unwrap(), width, height);
+    let mut pixels = ob_render::render::read_back(&w.gpu, w.offscreen.as_ref().unwrap(), width, height);
     for p in pixels.chunks_exact_mut(4) {
         p.swap(0, 2);
     }

@@ -22,7 +22,7 @@ pub fn cache_key(t: &Texture, strength: f32) -> u64 {
 
 /// The maps' cache directory (`<cache dir>/surface-maps`).
 pub fn cache_dir() -> Option<std::path::PathBuf> {
-    crate::cache::dir().map(|d| d.join(crate::cache::SURFACE_MAPS))
+    ob_core::cache::dir().map(|d| d.join(ob_core::cache::SURFACE_MAPS))
 }
 
 /// The map for `t` (of class `class`, drawn with worldreflect when
@@ -114,7 +114,7 @@ pub fn map_for_source(t: &Texture, class: Class, reflect: bool, pack: Option<Pac
         && let Some(m) = NormalMap::from_bytes(&b)
     {
         // Used: the cache's size limit evicts the maps used longest ago.
-        crate::cache::touch_file(&p);
+        ob_core::cache::touch_file(&p);
         return Some(m);
     }
     let (rgba, w, h) = match pack.and_then(|p| (p.decode)()) {
@@ -199,7 +199,7 @@ pub fn car_map_for(t: &Texture, regions: &[CarRegion], pack: Option<PackSource>)
         && let Ok(b) = std::fs::read(&p)
         && let Some(m) = CarMap::from_bytes(&b)
     {
-        crate::cache::touch_file(&p);
+        ob_core::cache::touch_file(&p);
         return Some(m);
     }
     let (rgba, w, h) = match pack.and_then(|p| (p.decode)()) {

@@ -42,7 +42,7 @@ impl Game {
     /// challenge's retry) table [BACK][0] (id 5); UI_EngageEventDialog
     /// (0x498F00) only moves the focus.
     pub(crate) fn dialog_ready_sound(&mut self) {
-        use nfsu2::audio::fe_rules as r;
+        use ob_audio::audio::fe_rules as r;
         let shown = match &self.mode {
             Mode::Menu(Menu::Engage(e)) => Some(("UI_EngageRaceDialog", e.opened, r::READY_RACE)),
             Mode::Menu(Menu::ShopEngage(e)) => Some(("UI_EngageShopDialog", e.opened, r::READY_SHOP)),
@@ -63,7 +63,7 @@ impl Game {
         let Some(a) = self.audio.as_ref() else { return };
         let state = match a.dialog_ready {
             Some(s) if s.0 == opened => s,
-            _ => (opened, self.game_data.assets.package(package).and_then(|p| nfsu2::frontend::host_time(p, 0x35F8_620B)), false),
+            _ => (opened, self.game_data.assets.package(package).and_then(|p| ob_menus::frontend::host_time(p, 0x35F8_620B)), false),
         };
         let fire = !state.2 && state.1.is_some_and(|t| now - opened >= t);
         if let Some(a) = self.audio.as_mut() {
@@ -101,12 +101,12 @@ impl Game {
 
     /// A shop or ending scene's NIS line (NisAudio_Request 0x484510 kind 2
     /// from the NIS load 0x435BE0, gated there on 0x827C38 and 0x7FAAA8,
-    /// taken as set): NIS_Select_End by [`nfsu2::audio::speech::nis::end_tuple`],
+    /// taken as set): NIS_Select_End by [`ob_audio::audio::speech::nis::end_tuple`],
     /// the first fitting record of event 0x4011.
     pub(crate) fn scene_line(&mut self, scene: &str, track: u32) {
-        let Some(tuple) = nfsu2::audio::speech::nis::end_tuple(scene, track) else { return };
+        let Some(tuple) = ob_audio::audio::speech::nis::end_tuple(scene, track) else { return };
         let Some(a) = self.audio.as_mut() else { return };
-        let played = a.streams.play_nis(&a.mixer, nfsu2::audio::speech::nis::EVENT_END, &tuple, 6);
+        let played = a.streams.play_nis(&a.mixer, ob_audio::audio::speech::nis::EVENT_END, &tuple, 6);
         if debug_env().audio_debug {
             eprintln!("audio: scene line {scene} tuple {tuple:x?} {}", if played { "plays" } else { "fits no record" });
         }
@@ -148,7 +148,7 @@ impl Game {
     /// `Some(None)` when it plays nothing, `None` for the screens still
     /// on the control-kind rule.
     pub(crate) fn native_menu_sound(&self, key: Key) -> Option<Option<u8>> {
-        use nfsu2::audio::fe_rules as r;
+        use ob_audio::audio::fe_rules as r;
         let Mode::Menu(menu) = &self.mode else { return None };
         let now = self.now();
         Some(match menu {
@@ -180,7 +180,7 @@ impl Game {
                 key,
                 r::MailboxState {
                     first_box: m.mailbox == 0,
-                    last_box: m.mailbox + 1 >= nfsu2::frontend::sms::MAILBOXES.len(),
+                    last_box: m.mailbox + 1 >= ob_menus::frontend::sms::MAILBOXES.len(),
                     rows: m.rows.len(),
                     row: m.selected,
                 },
@@ -261,24 +261,24 @@ impl Game {
     }
 
     /// An arm of `native_menu_sound`.
-    fn qr_options_sound(&self, key: Key, o: &nfsu2::frontend::quick_race::QrOptions) -> Option<u8> {
-        use nfsu2::audio::fe_rules as r;
+    fn qr_options_sound(&self, key: Key, o: &ob_menus::frontend::quick_race::QrOptions) -> Option<u8> {
+        use ob_audio::audio::fe_rules as r;
         // UI_QRModeOptions' rows are all toggles (0x4B3110…0x4B49C3:
         // +0x3C 0x408CD0, +0x38 0x50D500).
-        let ty = nfsu2::frontend::quick_race::race_type(o.mode);
+        let ty = ob_menus::frontend::quick_race::race_type(o.mode);
         let q = &self.settings.qr[ty];
         let profile = self.profile.as_ref();
         let data = &self.game_data.career;
-        let open = nfsu2::frontend::quick_race::unlocked(data, q.track, &|e| {
+        let open = ob_menus::frontend::quick_race::unlocked(data, q.track, &|e| {
             profile.is_some_and(|p| p.won(data, e.unlock))
         });
-        let rows = nfsu2::frontend::quick_race::rows(ty, data.tracks.get(&q.track), open, q);
+        let rows = ob_menus::frontend::quick_race::rows(ty, data.tracks.get(&q.track), open, q);
         r::list_screen(key, rows.get(o.selected).map(|row| (r::RowClass::Toggle, row.enabled)))
     }
 
     /// An arm of `native_menu_sound`.
     fn car_lot_sound(&self, key: Key, l: &CarLot, now: f32) -> Option<u8> {
-        use nfsu2::audio::fe_rules as r;
+        use ob_audio::audio::fe_rules as r;
         let s = r::LotState { first: l.selected == 0, last: l.selected + 1 >= l.cars.len() };
         match l.state {
             LotState::CribSelect => r::crib_select(key, s),
@@ -287,7 +287,7 @@ impl Game {
                 let ready = self
                     .game_data.assets
                     .package("UI_QRCarSelect")
-                    .and_then(|p| nfsu2::frontend::host_time(p, 0x35F8_620B))
+                    .and_then(|p| ob_menus::frontend::host_time(p, 0x35F8_620B))
                     .is_none_or(|t| now - l.opened >= t);
                 r::qr_car_select(key, ready)
             }
@@ -297,8 +297,8 @@ impl Game {
 
     /// An arm of `native_menu_sound`.
     fn paint_sound(key: Key, p: &screens::PaintShop) -> Option<u8> {
-        use nfsu2::audio::fe_rules as r;
-        use nfsu2::frontend::screens::{GLOSS, METAL, PEARL};
+        use ob_audio::audio::fe_rules as r;
+        use ob_menus::frontend::screens::{GLOSS, METAL, PEARL};
         let n = p.slots().len();
         r::paint(
             key,
@@ -314,7 +314,7 @@ impl Game {
 
     /// An arm of `native_menu_sound`.
     fn parts_browser_sound(&self, key: Key, b: &PartsBrowser) -> Option<u8> {
-        use nfsu2::audio::fe_rules as r;
+        use ob_audio::audio::fe_rules as r;
         let c = b.categories.get(b.category);
         let s = match b.part {
             Some(i) => {
@@ -348,8 +348,8 @@ impl Game {
 
     /// The shop browser on an IconScrollerMenu strip with its own handler
     /// (sound round 9), by the clone's package.
-    fn strip_shop(package: &str) -> Option<nfsu2::audio::fe_rules::StripShop> {
-        use nfsu2::audio::fe_rules::StripShop;
+    fn strip_shop(package: &str) -> Option<ob_audio::audio::fe_rules::StripShop> {
+        use ob_audio::audio::fe_rules::StripShop;
         Some(match package {
             "UI_Rims_Browser" => StripShop::Rims,
             "UI_ICEMAIN" => StripShop::Ice,
@@ -363,13 +363,13 @@ impl Game {
     /// list.
     fn strip_state(
         b: &screens::PartsBrowser,
-    ) -> Option<(nfsu2::audio::fe_rules::StripShop, nfsu2::audio::fe_rules::StripState)> {
+    ) -> Option<(ob_audio::audio::fe_rules::StripShop, ob_audio::audio::fe_rules::StripState)> {
         let shop = Self::strip_shop(b.package)?;
         let c = b.categories.get(b.category);
         let s = match b.part {
             Some(i) => {
                 let n = c.map_or(0, |c| c.parts.len());
-                nfsu2::audio::fe_rules::StripState {
+                ob_audio::audio::fe_rules::StripState {
                     in_list: true,
                     first: i == 0,
                     last: i + 1 >= n,
@@ -377,7 +377,7 @@ impl Game {
                     opens_list: false,
                 }
             }
-            None => nfsu2::audio::fe_rules::StripState {
+            None => ob_audio::audio::fe_rules::StripState {
                 in_list: false,
                 first: b.category == 0,
                 last: b.category + 1 >= b.categories.len(),
@@ -392,7 +392,7 @@ impl Game {
     /// filter answers (`fe_rules::notify`, sound round 8): the engage
     /// dialogs' Accept / Back, UI_Options' Player category id 11.
     pub(crate) fn menu_notify_sound(&self, key: Key) -> Option<u8> {
-        use nfsu2::audio::fe_rules as r;
+        use ob_audio::audio::fe_rules as r;
         let Mode::Menu(menu) = &self.mode else { return None };
         let now = self.now();
         match menu {
@@ -426,13 +426,13 @@ impl Game {
     /// played and its bank is empty (`cheats::pay_now`). Before the boot's
     /// profile step that career is the boot's (`boot_cash`).
     pub(crate) fn cheat_char(&mut self, c: char) {
-        for m in self.fe.cheat_input.char(&nfsu2::frontend::cheats::ACTIVE, c) {
+        for m in self.fe.cheat_input.char(&ob_menus::frontend::cheats::ACTIVE, c) {
             if m.new {
                 self.fe_sound(fe::event::SELECT, fe::control::GENERIC);
             }
             match self.profile.as_mut() {
-                Some(p) => p.cash = nfsu2::frontend::cheats::pay_now(m.bonus, p.intro_played, p.cash),
-                None => self.fe.boot_cash = nfsu2::frontend::cheats::pay_now(m.bonus, false, self.fe.boot_cash),
+                Some(p) => p.cash = ob_menus::frontend::cheats::pay_now(m.bonus, p.intro_played, p.cash),
+                None => self.fe.boot_cash = ob_menus::frontend::cheats::pay_now(m.bonus, false, self.fe.boot_cash),
             }
         }
     }

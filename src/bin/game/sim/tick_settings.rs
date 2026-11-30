@@ -1,7 +1,7 @@
 //! The settings a tick reads, taken once per tick.
 //!
 //! [`TickSettings`] is read from the settings store (the custom values and
-//! the Enhancements rows in force, `nfsu2::qol`) once per tick, in
+//! the Enhancements rows in force, `ob_settings::qol`) once per tick, in
 //! `Game::update_world` right after all of the tick's input is applied
 //! (the key queue, then the pads and the mouse in `tick_input`): an option
 //! changed by a key, a pad button or a mouse click acts there, so the tick
@@ -11,7 +11,7 @@
 //! (`Game::enh_fx_tick`), the native visuals (`Game::visuals_tick`). The
 //! simulation's session gets it in its `TickInput`.
 
-use nfsu2::render::postfx::Switches;
+use ob_render::render::postfx::Switches;
 
 /// The settings one tick reads.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -58,21 +58,21 @@ impl TickSettings {
     pub(crate) fn take(custom: &[u8; 22]) -> TickSettings {
         TickSettings {
             switches: Switches::from_custom(custom),
-            particles: nfsu2::qol::particles(),
-            sparks_fire: nfsu2::qol::sparks_fire(),
-            motion_blur: nfsu2::qol::motion_blur(),
-            weather_fx: nfsu2::qol::weather_fx(),
-            wet_interaction: nfsu2::qol::wet_interaction(),
-            pop_free: nfsu2::qol::pop_free(),
-            lod_fade: nfsu2::qol::lod_fade(),
-            keep_loaded: nfsu2::qol::keep_loaded(),
-            far_draw: nfsu2::qol::far_draw(),
-            rain_detail: nfsu2::qol::rain_detail(),
-            spray: nfsu2::qol::spray(),
-            lens_drops: nfsu2::qol::lens_drops(),
-            ambient_detail: nfsu2::qol::ambient_detail(),
-            sky: nfsu2::qol::sky(),
-            fov_offset: nfsu2::qol::fov_offset(),
+            particles: ob_settings::qol::particles(),
+            sparks_fire: ob_settings::qol::sparks_fire(),
+            motion_blur: ob_settings::qol::motion_blur(),
+            weather_fx: ob_settings::qol::weather_fx(),
+            wet_interaction: ob_settings::qol::wet_interaction(),
+            pop_free: ob_settings::qol::pop_free(),
+            lod_fade: ob_settings::qol::lod_fade(),
+            keep_loaded: ob_settings::qol::keep_loaded(),
+            far_draw: ob_settings::qol::far_draw(),
+            rain_detail: ob_settings::qol::rain_detail(),
+            spray: ob_settings::qol::spray(),
+            lens_drops: ob_settings::qol::lens_drops(),
+            ambient_detail: ob_settings::qol::ambient_detail(),
+            sky: ob_settings::qol::sky(),
+            fov_offset: ob_settings::qol::fov_offset(),
         }
     }
 }
@@ -105,8 +105,8 @@ impl Default for TickSettings {
 impl TickSettings {
     /// What the tick-stepped enhancement effects read of these
     /// (`render::enh::tick_views`).
-    pub(crate) fn tick_options(&self) -> nfsu2::render::enh::tick_views::TickOptions {
-        nfsu2::render::enh::tick_views::TickOptions {
+    pub(crate) fn tick_options(&self) -> ob_render::render::enh::tick_views::TickOptions {
+        ob_render::render::enh::tick_views::TickOptions {
             lod_fade: self.lod_fade,
             pop_free: self.pop_free,
             keep_loaded: self.keep_loaded,
@@ -116,8 +116,8 @@ impl TickSettings {
 
     /// What the world renderer's tick hook reads of these
     /// (`WorldRenderer::enh_tick`).
-    pub(crate) fn enh_options(&self) -> nfsu2::render::weather_fx::EnhTickOptions {
-        nfsu2::render::weather_fx::EnhTickOptions {
+    pub(crate) fn enh_options(&self) -> ob_render::render::weather_fx::EnhTickOptions {
+        ob_render::render::weather_fx::EnhTickOptions {
             weather_fx: self.weather_fx,
             wet_interaction: self.wet_interaction,
             rain_detail: self.rain_detail,

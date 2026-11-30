@@ -9,7 +9,7 @@ use super::*;
 use crate::editor::races::Tool as RaceTool;
 use crate::editor::validate::tests::{sprint, straight};
 use crate::testkit::Scratch;
-use crate::tools::map::assets::{GivenAssets, TrackInfo};
+use ob_menus::tools::map::assets::{GivenAssets, TrackInfo};
 
 /// The road's height in the test world: a floor well above z = 0, so a
 /// height from the camera's ray or from z = 0 shows.
@@ -21,20 +21,20 @@ const SIZE: (f32, f32) = (1600.0, 960.0);
 fn raised_world() -> World {
     let h = 1000.0;
     let corners = [[-h, -h, 0.0], [h, -h, 0.0], [h, h, 0.0], [-h, h, 0.0]];
-    let solid = crate::formats::solid::Solid {
+    let solid = ob_formats::formats::solid::Solid {
         name: "FLOOR".into(),
-        hash: crate::formats::hash::bin_hash("FLOOR"),
+        hash: ob_formats::formats::hash::bin_hash("FLOOR"),
         bbox_min: [-h, -h, 0.0],
         bbox_max: [h, h, 0.0],
         textures: Vec::new(),
         vertices: corners
             .into_iter()
-            .map(|position| crate::formats::solid::Vertex { position, color: [255; 4], uv: [0.0; 2] })
+            .map(|position| ob_formats::formats::solid::Vertex { position, color: [255; 4], uv: [0.0; 2] })
             .collect(),
         normals: Vec::new(),
         light_materials: Vec::new(),
         indices: vec![0, 1, 2, 0, 2, 3],
-        materials: vec![crate::formats::solid::Material {
+        materials: vec![ob_formats::formats::solid::Material {
             texture_slot: 0,
             light_material: 255,
             first_index: 0,
@@ -47,7 +47,7 @@ fn raised_world() -> World {
     };
     let mut w = World::default();
     w.solids.push(solid);
-    w.placements.push(crate::world::Placement {
+    w.placements.push(ob_assets::world::Placement {
         solid: 0,
         low_solid: None,
         mid_solid: None,
@@ -135,7 +135,7 @@ fn drag(a: &mut App, from: Vec2, to: Vec2) {
     frame(a, vec![]);
 }
 
-fn race(a: &App) -> &crate::tools::map::CustomRace {
+fn race(a: &App) -> &ob_map::tools::map::format::CustomRace {
     &a.state.as_ref().unwrap().session.map.races[0]
 }
 
@@ -351,7 +351,7 @@ fn collision_of(a: &App) -> Vec<String> {
 }
 
 fn drawn_walls(a: &App) -> Vec<(Vec3, Vec3)> {
-    use crate::tools::map::CollisionEdit;
+    use ob_map::tools::map::format::CollisionEdit;
     a.state
         .as_ref()
         .unwrap()
@@ -374,7 +374,7 @@ fn draw_and_pick(view: &str) {
     }
     let st = a.state.as_mut().unwrap();
     st.mode = Mode::Props;
-    st.collision = crate::editor::collision::Show::Invisible;
+    st.collision = ob_studio::collision_view::Show::Invisible;
     let original = collision_of(&a);
     let none = egui::Modifiers::NONE;
     let tol = |a: &App, m: f32| {
@@ -404,7 +404,7 @@ fn draw_and_pick(view: &str) {
         let s2 = Scratch::new(&format!("editor-collision-draw-{view}-3d"));
         let mut b = editor(&s2, "top");
         let st = b.state.as_mut().unwrap();
-        let op = crate::tools::map::ops::Op::DrawWall {
+        let op = ob_map::tools::map::ops::Op::DrawWall {
             from,
             to,
             height: 2.0,
@@ -455,7 +455,7 @@ fn draw_and_pick(view: &str) {
     frame(&mut a, vec![]);
     assert_eq!(undo_label(&a), Some("Draw ground"), "{view}");
     let g = a.state.as_ref().unwrap().session.map.collision.iter().find_map(|e| match e {
-        crate::tools::map::CollisionEdit::Ground { outline, .. } => Some(outline.clone()),
+        ob_map::tools::map::format::CollisionEdit::Ground { outline, .. } => Some(outline.clone()),
         _ => None,
     });
     let g = g.expect("a drawn ground");
@@ -475,13 +475,13 @@ fn walls_and_ground_are_drawn_snapped_and_picked_in_top() {
 #[test]
 fn a_recorded_collision_sequence_writes_the_same_mod() {
     use crate::editor::collision::{Draw, Picked};
-    use crate::tools::map::ops::CollisionKey as Target;
+    use ob_map::tools::map::ops::CollisionKey as Target;
     let s = Scratch::new("editor-collision-recorded");
     let mut a = editor(&s, "top");
     zoom_top(&mut a);
     let st = a.state.as_mut().unwrap();
     st.mode = Mode::Props;
-    st.collision = crate::editor::collision::Show::Invisible;
+    st.collision = ob_studio::collision_view::Show::Invisible;
     let alt = egui::Modifiers::ALT;
     a.state.as_mut().unwrap().draw = Some(Draw::Wall { first: None });
     click_mods(&mut a, Vec2::new(100.0, 40.0), alt);

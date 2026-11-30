@@ -2,7 +2,7 @@
 //! leader.
 
 use crate::*;
-use nfsu2::ai::encounter_controller::EncounterGoal::{Chase, Lead, RoadRace};
+use ob_sim::ai::encounter_controller::EncounterGoal::{Chase, Lead, RoadRace};
 
 /// Native (0x42EDF0 state 4 while race type 7, 0x42EF04..0x42EF36 →
 /// 0x4285A0; **verified**): on every manager update, L = race
@@ -39,7 +39,7 @@ fn outrun_cars_out_chase_the_leader() {
         r.state = CarState::new(position, direction.y.atan2(direction.x));
         r.state.velocity = direction.extend(0.0) * 20.0;
         r.state.publish_forward_speed();
-        r.route = nfsu2::ai::route::RacerRoute::start(&routes, position, direction);
+        r.route = ob_sim::ai::route::RacerRoute::start(&routes, position, direction);
         r.controller = Default::default();
     }
     let d = game.sim.drive.as_ref().unwrap();
@@ -113,7 +113,7 @@ fn outrun_cars_take_goal_1_after_the_end() {
         r.state = CarState::new(position, direction.y.atan2(direction.x));
         r.state.velocity = direction.extend(0.0) * 20.0;
         r.state.publish_forward_speed();
-        r.route = nfsu2::ai::route::RacerRoute::start(&routes, position, direction);
+        r.route = ob_sim::ai::route::RacerRoute::start(&routes, position, direction);
         r.controller = Default::default();
     }
     let d = game.sim.drive.as_ref().unwrap();
@@ -142,7 +142,7 @@ fn outrun_cars_take_goal_1_after_the_end() {
     for c in &e.cars[..3] {
         let route = c.route.as_ref().unwrap();
         let mut probe = c.speed.clone();
-        let mut rng = nfsu2::opponents::GameRng(7);
+        let mut rng = ob_core::game_rng::GameRng(7);
         let full = probe.update(&ai.tuning, route, &mut rng, 1e6, None, 1.0 / 60.0);
         assert!(c.driver_plan.1 <= full * 0.75 * 1.05 + 0.5, "target {} against 0.75 × {}", c.driver_plan.1, full);
     }

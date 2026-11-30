@@ -6,11 +6,11 @@ use glam::{Vec2, Vec3};
 use super::*;
 use std::collections::HashMap;
 
-use crate::formats::roads::{RoadNet, Segment};
-use crate::tools::map::race;
-use crate::tools::map::edit::RacePart;
-use crate::tools::map::ops::RacePoint;
-use crate::tools::map::{CustomRace, MAX_CHECKPOINTS, MAX_LAPS, MapMod, RaceKind, Spot};
+use ob_formats::formats::roads::{RoadNet, Segment};
+use ob_map::tools::map::race;
+use ob_assets::tools::map::edit::RacePart;
+use ob_map::tools::map::ops::RacePoint;
+use ob_map::tools::map::format::{CustomRace, MAX_CHECKPOINTS, MAX_LAPS, MapMod, RaceKind, Spot};
 
 /// Two segments end to end along +x: 0..200 m and 200..400 m. With
 /// `barrier`, a closed race barrier shuts the second.
@@ -301,7 +301,7 @@ fn snap_finds_the_nearest_open_road_point() {
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn the_games_own_races_validate_cleanly() {
     let root = crate::testkit::game_root();
-    let career = crate::frontend::career::CareerData::load(&root).unwrap();
+    let career = ob_menus::frontend::career::CareerData::load(&root).unwrap();
     let mut checked = 0;
     let mut worst = 0.0f32;
     let mut off = Vec::new();
@@ -312,7 +312,7 @@ fn the_games_own_races_validate_cleanly() {
         if !career.events.iter().any(|e| e.races.first().map_or(e.track, |r| r.0) == number) {
             continue;
         }
-        let Ok(native) = crate::frontend::career::load_route(&root, t, false) else { continue };
+        let Ok(native) = ob_map::frontend::career::load_route(&root, t, false) else { continue };
         let Ok(net) = race::road_net(&root, t) else { continue };
         let mut r = CustomRace::new("native", number, if native.loops { RaceKind::Circuit } else { RaceKind::Sprint });
         r.checkpoints = native.checkpoints.clone();
@@ -340,7 +340,7 @@ fn the_games_own_races_validate_cleanly() {
 
 #[test]
 fn a_drawn_wall_across_the_route_is_named_and_shown_where_it_crosses() {
-    use crate::tools::map::CollisionEdit;
+    use ob_map::tools::map::format::CollisionEdit;
     let mut m = map_of(vec![sprint(&[(10.0, 0.0), (190.0, 0.0)])]);
     let wall = |id: &str, x: f32| CollisionEdit::Wall {
         id: id.into(),
@@ -364,9 +364,9 @@ fn a_drawn_wall_across_the_route_is_named_and_shown_where_it_crosses() {
 /// wall the mod does not have selects nothing.
 #[test]
 fn show_selects_the_drawn_wall_an_entry_names() {
-    use crate::editor::collision::Show;
-    use crate::tools::map::ops::CollisionKey as Target;
-    use crate::tools::map::CollisionEdit;
+    use ob_studio::collision_view::Show;
+    use ob_map::tools::map::ops::CollisionKey as Target;
+    use ob_map::tools::map::format::CollisionEdit;
     let mut s = crate::editor::props::tests::state();
     s.session.map.collision = vec![CollisionEdit::Wall {
         id: "wall-1".into(),

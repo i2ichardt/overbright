@@ -136,7 +136,7 @@ pub(super) fn sms(game: &mut Game, cx: &ShotCtx) -> Result<Mode> {
                 p.inbox.read(first);
             }
             if screen == "smsread" {
-                Mode::Menu(Menu::SmsViewer(nfsu2::frontend::sms::Viewer::new(
+                Mode::Menu(Menu::SmsViewer(ob_menus::frontend::sms::Viewer::new(
                     &game.game_data.assets,
                     &p.inbox,
                     &messages,
@@ -146,7 +146,7 @@ pub(super) fn sms(game: &mut Game, cx: &ShotCtx) -> Result<Mode> {
                     0.0,
                 )))
             } else {
-                Mode::Menu(Menu::SmsMailbox(nfsu2::frontend::sms::Mailbox::new(&p.inbox, &messages, 1, None, 0.0)))
+                Mode::Menu(Menu::SmsMailbox(ob_menus::frontend::sms::Mailbox::new(&p.inbox, &messages, 1, None, 0.0)))
             }
         }
     })
@@ -187,7 +187,7 @@ pub(super) fn pause(game: &mut Game, cx: &ShotCtx) -> Result<Mode> {
         // The settings page's Display group (HDR calibration) from the pause,
         // opened as the other options pages' shots (settled).
         "pause_settings_display" => Mode::Menu(Menu::Options(options::OptionsScreen::new_in(
-            options::Category::Settings(nfsu2::frontend::settings_model::UxGroup::Display),
+            options::Category::Settings(ob_menus::frontend::settings_model::UxGroup::Display),
             &game.settings,
             FORCE_FEEDBACK,
             Some(game.pause_context(false)),
@@ -230,7 +230,7 @@ pub(super) fn pause(game: &mut Game, cx: &ShotCtx) -> Result<Mode> {
                 _ => (None, usize::MAX),
             };
             game.mouse_record();
-            let row = game.mouse_at("UI_InGame_WorldMap", nfsu2::formats::hash::fe_hash("ICON_BACKING_1"))?;
+            let row = game.mouse_at("UI_InGame_WorldMap", ob_formats::formats::hash::fe_hash("ICON_BACKING_1"))?;
             game.mouse_frame(row, false, 0.0)?;
             anyhow::ensure!(map(game).0 == Some(0), "a move onto the first legend row focuses it ({:?})", map(game));
             let frame = game.ui_frame().context("a frame")?;
@@ -265,7 +265,7 @@ pub(super) fn pause(game: &mut Game, cx: &ShotCtx) -> Result<Mode> {
                 Ok(())
             };
             // A marker on the map: its index, target and window point.
-            let marker = |g: &Game| -> anyhow::Result<(usize, u32, nfsu2::frontend::career::Trigger, Vec2)> {
+            let marker = |g: &Game| -> anyhow::Result<(usize, u32, ob_menus::frontend::career::Trigger, Vec2)> {
                 let Mode::Menu(Menu::InGameMap(m)) = &g.mode else { anyhow::bail!("not on the map") };
                 let pkg = g.game_data.assets.package(PKG).context("UI_InGame_WorldMap")?;
                 for (i, h) in m.mouse_markers(pkg) {
@@ -299,7 +299,7 @@ pub(super) fn pause(game: &mut Game, cx: &ShotCtx) -> Result<Mode> {
                 }
                 _ => anyhow::bail!("not on the map"),
             };
-            let rect = nfsu2::frontend::mouse::rect_any(PKG, TRACK2000_MAP).context("the map object laid out")?;
+            let rect = ob_menus::frontend::mouse::rect_any(PKG, TRACK2000_MAP).context("the map object laid out")?;
             let empty = (1..10)
                 .flat_map(|a| (1..10).map(move |b| Vec2::new(a as f32 / 10.0, b as f32 / 10.0)))
                 .filter_map(|f| game.mouse_point(rect, f))
@@ -410,7 +410,7 @@ pub(super) fn pause(game: &mut Game, cx: &ShotCtx) -> Result<Mode> {
                 .game_data.career
                 .mag_triggers
                 .iter()
-                .position(|t| t.name == nfsu2::formats::hash::bin_hash(name))
+                .position(|t| t.name == ob_formats::formats::hash::bin_hash(name))
                 .context("the challenge")?;
             game.career_world.challenge = Some(WorldChallenge { index, time: 0.0, state: 4, failed: false, heading: 0.0 });
             game.unique_part_screen()
@@ -466,7 +466,7 @@ pub(super) fn pause(game: &mut Game, cx: &ShotCtx) -> Result<Mode> {
         // milestone branch; under Wine "From: Carol").
         "shoot_dialog" => Mode::Menu(Menu::Challenge(screens::ChallengeDialog {
             kind: screens::ChallengeDialogKind::Milestone {
-                milestone: nfsu2::formats::hash::bin_hash("STAGE_2_DVD_1"),
+                milestone: ob_formats::formats::hash::bin_hash("STAGE_2_DVD_1"),
             },
             opened: 0.0,
             focus: Default::default(),
@@ -477,7 +477,7 @@ pub(super) fn pause(game: &mut Game, cx: &ShotCtx) -> Result<Mode> {
                 .game_data.career
                 .mag_triggers
                 .iter()
-                .position(|t| t.name == nfsu2::formats::hash::bin_hash("STAGE_2_SHOW_1"))
+                .position(|t| t.name == ob_formats::formats::hash::bin_hash("STAGE_2_SHOW_1"))
                 .context("STAGE_2_SHOW_1")?;
             match screen {
                 "challenge" => Mode::Menu(Menu::Challenge(screens::ChallengeDialog {
@@ -592,7 +592,7 @@ pub(super) fn shopenter(game: &mut Game, cx: &ShotCtx) -> Result<Mode> {
     let name = std::env::var("NFSU2_SHOP").unwrap_or_else(|_| "CC_CAR_LOT_1".into());
     if name == "list" {
         let markers =
-            career::load_markers(&nfsu2::game_fs::path(&game.game_data.root, &format!("TRACKS/ROUTES{EXPLORE_REGION}/TrackPosMarkersFreeRoam.bin")))
+            career::load_markers(&ob_core::game_fs::path(&game.game_data.root, &format!("TRACKS/ROUTES{EXPLORE_REGION}/TrackPosMarkersFreeRoam.bin")))
                 .unwrap_or_default();
         for s in &game.game_data.career.shops {
             eprintln!("shop {} {:?}", s.name, markers.iter().find(|m| m.name == s.hash).map(|m| m.position));
@@ -600,9 +600,9 @@ pub(super) fn shopenter(game: &mut Game, cx: &ShotCtx) -> Result<Mode> {
     }
     let lot = game.game_data.career.shops.iter().position(|s| s.name == name).context("the shop")?;
     let kind = if std::env::var_os("NFSU2_SHOP_EXIT").is_some() {
-        nfsu2::shop_scene::SceneKind::Exit
+        ob_sim::shop_scene::SceneKind::Exit
     } else {
-        nfsu2::shop_scene::SceneKind::Enter
+        ob_sim::shop_scene::SceneKind::Enter
     };
     anyhow::ensure!(game.start_shop_scene(kind, lot), "the shop scene");
     let frames = std::env::var("NFSU2_FRAMES").ok().and_then(|v| v.parse::<u32>().ok()).unwrap_or(30);
@@ -658,7 +658,7 @@ pub(super) fn explore(game: &mut Game, cx: &ShotCtx) -> Result<Mode> {
         let car = game.profile.as_ref().map(|p| p.car.clone()).unwrap_or_default();
         let gauge = game.game_data.parts.find_after(&car, 0xA3, game.game_data.parts.find_after(&car, 0xA3, None)).map(|p| p.hash);
         let colour = |slot: u8, name: &str| {
-            game.game_data.parts.find(&car, slot as usize, Some(nfsu2::formats::hash::bin_hash(name)), None).map(|p| p.hash)
+            game.game_data.parts.find(&car, slot as usize, Some(ob_formats::formats::hash::bin_hash(name)), None).map(|p| p.hash)
         };
         let fit =
             [(0xA3, gauge), (0xA4, colour(0xA4, "RED")), (0xA5, colour(0xA5, "LIME")), (0xA6, colour(0xA6, "BLUE"))];
@@ -836,7 +836,7 @@ pub(super) fn explore(game: &mut Game, cx: &ShotCtx) -> Result<Mode> {
         {
             let rot = glam::Mat3::from_quat(d.state.orientation);
             let at = d.state.position + rot * Vec3::new(0.2, -0.9, 0.45);
-            nfsu2::particles::post_contact(v[0] as u8, at, v[1], v[2], d.state.velocity, rot * Vec3::Y);
+            ob_assets::particles::post_contact(v[0] as u8, at, v[1], v[2], d.state.velocity, rot * Vec3::Y);
         }
         // NFSU2_FX_GEAR=n (shot aid, with NFSU2_FX_SPEED): the
         // gearbox held in that gear (1 = first) over the first
@@ -845,7 +845,7 @@ pub(super) fn explore(game: &mut Game, cx: &ShotCtx) -> Result<Mode> {
             && let Some(g) = env.fx.gear
             && let Some(t) = game.sim.drive.as_mut().and_then(|d| d.state.drivetrain.as_mut())
         {
-            t.gear = g + nfsu2::handling::NEUTRAL;
+            t.gear = g + ob_assets::handling::NEUTRAL;
             t.target_gear = t.gear;
         }
         // The flames need the particle step (other shots keep
@@ -954,7 +954,7 @@ pub(super) fn explore(game: &mut Game, cx: &ShotCtx) -> Result<Mode> {
         let w = d.car.car_type.wheels[i].position;
         let t = d.state.transform();
         let eye = t.transform_point3(w + Vec3::new(0.9, w.y.signum() * 1.1, 0.15));
-        d.camera = nfsu2::render::camera::Camera::look_at(eye, t.transform_point3(w), Vec3::Z, 40f32.to_radians());
+        d.camera = ob_render::render::camera::Camera::look_at(eye, t.transform_point3(w), Vec3::Z, 40f32.to_radians());
     }
     // `NFSU2_SHOT_ORBIT=deg,dist,height`: the camera `dist` m from
     // the car at `deg` from its nose (90 = its left), `height` m
@@ -968,7 +968,7 @@ pub(super) fn explore(game: &mut Game, cx: &ShotCtx) -> Result<Mode> {
         let t = d.state.transform();
         let a = v[0].to_radians();
         let eye = t.transform_point3(Vec3::new(a.cos() * v[1], a.sin() * v[1], 0.0)) + Vec3::Z * v[2];
-        d.camera = nfsu2::render::camera::Camera::look_at(eye, t.w_axis.truncate(), Vec3::Z, 50f32.to_radians());
+        d.camera = ob_render::render::camera::Camera::look_at(eye, t.w_axis.truncate(), Vec3::Z, 50f32.to_radians());
     }
     // `NFSU2_SHOT_LOOK=ex,ey,ez,tx,ty,tz[,fov]`: the camera at the
     // eye, looking at the target (world, Z up; the water crops,
@@ -982,7 +982,7 @@ pub(super) fn explore(game: &mut Game, cx: &ShotCtx) -> Result<Mode> {
         // after the fov: the game camera's own FOV (degrees, 0 none)
         // and up vector.
         let up = if v.len() >= 11 { Vec3::new(v[8], v[9], v[10]) } else { Vec3::Z };
-        d.camera = nfsu2::render::camera::Camera::look_at(
+        d.camera = ob_render::render::camera::Camera::look_at(
             Vec3::new(v[0], v[1], v[2]),
             Vec3::new(v[3], v[4], v[5]),
             up,
@@ -990,8 +990,8 @@ pub(super) fn explore(game: &mut Game, cx: &ShotCtx) -> Result<Mode> {
         );
         d.camera.game_fov = v.get(7).copied().filter(|f| *f > 0.0).map(f32::to_radians);
     }
-    game.render.world = Some(WorldRenderer::new(&gpu, &d.world, format, &nfsu2::render::RenderOptions::in_force()));
-    game.render.cars.set(&d.car_id, CarRenderer::new(&gpu, &d.car, format, &nfsu2::render::RenderOptions::in_force()));
+    game.render.world = Some(WorldRenderer::new(&gpu, &d.world, format, &ob_render::render::RenderOptions::in_force()));
+    game.render.cars.set(&d.car_id, CarRenderer::new(&gpu, &d.car, format, &ob_render::render::RenderOptions::in_force()));
     // NFSU2_SHOT_MARK=1: a mark-this-spot report of the shot's
     // spot (docs/playing/mark-spot.md: the report's command rebuilds it).
     if std::env::var_os("NFSU2_SHOT_MARK").is_some() {
@@ -1063,7 +1063,7 @@ pub(super) fn traffic_close(game: &mut Game, cx: &ShotCtx) -> Result<Mode> {
     // at wheel height, to see the wheels in their arches.
     if std::env::var("TRAFFIC_VIEW").is_ok_and(|v| v == "side") {
         let right = Vec3::new(heading.sin(), -heading.cos(), 0.0);
-        d.camera = nfsu2::render::camera::Camera::look_at(
+        d.camera = ob_render::render::camera::Camera::look_at(
             pos - right * 6.0 + Vec3::Z * 0.8,
             pos + Vec3::Z * 0.6,
             Vec3::Z,
@@ -1078,17 +1078,20 @@ pub(super) fn traffic_close(game: &mut Game, cx: &ShotCtx) -> Result<Mode> {
         let fwd = Vec3::new(heading.cos(), heading.sin(), 0.0);
         let right = Vec3::new(heading.sin(), -heading.cos(), 0.0);
         let a = 25f32.to_radians();
+        // `TRAFFIC_HEIGHT=<m>` (default 1.5): the camera's height, e.g.
+        // above the walls of a road for a far car's LOD.
+        let height = std::env::var("TRAFFIC_HEIGHT").ok().and_then(|v| v.parse::<f32>().ok()).unwrap_or(1.5);
         let fov = d.camera.game_fov;
-        d.camera = nfsu2::render::camera::Camera::look_at(
-            pos - (fwd * a.cos() + right * a.sin()) * dist + Vec3::Z * 1.5,
+        d.camera = ob_render::render::camera::Camera::look_at(
+            pos - (fwd * a.cos() + right * a.sin()) * dist + Vec3::Z * height,
             pos + Vec3::Z * 0.6,
             Vec3::Z,
             50f32.to_radians(),
         );
         d.camera.game_fov = fov;
     }
-    game.render.world = Some(WorldRenderer::new(&gpu, &d.world, format, &nfsu2::render::RenderOptions::in_force()));
-    game.render.cars.set(&d.car_id, CarRenderer::new(&gpu, &d.car, format, &nfsu2::render::RenderOptions::in_force()));
+    game.render.world = Some(WorldRenderer::new(&gpu, &d.world, format, &ob_render::render::RenderOptions::in_force()));
+    game.render.cars.set(&d.car_id, CarRenderer::new(&gpu, &d.car, format, &ob_render::render::RenderOptions::in_force()));
     Ok(std::mem::replace(&mut game.mode, Mode::Explore))
 }
 

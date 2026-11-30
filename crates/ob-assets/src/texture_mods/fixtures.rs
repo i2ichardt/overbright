@@ -3,8 +3,8 @@
 
 use std::path::PathBuf;
 
-use crate::formats::texture::{Blend, PixelFormat, Texture};
-use crate::formats::tpf;
+use ob_formats::formats::texture::{Blend, PixelFormat, Texture};
+use ob_formats::formats::tpf;
 
 /// A fresh folder for one test.
 pub fn scratch(name: &str) -> PathBuf {
@@ -18,7 +18,7 @@ pub fn scratch(name: &str) -> PathBuf {
 pub fn texture(name: &str, w: u32, h: u32, rgba: [u8; 4]) -> Texture {
     Texture {
         name: name.into(),
-        hash: crate::formats::hash::bin_hash(name),
+        hash: ob_formats::formats::hash::bin_hash(name),
         width: w,
         height: h,
         format: PixelFormat::Rgba8,
@@ -107,5 +107,5 @@ pub fn texwizard_files() -> (Vec<u8>, Vec<u8>) {
       ]
     }"#
     .to_vec();
-    (meta, crate::formats::texwizard::tpk_bytes(&[road, car]))
+    (meta, ob_formats::formats::texwizard::tpk_bytes(&[road, car]))
 }

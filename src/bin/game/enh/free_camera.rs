@@ -6,8 +6,8 @@
 //! editor (`overbright-editor`); in the game the camera only looks around
 //! and can put the car where it aims (G).
 use crate::*;
-use nfsu2::render::Camera;
-use nfsu2::render::display::Place;
+use ob_render::render::Camera;
+use ob_render::render::display::Place;
 
 /// The flying speed's range (m/s, the wheel's steps) and its start.
 pub(crate) const SPEED_RANGE: (f32, f32) = (0.5, 200.0);
@@ -84,7 +84,7 @@ pub(crate) fn step_fov(fov_y: f32, dir: f32, dt: f32) -> f32 {
 /// The ground point the camera aims at: the first step of its ray (1 m
 /// steps, 200 m) that reaches the world's ground, else the ground under a
 /// point 15 m ahead.
-pub(crate) fn aim(cam: &Camera, world: &nfsu2::world::World) -> Vec3 {
+pub(crate) fn aim(cam: &Camera, world: &ob_assets::world::World) -> Vec3 {
     let f = cam.forward();
     let mut p = cam.position;
     for _ in 0..200 {
@@ -121,7 +121,7 @@ impl Game {
     /// F8 in free roam (with `--editor`): the pause menu under the free
     /// camera, which starts at the game's camera.
     pub(crate) fn free_camera_open(&mut self) {
-        if !nfsu2::tools::map::editor_enabled()
+        if !ob_assets::tools::map::editor_enabled()
             || self.free_camera.is_some()
             || !matches!(self.mode, Mode::Explore)
             || self.here().is_none()
@@ -235,14 +235,14 @@ impl Game {
         let assets = &self.game_data.assets;
         let Some(font) = assets
             .fonts
-            .get(&nfsu2::formats::hash::bin_hash("CONDUITMDITC_TT21I"))
+            .get(&ob_formats::formats::hash::bin_hash("CONDUITMDITC_TT21I"))
             .or_else(|| assets.fonts.values().next())
         else {
             return Some(out);
         };
-        let t = &nfsu2::launch::theme::THEME_A;
+        let t = &ob_look::theme::THEME_A;
         let rgb =
-            |c: nfsu2::launch::theme::Rgb, a: f32| [c.0 as f32 / 255.0, c.1 as f32 / 255.0, c.2 as f32 / 255.0, a];
+            |c: ob_look::theme::Rgb, a: f32| [c.0 as f32 / 255.0, c.1 as f32 / 255.0, c.2 as f32 / 255.0, a];
         let (title, ink, dim) = (rgb(t.lime, 1.0), rgb(t.ink, 1.0), rgb(t.dim, 0.8));
         let flat = |lo: Vec2, hi: Vec2, color: [f32; 4], z: f32, place| Quad {
             texture: None,
@@ -294,7 +294,7 @@ impl Game {
         let mut x = 320.0 - width * 0.5;
         for (((text, color), w), g) in parts.iter().zip(&widths).zip(gap_after) {
             if !text.is_empty() {
-                nfsu2::frontend::text_quads(
+                ob_menus::frontend::text_quads(
                     assets,
                     font,
                     text,

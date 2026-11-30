@@ -44,6 +44,11 @@ pub(crate) struct Game {
     pub(crate) test_clock: Option<f32>,
     /// The run file a window test run writes as it is driven (`--record`, `enh::sim_stream`).
     pub(crate) recorder: Option<crate::enh::sim_stream::Recorder>,
+    /// The recorded run shown as a see-through car (`--ghost`, `enh::ghost`); read-only: not part of the run.
+    pub(crate) ghost: Option<crate::enh::ghost::GhostCar>,
+    /// A recorded run's inputs driving the player's car (`--replay`, `enh::replay`): a replay, or the part of a
+    /// run before the player takes over. None: the player's own input (the game's).
+    pub(crate) feed: Option<crate::enh::replay::Feed>,
     /// The front end's state between screens ([`menus::FeState`]).
     pub(crate) fe: menus::FeState,
     /// The save points and customize session ([`menus::save_flow::SaveFlow`]).
@@ -58,7 +63,7 @@ pub(crate) struct Game {
     pub(crate) card: (u32, u32),
     /// The shops ([`shops::ShopState`]).
     pub(crate) shop: shops::ShopState,
-    pub(crate) rng: nfsu2::opponents::GameRng,
+    pub(crate) rng: ob_core::game_rng::GameRng,
     /// The scenes playing ([`flow::scenes::Scenes`]).
     pub(crate) scenes: flow::scenes::Scenes,
     /// The front end's garage ([`garage::GarageFe`]).
@@ -69,7 +74,7 @@ pub(crate) struct Game {
     /// explore pause menu.
     pub(crate) free_camera: Option<crate::enh::free_camera::FreeCamera>,
     /// Controller extras (Rumble): the model and the gear it last saw.
-    pub(crate) rumble: nfsu2::pad::extras::Rumble,
+    pub(crate) rumble: ob_settings::pad::extras::Rumble,
     pub(crate) rumble_gear: Option<usize>,
     /// Rumble: the wheels' suspension compression at the last tick.
     pub(crate) rumble_travel: Option<[f32; 4]>,
@@ -87,17 +92,17 @@ pub(crate) struct GameData {
     pub(crate) assets: Assets,
     pub(crate) career: CareerData,
     /// The part database (GLOBALB 0x80034602).
-    pub(crate) parts: nfsu2::formats::parts::PartDb,
+    pub(crate) parts: ob_formats::formats::parts::PartDb,
     /// The car types (GLOBALB).
-    pub(crate) car_types: Vec<nfsu2::car::CarType>,
+    pub(crate) car_types: Vec<ob_assets::car::CarType>,
     /// The car-type records as stored, for the shops' ratings.
     pub(crate) car_records: Vec<(String, Vec<u8>)>,
     /// The style points' trick table (GLOBALB chunk 0x34A07).
-    pub(crate) tricks: Vec<nfsu2::drift::TrickDef>,
+    pub(crate) tricks: Vec<ob_sim::drift::TrickDef>,
     /// The preset rides (GLOBALB 0x30220).
-    pub(crate) presets: Vec<nfsu2::car::Preset>,
+    pub(crate) presets: Vec<ob_assets::car::Preset>,
     /// MAGAZINES_FRONTEND.BIN's photo-shoot cameras and setups.
-    pub(crate) magazines: Option<nfsu2::formats::magazines::Magazines>,
+    pub(crate) magazines: Option<ob_formats::formats::magazines::Magazines>,
     /// G35: the run's caches of what the game files give.
     pub(crate) caches: std::sync::Arc<Caches>,
 }
@@ -134,11 +139,11 @@ impl Game {
         // The debug knobs as the environment holds them now.
         reload_debug_env();
         let settings = options::Settings::load();
-        nfsu2::hd_ui_pack::initialize(settings.enh.hd_ui);
-        let perf_overlay = nfsu2::overlay::Overlay::new(&settings.overlay);
+        ob_assets::hd_ui_pack::initialize(settings.enh.hd_ui);
+        let perf_overlay = ob_menus::overlay::Overlay::new(&settings.overlay);
         let early = early();
-        let root = nfsu2::game_root();
-        let _t = nfsu2::prof::span("Game::new");
+        let root = ob_core::game_root();
+        let _t = ob_core::prof::span("Game::new");
         // The front end's packages and the career's data load side by side.
         let (assets, data, beside) = std::thread::scope(|s| {
             let assets = s.spawn(|| Assets::load(&root));
@@ -148,16 +153,23 @@ impl Game {
         });
         let (assets, data) = (assets?, data?);
         let route_triggers = career::RouteTriggers::load(&root);
-        let globalb = nfsu2::car::shared_file(&nfsu2::game_fs::path(&root, "GLOBAL/GLOBALB.BUN"))?;
-        let parts = nfsu2::formats::parts::PartDb::load(&globalb)?;
-        let car_types = nfsu2::car::parse_car_types(&globalb)?;
-        let car_records = nfsu2::car::car_type_records(&globalb)?;
-        let tricks = nfsu2::drift::parse_tricks(&globalb);
-        let ai = match (nfsu2::ai::route::AiTuning::parse(&globalb), nfsu2::opponents::Bounds::parse(&globalb)) {
-            (Some(tuning), Some(bounds)) => Some(AiData { tuning, presets: nfsu2::ai::route::Presets::parse(&globalb), bounds, curves: nfsu2::ai::route::ClassCurves::parse(&globalb) }),
+        let globalb = ob_assets::car::shared_file(&ob_core::game_fs::path(&root, "GLOBAL/GLOBALB.BUN"))?;
+        let parts = ob_formats::formats::parts::PartDb::load(&globalb)?;
+        let car_types = ob_assets::car::parse_car_types(&globalb)?;
+        // Opt-in (`enh.car_sound_tuner`): a Car Sound Tuner install's car sound records (scripts/CarSoundData), read
+        // the way its plugin reads them; off, the executable's.
+        ob_audio::audio::car::tuner::install(
+            &root,
+            &car_types.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(),
+            settings.enh.car_sound_tuner,
+        );
+        let car_records = ob_assets::car::car_type_records(&globalb)?;
+        let tricks = ob_sim::drift::parse_tricks(&globalb);
+        let ai = match (ob_sim::ai::route::AiTuning::parse(&globalb), ob_sim::opponents::Bounds::parse(&globalb)) {
+            (Some(tuning), Some(bounds)) => Some(AiData { tuning, presets: ob_sim::ai::route::Presets::parse(&globalb), bounds, curves: ob_sim::ai::route::ClassCurves::parse(&globalb) }),
             _ => None,
         };
-        let presets = nfsu2::car::parse_presets(&globalb);
+        let presets = ob_assets::car::parse_presets(&globalb);
         let started = Instant::now();
         let menu = IconMenu::new("UI_Main", None, screens::MAIN_MENU.to_vec(), 0.0);
         // The native profiles (`profiles`): one profile on disk is loaded at
@@ -197,6 +209,8 @@ impl Game {
             quick: Default::default(),
             test_clock: None,
             recorder: None,
+            ghost: None,
+            feed: None,
             fe: menus::FeState::new(boot_profiles),
             save_flow: Default::default(),
             dyno: Default::default(),
@@ -204,7 +218,7 @@ impl Game {
             settings,
             card: (0, 0),
             shop: Default::default(),
-            rng: nfsu2::opponents::GameRng::default(),
+            rng: ob_core::game_rng::GameRng::default(),
             scenes: Default::default(),
             garage_fe: Default::default(),
             photo: None,
@@ -220,7 +234,7 @@ impl Game {
     }
 
     /// The front end's milliseconds on ticks: the package
-    /// clock (`nfsu2::game_clock`, 20, 19, 20 package ms per 1/60 s tick,
+    /// clock (`ob_core::game_clock`, 20, 19, 20 package ms per 1/60 s tick,
     /// 40 per 1/30 s scene tick, 0x5662D0) over the FEng rate 1.2, so a
     /// screen's script time 1.2 × (now − its start) is the package clock's.
     /// Every screen, menu timer and HUD package reads this; it moves only

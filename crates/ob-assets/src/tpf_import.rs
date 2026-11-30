@@ -10,8 +10,8 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail, ensure};
 
-use crate::formats::texture::{PixelFormat, Texture};
-use crate::formats::tpf;
+use ob_formats::formats::texture::{PixelFormat, Texture};
+use ob_formats::formats::tpf;
 
 /// The loader's size limit per axis (`render::texture_pack`).
 pub const MAX_DIMENSION: u32 = 4096;
@@ -119,7 +119,7 @@ pub fn collect(root: &Path) -> Result<Vec<Source>> {
             let rel = path.strip_prefix(root).unwrap_or(path).to_string_lossy().replace('\\', "/");
             let Ok(raw) = std::fs::read(path) else { return Vec::new() };
             let data = if raw.starts_with(b"JDLZ") {
-                match crate::formats::jdlz::decompress(&raw) {
+                match ob_formats::formats::jdlz::decompress(&raw) {
                     Ok(d) => d,
                     Err(_) => return Vec::new(),
                 }
@@ -127,9 +127,9 @@ pub fn collect(root: &Path) -> Result<Vec<Source>> {
                 raw
             };
             let mut out = Vec::new();
-            crate::formats::bundle::walk(crate::formats::bundle::chunks(&data, 0), &mut |c| {
+            ob_formats::formats::bundle::walk(ob_formats::formats::bundle::chunks(&data, 0), &mut |c| {
                 if c.id == 0xB330_0000
-                    && let Ok(ts) = crate::formats::texture::parse_texture_pack(c)
+                    && let Ok(ts) = ob_formats::formats::texture::parse_texture_pack(c)
                 {
                     out.extend(ts.into_iter().map(|tex| Source { file: rel.clone(), domain: Domain::of(&rel), tex }));
                 }
@@ -180,7 +180,7 @@ fn bc_texture(format: PixelFormat, width: u32, height: u32, mips: u32, data: Vec
         data: data.into(),
         palette: Vec::new(),
         alpha_test: false,
-        blend: crate::formats::texture::Blend::None,
+        blend: ob_formats::formats::texture::Blend::None,
         rendering_order: 0,
         late_buckets: false,
         scroll: Default::default(),
@@ -377,7 +377,7 @@ pub fn match_tone(orig: &Texture, rgba: &mut [u8], w: u32, h: u32, alpha: bool) 
     let n = resample(rgba, w, h, orig.width, orig.height, use_ != crate::upscale::AlphaUse::Data);
     let weight = |a: u8| match use_ {
         crate::upscale::AlphaUse::Data => 1.0f64,
-        crate::upscale::AlphaUse::Test => if a > crate::formats::texture::ALPHA_TEST_REF { 1.0 } else { 0.0 },
+        crate::upscale::AlphaUse::Test => if a > ob_formats::formats::texture::ALPHA_TEST_REF { 1.0 } else { 0.0 },
         crate::upscale::AlphaUse::Blend => a as f64 / 255.0,
     };
     let luma = |p: [f64; 3]| 0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2];
@@ -634,7 +634,7 @@ pub fn resample(rgba: &[u8], w: u32, h: u32, ow: u32, oh: u32, weighted: bool) -
 pub fn compare(orig: &Texture, new_rgba: &[u8], nw: u32, nh: u32) -> Compare {
     let o = orig.decode_rgba();
     let n = resample(new_rgba, nw, nh, orig.width, orig.height, crate::upscale::AlphaUse::of(orig) != crate::upscale::AlphaUse::Data);
-    let shown = |a: u8| !orig.alpha_test || a > crate::formats::texture::ALPHA_TEST_REF;
+    let shown = |a: u8| !orig.alpha_test || a > ob_formats::formats::texture::ALPHA_TEST_REF;
     let luma = |p: &[u8]| (0.299 * p[0] as f32 + 0.587 * p[1] as f32 + 0.114 * p[2] as f32) / 255.0;
     let (mut lo, mut ln, mut ao, mut an, mut cnt, mut cov) = (Vec::new(), Vec::new(), 0f32, 0f32, 0f32, 0f32);
     for (po, pn) in o.chunks_exact(4).zip(n.chunks_exact(4)) {
@@ -820,7 +820,7 @@ pub fn read_folder(dir: &Path) -> Result<tpf::Package> {
         }
         let data = std::fs::read(&p).with_context(|| p.display().to_string())?;
         total += data.len();
-        crate::formats::reader::Limits::check("TexMod folder size", total, tpf::MAX_TOTAL)?;
+        ob_formats::formats::reader::Limits::check("TexMod folder size", total, tpf::MAX_TOTAL)?;
         entries.push(tpf::Entry { name, data });
     }
     let comment = dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();

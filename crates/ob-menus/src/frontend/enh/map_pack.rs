@@ -2,7 +2,7 @@
 use crate::frontend::career::Track;
 use std::{collections::HashMap, path::Path};
 
-pub(crate) use crate::render::enh::assets::hd_ui::parse_map_overrides as parse;
+use ob_assets::render::enh::assets::hd_ui::parse_map_overrides as parse;
 
 /// Parse before changing anything. Generic packs may override just one field;
 /// the combined HD UI pack's completeness requirements live in hd_ui_pack.
@@ -17,7 +17,7 @@ pub(crate) fn apply(root: &Path, tracks: &mut HashMap<u16, Track>) -> anyhow::Re
     let mut applied = 0;
     for (number, field, value) in rows {
         let name = format!("TRACKMAP{number}");
-        let hash = crate::formats::hash::bin_hash(&name);
+        let hash = ob_formats::formats::hash::bin_hash(&name);
         if !root.join(format!("{hash:08X}.png")).is_file() && !root.join(format!("{name}.png")).is_file() {
             continue;
         }
@@ -104,7 +104,7 @@ mod tests {
         .unwrap();
         assert_eq!(apply(&path, &mut data.tracks).unwrap(), 0);
         assert_eq!(data.tracks[&4701].map_left, old);
-        let hash = crate::formats::hash::bin_hash("TRACKMAP4701");
+        let hash = ob_formats::formats::hash::bin_hash("TRACKMAP4701");
         std::fs::write(path.join(format!("{hash:08X}.png")), b"fixture").unwrap();
         assert_eq!(apply(&path, &mut data.tracks).unwrap(), 2);
         assert_eq!(data.tracks[&4701].map_left, 160.0);

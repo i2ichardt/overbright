@@ -981,10 +981,10 @@ mod tests {
         assert_eq!(phases((1920, 1080), (1920, 1080)), 8);
         assert_eq!(phases((960, 540), (1920, 1080)), 32);
         assert_eq!(phases((1286, 724), (1920, 1080)), 18);
-        assert_eq!(crate::qol::upscale_size((1920, 1080), crate::qol::upscale_share(1).unwrap()), (1286, 724));
-        assert_eq!(crate::qol::upscale_size((1920, 1080), crate::qol::upscale_share(2).unwrap()), (1114, 626));
-        assert_eq!(crate::qol::upscale_size((3840, 2160), crate::qol::upscale_share(3).unwrap()), (1920, 1080));
-        assert_eq!(crate::qol::upscale_share(0), None);
+        assert_eq!(ob_settings::qol::upscale_size((1920, 1080), ob_settings::qol::upscale_share(1).unwrap()), (1286, 724));
+        assert_eq!(ob_settings::qol::upscale_size((1920, 1080), ob_settings::qol::upscale_share(2).unwrap()), (1114, 626));
+        assert_eq!(ob_settings::qol::upscale_size((3840, 2160), ob_settings::qol::upscale_share(3).unwrap()), (1920, 1080));
+        assert_eq!(ob_settings::qol::upscale_share(0), None);
     }
 
     /// Cuts drop the history: a jump, a sharp turn, a camera of another

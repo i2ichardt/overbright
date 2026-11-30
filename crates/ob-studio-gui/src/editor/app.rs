@@ -17,11 +17,13 @@ use super::menu;
 use super::state::{EditorState, Mode, Panel};
 use super::theme;
 use super::undo;
-use crate::draw::camera::Camera;
-use crate::render::Gpu;
-use crate::tools::map::history::{self, History};
-use crate::tools::map::{MapMod, store, valid_id, valid_region};
-use crate::world::World;
+use ob_core::draw::camera::Camera;
+use ob_render::render::Gpu;
+use ob_studio::history;
+use ob_studio::history::History;
+use ob_map::tools::map::format::{MapMod, valid_id, valid_region};
+use ob_map::tools::map::store;
+use ob_assets::world::World;
 pub use parts::race_ground;
 
 /// The region a new mod starts on.
@@ -48,7 +50,7 @@ pub const RECENT: usize = 8;
 pub fn save_mod(maps: &Path, folder: &str, m: &MapMod) -> Result<PathBuf> {
     ensure!(valid_id(folder), "`{folder}` is not a map mod folder name (a-z, 0-9, - and _)");
     let path = maps.join(folder).join(store::FILE);
-    crate::qol::saves::write_atomic(&path, m.write().as_bytes(), true)
+    ob_core::platform::fs::write_atomic(&path, m.write().as_bytes(), true)
         .with_context(|| format!("writing {}", path.display()))?;
     Ok(path)
 }
@@ -112,6 +114,9 @@ pub struct ModView {
     pub panels: PanelSizes,
     /// The saved views (View ▸ Views).
     pub views: Vec<super::views::SavedView>,
+    /// The test target that stays (F5) and the car and clock it starts with.
+    pub test: Option<super::testplay::Target>,
+    pub focus: ob_map::tools::map::link::Focus,
 }
 
 impl ModView {
@@ -169,7 +174,8 @@ impl ModView {
                     .collect()
             })
             .unwrap_or_default();
-        ModView { region, camera, panels, views }
+        let (test, focus) = super::target::read(&t);
+        ModView { region, camera, panels, views, test, focus }
     }
 
     pub fn write(&self, maps: &Path, folder: &str) -> Result<()> {
@@ -201,7 +207,8 @@ impl ModView {
                 v.name, p.x, p.y, p.z, yaw, pitch, v.race_barriers, v.mod_only
             ));
         }
-        crate::qol::saves::write_atomic(&store::editor_dir(maps, folder).join(EDITOR_TOML), s.as_bytes(), false)?;
+        s.push_str(&super::target::write(self.test.as_ref(), &self.focus));
+        ob_core::platform::fs::write_atomic(&store::editor_dir(maps, folder).join(EDITOR_TOML), s.as_bytes(), false)?;
         Ok(())
     }
 }
@@ -223,8 +230,8 @@ pub const RECENT_FILE: &str = "editor-recent.txt";
 /// locations file are honoured) for the map mods' folder in use; beside
 /// another maps folder given with `--maps`.
 fn recent_file(maps: &Path) -> PathBuf {
-    if maps == crate::platform::dirs::maps() {
-        return crate::platform::dirs::config().join(RECENT_FILE);
+    if maps == ob_core::platform::dirs::maps() {
+        return ob_core::platform::dirs::config().join(RECENT_FILE);
     }
     maps.parent().unwrap_or(maps).join(RECENT_FILE)
 }
@@ -241,7 +248,7 @@ fn note_recent(maps: &Path, folder: &str) {
     list.retain(|f| f != folder);
     list.insert(0, folder.to_string());
     list.truncate(RECENT);
-    let _ = crate::qol::saves::write_atomic(&recent_file(maps), (list.join("\n") + "\n").as_bytes(), false);
+    let _ = ob_core::platform::fs::write_atomic(&recent_file(maps), (list.join("\n") + "\n").as_bytes(), false);
 }
 
 // --- command line -------------------------------------------------------------
@@ -460,6 +467,8 @@ pub trait Viewport: Panel {
     /// time since the start: `--shot` pictures are then the same on every
     /// run.
     fn fix_clock(&mut self, _seconds: f32) {}
+    /// Studio's shading mode of the view (`ob_render::render::SHADE_*`; 0 the game's own draw).
+    fn set_shade(&mut self, _shade: u8) {}
 }
 
 /// The window's panels. The editor's parts register here
@@ -554,6 +563,7 @@ impl Panels {
             overlays: vec![
                 Box::new(parts::Follow(races.clone())),
                 // Under the props' and races' marks.
+                Box::new(crate::studio::preview::GhostOverlay),
                 Box::new(super::collision::CollisionOverlay::default()),
                 Box::new(super::testplay::SpawnMarker),
                 Box::new(parts::PropsOverlay { props: props.clone(), browser: browser.clone() }),
@@ -696,6 +706,9 @@ mod parts {
             if menu::take(ctx, Command::DropToGround) {
                 props::drop_selection(s);
             }
+            if menu::take(ctx, Command::RevertLook) {
+                props::revert_look_selection(s);
+            }
             if menu::take(ctx, Command::Rotate90) {
                 props::rotate_selection(s, 90.0);
             }
@@ -708,12 +721,12 @@ mod parts {
             p.context_menu(s, ctx, rect);
             if menu::take(ctx, Command::SelectAllOfSolid)
                 && let Some(solid) =
-                    s.selection.first().and_then(|&i| s.session.world.placements.get(i)).map(|pl| pl.solid)
+                    s.selection.first().and_then(|&i| s.session.world.plain_solid(i))
             {
-                let hidden = crate::world::HIDDEN_FLAG;
+                let hidden = ob_assets::world::HIDDEN_FLAG;
                 s.selection = (0..s.session.world.placements.len())
                     .filter(|&i| {
-                        s.session.world.placements[i].solid == solid
+                        s.session.world.plain_solid(i) == Some(solid)
                             && s.session.world.placements[i].flags & hidden == 0
                     })
                     .collect();
@@ -1186,7 +1199,7 @@ impl App {
         );
         // Every file the mod's history keeps (the map and the texture list), so a step another program sends
         // for either is written when this one saves.
-        let mut h = History::open(&dir, &edir, ob_studio::MOD_DOCS, PROGRAM, Arc::new(history::disk::Real))
+        let mut h = History::open(&dir, &edir, &ob_studio::mod_docs(&dir), PROGRAM, Arc::new(history::disk::Real))
             .with_context(|| format!("opening the history of {folder}"))?;
         self.looks_written = std::fs::read_to_string(dir.join(ob_studio::looks::FILE)).ok();
         self.pack_watch = ob_studio::looks::work::PackWatch::new(&dir);
@@ -1209,6 +1222,8 @@ impl App {
         let mut s = EditorState::new(self.root.clone(), &region, self.maps.clone(), folder, map, world, camera);
         s.session.keep_in(h);
         s.views = view.views.clone();
+        s.test_target = view.test.clone();
+        s.run_focus = view.focus.clone();
         s.status = format!("Opened {folder}");
         self.state = Some(s);
         self.last_tick = Instant::now();
@@ -1240,7 +1255,7 @@ impl App {
     pub fn new_mod(&mut self, folder: &str, name: &str, region: &str) -> Result<()> {
         ob_studio::create::create(&self.maps, folder, name, region)?;
         let region = region.trim().to_ascii_uppercase();
-        ModView { region: Some(region.clone()), camera: None, panels: self.layout.sizes, views: Vec::new() }
+        ModView { region: Some(region.clone()), camera: None, panels: self.layout.sizes, ..Default::default() }
             .write(&self.maps, folder)?;
         self.open(folder, Some(&region))
     }
@@ -1281,10 +1296,31 @@ impl App {
             camera: Some((c.position, c.yaw, c.pitch)),
             panels,
             views: s.views.clone(),
+            test: s.test_target.clone(),
+            focus: s.run_focus.clone(),
         };
         if let Err(e) = view.write(&s.maps, &s.session.folder) {
             log::warn!("editor: {EDITOR_TOML} not written: {e:#}");
         }
+    }
+
+    /// Keep the test target and its car and clock with the mod's view when they changed (so F5 still tests the same
+    /// thing after the window is closed).
+    pub fn keep_target(&mut self) {
+        if self.state.as_mut().is_some_and(|s| std::mem::take(&mut s.target_dirty)) {
+            self.keep_view();
+        }
+    }
+
+    /// Run the hooks (a running test is polled, a posted test command taken) without the editor's view being drawn:
+    /// Studio does this in its other workspaces, so F5 and a test game's end work from anywhere.
+    pub fn run_hooks(&mut self, ui: &mut egui::Ui) {
+        let Some(s) = self.state.as_mut() else { return };
+        for h in self.panels.hooks.iter_mut() {
+            h.ui(s, ui);
+        }
+        self.untaken = menu::clear_commands(ui.ctx());
+        self.keep_target();
     }
 
     /// Save the current camera and layers as the view `name` (View ▸ Views ▸ Save view…), kept in
@@ -1470,17 +1506,17 @@ impl App {
     /// left-out set of a running test never reaches the export.
     pub fn open_export(&mut self, pack: bool) {
         let Some(s) = &self.state else { return };
-        let derived = crate::tools::map::share::derived(&self.maps.join(&s.session.folder)).len();
+        let derived = ob_map::tools::map::share::derived(&self.maps.join(&s.session.folder)).len();
         if pack {
             // The exports folder, the pack's own file name (`<id>-1.0.0.obpk`).
-            let path = crate::platform::dirs::exports().join(ob_studio::share::pack_file_name(
+            let path = ob_core::platform::dirs::exports().join(ob_studio::share::pack_file_name(
                 &s.session.folder,
                 &ob_studio::share::PackOpts::default(),
             ));
             self.dialog = Some(Dialog::ExportPack { path: path.display().to_string(), derived });
         } else {
             // Overbright's exports folder (made by the export), never the home folder itself.
-            let path = ob_studio::share::default_zip(&crate::platform::dirs::exports(), &s.session.folder);
+            let path = ob_map::tools::map::share::default_zip(&ob_core::platform::dirs::exports(), &s.session.folder);
             self.dialog = Some(Dialog::Export { path: path.display().to_string(), derived });
         }
     }
@@ -1580,7 +1616,7 @@ impl App {
             A::Snap(m) => {
                 if let Some(s) = self.state.as_mut() {
                     s.snap_mode = m;
-                    s.status = format!("{}: {}", crate::studio::words::SNAP, m.label());
+                    s.status = format!("{}: {}", crate::studio::words::t(crate::studio::words::SNAP), m.label());
                 }
             }
             A::Collision(c) => {
@@ -1857,6 +1893,17 @@ impl App {
     /// Start a frame: the editor's own keys read (its tools, undo, test).
     pub fn begin_frame(&mut self, ctx: &egui::Context) {
         self.started = Instant::now();
+        // A world animation playing (Browser, Animations): stepped here, Esc puts it back.
+        if let Some(st) = self.state.as_mut()
+            && super::anim_play::playing(st)
+        {
+            if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+                super::anim_play::stop(st);
+            } else {
+                super::anim_play::step(st, ctx.input(|i| i.stable_dt).clamp(0.0, 0.1));
+                ctx.request_repaint();
+            }
+        }
         let mut actions = std::mem::take(&mut self.pending);
         menu::shortcuts(self, ctx, &mut actions);
         if super::modes::take_help_request(ctx) {
@@ -1868,6 +1915,7 @@ impl App {
     /// End a frame: the status message logged, the dialogs drawn, the
     /// frame's actions run.
     pub fn end_frame(&mut self, ctx: &egui::Context) {
+        self.keep_target();
         if let Some(s) = self.state.as_ref()
             && s.status != self.last_status
         {
@@ -2113,7 +2161,7 @@ impl App {
                         ui.weak(format!("Folder: {}", folder_from(name)));
                     }
                     ui.horizontal(|ui| {
-                        if ui.add(theme::main_action(words::CREATE)).clicked()
+                        if ui.add(theme::main_action(words::t(words::CREATE))).clicked()
                             || ui.input(|i| i.key_pressed(egui::Key::Enter))
                         {
                             let f = if folder.is_empty() { folder_from(name) } else { folder.clone() };
@@ -2125,7 +2173,7 @@ impl App {
                             }));
                             keep = false;
                         }
-                        if ui.button(words::CANCEL).clicked() {
+                        if ui.button(words::t(words::CANCEL)).clicked() {
                             keep = false;
                         }
                     });
@@ -2148,10 +2196,10 @@ impl App {
                         }
                     });
                     ui.horizontal(|ui| {
-                        if ui.add_enabled(pick.is_some(), theme::main_action(words::OPEN)).clicked() {
+                        if ui.add_enabled(pick.is_some(), theme::main_action(words::t(words::OPEN))).clicked() {
                             keep = false;
                         }
-                        if ui.button(words::CANCEL).clicked() {
+                        if ui.button(words::t(words::CANCEL)).clicked() {
                             *pick = None;
                             keep = false;
                         }
@@ -2178,16 +2226,16 @@ impl App {
                         ui.end_row();
                     });
                     ui.horizontal(|ui| {
-                        if ui.add(theme::main_action(words::OK)).clicked() {
+                        if ui.add(theme::main_action(words::t(words::OK))).clicked() {
                             let (n, a, de) = (name.clone(), author.clone(), description.clone());
                             then = Some(Box::new(move |app: &mut App| {
                                 if let Some(s) = app.state.as_mut() {
-                                    let _ = super::undo::run(s, crate::tools::map::ops::Op::Details { name: n, author: a, description: de });
+                                    let _ = super::undo::run(s, ob_map::tools::map::ops::Op::Details { name: n, author: a, description: de });
                                 }
                             }));
                             keep = false;
                         }
-                        if ui.button(words::CANCEL).clicked() {
+                        if ui.button(words::t(words::CANCEL)).clicked() {
                             keep = false;
                         }
                     });
@@ -2197,17 +2245,17 @@ impl App {
                     ui.label("A .zip file, or a folder (the map and the mod's textures):");
                     ui.text_edit_singleline(path);
                     if *derived > 0 {
-                        ui.label(theme::title(words::DERIVED_TITLE));
-                        ui.label(crate::tools::map::share::derived_warning(*derived));
+                        ui.label(theme::title(words::t(words::DERIVED_TITLE)));
+                        ui.label(ob_map::tools::map::share::derived_warning(*derived));
                     }
-                    let (yes, ok) = if *derived > 0 { (words::EXPORT_ANYWAY, true) } else { ("Export", false) };
+                    let (yes, ok) = if *derived > 0 { (words::t(words::EXPORT_ANYWAY), true) } else { ("Export", false) };
                     ui.horizontal(|ui| {
                         if ui.add(theme::main_action(yes)).clicked() {
                             let p = PathBuf::from(path.trim());
                             then = Some(Box::new(move |app: &mut App| app.export(&p, ok)));
                             keep = false;
                         }
-                        if ui.button(words::CANCEL).clicked() {
+                        if ui.button(words::t(words::CANCEL)).clicked() {
                             keep = false;
                         }
                     });
@@ -2217,17 +2265,17 @@ impl App {
                     ui.label("A .obpk file, or a folder: the placements, races and textures of the mod, as the mods page of the launcher takes them:");
                     ui.text_edit_singleline(path);
                     if *derived > 0 {
-                        ui.label(theme::title(words::DERIVED_TITLE));
-                        ui.label(crate::tools::map::share::derived_warning(*derived));
+                        ui.label(theme::title(words::t(words::DERIVED_TITLE)));
+                        ui.label(ob_map::tools::map::share::derived_warning(*derived));
                     }
-                    let (yes, ok) = if *derived > 0 { (words::EXPORT_ANYWAY, true) } else { ("Export", false) };
+                    let (yes, ok) = if *derived > 0 { (words::t(words::EXPORT_ANYWAY), true) } else { ("Export", false) };
                     ui.horizontal(|ui| {
                         if ui.add(theme::main_action(yes)).clicked() {
                             let p = PathBuf::from(path.trim());
                             then = Some(Box::new(move |app: &mut App| app.export_pack(&p, ok)));
                             keep = false;
                         }
-                        if ui.button(words::CANCEL).clicked() {
+                        if ui.button(words::t(words::CANCEL)).clicked() {
                             keep = false;
                         }
                     });
@@ -2242,7 +2290,7 @@ impl App {
                             then = Some(Box::new(move |app: &mut App| app.import(&p)));
                             keep = false;
                         }
-                        if ui.button(words::CANCEL).clicked() {
+                        if ui.button(words::t(words::CANCEL)).clicked() {
                             keep = false;
                         }
                     });
@@ -2265,7 +2313,7 @@ impl App {
                                 Err(e) => *error = e,
                             }
                         }
-                        if ui.button(words::CANCEL).clicked() {
+                        if ui.button(words::t(words::CANCEL)).clicked() {
                             keep = false;
                         }
                     });
@@ -2276,7 +2324,7 @@ impl App {
                     ui.text_edit_singleline(name).request_focus();
                     ui.horizontal(|ui| {
                         let ok = !name.trim().is_empty();
-                        if (ui.add_enabled(ok, theme::main_action(words::SAVE)).clicked()
+                        if (ui.add_enabled(ok, theme::main_action(words::t(words::SAVE))).clicked()
                             || ui.input(|i| i.key_pressed(egui::Key::Enter)))
                             && ok
                         {
@@ -2284,7 +2332,7 @@ impl App {
                             then = Some(Box::new(move |app: &mut App| app.save_view(&n)));
                             keep = false;
                         }
-                        if ui.button(words::CANCEL).clicked() {
+                        if ui.button(words::t(words::CANCEL)).clicked() {
                             keep = false;
                         }
                     });
@@ -2293,12 +2341,12 @@ impl App {
                     ui.label(theme::title("Share"));
                     ui.label(words::left_out_line(*n));
                     ui.horizontal(|ui| {
-                        if ui.add(theme::main_action(words::SHARE)).clicked() || ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                        if ui.add(theme::main_action(words::t(words::SHARE))).clicked() || ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                             let pack = *pack;
                             then = Some(Box::new(move |app: &mut App| app.open_export(pack)));
                             keep = false;
                         }
-                        if ui.button(words::CANCEL).clicked() {
+                        if ui.button(words::t(words::CANCEL)).clicked() {
                             keep = false;
                         }
                     });
@@ -2313,7 +2361,7 @@ impl App {
                         ui.colored_label(theme::error(), error.as_str());
                     }
                     ui.horizontal(|ui| {
-                        if ui.add(theme::main_action(words::OK)).clicked() || ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                        if ui.add(theme::main_action(words::t(words::OK))).clicked() || ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                             match parse_focus(car, clock) {
                                 Ok(f) => {
                                     if let Some(s) = self.state.as_mut() {
@@ -2322,6 +2370,9 @@ impl App {
                                         } else {
                                             format!("Test runs start with{}; an open game starts over with the next change", f.words())
                                         };
+                                        if s.run_focus != f {
+                                            s.target_dirty = true;
+                                        }
                                         s.run_focus = f;
                                     }
                                     keep = false;
@@ -2329,7 +2380,7 @@ impl App {
                                 Err(e) => *error = e,
                             }
                         }
-                        if ui.button(words::CANCEL).clicked() {
+                        if ui.button(words::t(words::CANCEL)).clicked() {
                             keep = false;
                         }
                     });
@@ -2338,7 +2389,7 @@ impl App {
                     ui.label(theme::title("Restore unsaved changes?"));
                     ui.label(format!("This mod has changes from {} that were not saved.", ago(*age)));
                     ui.horizontal(|ui| {
-                        if ui.add(theme::main_action(words::RESTORE)).clicked() {
+                        if ui.add(theme::main_action(words::t(words::RESTORE))).clicked() {
                             let m = old.clone();
                             then = Some(Box::new(move |app: &mut App| match m {
                                 Some(m) => app.restore_old(m),
@@ -2359,7 +2410,7 @@ impl App {
                         "The mod's changes could not be saved. They stay in its history: opening it offers them again.",
                     );
                     ui.horizontal(|ui| {
-                        if ui.add(theme::main_action(words::SAVE)).clicked() {
+                        if ui.add(theme::main_action(words::t(words::SAVE))).clicked() {
                             let n = next.clone();
                             then = Some(Box::new(move |app: &mut App| match app.save() {
                                 Ok(()) => app.after_unsaved(n),
@@ -2372,7 +2423,7 @@ impl App {
                             then = Some(Box::new(move |app: &mut App| app.after_unsaved(n)));
                             keep = false;
                         }
-                        if ui.button(words::CANCEL).clicked() {
+                        if ui.button(words::t(words::CANCEL)).clicked() {
                             keep = false;
                         }
                     });
@@ -2382,7 +2433,7 @@ impl App {
                         egui::RichText::new(title.as_str()).font(theme::font(theme::TITLE, 17.0)).color(theme::error()),
                     );
                     ui.label(text.as_str());
-                    if ui.button(words::OK).clicked() {
+                    if ui.button(words::t(words::OK)).clicked() {
                         keep = false;
                     }
                 }
@@ -2459,7 +2510,7 @@ impl App {
     /// Export the mod as a mod pack file (`ob_studio::share::export_pack`; `derived_ok` as for [`Self::export`]).
     fn export_pack(&mut self, to: &Path, derived_ok: bool) {
         let Some(folder) = self.state.as_ref().map(|s| s.session.folder.clone()) else { return };
-        let r = (|| -> Result<ob_studio::share::PackExported> {
+        let r = (|| -> Result<ob_assets::mod_packs::Exported> {
             if self.state.as_ref().is_some_and(|s| s.session.dirty) {
                 self.save()?;
             }
@@ -2473,7 +2524,7 @@ impl App {
     }
 
     fn import(&mut self, from: &Path) {
-        match crate::tools::map::share::import(&self.maps, from).map_err(anyhow::Error::msg) {
+        match ob_map::tools::map::share::import(&self.maps, from).map_err(anyhow::Error::msg) {
             Ok(f) => {
                 self.say(format!("Imported {f}"));
                 self.guarded(Then::Open(f));
@@ -2611,7 +2662,7 @@ pub fn start_camera(world: &World, m: &MapMod) -> Camera {
     if world.placements.is_empty() {
         return Camera::new(Vec3::new(0.0, -100.0, 80.0), 0.0, -0.5);
     }
-    crate::render::overview_camera(world)
+    ob_render::render::overview_camera(world)
 }
 
 // --- off-screen shot ------------------------------------------------------------
@@ -2805,7 +2856,7 @@ mod tests {
 
     use super::*;
     use crate::testkit::Scratch;
-    use crate::tools::map::{CustomRace, PropEdit, RaceKind};
+    use ob_map::tools::map::format::{CustomRace, PropEdit, RaceKind};
 
     fn app(s: &Scratch) -> App {
         App::new(s.path().join("game"), s.path().join("maps"), Box::new(|_, _| Ok(World::default())))
@@ -3139,7 +3190,7 @@ mod tests {
     /// by the view.
     #[test]
     fn a_sent_change_is_made_and_followed() {
-        use crate::tools::map::history::inbox;
+        use ob_studio::history::inbox;
         let s = Scratch::new("editor-inbox");
         let mut a = app(&s);
         a.new_mod("in", "", "L4RA").unwrap();
@@ -3185,14 +3236,15 @@ mod tests {
         let f = w.start(&looks::Looks::default(), road, &One, true).unwrap();
         std::fs::write(w.path(&f), looks::encode_png(4, 2, &[200, 0, 0, 255].repeat(8)).unwrap()).unwrap();
         let saved = w.read_now(road).unwrap();
-        let mut h = History::open(&dir, &edir, ob_studio::MOD_DOCS, "cli", Arc::new(history::disk::Real)).unwrap();
+        let mut h = History::open(&dir, &edir, &ob_studio::mod_docs(&dir), "cli", Arc::new(history::disk::Real)).unwrap();
         assert!(!h.writable(), "the editor holds the mod");
         assert!(matches!(w.import(&mut h, "cli", &saved).unwrap(), Imported::Sent(_)));
         drop(h);
-        let t0 = Instant::now();
-        assert!(a.tick(t0), "the step is made");
+        assert!(a.tick(Instant::now()), "the step is made");
         assert_eq!(a.state.as_ref().unwrap().session.undo_label(), Some("cli: Paint ROAD"));
-        a.tick(t0 + history::QUIET + Duration::from_secs(1));
+        // The history stamps its own last change with the real clock inside that tick, which under load can be
+        // later than any time taken before it: the quiet point is measured from after the tick.
+        a.tick(Instant::now() + history::QUIET + Duration::from_secs(1));
         let pack = dir.join(looks::PACK_DIR).join(road.pack_file());
         assert!(dir.join(looks::FILE).is_file(), "looks.toml written by the editor's save");
         assert_eq!(std::fs::read(&pack).ok(), Some(saved.png.clone()), "the texture where the game reads it");
@@ -3256,6 +3308,8 @@ mod tests {
             camera: Some((Vec3::new(1.5, -2.0, 30.25), 0.5, -0.25)),
             panels,
             views: Vec::new(),
+            test: Some(crate::editor::testplay::Target::Race("dock".into())),
+            focus: ob_map::tools::map::link::Focus { car: Some("240SX".into()), clock: Some(600.0) },
         };
         v.write(&maps, "v").unwrap();
         assert_eq!(ModView::read(&maps, "v"), v);
@@ -3475,8 +3529,8 @@ mod tests {
         a.act(menu::Action::Export);
         let Some(Dialog::Export { path, .. }) = &a.dialog else { panic!("{:?}", a.dialog) };
         let proposed = PathBuf::from(path);
-        assert_eq!(proposed, crate::platform::dirs::exports().join("docks.zip"));
-        assert_ne!(proposed.parent(), crate::platform::dirs::home().as_deref(), "not the home folder");
+        assert_eq!(proposed, ob_core::platform::dirs::exports().join("docks.zip"));
+        assert_ne!(proposed.parent(), ob_core::platform::dirs::home().as_deref(), "not the home folder");
         a.dialog = None;
         let to = s.path().join("exports").join("docks.zip");
         a.export(&to, false);
@@ -3491,7 +3545,7 @@ mod tests {
         a.new_mod("docks", "", "L4RA").unwrap();
         a.act(menu::Action::ExportPack);
         let Some(Dialog::ExportPack { path, .. }) = &a.dialog else { panic!("{:?}", a.dialog) };
-        assert_eq!(PathBuf::from(path), crate::platform::dirs::exports().join("docks-1.0.0.obpk"));
+        assert_eq!(PathBuf::from(path), ob_core::platform::dirs::exports().join("docks-1.0.0.obpk"));
         a.dialog = None;
         let to = s.path().join("exports").join("docks-1.0.0.obpk");
         a.export_pack(&to, false);
@@ -3502,11 +3556,11 @@ mod tests {
     /// to the export, and what is exported is the whole mod.
     #[test]
     fn sharing_asks_while_props_are_left_out_and_exports_the_whole_mod() {
-        use crate::tools::map::ops::PropKey as Named;
+        use ob_map::tools::map::ops::PropKey as Named;
         let s = Scratch::new("editor-leftout-ask");
         let mut a = app(&s);
         a.new_mod("docks", "", "L4RA").unwrap();
-        let add = crate::tools::map::PropEdit::Add {
+        let add = ob_map::tools::map::format::PropEdit::Add {
             id: "a1".into(),
             region: "L4RA".into(),
             solid: "XO_CONE_01".into(),
@@ -3516,7 +3570,7 @@ mod tests {
         a.state.as_mut().unwrap().session.map.props.push(add);
         {
             let st = a.state.as_ref().unwrap();
-            crate::tools::map::store::save(&st.maps, &st.session.folder, &st.session.map).unwrap();
+            ob_map::tools::map::store::save(&st.maps, &st.session.folder, &st.session.map).unwrap();
         }
         for pack in [false, true] {
             let act = if pack { menu::Action::ExportPack } else { menu::Action::Export };
@@ -3537,24 +3591,24 @@ mod tests {
         a.export(&to, false);
         assert!(to.is_file());
         let imported = s.path().join("again");
-        crate::tools::map::store::import(&imported, &to).unwrap();
-        let m = crate::tools::map::store::read_file(&imported.join("docks").join(crate::tools::map::store::FILE)).unwrap();
+        ob_map::tools::map::store::import(&imported, &to).unwrap();
+        let m = ob_map::tools::map::store::read_file(&imported.join("docks").join(ob_map::tools::map::store::FILE)).unwrap();
         assert_eq!(m.props.len(), 1, "the left-out prop is in what was shared");
     }
 }
 
 /// The test focus the Race ▸ Test car and clock dialog's two fields name (each empty: the game's own).
-pub fn parse_focus(car: &str, clock: &str) -> Result<crate::tools::map::link::Focus, String> {
+pub fn parse_focus(car: &str, clock: &str) -> Result<ob_map::tools::map::link::Focus, String> {
     let (car, clock) = (car.trim(), clock.trim());
-    let f = crate::tools::map::link::Focus {
+    let f = ob_map::tools::map::link::Focus {
         car: (!car.is_empty()).then(|| car.to_string()),
         clock: if clock.is_empty() { None } else { Some(clock.parse::<f32>().map_err(|_| format!("`{clock}` is not a number of seconds"))?) },
     };
-    if !f.car.as_deref().is_none_or(crate::tools::map::link::valid_car) {
+    if !f.car.as_deref().is_none_or(ob_map::tools::map::link::valid_car) {
         return Err("A car name has letters, digits, - and _ only (like 240SX)".into());
     }
     if !f.valid() {
-        return Err(format!("The clock is 1 to {} seconds", crate::tools::map::link::MAX_CLOCK));
+        return Err(format!("The clock is 1 to {} seconds", ob_map::tools::map::link::MAX_CLOCK));
     }
     Ok(f)
 }

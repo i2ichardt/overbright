@@ -2,7 +2,7 @@
 
 use glam::{Quat, Vec3};
 
-use super::format::{CarInfo, CarKind, CarSample, Drive, Event, EventKind, Frame, Header, Line, ResultRow, StateHash};
+use super::format::{AiSample, CarInfo, CarKind, CarLook, CarSample, Drive, Event, EventKind, Frame, Header, Line, ResultRow, StateHash};
 use super::record::Recording;
 
 /// A recorded sprint along y = 0 (x = 20 m/s × t): racer 1 stops at
@@ -72,6 +72,53 @@ pub fn lines(seed: u64, prop_crash: bool, start_crash: bool) -> Vec<Line> {
     r
 }
 
+/// A race the cars drive against: `hz` frames a second (the same race at any rate), every racer driving
+/// backward along y = 0 (x = -20 m/s × t), racers 1 and 2 reported wrong way at 6 s (before checkpoint 1);
+/// `all`: the player's slot too (else only racers 1 and 2 of three, still most of them).
+pub fn against_lines(seed: u64, hz: u32, all: bool) -> Vec<Line> {
+    let mut r = Vec::new();
+    r.push(Line::Header(Header { version: 1, seed, race: "r".into(), checkpoints: 4, ..Default::default() }));
+    for (id, kind, name) in [(0, CarKind::Player, ""), (1, CarKind::Racer, "Civic"), (2, CarKind::Racer, "Golf")] {
+        r.push(Line::Car(CarInfo { id, kind, name: name.into() }));
+    }
+    let per = 60 / hz.min(60).max(1);
+    for k in 0..=(20 * hz) {
+        let t = k as f32 / hz as f32;
+        let cars = (0..3)
+            .map(|id| CarSample {
+                id,
+                kind: if id == 0 { CarKind::Player } else { CarKind::Racer },
+                position: Vec3::new(-20.0 * t - 10.0 * id as f32, 0.0, 0.0),
+                rotation: Quat::IDENTITY,
+                speed: 20.0,
+                lap: 0,
+                checkpoint: 0,
+                place: id + 1,
+                wheels: None,
+                drive: None,
+            })
+            .collect();
+        r.push(Line::Frame(Frame { tick: (k * per) as u64, time: t, cars }));
+    }
+    let ev = |time: f32, kind, car, checkpoint, value| {
+        Line::Event(Event { tick: (time * 60.0) as u64, time, kind, car, checkpoint, value })
+    };
+    r.push(ev(0.0, EventKind::Start, 0, 0, 0.0));
+    for car in if all { vec![0, 1, 2] } else { vec![1, 2] } {
+        r.push(ev(6.0, EventKind::WrongWay, car, 1, 0.0));
+    }
+    r.push(Line::End("limit".into()));
+    r
+}
+
+pub fn against(seed: u64, hz: u32, all: bool) -> Recording {
+    let mut r = Recording::default();
+    for l in against_lines(seed, hz, all) {
+        r.push(l);
+    }
+    r
+}
+
 pub fn race(seed: u64, prop_crash: bool, start_crash: bool) -> Recording {
     let mut r = Recording::default();
     for l in lines(seed, prop_crash, start_crash) {
@@ -87,6 +134,7 @@ pub fn race(seed: u64, prop_crash: bool, start_crash: bool) -> Recording {
 pub fn driven(seed: u64, parts_at: u64) -> Vec<Line> {
     let mut r = vec![Line::Header(Header { version: 1, seed, hash_every: 1, race: "r".into(), ..Default::default() })];
     r.push(Line::Car(CarInfo { id: 0, kind: CarKind::Player, name: "Peugeot 206".into() }));
+    r.push(Line::Look(CarLook { id: 0, model: "PEUGOT206".into(), camber_bits: 0, parts: Vec::new() }));
     for tick in 0..120u64 {
         let t = tick as f32 / 60.0;
         let car = CarSample {
@@ -115,4 +163,64 @@ pub fn driven(seed: u64, parts_at: u64) -> Vec<Line> {
     }
     r.push(Line::End("quit".into()));
     r
+}
+
+/// A complete recorded drive of the player's slot along y = 0 from x = 0 to x = `length` m at 20 m/s, the clock from 0
+/// (a race of track `track` when it is not 0): the line a race can be made from.
+pub fn line(length: f32, track: u16) -> Vec<Line> {
+    let race = if track == 0 { String::new() } else { "r".into() };
+    let mut r = vec![Line::Header(Header { version: 1, seed: 1, race, track, laps: 1, ..Default::default() })];
+    r.push(Line::Car(CarInfo { id: 0, kind: CarKind::Player, name: "Peugeot 206".into() }));
+    r.push(Line::Look(CarLook { id: 0, model: "PEUGOT206".into(), camber_bits: 0, parts: Vec::new() }));
+    let ticks = (length / 20.0 * 60.0) as u64;
+    for tick in 0..=ticks {
+        let t = tick as f32 / 60.0;
+        let car = CarSample {
+            id: 0,
+            kind: CarKind::Player,
+            position: Vec3::new(20.0 * t, 0.0, 0.0),
+            rotation: Quat::IDENTITY,
+            speed: 20.0,
+            lap: 0,
+            checkpoint: 0,
+            place: 1,
+            wheels: Some(Default::default()),
+            drive: None,
+        };
+        r.push(Line::Frame(Frame { tick, time: t, cars: vec![car] }));
+    }
+    r.push(Line::End("quit".into()));
+    r
+}
+
+/// [`lines`] with the AI channel: at every frame racers 1 and 2 say what they do. Racer 1 drives the line, passes
+/// from 5 s to 8 s and blocks after; racer 2 drives the line and recovers from 20 s to 22 s. The target speed is
+/// 20 m/s (25 m/s while passing), the aim 30 m ahead.
+pub fn ai_lines(seed: u64) -> Vec<Line> {
+    let mut out = Vec::new();
+    for l in lines(seed, true, false) {
+        let at = match &l {
+            Line::Frame(f) => Some((f.tick, f.time, f.cars.iter().map(|c| (c.id, c.position)).collect::<Vec<_>>())),
+            _ => None,
+        };
+        out.push(l);
+        let Some((tick, time, cars)) = at else { continue };
+        for (car, position) in cars.into_iter().filter(|c| c.0 != 0) {
+            let action = match car {
+                1 if (5.0..8.0).contains(&time) => "pass",
+                1 if time >= 8.0 => "block",
+                2 if (20.0..22.0).contains(&time) => "recover",
+                _ => "just-drive",
+            };
+            out.push(Line::Ai(AiSample {
+                tick,
+                car,
+                action: action.into(),
+                goal: "race".into(),
+                target_speed: if action == "pass" { 25.0 } else { 20.0 },
+                aim: Some(position + Vec3::new(30.0, 0.0, 0.0)),
+            }));
+        }
+    }
+    out
 }

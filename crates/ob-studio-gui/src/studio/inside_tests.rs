@@ -12,7 +12,7 @@ use super::memory::Memories;
 use super::nav::{self, Area, Pad};
 use super::shot::{frames, raw_input};
 use super::workspace::Workspace;
-use crate::tools::map::store;
+use ob_map::tools::map::store;
 
 fn maps(name: &str, mods: &[(&str, &str)]) -> PathBuf {
     let d = std::env::temp_dir().join(format!("ob-studio-inside-{name}-{}", std::process::id()));

@@ -116,11 +116,11 @@ pub const SUBSTEP: f32 = 0.014285714365541935;
 /// can be drawn between its last two steps at the world's time
 /// ([`ScenePace::drawn`]) and moves on every drawn frame.
 ///
-/// [`FrameClock::frame_limited`]: crate::frame_clock::FrameClock::frame_limited
+/// [`FrameClock::frame_limited`]: ob_core::frame_clock::FrameClock::frame_limited
 #[derive(Clone, Copy, Debug)]
 pub struct ScenePace {
     /// The 1/30 s limiter's clock the steps' frame times come from.
-    pub clock: crate::frame_clock::FrameClock,
+    pub clock: ob_core::frame_clock::FrameClock,
     /// The scene frame the schedule starts at.
     pub base: f32,
     /// Ticks (1/1800 s) of the steps taken so far.
@@ -158,7 +158,7 @@ impl ScenePace {
         if self.ahead > 0 {
             return None;
         }
-        let (dt, ticks) = self.clock.frame_limited(crate::frame_clock::RAW_30, SCENE_FRAME);
+        let (dt, ticks) = self.clock.frame_limited(ob_core::frame_clock::RAW_30, SCENE_FRAME);
         self.ticks += i64::from(ticks);
         self.span = i64::from(ticks);
         self.ahead += self.span;
@@ -233,7 +233,7 @@ impl NisMover {
     /// `heading16` the turned forward axis' 0x43E6D0 angle, `frame_dt`
     /// g_FrameTime 0x865150. Returns whether the car was teleported
     /// (0x5FBD70: first placement, or more than 1.1 m / 15 degrees off).
-    pub fn set_target(&mut self, state: &mut CarState, car: &crate::car::Car, world: &crate::world::World, at: Vec2, heading16: u16, frame_dt: f32) -> bool {
+    pub fn set_target(&mut self, state: &mut CarState, car: &ob_assets::car::Car, world: &ob_assets::world::World, at: Vec2, heading16: u16, frame_dt: f32) -> bool {
         let count = self.count;
         let mut teleported = false;
         // 0x4309D0: the slot's count 0 places the car first.
@@ -314,7 +314,7 @@ impl NisMover {
 // prov: inferred drive.nis.place
 /// stay (**inferred**: the controller resets 0x42CDC0/0x40D550 that the
 /// native teleport also runs are not applied, so a rival keeps its route).
-fn place(state: &mut CarState, car: &crate::car::Car, world: &crate::world::World, at: Vec2, heading16: u16) {
+fn place(state: &mut CarState, car: &ob_assets::car::Car, world: &ob_assets::world::World, at: Vec2, heading16: u16) {
     let heading = f32::from(heading16) * (std::f32::consts::TAU / 65536.0);
     // 0x4309D0 passes the car's own height (+0x68), not the channel's: the
     // wheels are dropped from there (a bridge or roof above the scene must
@@ -331,7 +331,7 @@ fn place(state: &mut CarState, car: &crate::car::Car, world: &crate::world::Worl
 
 impl CarState {
     /// The NIS mover's world-step frame 0x5AB3D0 for `dt` seconds.
-    pub fn step_nis(&mut self, car: &crate::car::Car, world: &crate::world::World, mover: &mut NisMover, controls: NisControls, dt: f32) {
+    pub fn step_nis(&mut self, car: &ob_assets::car::Car, world: &ob_assets::world::World, mover: &mut NisMover, controls: NisControls, dt: f32) {
         if !(dt > 0.0) {
             return;
         }
@@ -427,7 +427,7 @@ impl CarState {
     /// body's forward speed and the authored burnout) and the force pass for
     /// the next substep (0x5AB550: load x body up at each mount, the slip
     /// diagnostics and skid flag; 0x5A46B0 authored torque; gravity).
-    fn nis_post(&mut self, car: &crate::car::Car, world: &crate::world::World, mover: &mut NisMover, body: &TargetBody, controls: NisControls, preload: [f32; 4], sub: f32) {
+    fn nis_post(&mut self, car: &ob_assets::car::Car, world: &ob_assets::world::World, mover: &mut NisMover, body: &TargetBody, controls: NisControls, preload: [f32; 4], sub: f32) {
         let h = &car.car_type.handling;
         let table = &car.car_type.wheels;
         let rot = body.orientation;
@@ -681,8 +681,8 @@ mod tests {
 #[cfg(test)]
 mod replay {
     use super::*;
-    use crate::car::Car;
-    use crate::world::World;
+    use ob_assets::car::Car;
+    use ob_assets::world::World;
 
     struct Row {
         car: usize,

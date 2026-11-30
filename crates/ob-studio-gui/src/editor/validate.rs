@@ -14,15 +14,17 @@ use glam::Vec2;
 pub use ob_studio::validate::*;
 
 use super::state::{EditorState, Issue, Level};
-use crate::tools::map::ops::Op;
+use ob_map::tools::map::ops::Op;
 
 /// The ground under `p` in the edited world (0 with none).
 pub fn ground(s: &EditorState, p: Vec2) -> f32 {
     s.session.world.grid_ground(p.extend(1.0e5)).unwrap_or(0.0)
 }
 
-/// Run the checks on `s` and fill `s.session.issues` with them.
-pub fn refresh(s: &mut EditorState, region_tracks: &[u16], tested: &Tested) -> Vec<Check> {
+/// The checks of the mod that are quick (the races, the floors under their points, the drawn and removed collision,
+/// the props' pop-in and model), not yet sorted and not yet in `s.session.issues` ([`publish`] does both). The
+/// placement and collision checks ([`ob_studio::placement_checks`]) take longer and run apart, a few objects a frame.
+pub fn quick(s: &EditorState, region_tracks: &[u16], tested: &Tested) -> Vec<Check> {
     let mut out = checks(&s.session.map, &s.nets, region_tracks, tested);
     // The floor under the start, finish and grid, and the mod's drawn and removed collision (a world that was not
     // read has none to check against).
@@ -35,12 +37,48 @@ pub fn refresh(s: &mut EditorState, region_tracks: &[u16], tested: &Tested) -> V
     }
     // The props the mod added or moved: where they would pop in, and models a section cannot load (view-only).
     out.extend(ob_studio::world_checks::of(w));
+    // The check rules the mod and Studio's own folder declare (docs/modding/studio-automation.md).
+    let dir = s.maps.join(&s.session.folder);
+    let docs = |n: &str| s.session.history.as_ref().and_then(|h| h.doc(n)).map(str::to_string);
+    out.extend(ob_studio::automation::rules::checks_of(
+        &ob_studio::automation::Roots::of(&dir),
+        &ob_studio::automation::rules::Inputs { map: &s.session.map, doc: &docs },
+    ));
+    out
+}
+
+/// `quick` and the placement run's findings so far (and its status line), worst first, as the issues the status bar
+/// and the Problems dock list.
+pub fn publish(
+    s: &mut EditorState,
+    mut out: Vec<Check>,
+    placement: Option<&ob_studio::placement_checks::Report>,
+) -> Vec<Check> {
+    if let Some(r) = placement {
+        out.extend(r.findings.iter().cloned());
+        out.push(r.status_check());
+    }
     out.sort_by_key(|c| (std::cmp::Reverse(c.level), c.ok));
     s.session.issues = out
         .iter()
-        .map(|c| Issue { level: c.level, text: c.text.clone(), race: c.race, at: c.at.map(|p| p.extend(ground(s, p))) })
+        .map(|c| Issue {
+            level: c.level,
+            text: c.text.clone(),
+            race: c.race,
+            at: c.at.map(|p| p.extend(ground(s, p))),
+            prop: c.prop,
+            wall: c.wall.clone(),
+            point: c.point,
+        })
         .collect();
     out
+}
+
+/// Run the checks on `s` and fill `s.session.issues` with them (the placement checks are not part of this: they
+/// run apart, see [`quick`]).
+pub fn refresh(s: &mut EditorState, region_tracks: &[u16], tested: &Tested) -> Vec<Check> {
+    let out = quick(s, region_tracks, tested);
+    publish(s, out, None)
 }
 
 /// Apply `fix` to race `k` as one undo step.
@@ -64,6 +102,14 @@ pub fn show(s: &mut EditorState, c: &Check) {
         s.mode = super::state::Mode::Races;
     }
     s.point = c.point;
+    // An entry about a prop selects it (in Props mode, where the selection is drawn).
+    if let Some(i) = c.prop
+        && i < s.session.world.placements.len()
+    {
+        s.mode = super::state::Mode::Props;
+        s.wall = None;
+        s.selection = vec![i];
+    }
     // An entry about a drawn wall or ground selects it (and puts the collision layer on, which draws the selection).
     if let Some(id) = &c.wall
         && let Some(p) = super::collision::pick_drawn(s, id)
@@ -79,15 +125,32 @@ pub fn show(s: &mut EditorState, c: &Check) {
         let f = s.camera.forward();
         let back = Vec2::new(f.x, f.y).normalize_or(Vec2::Y);
         let eye = target + (-back * 45.0).extend(40.0);
-        let look = crate::draw::camera::Camera::looking_at(eye, target);
+        let look = ob_core::draw::camera::Camera::looking_at(eye, target);
         (s.camera.position, s.camera.yaw, s.camera.pitch) = (look.position, look.yaw, look.pitch);
     }
 }
 
+/// Show for an entry of the Problems dock: the same action as the Validation tab's Show.
+pub fn show_issue(s: &mut EditorState, i: &Issue) {
+    let c = Check {
+        level: i.level,
+        ok: false,
+        text: i.text.clone(),
+        race: i.race,
+        point: i.point,
+        at: i.at.map(|p| p.truncate()),
+        fix: None,
+        wall: i.wall.clone(),
+        prop: i.prop,
+        code: None,
+    };
+    show(s, &c);
+}
+
 /// The colour of a level (the launcher's semantic colours).
 pub fn colour(c: &Check) -> egui::Color32 {
-    let t = crate::launch::theme::THEME_A;
-    let rgb = |c: crate::launch::theme::Rgb| egui::Color32::from_rgb(c.0, c.1, c.2);
+    let t = ob_look::theme::THEME_A;
+    let rgb = |c: ob_look::theme::Rgb| egui::Color32::from_rgb(c.0, c.1, c.2);
     match c.level {
         Level::Error => rgb(t.err),
         Level::Warning => rgb(t.warn),

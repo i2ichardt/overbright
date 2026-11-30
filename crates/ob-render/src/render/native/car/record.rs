@@ -210,7 +210,7 @@ impl CarRenderer {
 
     /// Record the draws [`CarRenderer::queue`] queued, if any, into `pass`.
     pub fn record_queued(&self, pass: &mut wgpu::RenderPass<'_>, batch: &CarBatch, opts: &crate::render::RenderOptions) {
-        let _t = crate::prof::acc::span("cars: recording");
+        let _t = ob_core::prof::acc::span("cars: recording");
         let mode = CarMode::current(batch.samples, self.wet_now.is_some(), opts);
         let pipelines = match &self.sampled {
             Some((m, p)) if *m == mode => p,
@@ -285,15 +285,15 @@ impl CarRenderer {
     pub(crate) fn draw_visible(&self, d: &Draw, lod: u8, frontend: bool) -> bool {
         // Parts drawn in one scene only (the trunk audio components,
         // 0x630C34): the front end's lighting marks the front end.
-        let skip = if frontend { crate::car::Scene::InGame } else { crate::car::Scene::FrontEnd };
+        let skip = if frontend { ob_assets::car::Scene::InGame } else { ob_assets::car::Scene::FrontEnd };
         // A check aid: NFSU2_AUDIO_ONLY draws only the trunk audio and its
         // components (`comp`: the components alone), so they show without
         // the trunk lid over them.
         let audio_only = crate::render::debug_env::once::audio_only();
-        let hidden = |a: crate::car::AudioPaint| match audio_only.as_deref() {
+        let hidden = |a: ob_assets::car::AudioPaint| match audio_only.as_deref() {
             None => false,
-            Some("comp") => a != crate::car::AudioPaint::Component,
-            Some(_) => a == crate::car::AudioPaint::None,
+            Some("comp") => a != ob_assets::car::AudioPaint::Component,
+            Some(_) => a == ob_assets::car::AudioPaint::None,
         };
         let gated = self.part_hood_gate[d.part] && self.poses[0][0].is_none();
         !self.part_lods[d.part].is_some_and(|m| m >> lod & 1 == 0)
@@ -478,14 +478,14 @@ mod warm_tests {
     #[ignore = "requires original assets and a GPU; run serially"]
     fn warm_drive_leaves_the_first_frame_no_pipeline_to_build() {
         let _globals = crate::qol::test_globals();
-        let root = crate::game_root();
+        let root = ob_core::game_root();
         let gpu = pollster::block_on(Gpu::new(None, Gpu::new_instance())).unwrap();
-        let world = crate::world::World::load(&root, "L4RA").unwrap();
-        let car = crate::car::Car::load(&root, "RX8").unwrap();
+        let world = ob_assets::world::World::load(&root, "L4RA").unwrap();
+        let car = ob_assets::car::Car::load(&root, "RX8").unwrap();
         let format = wgpu::TextureFormat::Bgra8UnormSrgb;
-        use crate::qol::Preset;
+        use ob_settings::qol::Preset;
         for preset in [Preset::Original, Preset::Clean, Preset::Modern, Preset::Ultra, Preset::Extreme] {
-            let mut e = crate::qol::Enhancements::default();
+            let mut e = ob_settings::qol::Enhancements::default();
             preset.apply(&mut e);
             e.apply();
             for samples in [1, 8] {
@@ -495,7 +495,7 @@ mod warm_tests {
                 w.warm_drive(&gpu, &world, samples, &opts);
                 c.warm(&gpu, samples, &opts);
                 let before = crate::render::pipelines_built();
-                crate::qol::set_temporal_frame(crate::qol::temporal());
+                ob_settings::qol::set_temporal_frame(ob_settings::qol::temporal());
                 let opts = crate::render::RenderOptions::in_force();
                 w.set_samples(&gpu, samples, &opts);
                 let mode = CarMode::current(samples, false, &opts);
@@ -505,10 +505,10 @@ mod warm_tests {
                 if opts.lod_fade {
                     c.shared.fade_pipelines_n(&gpu.device, c.color_format, mode);
                 }
-                crate::qol::set_temporal_frame(false);
+                ob_settings::qol::set_temporal_frame(false);
                 assert_eq!(crate::render::pipelines_built(), before, "{preset:?} at {samples} samples");
             }
         }
-        crate::qol::Enhancements::default().apply();
+        ob_settings::qol::Enhancements::default().apply();
     }
 }

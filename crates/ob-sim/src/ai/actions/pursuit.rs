@@ -130,6 +130,7 @@ impl Actions {
             self.priority = -1;
             self.target = None;
             self.near = false;
+            self.nitrous_request = false;
         }
         self.goal = Goal::OffsetPursuit { target, distance, offset };
     }
@@ -288,6 +289,9 @@ mod tests {
             ghosted: false,
             acceleration: Vec3::ZERO,
             path: CarPath::default(),
+            forward_speed: 0.0,
+            velocity_forward: 0.0,
+            action: Kind::JustDrive.type_id(),
         }
     }
 

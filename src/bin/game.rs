@@ -10,7 +10,7 @@
 //! `game --shot SCREEN out.png` renders a screen headless (main, career,
 //! crib, carlot, worldmap, sms, sms_rest, sms_tip, smsbox, smsread, finish …) for checking; `NFSU2_SHOT_MS` sets the front
 //! end's time (default 5000 ms) and `NFSU2_SHOT_SIZE=WxH` the size.
-// The shipped Windows game opens no console window (nfsu2::console).
+// The shipped Windows game opens no console window (ob_core::console).
 #![cfg_attr(all(windows, not(feature = "dev-harness")), windows_subsystem = "windows")]
 
 use std::collections::{HashMap, HashSet};
@@ -21,34 +21,42 @@ use std::time::Instant;
 use anyhow::{Context, Result};
 #[cfg_attr(not(feature = "dev-harness"), allow(unused_imports))] // used by the dev harness only
 use glam::{Quat, Vec2, Vec3};
-use nfsu2::formats::bundle::chunks;
-use nfsu2::formats::camera_tracks::{CameraGroup, ROUTE_CAMERAS, parse_camera_tracks};
-use nfsu2::formats::roads::Locator;
-use nfsu2::track_camera::TrackDirector;
-use nfsu2::audio::{fe, mixer::Mixer, streams::MusicContext};
-use nfsu2::car::{Car, LodDraw};
-use nfsu2::chase::{ChaseCamera, VIEW_ORDER};
-use nfsu2::drive::{CarState, Controls};
+use ob_formats::formats::bundle::chunks;
+use ob_formats::formats::camera_tracks::{CameraGroup, ROUTE_CAMERAS, parse_camera_tracks};
+use ob_formats::formats::roads::Locator;
+use ob_sim::track_camera::TrackDirector;
+use ob_audio::audio::fe;
+use ob_audio::audio::mixer::Mixer;
+use ob_audio::audio::streams::MusicContext;
+use ob_assets::car::{Car, LodDraw};
+use ob_sim::chase::{ChaseCamera, VIEW_ORDER};
+use ob_sim::drive::{CarState, Controls};
 
-use nfsu2::fog::FogState;
-use nfsu2::screen_tint::ScreenTintState;
-use nfsu2::sky::TimeOfDay;
-use nfsu2::frontend::career::{self, CareerData, Profile, Route};
-use nfsu2::frontend::dday;
-use nfsu2::frontend::options::{self, OptionsKey};
-use nfsu2::frontend::graphics::{self, DecalItem, Setup};
-use nfsu2::frontend::profiles;
-use nfsu2::frontend::screens::{self, McList, McMessage, McOp, Action, CarChoice, Placeholder, CarLot, Dialog, Engage, IconMenu, InGameWorldMap, Key, LotState, McMain, McOutcome, McStep, PartsBrowser, PostRaceResults, QuickRace, ResultsKind, ShopEngage, WorldMap};
-use nfsu2::frontend::{Assets, Quad, ScreenState, hud, hud::Hud, text_quads};
-use nfsu2::race::RaceMode;
-use nfsu2::render::car::CarRenderer;
-use nfsu2::render::display::Display;
-use nfsu2::render::lighting::{CameraAxes, CarLighting};
-use nfsu2::render::postfx::{Frame as PostFrame, PostFx, Switches};
-use nfsu2::render::ui::UiRenderer;
-use nfsu2::smackable::Props;
-use nfsu2::render::{Camera, FrameParams, Gpu, HeadlightPool, WorldRenderer, create_depth};
-use nfsu2::world::{BarrierSetup, World};
+use ob_assets::fog::FogState;
+use ob_sim::screen_tint::ScreenTintState;
+use ob_render::sky::TimeOfDay;
+use ob_menus::frontend::career;
+use ob_menus::frontend::career::{CareerData, Profile, Route};
+use ob_menus::frontend::dday;
+use ob_menus::frontend::options;
+use ob_menus::frontend::options::OptionsKey;
+use ob_menus::frontend::graphics;
+use ob_menus::frontend::graphics::{DecalItem, Setup};
+use ob_menus::frontend::profiles;
+use ob_menus::frontend::screens;
+use ob_menus::frontend::screens::{McList, McMessage, McOp, Action, CarChoice, Placeholder, CarLot, Dialog, Engage, IconMenu, InGameWorldMap, LotState, McMain, McOutcome, McStep, PartsBrowser, PostRaceResults, QuickRace, ResultsKind, ShopEngage, WorldMap};
+use ob_core::input::Key;
+use ob_menus::frontend::{Assets, Quad, ScreenState, hud, text_quads};
+use ob_menus::frontend::hud::Hud;
+use ob_core::race_mode::RaceMode;
+use ob_render::render::car::CarRenderer;
+use ob_render::render::display::Display;
+use ob_render::render::lighting::{CameraAxes, CarLighting};
+use ob_render::render::postfx::{Frame as PostFrame, PostFx, Switches};
+use ob_render::render::ui::UiRenderer;
+use ob_sim::smackable::Props;
+use ob_render::render::{Camera, FrameParams, Gpu, HeadlightPool, WorldRenderer, create_depth};
+use ob_assets::world::{BarrierSetup, World};
 use winit::application::ApplicationHandler;
 use winit::event::{ElementState, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};

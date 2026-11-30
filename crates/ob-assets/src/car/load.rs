@@ -41,10 +41,10 @@ impl Car {
     ) -> Result<Car> {
         // The run's shared copy, as `load_tuned` reads it (before,
         // a dyno pull read the whole 8 MB file again).
-        let globalb = shared_file(&crate::game_fs::path(game_root, "GLOBAL/GLOBALB.BUN")).context("reading GLOBALB.BUN")?;
+        let globalb = shared_file(&ob_core::game_fs::path(game_root, "GLOBAL/GLOBALB.BUN")).context("reading GLOBALB.BUN")?;
         let car_type = parse_car_type_tuned(&globalb, name, packages, fitted, tune)?;
         let geometry =
-            crate::game_fs::read(game_root, &format!("CARS/{name}/GEOMETRY.BIN")).context("reading car geometry")?;
+            ob_core::game_fs::read(game_root, &format!("CARS/{name}/GEOMETRY.BIN")).context("reading car geometry")?;
         let (hull, hull_links) = collision_hull(&geometry, name);
         Ok(Car {
             name: name.to_string(),
@@ -91,8 +91,8 @@ impl Car {
         fitted: &dyn Fn(u8) -> bool,
         tune: Tune,
     ) -> Result<Car> {
-        let _t = crate::prof::span("Car::load_tuned");
-        let globalb_path = crate::game_fs::path(game_root, "GLOBAL/GLOBALB.BUN");
+        let _t = ob_core::prof::span("Car::load_tuned");
+        let globalb_path = ob_core::game_fs::path(game_root, "GLOBAL/GLOBALB.BUN");
         let globalb = shared_file(&globalb_path).context("reading GLOBALB.BUN")?;
         let globalb: &[u8] = &globalb;
         let Sources {
@@ -151,9 +151,9 @@ struct Sources {
     car_type: CarType,
     camber: f32,
     light_materials: HashMap<u32, LightMaterial>,
-    t_solids: Option<crate::prof::Span>,
+    t_solids: Option<ob_core::prof::Span>,
     car_dir: std::path::PathBuf,
-    geometry: crate::cache::SourceBytes,
+    geometry: ob_core::cache::SourceBytes,
     solids: Vec<Solid>,
     textures: HashMap<u32, Texture>,
     globalb_textures: std::sync::Arc<Vec<Texture>>,
@@ -174,12 +174,12 @@ impl Sources {
         let car_type = parse_car_type_tuned(&globalb, name, packages, fitted, tune)?;
         let camber = camber_angle(fitted);
         let light_materials = parse_light_materials(&globalb);
-        let t_solids = crate::prof::span("Car::load_tuned: solids, textures");
+        let t_solids = ob_core::prof::span("Car::load_tuned: solids, textures");
 
-        let car_dir = crate::game_fs::path(game_root, &format!("CARS/{name}"));
+        let car_dir = ob_core::game_fs::path(game_root, &format!("CARS/{name}"));
         let geometry =
-            crate::cache::SourceBytes::open(&crate::game_fs::path(&car_dir, "GEOMETRY.BIN")).context("reading car geometry")?;
-        let solids: Vec<Solid> = crate::cache::file_cached(crate::BUILD_ID, &crate::game_fs::path(&car_dir, "GEOMETRY.BIN"), "solids", || {
+            ob_core::cache::SourceBytes::open(&ob_core::game_fs::path(&car_dir, "GEOMETRY.BIN")).context("reading car geometry")?;
+        let solids: Vec<Solid> = ob_core::cache::file_cached(crate::BUILD_ID, &ob_core::game_fs::path(&car_dir, "GEOMETRY.BIN"), "solids", || {
             let mut solids = Vec::new();
             for list in bundle::chunks(&geometry, 0).filter(|c| c.id == id::SOLID_LIST) {
                 solids.extend(parse_solid_list(list)?);
@@ -191,15 +191,15 @@ impl Sources {
         // The car's pack, then the shared ones the game keeps loaded with
         // the cars (table 0x7FA978): CARS\TEXTURES.BIN and the rims'
         // CARS\WHEELS\TEXTURES.BIN (BRAKES and PLATES are empty).
-        let file = crate::game_fs::path(&car_dir, "TEXTURES.BIN");
-        let own = crate::cache::file_cached(crate::BUILD_ID, &file, "textures", || {
-            let data = crate::cache::SourceBytes::open(&file).with_context(|| format!("reading {}", file.display()))?;
+        let file = ob_core::game_fs::path(&car_dir, "TEXTURES.BIN");
+        let own = ob_core::cache::file_cached(crate::BUILD_ID, &file, "textures", || {
+            let data = ob_core::cache::SourceBytes::open(&file).with_context(|| format!("reading {}", file.display()))?;
             texture_packs(&data)
         })?;
         for t in own {
             textures.entry(t.hash).or_insert(t);
         }
-        for file in [crate::game_fs::path(game_root, "CARS/TEXTURES.BIN"), crate::game_fs::path(game_root, "CARS/WHEELS/TEXTURES.BIN")] {
+        for file in [ob_core::game_fs::path(game_root, "CARS/TEXTURES.BIN"), ob_core::game_fs::path(game_root, "CARS/WHEELS/TEXTURES.BIN")] {
             for t in shared_textures(&file)?.iter() {
                 textures.entry(t.hash).or_insert_with(|| t.clone());
             }
@@ -243,11 +243,11 @@ impl Sources {
     }
 
     /// The part database (ends the solids/textures span).
-    fn part_db(globalb: &[u8], t_solids: Option<crate::prof::Span>) -> Result<PartDb> {
+    fn part_db(globalb: &[u8], t_solids: Option<ob_core::prof::Span>) -> Result<PartDb> {
         drop(t_solids);
         // The stock parts from the part database (0x637050), at LOD A:
         // each model group whose solid the car has.
-        let t_db = crate::prof::span("Car::load_tuned: part database");
+        let t_db = ob_core::prof::span("Car::load_tuned: part database");
         let db = PartDb::load(&globalb)?;
         drop(t_db);
         Ok(db)
@@ -264,7 +264,7 @@ pub struct CarBuild<'a> {
     /// Which slot models the part animations move (chunk 0x34608).
     anim_table: Vec<i8>,
     /// The part in each slot 0..0xAA.
-    fitted_slots: Vec<Option<&'a crate::formats::parts::Part>>,
+    fitted_slots: Vec<Option<&'a ob_formats::formats::parts::Part>>,
     solids: Vec<Solid>,
     /// The car's own solids (before the shared parts'); set by
     /// [`CarBuild::shared_parts`].
@@ -332,7 +332,7 @@ impl<'a> CarBuild<'a> {
         let stocked = |slot: usize| !((0x40..=0x43).contains(&slot) || (0x61..=0x98).contains(&slot) || slot == 0x19);
         // Looked up once a slot (the database search is linear; no part
         // has a slot past 0xA9).
-        let fitted_slots: Vec<Option<&crate::formats::parts::Part>> = (0..0xAA)
+        let fitted_slots: Vec<Option<&ob_formats::formats::parts::Part>> = (0..0xAA)
             .map(|slot| match installed.get(&(slot as u8)) {
                 // Hash 0: a slot the ride empties (ride +0x590 + 4·slot =
                 // 0; a preset's 0, the AI looks' misses).
@@ -356,7 +356,7 @@ impl<'a> CarBuild<'a> {
         }
     }
 
-    fn fitted(&self, slot: usize) -> Option<&'a crate::formats::parts::Part> {
+    fn fitted(&self, slot: usize) -> Option<&'a ob_formats::formats::parts::Part> {
         self.fitted_slots.get(slot).copied().flatten()
     }
 
@@ -392,7 +392,7 @@ impl<'a> CarBuild<'a> {
         light_materials: &HashMap<u32, LightMaterial>,
         textures: &mut HashMap<u32, Texture>,
         mut global_textures: HashMap<u32, &Texture>,
-    ) -> Result<Option<crate::prof::Span>> {
+    ) -> Result<Option<ob_core::prof::Span>> {
         let mut solids = std::mem::take(&mut self.solids);
         let (name, db) = (self.name, self.db);
         let fitted = |slot: usize| self.fitted(slot);
@@ -410,7 +410,7 @@ impl<'a> CarBuild<'a> {
             .chain(AUDIO_COMP_EMPTY.iter().flatten().map(|n| bin_hash(n)))
             .filter(|h| !own.contains(h))
             .collect();
-        let _t_shared = crate::prof::span("Car::load_tuned: shared parts and the rest");
+        let _t_shared = ob_core::prof::span("Car::load_tuned: shared parts and the rest");
         if !wanted.is_empty() {
             for file in shared_part_files(game_root, &db) {
                 add_shared_part_solids(&file, &wanted, &mut solids)?;
@@ -471,7 +471,7 @@ impl<'a> CarBuild<'a> {
             .map(|base| {
                 bundle::chunks(&geometry, 0)
                     .filter(|c| c.id == id::SOLID_LIST)
-                    .flat_map(|l| crate::formats::solid::solid_markers(l, base))
+                    .flat_map(|l| ob_formats::formats::solid::solid_markers(l, base))
                     .collect()
             })
             .unwrap_or_default();
@@ -506,12 +506,12 @@ impl<'a> CarBuild<'a> {
             let lists: Vec<_> = bundle::chunks(&geometry, 0).filter(|c| c.id == id::SOLID_LIST).collect();
             let solid_of = |slot: usize| lod_a(slot).first().copied().flatten().map(|s| solids[s].hash);
             let offset = solid_of(BODY_SLOT)
-                .and_then(|h| lists.iter().find_map(|&l| crate::formats::solid::solid_translation(l, h)))
+                .and_then(|h| lists.iter().find_map(|&l| ob_formats::formats::solid::solid_translation(l, h)))
                 .unwrap_or(Vec3::ZERO);
             light_flares(
                 (0..FLARE_SLOTS)
                     .filter_map(solid_of)
-                    .flat_map(|h| lists.iter().flat_map(move |&l| crate::formats::solid::solid_markers(l, h))),
+                    .flat_map(|h| lists.iter().flat_map(move |&l| ob_formats::formats::solid::solid_markers(l, h))),
                 offset,
             )
         };
@@ -576,7 +576,7 @@ impl<'a> CarBuild<'a> {
                     if wide { crate::shadow::NEON_TUBE_WIDEBODY_SLOT } else { crate::shadow::NEON_TUBE_SLOTS[k] };
                 let Some(h) = lod_a(slot).first().copied().flatten().map(|s| solids[s].hash) else { continue };
                 let markers: Vec<(u32, [f32; 16])> =
-                    lists.iter().flat_map(|&l| crate::formats::solid::solid_markers(l, h)).collect();
+                    lists.iter().flat_map(|&l| ob_formats::formats::solid::solid_markers(l, h)).collect();
                 let at = |name: String| {
                     markers.iter().find(|m| m.0 == bin_hash(&name)).map(|m| Vec3::new(m.1[12], m.1[13], m.1[14]))
                 };
@@ -598,7 +598,7 @@ impl<'a> CarBuild<'a> {
             let markers: Vec<(u32, [f32; 16])> = models
                 .into_iter()
                 .map(|s| solids[s].hash)
-                .flat_map(|h| lists.iter().flat_map(move |&l| crate::formats::solid::solid_markers(l, h)))
+                .flat_map(|h| lists.iter().flat_map(move |&l| ob_formats::formats::solid::solid_markers(l, h)))
                 .collect();
             let at = |name: String| {
                 markers.iter().find(|m| m.0 == bin_hash(&name)).map(|m| Vec3::new(m.1[12], m.1[13], m.1[14]))
@@ -758,7 +758,7 @@ impl<'a> CarBuild<'a> {
                     let origin = |solid: usize| {
                         bundle::chunks(&geometry, 0)
                             .filter(|l| l.id == id::SOLID_LIST)
-                            .find_map(|l| crate::formats::solid::solid_translation(l, solids[solid].hash))
+                            .find_map(|l| ob_formats::formats::solid::solid_translation(l, solids[solid].hash))
                             .unwrap_or(Vec3::ZERO)
                     };
                     let (channel, pose_group) = if own_draw(slot) {
@@ -858,7 +858,7 @@ impl<'a> CarBuild<'a> {
                 .map(|h| {
                     bundle::chunks(&geometry, 0)
                         .filter(|c| c.id == id::SOLID_LIST)
-                        .flat_map(|l| crate::formats::solid::solid_markers(l, h))
+                        .flat_map(|l| ob_formats::formats::solid::solid_markers(l, h))
                         .collect()
                 })
                 .unwrap_or_default();
@@ -913,7 +913,7 @@ impl<'a> CarBuild<'a> {
             .flat_map(|h| {
                 let raw = bundle::chunks(&geometry, 0)
                     .filter(|c| c.id == id::SOLID_LIST)
-                    .flat_map(move |l| crate::formats::solid::solid_markers(l, h))
+                    .flat_map(move |l| ob_formats::formats::solid::solid_markers(l, h))
                     .collect::<Vec<_>>();
                 // Fix Original Model Errors: duplicated markers (off: `raw`).
                 crate::model_fixes::markers(by_hash.get(&h).map(|&i| solids[i].name.as_str()), raw)
@@ -988,7 +988,7 @@ impl<'a> CarBuild<'a> {
             .map(|h| {
                 bundle::chunks(&geometry, 0)
                     .filter(|c| c.id == id::SOLID_LIST)
-                    .flat_map(|l| crate::formats::solid::solid_markers(l, h))
+                    .flat_map(|l| ob_formats::formats::solid::solid_markers(l, h))
                     .collect()
             })
             .unwrap_or_default();
@@ -1256,10 +1256,11 @@ impl<'a> CarBuild<'a> {
                 let Some((slot, group, lods)) = table.get(&solids[part.solid].hash) else { continue };
                 let allowed = lod_gate(*slot, *group);
                 part.lods = Some(allowed & 1);
-                for (lod, hash) in lods.iter().enumerate().skip(1).take(3) {
-                    if allowed >> lod & 1 != 0
-                        && let Some(&solid) = index.get(hash)
-                    {
+                // A LOD whose solid is not loaded draws the LOD before it
+                // ([`lod_solids`]).
+                let models = lod_solids(part.solid, lods, |h| index.get(&h).copied());
+                for (lod, solid) in models.into_iter().enumerate().skip(1) {
+                    if allowed >> lod & 1 != 0 {
                         variants.push(CarPart { solid, lods: Some(1 << lod), ..part.clone() });
                     }
                 }
@@ -1340,7 +1341,7 @@ impl<'a> CarBuild<'a> {
             doorline,
             shadow_box,
             light_flares,
-            animations: crate::formats::zam::PartAnimations::load(game_root, name),
+            animations: ob_formats::formats::zam::PartAnimations::load(game_root, name),
             part_styles,
             exhausts,
             wheel_shift,
@@ -1439,15 +1440,15 @@ mod read_once_tests {
     #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
     fn physics_cars_read_globalb_once_a_run() {
         let root = crate::testkit::game_root();
-        let path = crate::game_fs::path(&root, "GLOBAL/GLOBALB.BUN");
-        crate::game_fs::record_reads();
+        let path = ob_core::game_fs::path(&root, "GLOBAL/GLOBALB.BUN");
+        ob_core::game_fs::record_reads();
         let fresh = Car::load_physics(&root, "PEUGOT", &[], &|_| false, None).unwrap();
         for _ in 0..3 {
             let again = Car::load_physics(&root, "PEUGOT", &[], &|_| false, None).unwrap();
             assert_eq!(format!("{:?}", again.car_type), format!("{:?}", fresh.car_type));
         }
         Car::load(&root, "PEUGOT").unwrap();
-        let own = crate::game_fs::recorded_reads().iter().filter(|p| p.ends_with("GLOBALB.BUN")).count();
+        let own = ob_core::game_fs::recorded_reads().iter().filter(|p| p.ends_with("GLOBALB.BUN")).count();
         assert_eq!(own, 0, "GLOBALB.BUN read past the shared copy");
         assert_eq!(crate::car::assets::shared_file_reads::of(&path), 1, "GLOBALB.BUN read from disk once");
     }

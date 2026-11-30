@@ -30,7 +30,23 @@ pub struct RoadCar {
     /// The path the car drives (car +0x30 → +0x10, at most 20 points; a
     /// racer's last driven path), which 0x4275E0 sweeps it along.
     pub path: CarPath,
+    /// The signed forward speed (car +0x42C), which 0x4275E0 tests for the
+    /// sweeping car going backwards (< 0).
+    pub forward_speed: f32,
+    /// Its velocity along its forward axis (node +0x10 · +0x18, 3D), which
+    /// 0x4275E0 tests for the other car going backwards (< 0).
+    pub velocity_forward: f32,
+    /// Its controller's running action type (+0x6F8 → +0x204; 0x16 when
+    /// it has none): GetUnstuck 9, AccidentRecovery 0xD.
+    pub action: i32,
 }
+
+/// The action type 0x4275E0 reads for a controller without an action
+/// (+0x6F8 null).
+pub const NO_ACTION: i32 = 0x16;
+
+/// GetUnstuck's action type (AIActionGetUnstuck, vtable 0x785784).
+pub const GET_UNSTUCK: i32 = 9;
 
 /// A driver's path (car +0x30 → +0x10: a count byte, then up to 20 points
 /// of 16 bytes), kept by value so that [`RoadCar`] stays `Copy`.
@@ -198,6 +214,40 @@ pub struct Scene<'a> {
     /// The skill row's odds of taking a pass or an avoid (0x408280: the
     /// AI tuning +0x530 + 0x68·row).
     pub odds: f32,
+    /// The car's road-edge state 0x40DF50(car, 0) (`driver::leaving_road`
+    /// without the look-point check): 1 when it runs off its road and is
+    /// not moving forward (IJustGotHit reads it, 0x42404B).
+    pub road_state: u8,
+    /// 0x40DEE0(car, 0.2): the speed after 0.2 s of braking
+    /// ([`braked_speed`]).
+    pub braked: f32,
+}
+
+/// IJustGotHit's two car readings ([`Scene::road_state`],
+/// [`Scene::braked`]): 0x40DF50(car, 0) on the route's current point (0
+/// without one) and 0x40DEE0(car, 0.2). Kept out of line: the race
+/// step's frame is deep already.
+#[inline(never)]
+pub fn hit_inputs(
+    route: &crate::ai::route::RacerRoute,
+    routes: &AiRoutes,
+    car: &crate::drive::CarState,
+    h: &ob_assets::handling::Handling,
+) -> (u8, f32) {
+    let state = route.edge(routes).map_or(0, |e| crate::ai::driver::leaving_road(car, &e, None, false));
+    (state, braked_speed(h, car.velocity.length(), HIT_BRAKE_TIME))
+}
+
+/// 0x783704: IJustGotHit's braking time off the road, s.
+const HIT_BRAKE_TIME: f32 = 0.2;
+
+/// 0x40DEE0(car, t) (as 0x4039F0's rate): the speed (+0x430) after `t`
+/// seconds of full braking, |v| − t·(|v|·(downforce front + rear)·0.5 +
+/// g·mass)·(tyre grip front + rear)·0.5 / mass (H +0x264 / +0x268, +0x110,
+/// +0xDC / +0xFC: record +0x374 / +0x378, +0x220, the tyre blocks' +0x0C).
+pub fn braked_speed(h: &ob_assets::handling::Handling, speed: f32, t: f32) -> f32 {
+    let load = speed.abs() * (h.downforce[0] + h.downforce[1]) * 0.5 + crate::ai::belt::G * h.mass;
+    speed - t * load * (h.tyres[0].grip + h.tyres[1].grip) * 0.5 / h.mass
 }
 
 /// The racer controller's reach (0x404910, ECX = car +0x2C): max(125 m

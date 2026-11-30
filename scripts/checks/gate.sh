@@ -37,12 +37,44 @@ echo "gate: checks profile $CK_PROFILE; parity builds: release (both sides)"
 # The player's folders before the gate (its builds, checks and parity); compared at the end (ck_player_snapshot).
 ck_player_snapshot > "$G/player-before.txt"
 [ -z "$PLAYER_DIRS" ] || ck_player_watch "$G/player-games.txt"
+# CK_FAST_TMP (scripts/local.env, docs/developing/checks.md "RAM temp folders"): one per-gate folder in RAM (when there is
+# room) for the short-lived outputs: this script's scratch data folders, and, through CK_FAST_RUN, the checks' scratch
+# folders, asset cache and Wine prefix. Removed at the end and on any exit. Build outputs and results stay on the disk.
+GT=$G/tmp
+if ck_fast_open gate 6144; then
+  GT=$(ck_fast_sub gate-tmp) || GT=$G/tmp
+  echo "gate: scratch folders in RAM ($CK_FAST_DIR)"; trap 'ck_fast_close' EXIT
+fi
+# Affected tests (scope.py, docs/developing/checks.md "Affected tests"): the fast set against a commit base runs only what the
+# diff can affect. CHECKS_SCOPE=all, the full set, a base folder, or a safety trigger (manifest, lock file, build script, shader,
+# fixture, script, doc: anything but a Rust file in a crate) runs everything. checks.sh reads the same base (CHECKS_BASE).
+GATE_SCOPED=0; SCOPE_RUN=""; SCOPE_LINE="scope: all (CHECKS_SCOPE=all)"
+if [ "${CHECKS_SCOPE:-}" = all ]; then :
+elif [ "${CHECKS:-fast}" != fast ]; then SCOPE_LINE="scope: all (${CHECKS} set)"
+elif ! git rev-parse --verify -q "$B^{commit}" > /dev/null; then SCOPE_LINE="scope: all (base is a folder)"
+else
+  if SCOPE_OUT=$(python3 -I "$HERE/scope.py" --repo "$REPO" --base "$B"); then
+    eval "$SCOPE_OUT"; [ "$SCOPE_MODE" != scoped ] || GATE_SCOPED=1; export CHECKS_BASE=$B
+  else SCOPE_LINE="scope: all (scope.py failed)"; fi
+fi
+echo "gate: $SCOPE_LINE"
 "$HERE/checks.sh" "${CHECKS:-fast}" "$G/chk" > "$G/checks.log" 2>&1; CRC=$?
 if [ -f "$G/chk/checks.txt" ]; then
   grep -E '^(build|tests|data tests|selftest|prepare|shots|determinism|firstrace|firstdrag|postrace|playthrough|matrix|resolutions|lavapipe|wine_smoke|devprobes|fuzz|release|fresh|mouse[12]|wayland|selfcheck|soak|rate|player folders|FAIL|CHECKS)' "$G/chk/checks.txt"
 else
   echo "gate: checks.sh wrote no checks.txt (rc $CRC): $(tail -3 "$G/checks.log" | tr '\n' ' ')"; [ $CRC != 0 ] || CRC=1
 fi
+# The parity gates this diff can affect (scope-parts.txt); none: the parity, its two release builds included, is left out.
+PG=${GATES:-images window enhanced shots audio sim}
+case ${RATE:-strict} in 1|strict) [ "${CHECKS:-fast}" = full ] || PG="$PG rate" ;; esac
+if [ $GATE_SCOPED = 1 ]; then F=""; for g in $PG; do case " $SCOPE_RUN " in *" parity.$g "*) F="$F $g" ;; esac; done; PG=${F# }; fi
+PW="$G/perf-work"
+PARITY_ON=1; [ $GATE_SCOPED = 0 ] || [ -n "$PG" ] || PARITY_ON=0
+BINTXT=""
+if [ $PARITY_ON = 0 ]; then
+  echo "gate: parity skipped: no affected crate (${SCOPE_LINE#scope: })"
+  PRC=0; SAME=0; SRC_SAME=1; BINTXT="not built (parity skipped)"
+else
 mkdir -p "$G/src-a" "$G/src-b" "$G/a" "$G/b"
 EXC=(--exclude /target --exclude '/target-*' --exclude .git --exclude /scripts/local.env)
 for x in ${GATE_EXCLUDE:-}; do EXC+=(--exclude "$x"); done
@@ -50,20 +82,21 @@ if [ -d "$B" ]; then rsync -a "${EXC[@]}" "$B/" "$G/src-a/" || { echo "gate: cop
 else git archive "$B" | tar -x -C "$G/src-a" || { echo "gate: BASE $B is neither a directory nor a commit"; exit 2; }; fi
 rsync -a "${EXC[@]}" ./ "$G/src-b/" || { echo "gate: copying this tree failed"; exit 2; }
 PW="$G/perf-work"
-# The base binary is the same for every unit gated against one base: with GATE_BASE_CACHE=<dir> (machine-local, e.g. in
-# scripts/local.env) it is built once per base source tree and build script, then reused.
-BKEY=""
-if [ -n "${GATE_BASE_CACHE:-}" ]; then
-  BKEY=$( { (cd "$G/src-a" && find src crates build_support examples build.rs Cargo.toml Cargo.lock rustfmt.toml -type f 2>/dev/null | LC_ALL=C sort | xargs -r md5sum); md5sum < scripts/perf/perf.sh; md5sum < scripts/lib/common.sh; rustc -V; } | md5sum | cut -d' ' -f1)
-fi
-if [ -n "$BKEY" ] && [ -x "$GATE_BASE_CACHE/$BKEY/game" ] && [ -x "$GATE_BASE_CACHE/$BKEY/pixdiff" ]; then
-  cp "$GATE_BASE_CACHE/$BKEY/game" "$GATE_BASE_CACHE/$BKEY/pixdiff" "$G/a/" && echo "gate: base binary from the cache ($BKEY)" | tee "$G/build-a.log"
+# The base binaries (game, pixdiff) are the same for every unit gated against one base commit: with GATE_BASE_CACHE=<dir>
+# (machine-local, scripts/local.env) they are built once per key (base_cache.sh: the commit's tree, perf.sh's build
+# step, toolchain, build environment) and reused, every sha256 checked; a base folder always builds.
+BUILD_A=(env PERF_WORK="$PW" bash -c 'scripts/perf/perf.sh build "$1" "$2" > "$3" 2>&1' _ "$G/src-a" "$G/a/game" "$G/build-a.log")
+BT0=$(date +%s)
+if [ -n "${GATE_BASE_CACHE:-}" ] && git rev-parse --verify -q "$B^{commit}" > /dev/null; then
+  BKEY=$(cd "$G/src-a" && "$HERE/base_cache.sh" key "$REPO" "$B" "$REPO/scripts/perf/perf.sh") || { echo "gate: base cache key failed"; exit 2; }
+  (cd "$G/src-a" && "$HERE/base_cache.sh" inputs "$REPO" "$B" "$REPO/scripts/perf/perf.sh") > "$G/base-key.txt"
+  BC=$("$HERE/base_cache.sh" get "$GATE_BASE_CACHE" "$BKEY" "$G/a" game pixdiff -- "${BUILD_A[@]}" 2> "$G/base-cache.log") \
+    || { echo "gate: base build failed (see $G/build-a.log, $G/base-cache.log)"; exit 1; }
+  case $BC in hit\ *) echo "base build from the cache: $BC" > "$G/build-a.log" ;; esac
+  echo "gate: base build: cache ${BC%% *} ${BC#* } ($(( $(date +%s) - BT0 )) s)"
 else
-  PERF_WORK=$PW scripts/perf/perf.sh build "$G/src-a" "$G/a/game" > "$G/build-a.log" 2>&1 || { echo "gate: base build failed (see $G/build-a.log)"; exit 1; }
-  if [ -n "$BKEY" ]; then
-    mkdir -p "$GATE_BASE_CACHE/$BKEY.tmp$$" && cp "$G/a/game" "$G/a/pixdiff" "$GATE_BASE_CACHE/$BKEY.tmp$$/" \
-      && { mv -T "$GATE_BASE_CACHE/$BKEY.tmp$$" "$GATE_BASE_CACHE/$BKEY" 2>/dev/null || rm -rf "$GATE_BASE_CACHE/$BKEY.tmp$$"; }
-  fi
+  "${BUILD_A[@]}" || { echo "gate: base build failed (see $G/build-a.log)"; exit 1; }
+  echo "gate: base build: miss, no cache ($([ -n "${GATE_BASE_CACHE:-}" ] && echo "base is a folder" || echo "GATE_BASE_CACHE unset"); $(( $(date +%s) - BT0 )) s)"
 fi
 PERF_WORK=$PW scripts/perf/perf.sh build "$G/src-b" "$G/b/game" > "$G/build-b.log" 2>&1 || { echo "gate: new build failed (see $G/build-b.log)"; exit 1; }
 md5sum "$G/a/game" "$G/b/game" | tee "$G/md5.txt"
@@ -93,13 +126,12 @@ echo "gate: parity shots:$SHOTS"
 [ -z "$SHOT_BASE_MAP" ] || echo "gate: renamed shots (new=base): $SHOT_BASE_MAP"
 # The shots with the clock pinned at 0, as checks.sh (all of fast-shots.txt repeat run to run).
 export SHOTS SHOT_BASE_MAP NFSU2_SHOT_CLOCK=$SC
-GATES_RUN=${GATES:-images window enhanced shots audio sim}
 # The rate gate (RATE=strict by default, 1, or 0 = off): checks.sh full runs it (inherited RATE); with CHECKS=fast
-# the parity's rate gate does.
+# the parity's rate gate does. PG: the gates above, as far as the scope reaches them.
 export RATE=${RATE:-strict}
-case $RATE in 1|strict) [ "${CHECKS:-fast}" = full ] || GATES_RUN="$GATES_RUN rate" ;; esac
+GATES_RUN=$PG
 # The game binaries' own data folders (std::env::temp_dir) under OUTDIR, not /tmp.
-mkdir -p "$G/tmp"
+mkdir -p "$GT"
 # The harness reads the maintainer's private set from $OB_PRIVATE, else from the source folder its binary was built
 # in (src/bin/game/dev/private.rs). A base binary taken from the cache was built in another gate's folder, which may
 # be gone: both binaries read this gate's copy of the new tree unless the caller names a set.
@@ -113,7 +145,7 @@ fi
 AL=$(python3 "$HERE/fixture_renames.py" alias "$PRIV") || { echo "gate: fixture_renames.py failed"; exit 2; }
 [ "$AL" = "aliased 0" ] || echo "gate: renamed private fixtures: $AL under their old names for the base"
 # ASSET_LAYER=1 (or a finished base set's folder): the parity with the new binary reading the game's files through the
-# asset layer (NFSU2_BASE, src/asset_layer.rs; the base binary ignores the variable): the same bytes from another
+# asset layer (NFSU2_BASE, crates/ob-assets/src/asset_layer.rs; the base binary ignores the variable): the same bytes from another
 # source, so every hash must still match. With 1, NFSU2_ROOT is imported once into OUTDIR/base (read only).
 if [ -n "${ASSET_LAYER:-}" ] && [ "$ASSET_LAYER" != 0 ]; then
   if [ "$ASSET_LAYER" = 1 ]; then
@@ -126,7 +158,7 @@ if [ -n "${ASSET_LAYER:-}" ] && [ "$ASSET_LAYER" != 0 ]; then
   fi
   echo "gate: asset layer on: the new binary reads through base set $NFSU2_BASE"
 fi
-TMPDIR="$G/tmp" OB_PRIVATE="$PRIV" PERF_WORK=$PW GATES=$GATES_RUN scripts/perf/perf.sh parity "$G/parity" "$G/a/game" "$G/b/game" > "$G/parity.log" 2>&1; PRC=$?
+TMPDIR="$GT" OB_PRIVATE="$PRIV" PERF_WORK=$PW GATES=$GATES_RUN scripts/perf/perf.sh parity "$G/parity" "$G/a/game" "$G/b/game" > "$G/parity.log" 2>&1; PRC=$?
 grep -E '^(FAIL: |images|window|enhanced|shots|audio|sim|rate|RATE|PARITY)' "$G/parity.log" | cut -c1-240
 if [ -n "${NFSU2_BASE:-}" ]; then
   # Every new-side run read through the layer (the exit line), none fell back because the set was refused.
@@ -143,7 +175,8 @@ if [ -n "${NFSU2_BASE:-}" ]; then
   fi
 fi
 grep -q '^PARITY: ' "$G/parity.log" || { echo "gate: perf.sh parity ended without a verdict (rc $PRC): $(tail -3 "$G/parity.log" | tr '\n' ' ')"; [ $PRC != 0 ] || PRC=1; }
-rm -rf "$G/src-a" "$G/src-b" "$G/private-set" "$PW" "$G/tmp" "$G/base"
+fi
+rm -rf "$G/src-a" "$G/src-b" "$G/private-set" "$PW" "$GT" "$G/base"
 BRC=0; [ $SAME = 1 ] && [ $SRC_SAME = 0 ] && BRC=1
 if [ -n "$PLAYER_DIRS" ]; then
   ck_player_snapshot > "$G/player-after.txt"
@@ -158,5 +191,5 @@ fi
 SKC=$(python3 -I -c 'import json, sys; print(len(json.load(open(sys.argv[1]))["skipped"]))' "$G/chk/summary.json" 2> /dev/null || echo "?")
 SKP=$(grep -cE '^[a-z][a-z ]*: SKIP' "$G/parity.log" 2> /dev/null); SKP=${SKP:-0}
 SKN=""; [ "$SKC" = 0 ] && [ "$SKP" = 0 ] || SKN="; skipped: checks $SKC, parity $SKP (named above)"
-echo "GATE: $([ $CRC = 0 ] && [ $PRC = 0 ] && [ $BRC = 0 ] && echo PASS || echo FAIL): checks rc=$CRC parity rc=$PRC binaries $([ $SAME = 1 ] && { [ $SRC_SAME = 1 ] && echo "identical (sources identical)" || echo "IDENTICAL WITH DIFFERENT SOURCES"; } || echo differ)$SKN"
+echo "GATE: $([ $CRC = 0 ] && [ $PRC = 0 ] && [ $BRC = 0 ] && echo PASS || echo FAIL): checks rc=$CRC parity rc=$PRC binaries ${BINTXT:-$([ $SAME = 1 ] && { [ $SRC_SAME = 1 ] && echo "identical (sources identical)" || echo "IDENTICAL WITH DIFFERENT SOURCES"; } || echo differ)}$SKN; $SCOPE_LINE"
 [ $CRC = 0 ] && [ $PRC = 0 ] && [ $BRC = 0 ]

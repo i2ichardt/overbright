@@ -3,7 +3,7 @@
 #   1. a library module names a module of a higher layer that is not on the allow-list
 #      (crate_layers.py: scripts/checks/crate-layers.txt, crate-layers-allow.txt; the programs in src/bin/ too),
 #      or an allow-list line is no longer needed, or one of Studio's crates (crate-layers.txt `studio` line) names
-#      the library other than as `nfsu2::studio_api::…` (src/studio_api.rs, which re-exports no library module by glob);
+#      the library `nfsu2` at all (no path in the code, no dependency in its Cargo.toml);
 #   2. a workspace package depends (normal or build edge) on a package listed above it in crate-layers.txt
 #      (`cargo metadata`), so the package graph only points down;
 #   3. a package's dependency tree holds a crate its `forbid` line names (`cargo tree`);
@@ -21,10 +21,12 @@ HERE=scripts/checks
 fail=0
 python3 "$HERE/crate_layers.py" "$REPO" || fail=1
 
-meta=$(cargo metadata --format-version 1 --no-deps --locked 2>/dev/null) || { echo "CRATE LAYERS: cargo metadata failed"; exit 2; }
+# The metadata goes to the script through a file: as one argument it passed the kernel's 128 KB limit for a single argument.
+meta=$(mktemp) && trap 'rm -f "$meta"' EXIT
+cargo metadata --format-version 1 --no-deps --locked > "$meta" 2>/dev/null || { echo "CRATE LAYERS: cargo metadata failed"; exit 2; }
 out=$(python3 -c '
 import json, sys
-meta = json.loads(sys.argv[1]); order = []; forbid = {}
+meta = json.load(open(sys.argv[1], encoding="utf-8")); order = []; forbid = {}
 for line in open(sys.argv[2], encoding="utf-8"):
     w = line.split("#")[0].split()
     if len(w) == 2 and w[0] == "package": order.append(w[1])

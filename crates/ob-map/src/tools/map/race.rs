@@ -7,7 +7,7 @@ use anyhow::{Context, Result, ensure};
 use glam::{Vec2, Vec3};
 
 use super::format::{CustomRace, Spot};
-use crate::formats::roads::{RoadNet, RoadRoute};
+use ob_formats::formats::roads::{RoadNet, RoadRoute};
 use crate::frontend::career::routes::{Route, route_path};
 use crate::frontend::career::tracks::Track;
 

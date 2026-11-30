@@ -78,8 +78,8 @@
 
 use glam::Vec2;
 
-use crate::formats::hash::bin_hash;
-use crate::world::World;
+use ob_formats::formats::hash::bin_hash;
+use ob_assets::world::World;
 
 /// 0x800E54: slot 0's amount by step (table 0 of 0x5D7A70).
 pub const RAMP: [f32; 6] = [1.0, 1.0, 1.0, 0.7, 0.3, 0.1];
@@ -156,7 +156,7 @@ impl ScreenFlash {
         if a <= 0.0 {
             return None;
         }
-        let a = if crate::extras::reduced_flashing() { a.min(crate::extras::FLASH_AMOUNT) } else { a };
+        let a = if ob_settings::extras::reduced_flashing() { a.min(ob_settings::extras::FLASH_AMOUNT) } else { a };
         crate::weather::tint_multiplier(COLOR, a)
     }
 }
@@ -176,6 +176,8 @@ mod tests {
     /// rounding); the Wine poll read 0, 2, 4, 6.
     #[test]
     fn a_flash_draws_three_scene_frames() {
+        // multiplier() reads the Reduced Flashing global that another test sets.
+        let _g = crate::qol::test_globals();
         let mut f = ScreenFlash::default();
         let flashes = [36.0];
         let mut seen = Vec::new();
@@ -219,7 +221,7 @@ mod tests {
         let mut f = ScreenFlash::default();
         f.fire();
         assert_eq!(f.multiplier().unwrap()[0], 2.0 * 254.0 / 255.0);
-        crate::extras::Extras { reduced_flashing: true, ..Default::default() }.apply();
+        ob_settings::extras::Extras { reduced_flashing: true, ..Default::default() }.apply();
         let m = f.multiplier().unwrap()[0];
         assert_eq!(m, 2.0 * 159.0 / 255.0);
         f.step(2.0);

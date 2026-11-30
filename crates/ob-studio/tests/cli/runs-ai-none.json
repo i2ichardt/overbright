@@ -1,0 +1,11 @@
+{
+  "command": "runs.ai",
+  "error": {
+    "kind": "failed",
+    "message": "run seed1 has no AI records (record it with --run-channels ai, or with Drive to record)",
+    "reason": "no_ai"
+  },
+  "exit": 1,
+  "format": 1,
+  "ok": false
+}

@@ -33,7 +33,8 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use super::graphics_table::{self, GraphicsRow};
 use super::settings_model::{self, Applies, MODEL, Origin, UxGroup};
 use crate::frontend::options::{self, Category, Kind, Row, RowId, Settings, Value};
-use crate::qol::{self, GpuClass, Preset};
+use ob_settings::qol;
+use ob_settings::qol::{GpuClass, Preset};
 
 mod detail;
 mod main_page;
@@ -49,17 +50,42 @@ pub use text::*;
 // ---------------------------------------------------------------------
 // Session state (not saved).
 
-/// Show: 0 all rows, 1 changed only, 2 costly only.
-static FILTER: AtomicU8 = AtomicU8::new(0);
-/// The 60 fps entry's pick (`PAGE_PRESETS` index + 1), 0 when not chosen.
-static FPS60: AtomicU8 = AtomicU8::new(0);
+struct Session {
+    /// Show: 0 all rows, 1 changed only, 2 costly only.
+    filter: AtomicU8,
+    /// The 60 fps entry's pick (`PAGE_PRESETS` index + 1), 0 when not chosen.
+    fps60: AtomicU8,
+}
+
+impl Session {
+    const fn new() -> Session {
+        Session { filter: AtomicU8::new(0), fps60: AtomicU8::new(0) }
+    }
+}
+
+/// The page's session state: one for the game; in this crate's unit tests one per test thread, so the tests libtest
+/// runs side by side (the options screen's, the page's) never step from another one's 60 fps pick or filter.
+fn session<R>(f: impl FnOnce(&Session) -> R) -> R {
+    #[cfg(not(test))]
+    {
+        static SESSION: Session = Session::new();
+        f(&SESSION)
+    }
+    #[cfg(test)]
+    {
+        thread_local! {
+            static SESSION: Session = const { Session::new() };
+        }
+        SESSION.with(f)
+    }
+}
 
 pub fn filter() -> u8 {
-    FILTER.load(Ordering::Relaxed)
+    session(|x| x.filter.load(Ordering::Relaxed))
 }
 
 pub fn set_filter(v: u8) {
-    FILTER.store(v % 3, Ordering::Relaxed);
+    session(|x| x.filter.store(v % 3, Ordering::Relaxed));
 }
 
 /// The page's session state back to its start (leaving the page): Compare
@@ -67,8 +93,8 @@ pub fn set_filter(v: u8) {
 pub fn reset_session(s: &Settings) {
     let was = qol::comparing();
     qol::set_compare(false);
-    FILTER.store(0, Ordering::Relaxed);
-    FPS60.store(0, Ordering::Relaxed);
+    session(|x| x.filter.store(0, Ordering::Relaxed));
+    session(|x| x.fps60.store(0, Ordering::Relaxed));
     if was {
         s.apply_enhancements();
     }
@@ -191,7 +217,7 @@ mod tests {
         assert!(preset_value(&s).starts_with("60 FPS ("), "Left from Original: the 60 fps entry");
         step_preset(&mut s, true);
         assert_eq!(s.enh, qol::Enhancements::default());
-        FPS60.store(0, Ordering::Relaxed);
+        session(|x| x.fps60.store(0, Ordering::Relaxed));
     }
 
     /// 60 fps: Original on an integrated GPU at 4K, a richer preset at 1080p

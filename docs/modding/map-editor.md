@@ -33,7 +33,7 @@ Alt no longer changes snapping: **Alt + drag** an arrow copies the selection, as
 
 ## Select street
 
-**Edit ▸ Select street** selects the props along the street the first selected prop stands on, up to the junction at each end (a junction is where the road branches into more than one way on), within 14 m of the road's centre line. Duplicate, Move and Delete then work on the whole street. Where the game's road records give no connections (the free roam overview) the street is the single road piece the prop stands on.
+**Edit ▸ Select street** selects the props along the street the first selected prop stands on, up to the junction at each end (a junction is where the road branches into more than one way on), within 14 m of the road's centre line. Duplicate, Move and Delete then work on the whole street. What is read from the game's road data and what is guessed: the connections between road pieces and the end each one enters are read from the road records (the same ones the game's route search follows), and were checked against the real Bayview roads (five streets between junctions, a dead-end road and a loop). That a junction is a place where more than one way meets, and that a prop within 14 m of the street belongs to it, are our own reading. Where the game's road records give no connections (the free roam overview) the street is the single road piece the prop stands on.
 
 ## Typed values
 
@@ -61,7 +61,7 @@ There are no modes: one tree, one toolbar, and the tools follow what is selected
   **Rotate** (E) and **Snap** (right-click it for the steps; with a race tool armed it snaps race points to the
   road); then the race tools in their own slot: **Checkpoint** (C), **Start** (S), **Finish** (X) and
   **Grid** (G); then **Undo**, **Redo** and **Save**; at the right **Simulate**, **Drive here** and
-  **Test race** (F5). A button that cannot act is greyed out and says why when hovered (the race tools until
+  **Test race**. A button that cannot act is greyed out and says why when hovered (the race tools until
   a race exists). On narrower windows the labels get shorter (no key hints, "Drive" for Drive here); nothing
   moves or disappears.
 - **Tools**: with **Select** a click selects a prop or a race point and never adds anything. **Move** and
@@ -105,9 +105,9 @@ A menu item that cannot act now is greyed out and says why when hovered (Duplica
 | Menu | Items |
 |---|---|
 | File | **File ▸ New map mod…** (Ctrl+N: a name, its folder and the region), **File ▸ Open map mod…** (Ctrl+O), the five most recent mods, **File ▸ Save** (Ctrl+S), **File ▸ Mod details…** (name, author, description), **File ▸ Import…** (a mod folder, a `map.obmap` or a `.zip`), **File ▸ Export…** (a `.zip` or a folder: the map and the mod's textures, `looks.toml` and `textures/`, never `work/` or `.editor/`; textures from the original game's pixels are warned about first; it proposes `<folder>.zip` in the `exports` folder of Overbright's data folder, made on the first export, and the status line says where the file went), **File ▸ Export as mod pack…** (a `.obpk` file for the launcher's Mods page: the placements, races and textures as the asset format's own files; it proposes `<folder>-1.0.0.obpk` in the `exports` folder), **File ▸ Quit** (Ctrl+Q; saves first, and asks only when that fails) |
-| Edit | **Edit ▸ Undo** and **Edit ▸ Redo**, named by the step they undo or redo (256 steps), **Edit ▸ Duplicate**, **Edit ▸ Delete**, **Edit ▸ Select all of this solid**, **Edit ▸ Drop to ground**, **Edit ▸ Rotate 90°**, **Edit ▸ Face camera**, **Edit ▸ Select street** (see Select street), **Edit ▸ Snap ▸ To surface**, **Edit ▸ Snap ▸ Keep height**, **Edit ▸ Snap ▸ Free** (see Snap modes), **Edit ▸ Collision ▸ Draw wall**, **Edit ▸ Collision ▸ Draw ground** and **Edit ▸ Collision ▸ Remove wall** (see Removed and drawn collision) |
+| Edit | **Edit ▸ Undo** and **Edit ▸ Redo**, named by the step they undo or redo (256 steps), **Edit ▸ Duplicate**, **Edit ▸ Delete**, **Edit ▸ Select all of this solid**, **Edit ▸ Drop to ground**, **Edit ▸ Revert look**, **Edit ▸ Rotate 90°**, **Edit ▸ Face camera**, **Edit ▸ Select street** (see Select street), **Edit ▸ Snap ▸ To surface**, **Edit ▸ Snap ▸ Keep height**, **Edit ▸ Snap ▸ Free** (see Snap modes), **Edit ▸ Collision ▸ Draw wall**, **Edit ▸ Collision ▸ Draw ground** and **Edit ▸ Collision ▸ Remove wall** (see Removed and drawn collision) |
 | View | **View ▸ Roads** (the road network over the top view), **View ▸ Show nearest road**, **View ▸ Frame selection** (F), **View ▸ Reset camera** (the region's overview), **View ▸ Top view** (T), **View ▸ Isometric view**, **View ▸ Go to…**, **View ▸ Views ▸ Save view…** and the Views menu's **Delete view** submenu (see Hiding props, views and Go to), **View ▸ Collision ▸ Off**, **View ▸ Collision ▸ Invisible barriers** and **View ▸ Collision ▸ All collision**, **View ▸ Collision ▸ By kind** and **View ▸ Collision ▸ By surface** (see Collision), the Kinds submenu of View ▸ Collision (**View ▸ Collision ▸ Kinds ▸ Invisible walls**, **View ▸ Collision ▸ Kinds ▸ Barriers**, **View ▸ Collision ▸ Kinds ▸ Walls behind scenery**, **View ▸ Collision ▸ Kinds ▸ Road floors**, **View ▸ Collision ▸ Kinds ▸ Floors that are not ground**, **View ▸ Collision ▸ Kinds ▸ Added props'**, **View ▸ Collision ▸ Kinds ▸ Moved props'**, **View ▸ Collision ▸ Kinds ▸ Drawn by this mod**, **View ▸ Collision ▸ Kinds ▸ Show every kind**), the Opacity submenu (**View ▸ Collision ▸ Opacity ▸ 25 %**, **View ▸ Collision ▸ Opacity ▸ 50 %**, **View ▸ Collision ▸ Opacity ▸ 75 %**, **View ▸ Collision ▸ Opacity ▸ 100 %**), **View ▸ Collision ▸ Wireframe** and **View ▸ Collision ▸ Full-height walls** (see Collision), **View ▸ Collision ▸ Show race barriers** (only in Studio's World: the other races' barriers, off by default), **View ▸ Hide selected** (H), **View ▸ Isolate selected** (Shift+H), **View ▸ Show all** (Alt+H), **View ▸ This mod's changes only** (see Hiding props), **View ▸ Hint line** |
-| Race | **Race ▸ New race**, **Race ▸ Test race** (F5), **Race ▸ Drive here** (Shift+F5), **Race ▸ Restart race** (Ctrl+F5), **Race ▸ Drive to record**, **Race ▸ Test without selected props**, **Race ▸ What the game loaded**, **Race ▸ Test car and clock…** |
+| Race | **Race ▸ New race**, **Race ▸ Test race**, **Race ▸ Test again** (F5), **Race ▸ Drive here** (Shift+F5), **Race ▸ Restart race** (Ctrl+F5), **Race ▸ Drive to record**, **Race ▸ Test without selected props**, **Race ▸ What the game loaded**, **Race ▸ Open game log**, **Race ▸ Save game support file**, **Race ▸ Test car and clock…** |
 | Help | **Help ▸ Controls**: every key, made from the editor's key table |
 
 ## Controls
@@ -154,7 +154,7 @@ do nothing while a text field has the keyboard.
 | `Ctrl+S` | Save |
 | `Ctrl+Q` | Quit |
 | `Enter` | Confirm a dialog |
-| `F5 / Shift+F5` | Test race / Drive here |
+| `F5 / Shift+F5` | Test again (the last test target) / Drive here |
 | `Ctrl+F5` | Restart race (the open test game) |
 | `Space` | Play / pause the simulation (its timeline under the view) |
 | `Left / Right, Shift+Left / Right` | The simulation a recorded frame back / on, a second with Shift |
@@ -221,6 +221,32 @@ mod saved with props hidden is byte for byte the mod saved without.
   **Duplicate**, **Delete**, and what happens to its collision (see Limits). With several props selected, moves
   and turns apply to all, around their centre.
 
+## Texture swap and tint
+
+A selected prop can have another of the region's textures on one of its surfaces, and a tint. It changes that
+prop only (not every prop of the same model), is off unless you use it, and ships no art: the mod stores the
+name of the texture and three numbers.
+
+- The **Look** section of the Properties panel lists the textures the prop's model draws with. Each has a list of the region's own
+  textures (from your install; type to narrow it); choosing one swaps it, **As the game has it** takes the swap
+  back. The list offers only textures with the same cut-out and blend setting as the one replaced, so the prop keeps its
+  transparent edges and its mapping (the model's UV coordinates are not touched). Elsewhere (the CLI, a hand-made
+  file) a swap that would change the edges is refused or, in a file, left out with a log line.
+- **Tint** is three numbers (R, G, B, 0 to 2) beside a swatch of the colour they make. The prop's colours are
+  multiplied by it: 1 leaves them, 0 takes a colour out; values above 1 brighten until white. Leaving a number
+  (or Enter) applies it; the picture in the viewport and in a running test follows.
+- **Edit ▸ Revert look** (and the Revert look button) takes every swap and the tint off the selected props.
+- Each change is one undo step ("Swap texture NAME", "Tint NAME", "Revert look NAME"). With several props
+  selected the change goes to each of them (a swap to those whose model has that texture). A copy of a prop
+  made with Duplicate has the same look; an added prop taken out takes its look with it.
+- Keyboard and pad: the lists, the three numbers and the buttons are ordinary controls reached with Tab (D-pad),
+  Enter (A) opens a list, the arrows choose, Enter takes it; **Edit ▸ Revert look** is the menu route.
+
+How it is drawn: the prop is drawn with a copy of its model whose texture list names the swapped textures and
+whose baked vertex colours are multiplied by the tint, so it uses the same material and shader as every other
+scenery (no new effect, nothing in the frame changes for props without a look). Props with the same look share one
+copy. The same edit is `props swap`, `props tint` and `props look reset` in the command-line tool.
+
 ## Races
 
 - **Race ▸ New race** (or **New race…** in the tree) makes a sprint on the selected race's base track, else on the race
@@ -263,6 +289,24 @@ mod saved with props hidden is byte for byte the mod saved without.
   runs them too, on the region's world with the mod's drawn collision applied, so a race start on drawn ground has
   a floor. In the Validation tab, **Show** on an entry about a drawn wall or ground selects it (and switches the
   collision layer on if it was off).
+- **Placement and collision checks** (Validation; they only report and never change the mod): the props the mod
+  added or moved, against the ground collision under them, and the walls it drew, against the region's roads and
+  each other. Each finding has **Show**, which selects the prop or wall and frames it, and a level:
+  - a drawn wall **across a road** where cars drive, tall enough to stop one: an error when a race of the mod
+    runs on that road, else a warning (Show goes to the crossing);
+  - **a gap** of up to 6 m between the free ends of two drawn walls (a car fits through from 2.2 m; narrower
+    looks like a broken barrier), warning;
+  - a prop **floating** more than 1.5 m above the ground, **sunk** into it by more than a metre (or half its
+    height), or **buried** (the ground above its top), warnings; a prop with **no ground** under it at all is
+    information;
+  - an **odd height**: a prop more than 100 m above or below the region's ground, a prop with no position, a
+    wall under 0.5 m or over 30 m tall.
+
+  The check works a few objects a frame, so the editor stays alive: the tab shows how far it is with **Cancel**.
+  A run that was cancelled (or whose mod changed under it) says **PARTIAL: N of M placed or drawn objects
+  checked** and never "all clear"; **Check again** starts over. A finished run says "all clear" or counts its
+  findings; at most 200 are listed. Barrier ends of the original's own collision are not compared (only the
+  walls the mod draws). Keyboard: Tab to **Cancel**, **Show** and **Check again**, Enter takes one (A on the pad).
 - **View ▸ Show nearest road** marks the road nearest the selected race point or prop (with none selected, the
   camera) in the roads the view shows, draws a line to it and takes the camera there; the status bar says how far
   it is. The mark stays until the next use or until Roads is turned off. It is a way of looking at the view, so
@@ -315,7 +359,7 @@ There are three ways to try a mod. They differ in who drives and where it shows:
 | Button | Who drives | What it does |
 |---|---|---|
 | **Simulate** | the AI | The game races the selected race with the AI in every car, without a window. You watch it in the **Simulate** tab and see where cars got stuck. With no race selected, it shows the traffic around the camera. |
-| **Test race** (F5) | you | You race the selected race in the game window. Finishing it marks the race tested. |
+| **Test race** | you | You race the selected race in the game window. Finishing it marks the race tested. F5 tests it again. |
 | **Drive here** (Shift+F5) | you | You drive freely in the game window, with this mod loaded, from the ground the camera looks at. |
 
 Each button says this when hovered, and the **Simulate** tab says it at its top.
@@ -323,7 +367,13 @@ Each button says this when hovered, and the **Simulate** tab says it at its top.
 has trouble, Test race to drive it yourself, Drive here to look around. While Test race or Drive here has the game window open, a
 strip over the view says so; `Esc` in the game ends the run, and you can keep editing.
 
-**Test race** (F5) writes the mod as it is in the editor, unsaved changes included, to its run copy
+**The test target.** F5 (**Race ▸ Test again**) tests what you last chose to test: the race **Test race** was used on, the
+spot **Drive here** was used at, with the car and world clock **Race ▸ Test car and clock…** names, until you choose
+something else; a race selected since does not change it. With nothing chosen yet, F5 tests the selected race and
+chooses it. The target is kept in the mod's `.editor/editor.toml` (not in the mod). In Studio it works from every
+workspace and the status bar names it ([Studio](studio.md#the-test-target)).
+
+**Test race** writes the mod as it is in the editor, unsaved changes included, to its run copy
 `<mod folder>/.editor/run/map.obmap` (through a temporary file, so the game never reads half a file) and starts
 the game next to the editor on that copy:
 
@@ -363,6 +413,8 @@ ended, so no stale unsaved copy stays behind. **Race ▸ Test without selected p
 props' edits (moved, deleted or added) left out of the layer for that one run: the original is there instead, the mod and
 `map.obmap` are not changed, the status bar says how many were left out, and the next test is whole again.
 While such a run is open, **File ▸ Export…** and **File ▸ Export as mod pack…** ask first ("N props are left out of the running test. They stay in what you share.", Share or Cancel); what is shared is always the whole mod.
+**Race ▸ Open game log** and **Race ▸ Save game support file** are the two buttons of the notice a stopped test game leaves ([the game link](studio.md#the-game-link)); the log opens only after a stop, the support file can be saved at any time.
+
 **Race ▸ What the game loaded** asks the open test game for an opt-in answer (`op=loaded` over the link, the game writes
 `loaded.txt` next to `game.txt`): the mod and the file it was read from, how many props were moved, deleted and added,
 the races and collision edits, and the texture folders with their file counts. The game writes it only when asked.
@@ -423,9 +475,10 @@ game --map-file <run copy> --map-at x,y,z,heading --simulate-world --stream - --
   with the race's events (below). The same seed gives the same stream, byte for byte.
 - The run ends at the race's end (every racer through), after `--sim-seconds` (default 900 for a race, 120 in
   free roam), or when standard input reads `quit` (the editor's **Stop**).
-- `--run-channels drive,hash` adds the opt-in channels to the file: each car's gear, rpm and pedals, and the
-  state hash of every tick instead of every 60 (docs/modding/asset-format/runs.md, 3.3). Without it the file is
-  as it was. Reading the channels changes nothing in the run.
+- `--run-channels drive,hash,ai` adds the opt-in channels to the file: each car's gear, rpm and pedals, the
+  state hash of every tick instead of every 60, and what each AI racer is doing (its action, goal, target speed and
+  aim; docs/modding/asset-format/runs.md, 3.3). Without it the file is as it was. Reading the channels changes
+  nothing in the run.
 - `--stream`, `--sim-seed` and `--sim-seconds` without `--simulate` / `--simulate-world`, `--simulate` without
   `--map-race`, or `--simulate-world` without `--map-at` are usage errors.
 
@@ -433,6 +486,20 @@ game --map-file <run copy> --map-at x,y,z,heading --simulate-world --stream - --
 test window write the same run file as you drive it, one frame per update at any frame rate, until the race ends,
 the window closes or the run is started over by the link; `--run-channels` applies to it too. Studio's **Drive to
 record** starts the game this way (docs/modding/studio.md, "Runs"). Without the flag nothing is written.
+
+`--telemetry <port>` (with `--simulate`, `--simulate-world` or the test window) sends each update's player car, its
+gear, rpm, pedals and the state hash as one JSON line over UDP to `127.0.0.1:<port>`; the address may be given
+(`127.0.0.1:9000`, `[::1]:9000`, `localhost:9000`) but only this computer's own is taken, any other is a usage error.
+Off without the flag, and the run, its file and its state hash are the same with it
+(docs/modding/asset-format/runs.md, 3.6). Studio's **Send telemetry** in Runs sets it for its test runs.
+
+`--ghost <file>` (with `--map-file` or `--map-mod` and `--map-race` or `--map-at`, not with `--simulate`) shows the
+player's car of a recorded run as a see-through car in the test window, where it was at each tick of the race clock
+(of the update count in free roam), at any frame rate. The ghost only reads the file: it has no contact with any car
+or the traffic, and the run's own state hash is the same with it and without it. The file must be complete and of
+the same race (docs/modding/asset-format/runs.md, 3.5); a run that is not is refused at start with every reason,
+and the game does not open. Without the flag there is no ghost. Studio's **Race against it** in Runs starts the
+game this way.
 
 The editor reads the stream while it arrives and never waits for the game. A run shown has a **timeline** under
 the 3D view or the top view (it reads only the recorded run, so it serves a saved one too): a track over everything recorded
@@ -481,6 +548,11 @@ with each time it happened under it:
 - **Crashed into prop** *solid (id)*: a hard hit within 6 m of one of the mod's added or moved props;
   **into another car** (within 5.5 m, named); otherwise **into a wall or the scenery**;
 - **Drove the wrong way** before a checkpoint;
+- **Route driven against the base track's direction**: at least half of the racers drove the wrong way in one run;
+  the line names the race's direction (Forward or Backward) and has a button, **Switch to Backward** (or **Switch
+  to Forward**), that turns the race around as one undo step (Ctrl+Z takes it back); the cars' own wrong-way lines
+  stay under it. Showing the line jumps to the first car's wrong-way spot. The findings never change the mod; only
+  that button does;
 - **Missed checkpoint** *n*: a racer passed over it in one jump, or did not finish and never reached it;
 - **Left the base track's roads**: a racer more than 25 m from the base track's roads (as Validation measures a
   checkpoint) for 2 s or more, at its farthest spot;
@@ -491,6 +563,10 @@ With one run a line counts the cars ("Stuck before checkpoint 3: 2 cars"); with 
 Enter, Tab or Up / Down onto it, shows it: that run's replay (another seed's run is swapped in), paused at the
 time, following the car, the 3D camera and the Map on the spot. Space on a focused line does not start the
 playback. Eight occurrences per line are listed, the rest counted.
+The same findings are on the command line: `overbright-studio runs findings --runs a,b` (docs/modding/studio-cli.md)
+lists them for one or several runs with the same code and the same words (without the game files it does not check
+the base track's roads). They do not depend on the frame rate the runs were recorded at: a stream written at 30,
+60, 120 or 200 updates a second gives the same findings, with places within one frame's travel.
 
 For pictures of these screens without a window, `overbright-editor --shot` also takes `--hover
 simulate|drive-here|test-race` (the button's tooltip), `--dialog how-to-test|controls` (a help page) and `--run
@@ -523,7 +599,7 @@ written: a second run of the seed, or a replay, that parts from this one shows i
 The same seed still gives the same stream byte for byte, hashes included. A reader skips records and trailing fields
 it does not know, so a stream from before the looks and wheels still plays (as boxes), and the version stays 1.
 The editor rebuilds each look with the game's own car loader (`Car::load_with` on the model and parts) and draws
-its flares with the game's own flare sprites and glow pass. Not yet drawn from the stream: the spinners' own turn.
+its flares with the game's own flare sprites and glow pass. Not yet drawn from the stream (#419): the spinners' own turn.
 
 ## The game's free camera
 
@@ -567,7 +643,7 @@ The L key steps through the three.
 - **View ▸ Collision ▸ By kind** (the default) colours the walls and floors as above.
 - **View ▸ Collision ▸ By surface** colours every wall, barrier and floor by the surface id its face carries in the
   pack (grip and sound; the same id always has the same colour), and the key lists the most common ids with their
-  counts. Ids have no names yet.
+  counts. Ids have no names.
 
 The mod's own collision is set apart from the original's in every mode, in thicker lines, and shows in Invisible
 barriers too: an added prop's collision in blue, a moved prop's at its new place in lime, the walls and ground the
@@ -689,13 +765,28 @@ names the placement a face came from. A map mod's scenery gets the collision the
 
 - **Knock-over props** (cones, road barriers, fences, barrels, …) are knock-over props wherever they stand: an
   added copy knocks over like the original (choice: format rule; the original's layout is in docs/formats/), a moved one is hit where it now stands, a deleted one is gone.
+  The box in which a car meets the prop goes with it (the solid's bounds at its new place, as far off them as the
+  original's stored box), and a copy of a prop the mod deleted is a knock-over prop too. This holds in the game with
+  the mod and in Studio's test drive, also for edits applied live.
 - **Static solids** (street lights, walls, …): a solid's collision is the walls standing inside the box of one
-  of its original placements, taken into the solid's own space. Walls of a barrier group (race barriers), walls
-  reaching ±2048 m (invisible walls) and floors are never taken. Where the solid's placements differ, the shape
-  most of them share is used. An added placement gets that shape at its place; a moved original takes its own
-  walls to its new place and leaves none behind; a deleted one leaves none.
-- New walls are written into every pack whose grid covers them (as the original lists a wall on a section edge
-  in each section's pack), after each cell's own faces, with cells and sub-cell masks by the rule the shipped
+  of its original placements, taken into the solid's own space. Walls of a barrier group (race barriers) and walls
+  reaching ±2048 m (invisible walls) are never taken. Where the solid's placements differ, the shape most of them
+  share is used. An added placement gets that shape at its place; a moved original takes its own walls to its new
+  place and leaves none behind; a deleted one leaves none.
+- **A solid's floors** (a wagon's deck, a patio) go with it by the same rules. A floor is the solid's own when it
+  stands inside the boxes of at least half of its original placements (two or more) at the same place in the
+  solid's space (each corner within 0.2 m); the ground under a placement is another from one copy to the next,
+  so it is never taken, and nothing of a solid placed once is (the road and the terrain are such solids: nothing
+  in the packs tells their floors from the ground). Each floor keeps its surface and flags. On L4RA 3,731 solids
+  have floors inside a placement's box (most of them ground under the panorama and terrain solids, placed
+  once); 118 of them are placed two or more times, five have a floor at the same place in two copies, and two
+  of those in half of them: the flatbed wagon's deck (3 faces) and the shop patio (44). The other three (a park lamp,
+  a fence, a grain wagon) are ground that a few copies happen to stand on alike, and are left out. A deleted
+  wagon leaves no deck (a car falls through where it was), a moved one carries it, an added one has it.
+- New walls and floors are written into every pack whose grid covers them (as the original lists a face on a
+  section edge in each section's pack): walls after each cell's own faces, floors before them (the height query
+  stops at a cell's first wall and takes the first plain floor under a wheel, so a floor listed after the
+  ground would never carry a car; the original lists floors first), with cells and sub-cell masks by the rule the shipped
   packs follow (L4RA: the same faces in 14,547 of 14,550 cells; the rest touch only a cell's edge).
 - Without a map mod, or with one that edits only knock-over props and solids without collision, the packs are
   the original's, unchanged.
@@ -705,23 +796,32 @@ names the placement a face came from. A map mod's scenery gets the collision the
   the edits back leaves the original's collision, bit for bit. Test race, Drive here and Simulate load the run
   copy and so get the same collision.
 
-Code: `src/world/prop_collision.rs` (the shape, the cells, the editor's re-apply), `TrackGround::edit_pack` in
-`src/ground.rs`; tests in `src/world/prop_collision/tests.rs` (a car at 70 m/s into an added, a moved and an
-editor-moved street light at 30, 60, 120 and 200 steps a second; the editor's world against a load, step by step)
+Code: `src/world/prop_collision.rs` (the shape, the floors, the cells, the editor's re-apply), `TrackGround::edit_pack` in
+`src/ground.rs`; tests in `crates/ob-sim/src/world/prop_collision/tests.rs` (a car at 70 m/s into an added, a moved and an
+editor-moved street light at 30, 60, 120 and 200 steps a second; a car on a deleted, a moved and an added flatbed wagon's deck; the editor's world against a load, step by step)
 and `src/bin/game/enh/sim_stream.rs` (a simulated sprint whose racers stop at a row of moved street lights).
 Open: the original's own pack build is not traced (the cell rule is read from the shipped packs).
 
 ## Limits
 
-- Static scenery takes its collision with it (see "Collision of edited scenery"), but only its walls: a solid's
-  floors (a ramp, a raised platform) stay where the original has them, and a solid the original gives no
-  collision (benches, most signs) has none when added.
+- A solid the original gives no collision (benches, most signs) has none when added. The road, the terrain and other ground are not scenery: they are placed once in
+  the original and take no floor with them; the floors of a solid placed two or
+  more times go with it (see "Collision of edited scenery").
 - Overlays (route, checkpoints, handles, collision) are drawn over the world without depth.
 - Drawn ground is flat between its corners.
+- A texture swap takes a texture of the region the mod is made for, with the edges of the one it replaces (the
+  same cut-out and blend); the swap is by the model's texture, so it reaches every part of that prop drawn with it. A
+  tint multiplies the colours baked into the model, so a prop lit mostly by the game's lights shows it less than a
+  bright one. At most 8 swaps on a prop and 50 000 props with a look in a mod. A prop with a look makes a copy of its
+  model in memory (props with the same look share it): a thousand different looks cost a thousand draws. Measured
+  in free roam with 100 props near the car, every one with its own tint (a third also with a swapped texture): 254
+  model copies, 367 more draws in a frame of 63 648, and the same frame time as with no look (0.62 to 0.65 ms
+  against 0.63 to 0.65 ms, the headless explore bench).
 - Shops, event markers, traffic lanes and AI lanes cannot be edited yet. Drag races are not offered (their lanes
   are fixed to the drag tracks).
-- Copy and paste in text fields work only inside the editor (no system clipboard); screen readers are not
-  supported yet.
+- Copy and paste in text fields use the system's clipboard through the system's own tools (see Studio's
+  "Settings and accessibility"); if none is installed they work only inside the editor. Studio's window is read by screen
+  readers; this stand-alone editor window is not connected to the system.
 - Tested on Linux; on Windows only under Wine.
 
 ## Where map mods live
@@ -758,6 +858,7 @@ Header: `name`, `author`, `description` (optional, at most 200 characters each).
 | `[prop.move]` | `region`, `section`, `solid`, `at`, `nth` — the original placement; `position` (x y z), `rotation` (9 numbers: the local x, y, z axes as rows) |
 | `[prop.delete]` | `region`, `section`, `solid`, `at`, `nth` |
 | `[prop.add]` | `id`, `region`, `solid`, `position`, `rotation` |
+| `[look]` | `region`; the prop: `section`, `solid`, `at`, `nth` (an original placement, as `[prop.move]` names it) or `id` (a prop this mod added, with no other key but `region`); `swap` (two texture names: the texture the model has, the texture it gets; repeated, at most 8, each `from` once), `tint` (three numbers, 0 to 2: red, green, blue). At least one of `swap` and `tint`; one `[look]` per prop |
 | `[collision.remove]` | `region`, `corner` (x y z, 3 or 4 times: an original face's corners as its pack stores them) |
 | `[collision.wall]` | `id` (a-z 0-9 - _, unique among the drawn walls and ground), `region`, `from`, `to` (x y z: the wall's ends on the ground, 0.5 to 500 m apart), `height` (0.5 to 50 m), `surface` (0 to 255) |
 | `[collision.ground]` | `id`, `region`, `point` (x y z, 3 to 32 times, an outline that does not cross itself, at most 500 m across), `surface` |
@@ -781,6 +882,10 @@ when it differs, so files without these keys read and write byte for byte as bef
 be changed by one edit per mod. Rotation rows must be unit axes (a mirrored placement, as the race barriers have,
 is allowed); added placements take their lower LODs, view flags and section from the nearest placement of the
 same solid (or the nearest placement for the section).
+
+A `[look]` changes one prop's surface (see Texture swap and tint): it stays valid beside a move of the same prop,
+it is not a placement edit, and a file with no `[look]` reads and writes byte for byte as before. The texture names
+are the names the game's files give (as the Browser shows them); the file holds names and numbers, no picture.
 
 A file is refused as a whole, with its line, when the first line is wrong, its version is newer than the build
 reads, a section or key is unknown, a key is missing or given twice, a number does not parse or is out of
@@ -816,8 +921,8 @@ picture. scripts/checks/editor_shots.sh runs it at every size of the resolution 
   `crates/ob-studio/src/runs/record.rs` keeps the looks by time and blends each car between the two
   updates around the time shown (`Recording::cars_at`), and `editor/sim/cars.rs` builds each look once with the
   game's car loader (on up to four threads; a shot waits for them), gives each car its own car renderer and
-  draws them right after the world, through `nfsu2::studio_api::{car, render::car}`.
-- `src/tools/map/` (the game library): the game data the editor reads (`assets.rs`: `MapAssets`, the race tracks
+  draws them right after the world, through `ob_assets::car` and `ob_render::render::car`.
+- `crates/ob-assets/src/tools/map/` (the asset crate; `assets.rs` is in `crates/ob-menus/src/tools/map/`): the game data the editor reads (`assets.rs`: `MapAssets`, the race tracks
   and their road networks), and the edits on a loaded world (`edit.rs`). `tools::map::set_only` makes one mod the only one
   for a run: `Only::Folder` (`--map-mod`) or `Only::File` (`--map-file`). `sim/` holds the stream format and the
   problem detection, which the game writes the stream with and the editor reads it with.
@@ -846,7 +951,7 @@ picture. scripts/checks/editor_shots.sh runs it at every size of the resolution 
   before reading a track's own route, and `enh/sim_stream.rs` (the simulation runs).
 - The launcher: the Mods page's Map mods section (`launcher/screens.rs`), `Env::start_editor` and
   `dirs::editor_exe` (docs/launcher.md).
-- Tests: `src/tools/map/tests.rs` (round trip, refusals, store, the run copy and `.editor/`, world and route with
+- Tests: `crates/ob-menus/src/tools/map/tests.rs` (round trip, refusals, store, the run copy and `.editor/`, world and route with
   the game's files), `crates/ob-studio/src/session_tests.rs` (every op through JSON, step names, all-or-nothing groups,
   replay), `crates/ob-studio/tests/map_overlay.rs` (the live re-apply after every op is a full apply), `crates/ob-studio-gui/src/editor/` (every menu command taken, every key in the key table, the toolbar at
   every width, the hand-off with a stand-in game: unsaved changes tested from the run copy, `map.obmap` untouched,

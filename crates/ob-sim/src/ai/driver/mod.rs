@@ -11,7 +11,7 @@
 use glam::{Vec2, Vec3};
 
 use crate::drive::{AiControls, CarState};
-use crate::handling::Handling;
+use ob_assets::handling::Handling;
 
 mod car;
 mod drift;
@@ -47,11 +47,11 @@ const SEED_KI: [f32; 10] = [0.21, 0.244, 0.267, 0.29, 0.305, 0.321, 0.328, 0.336
 const SEED_KD: [f32; 10] =
     [0.0, 0.075829, 0.075829, 0.073826, 0.060403, 0.04698, 0.04698, 0.040268, 0.040268, 0.040268];
 /// Steering lock over signed speed, degrees (0x7E9E0C: 0..160 m/s).
-static LOCK: crate::exe_tables::Table<[f32; 10]> = crate::exe_tables::Table::new(|t| &t.ai_lock);
+static LOCK: ob_formats::exe_tables::Table<[f32; 10]> = ob_formats::exe_tables::Table::new(|t| &t.ai_lock);
 /// The table steering's rate limit: over |error|° (0x7E9E34: 0..95) and
 /// speed (0x7E9E20: 0..160 m/s), per s.
 const TABLE_RATE_ERROR: [f32; 20] = [1.0; 20];
-static TABLE_RATE_SPEED: crate::exe_tables::Table<[f32; 10]> = crate::exe_tables::Table::new(|t| &t.ai_table_rate_speed);
+static TABLE_RATE_SPEED: ob_formats::exe_tables::Table<[f32; 10]> = ob_formats::exe_tables::Table::new(|t| &t.ai_table_rate_speed);
 /// How fast the pedal may move over |v|, per s (0x7E9D10: 0..160 m/s).
 const PEDAL_RATE: [f32; 10] = [30.0, 15.0, 7.5, 6.0, 6.0, 6.0, 6.0, 6.0, 6.0, 6.0];
 /// The weight of the direction of travel against the heading by speed
@@ -161,7 +161,7 @@ mod tests {
         let looks: Vec<(Vec2, Vec3)> = [[0.3, 0.0, 0.1], [0.24, 0.0, 0.05]]
             .iter()
             .map(|c| {
-                let mut h = crate::handling::parse_handling(&vec![0u8; 0x1000]);
+                let mut h = ob_assets::handling::parse_handling(&vec![0u8; 0x1000]);
                 h.centre_of_mass = *c;
                 let car = CarState::new(Vec3::new(-35.0, 367.0, 1.6), 0.0);
                 let com = car.position + car.orientation * Vec3::from(h.centre_of_mass);
@@ -174,6 +174,7 @@ mod tests {
                     countdown: false,
                     since_green: 0.0,
                     clock: 0.0,
+                    tick: 4000,
                 };
                 d.update(&car, &h, false, &input, 1.0 / 60.0);
                 (d.target, com)
@@ -202,7 +203,7 @@ mod tests {
             ("MIATA", [-35.00402, 363.56027, 1.656018], [0.9995097, -0.017842844, 0.025730494], -9.8200645),
         ];
         for (name, com, fwd, native_x) in grid {
-            let car = crate::car::Car::load(&crate::testkit::game_root(), name).unwrap();
+            let car = ob_assets::car::Car::load(&crate::testkit::game_root(), name).unwrap();
             let h = &car.car_type.handling;
             let (com, fwd) = (Vec3::from(com), Vec3::from(fwd));
             let q = glam::Quat::from_rotation_z(fwd.y.atan2(fwd.x)) * glam::Quat::from_rotation_y(-fwd.z.asin());
@@ -218,6 +219,7 @@ mod tests {
                 countdown: false,
                 since_green: 0.0,
                 clock: 0.0,
+                tick: 4000,
             };
             d.update(&state, h, false, &input, 1.0 / 60.0);
             let far = d.target.distance(com.truncate());
@@ -270,6 +272,31 @@ mod tests {
         assert!((t.integral() - (1.0 * 2.0 / (1.0 * 30.0))).abs() < 1e-6);
         t.reset(4.0);
         assert_eq!((t.cur, t.prev, t.areas.count, t.areas.sum), (0.0, 4.0, 0, 20.0));
+    }
+
+    /// The adaptive PID's round robin and window time come from the sim
+    /// tick 0x865188 (0x4182C0), so they keep their phase to the world
+    /// load, not to the green: at 4000 ticks a second and 0.2 s periods
+    /// the gain in turn moves on every 800 ticks.
+    #[test]
+    fn adaptive_pid_reads_the_sim_tick() {
+        assert_eq!(pid::pid_clock(4000, 0.2), (2, 1.0));
+        assert_eq!(pid::pid_clock(4799, 0.2).0, 2);
+        assert_eq!(pid::pid_clock(4800, 0.2).0, 0);
+        assert_eq!(pid::pid_clock(5600, 0.2).0, 1);
+        assert_eq!(pid::pid_clock(44_000, 0.2).0, 1);
+        // The gain stepped is the tick's, whatever the race clock says.
+        let step = |tick| {
+            let mut p = AdaptivePid::new(0.2);
+            p.terms = [1.0; 3];
+            p.gains = [0.5; 3];
+            p.adapt(1.0, 1.0 / 60.0, tick);
+            p.adapt(2.0, 1.0 / 60.0, tick + 67);
+            p.gains
+        };
+        let (a, b) = (step(4000), step(4800));
+        assert!(a[2] != 0.5 && a[0] == 0.5 && a[1] == 0.5, "{a:?}");
+        assert!(b[0] != 0.5 && b[1] == 0.5 && b[2] == 0.5, "{b:?}");
     }
 
     #[test]
@@ -359,15 +386,22 @@ mod tests {
 
     #[test]
     fn contacts_in_the_frame_of_travel() {
-        // Heading +x, moving +x: a point ahead and to the right.
+        // Heading +x, moving +x: a point 2 m ahead and 0.5 m to the right
+        // comes out as (r.x·u.y + r.y·u.x, r.y·u.y − r.x·u.x) = (−0.5, −2)
+        // (0x591FD0 multiplies by its frame's rows, not their transpose).
         let mut car = CarState::new(Vec3::ZERO, 0.0);
         car.velocity = Vec3::new(10.0, 0.0, 0.0);
-        let (right, along) = travel_frame(&car, Vec3::new(2.0, -0.5, 0.0));
-        assert!((right - 0.5).abs() < 1e-5 && (along - 2.0).abs() < 1e-5);
+        let (x, y) = travel_frame(&car, Vec3::new(2.0, -0.5, 0.0));
+        assert!((x + 0.5).abs() < 1e-5 && (y + 2.0).abs() < 1e-5, "{x} {y}");
         // Reversing: the frame keeps facing the nose.
         car.velocity = Vec3::new(-10.0, 0.0, 0.0);
-        let (right, along) = travel_frame(&car, Vec3::new(2.0, -0.5, 0.0));
-        assert!((right - 0.5).abs() < 1e-5 && (along - 2.0).abs() < 1e-5);
+        let (x, y) = travel_frame(&car, Vec3::new(2.0, -0.5, 0.0));
+        assert!((x + 0.5).abs() < 1e-5 && (y + 2.0).abs() < 1e-5, "{x} {y}");
+        // Heading +y: the same point beside the car's right comes out as
+        // its distance right and along (0.5 m right, 2 m ahead).
+        car.velocity = Vec3::new(0.0, 10.0, 0.0);
+        let (x, y) = travel_frame(&car, Vec3::new(0.5, 2.0, 0.0));
+        assert!((x - 0.5).abs() < 1e-5 && (y - 2.0).abs() < 1e-5, "{x} {y}");
         // Past the edge: 3 m beyond a 5 m right half width, 2 m inside it.
         let edge = RoadEdge {
             position: Vec2::ZERO,

@@ -27,6 +27,7 @@ impl Actions {
         self.kind = Kind::DragLane;
         self.priority = -1;
         self.target = None;
+        self.nitrous_request = false;
     }
 
     /// The "Win drag race" goal's think (chooser 0x42D470, its actions'
@@ -60,6 +61,10 @@ impl Actions {
         let accel = scene.me.forward_accel;
         // An action has thought (the controller's full-think schedule reads it).
         self.last_velocity = Some(scene.me.velocity);
+        // The action's update follows (slot +0xB0, then 0x420810 reads
+        // its nitrous ask +0x1FF).
+        self.updated = true;
+        self.nitrous_query = false;
         let (list, own) = entries(route, scene, accel);
         let done = match self.kind {
             Kind::DragWall => !touch.wall,
@@ -80,6 +85,9 @@ impl Actions {
             // AvoidAvoidable's proposal and, taken (300 over the lane
             // action or a done action), its update.
             if let Some(steer) = self.drag_avoid(route, scene, lane, driven, rng) {
+                // A new action object: its ask starts clear (0x423539),
+                // then its update's far branch may ask (0x42F5EE).
+                self.nitrous_request = false;
                 self.kind = Kind::Avoid;
                 self.priority = AVOID_PRIORITY;
                 self.start = scene.clock;
@@ -95,11 +103,19 @@ impl Actions {
             self.priority = p;
             self.target = target;
             self.start = scene.clock;
+            self.nitrous_request = false;
         }
         match self.kind {
+            // The wall and got-hit actions' updates ask nothing (0x4249C0,
+            // 0x4246B0): their +0x1FF stays as made, clear.
             Kind::DragWall => Some(self.drag_wall(route, scene, lane, driven)),
             Kind::DragHit => Some(self.drag_hit(route, scene, lane, driven, &list, own)),
-            _ => None,
+            _ => {
+                // The lane action's update (0x4242D0) asks in a drag race
+                // (0x424364 … 0x424386 → 0x40E390).
+                self.nitrous_query = true;
+                None
+            }
         }
     }
 

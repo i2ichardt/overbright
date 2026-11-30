@@ -16,13 +16,20 @@ impl Game {
         // in this profile is presented as Original, so they keep working.
         self.platform.pads.set_saved_blocks(&self.settings.pad_blocks);
         for d in &mut self.platform.pads.devices {
-            if let Some(b) = self.settings.pad_blocks.iter().find(|b| b[..16] == d.guid) {
+            // A map saved under the pad's earlier GUID (an Xbox-class pad
+            // read through Windows.Gaming.Input before, now through XInput)
+            // carries over and is saved under the new one below.
+            let blocks = &self.settings.pad_blocks;
+            let saved = blocks.iter().find(|b| b[..16] == d.guid).or_else(|| {
+                d.legacy_guid.and_then(|g| blocks.iter().find(|b| b[..16] == g))
+            });
+            if let Some(b) = saved {
                 d.map.apply_block(b);
             }
         }
-        let mut blocks: Vec<[u8; nfsu2::pad::BLOCK_LEN]> =
+        let mut blocks: Vec<[u8; ob_sim::pad::BLOCK_LEN]> =
             self.platform.pads.devices.iter().map(|d| d.map.to_block(&d.guid)).collect();
-        blocks.truncate(nfsu2::pad::RECORDS - 1);
+        blocks.truncate(ob_sim::pad::RECORDS - 1);
         self.settings.pad_blocks = blocks;
     }
 
@@ -33,9 +40,9 @@ impl Game {
             return;
         }
         // The attached records in their order, as 0x5B9430 writes them.
-        let mut blocks: Vec<[u8; nfsu2::pad::BLOCK_LEN]> =
+        let mut blocks: Vec<[u8; ob_sim::pad::BLOCK_LEN]> =
             self.platform.pads.devices.iter().map(|d| d.map.to_block(&d.guid)).collect();
-        blocks.truncate(nfsu2::pad::RECORDS - 1);
+        blocks.truncate(ob_sim::pad::RECORDS - 1);
         self.settings.pad_blocks = blocks;
         let _ = self.settings.save();
     }
@@ -44,14 +51,14 @@ impl Game {
     pub(crate) fn controls_cells(&self, c: &screens::ControlsScreen) -> ([[String; 2]; 18], screens::ControlsPage) {
         match c.device.checked_sub(1).and_then(|i| self.platform.pads.devices.get(i)) {
             Some(d) => {
-                let page = if d.caps.dev_type == nfsu2::pad::DevType::Driving {
+                let page = if d.caps.dev_type == ob_sim::pad::DevType::Driving {
                     screens::ControlsPage::Wheel
                 } else {
                     screens::ControlsPage::Joypad
                 };
-                let name = |b: nfsu2::pad::Binding| {
-                    if d.layout == nfsu2::pad::host::Layout::Modern {
-                        nfsu2::pad::host::modern_binding_name(b, d.family)
+                let name = |b: ob_sim::pad::Binding| {
+                    if d.layout == ob_sim::pad::host::Layout::Modern {
+                        ob_sim::pad::host::modern_binding_name(b, d.family)
                     } else {
                         b.name()
                     }
@@ -96,7 +103,7 @@ impl Game {
             && (matches!(self.mode, Mode::Explore) || matches!(&self.mode, Mode::Race(r) if r.replay.playback.is_none()))
         {
             let mut acts = [false; 18];
-            acts[nfsu2::frontend::options::action::PAUSE] = true;
+            acts[ob_menus::frontend::options::action::PAUSE] = true;
             let mut exit = false;
             if let Err(e) = self.dispatch(None, None, acts, &mut || exit = true) {
                 eprintln!("{e:#}");
@@ -108,8 +115,15 @@ impl Game {
         let main = self.settings.enh.pad.sticks_quit
             && matches!(self.mode, Mode::Menu(Menu::Icons(_, MenuKind::Main)))
             && self.help_screen().is_some_and(|(mask, _)| mask != 0);
-        if self.platform.pads.both_sticks(main) {
-            self.quit_question();
+        // A recorded test run (`enh::replay::drop_mark`): both sticks together drop the problem mark, as F6 does. Raw
+        // buttons, like the quit above: the same with any layout and map, and nothing outside a recorded test run.
+        let marking = !main && self.recording_inputs_in_test_run();
+        if self.platform.pads.both_sticks(main || marking) {
+            if main {
+                self.quit_question();
+            } else {
+                self.drop_mark();
+            }
         }
         // Restore Defaults' OK (0x4ACD90): the keyboard's map (0x5D0000,
         // the DIACTION defaults 0x7FCAC0) or the controller's (0x5C11B0).
@@ -170,20 +184,20 @@ impl Game {
         // The FE stick rows run every frame (their repeat state with them).
         let stick = self.platform.pads.stick_pressed();
         // Controller extra (Modern layout): the footers name the pad used last.
-        let modern = |d: &&nfsu2::pad::host::Device| d.layout == nfsu2::pad::host::Layout::Modern;
+        let modern = |d: &&ob_sim::pad::host::Device| d.layout == ob_sim::pad::host::Layout::Modern;
         if !self.platform.pads.any_modern() {
-            nfsu2::pad::extras::set_prompt(None);
+            ob_settings::pad::extras::set_prompt(None);
         } else if let Some(d) = self.platform.pads.devices.iter().filter(modern).find(|d| !d.report.mask & d.last.mask != 0) {
-            nfsu2::pad::extras::set_prompt(Some(d.family));
+            ob_settings::pad::extras::set_prompt(Some(d.family));
         } else if stick.iter().any(|&s| s)
             && let Some(d) = self.platform.pads.devices.iter().find(modern)
         {
-            nfsu2::pad::extras::set_prompt(Some(d.family));
+            ob_settings::pad::extras::set_prompt(Some(d.family));
         }
         let fe = matches!(&self.mode, Mode::Menu(_)) || matches!(&self.mode, Mode::Race(r) if r.replay.playback.is_some());
         let mut exit = false;
         if fe {
-            use nfsu2::pad::act::*;
+            use ob_sim::pad::act::*;
             let keys = [
                 (MENU_UP, KeyCode::ArrowUp),
                 (MENU_DOWN, KeyCode::ArrowDown),
@@ -287,7 +301,7 @@ impl Game {
                 let hit = d.state.take_hit();
                 let hit = if self.rumble_travel.is_some() { hit } else { 0.0 };
                 self.rumble_travel = Some(now);
-                nfsu2::pad::extras::RumbleFeed {
+                ob_settings::pad::extras::RumbleFeed {
                     speed: d.state.velocity.length(),
                     bump,
                     surfaces: d.state.wheels.each_ref().map(|w| w.surface),
@@ -303,7 +317,7 @@ impl Game {
             None => {
                 self.rumble_gear = Some(0);
                 self.rumble_travel = None;
-                nfsu2::pad::extras::RumbleFeed::default()
+                ob_settings::pad::extras::RumbleFeed::default()
             }
         };
         let (strong, weak) = self.rumble.step(&feed);
@@ -330,7 +344,7 @@ impl Game {
         let p = self.settings.players[0];
         let feed = self.sim.drive.as_ref().filter(|_| driving).map(|d| {
             let drag = d.car.car_type.handling.race.drag();
-            let options = nfsu2::pad::ff::Options { feedback: p.feedback, road_feedback: p.road_feedback };
+            let options = ob_sim::pad::ff::Options { feedback: p.feedback, road_feedback: p.road_feedback };
             ((d.state.force_feedback_feed(&d.car, drag), options), (d.clock * 4000.0) as u32)
         });
         let (driving, sim) = match feed {
@@ -338,7 +352,7 @@ impl Game {
             None => (None, 0),
         };
         // The sim clock 0x865188 and the wall clock ftime reads (ms).
-        let clock = nfsu2::pad::ff::Clock { sim, real_ms: self.real_now() / 4 };
+        let clock = ob_sim::pad::ff::Clock { sim, real_ms: self.real_now() / 4 };
         self.platform.pads.ff_tick(driving, p.force, clock);
     }
 }

@@ -21,19 +21,19 @@ use std::time::Instant;
 
 use anyhow::{Context as _, Result};
 use ob_studio_gui::editor::app::{self, App, Cli};
-use nfsu2::studio_api::render::Gpu;
+use ob_render::render::Gpu;
 use winit::application::ApplicationHandler;
 use winit::event::WindowEvent;
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::window::{Window, WindowId};
 
 fn game_root() -> PathBuf {
-    nfsu2::studio_api::qol::setup::game_root().unwrap_or_else(|| PathBuf::from("."))
+    ob_assets::qol::setup::game_root().unwrap_or_else(|| PathBuf::from("."))
 }
 
 fn new_app(cli: &Cli) -> App {
     let maps = cli.maps.clone().unwrap_or_else(ob_map::tools::map::store::maps_dir);
-    App::new(game_root(), maps, Box::new(|root, region| nfsu2::studio_api::world::World::load(root, region)))
+    App::new(game_root(), maps, Box::new(|root, region| ob_assets::world::World::load(root, region)))
 }
 
 fn main() -> ExitCode {
@@ -121,7 +121,7 @@ impl Runner {
     fn open_window(&mut self, el: &ActiveEventLoop) -> Result<Win> {
         let attrs = Window::default_attributes()
             .with_title(self.app.title())
-            .with_window_icon(nfsu2::studio_api::platform::icon::window_icon())
+            .with_window_icon(ob_render::platform::icon::window_icon())
             .with_inner_size(winit::dpi::LogicalSize::new(1600.0, 900.0))
             .with_min_inner_size(winit::dpi::LogicalSize::new(960.0, 600.0));
         let window = Arc::new(el.create_window(attrs)?);
@@ -134,7 +134,7 @@ impl Runner {
             .context("the window cannot be drawn on this GPU")?;
         let caps = surface.get_capabilities(&gpu.adapter);
         // egui blends in gamma space: a non-sRGB format, as the game's.
-        if let Some((format, space)) = nfsu2::studio_api::render::display::sdr_surface_format(&caps) {
+        if let Some((format, space)) = ob_render::render::display::sdr_surface_format(&caps) {
             config.format = format;
             config.color_space = space;
         }
@@ -166,6 +166,7 @@ impl Runner {
         let raw = w.egui.take_egui_input(&w.window);
         let mut full = self.app.frame(raw);
         let platform = std::mem::take(&mut full.platform_output);
+        ob_studio_gui::clip::after_frame(&platform);
         w.egui.handle_platform_output(&w.window, platform);
         self.repaint_at =
             full.viewport_output.get(&egui::ViewportId::ROOT).and_then(|v| Instant::now().checked_add(v.repaint_delay));
@@ -240,6 +241,7 @@ impl ApplicationHandler for Runner {
             }
             _ => {}
         }
+        ob_studio_gui::clip::before_event(&mut w.egui, &event);
         let r = w.egui.on_window_event(&w.window, &event);
         if r.repaint {
             w.window.request_redraw();

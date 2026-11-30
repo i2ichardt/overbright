@@ -12,7 +12,7 @@ Sofia Sans Semi Condensed (SIL OFL 1.1, `crates/ob-look/fonts/`, OFL.txt beside 
 This section describes the launcher as it is now; the dated parts below record how it got there, and
 where they disagree this one holds.
 
-**When the launcher appears** (`src/bin/overbright.rs`, decided before any window is mapped):
+**When the launcher appears** (`crates/ob-launcher/src/bin/overbright.rs`, decided before any window is mapped):
 1. `--launcher` given (also the Steam launch option for "always show the launcher") → the main screen.
 2. Shift or Ctrl held, or a pad's View (Back / Select; LB where Steam takes View) held at start
    (`platform_deck::held_at_start`; `OB_HELD_AT_START=0/1` answers for the start tests) → the main screen.
@@ -128,8 +128,7 @@ launcher.log (`diag::native_crash`). With a pad as the last input the page names
 the Settings note shows the held button's glyph; at the first start that found the game the main screen
 says so, and Play keeps the folder. `--input pad|deck|ps|kbd|mouse` picks the legends of a render.
 
-**Look**: `draw::THEME_A` (the tokens are the shared look's, `crates/ob-look`, re-exported as the library's
-`launch::theme`; the map editor and the game's free-camera panel wear them too, and the type, the lamps and the
+**Look**: `draw::THEME_A` (the tokens are the shared look's, `crates/ob-look`, named `ob_look::theme`; the map editor and the game's free-camera panel wear them too, and the type, the lamps and the
 legends' glyph sets come from there as well; page #050605, ink #EEF0E8, secondary #C8CCC0, lime #C6F087 for titles and focus,
 Play #F2F4EC), Sofia Sans Semi Condensed (italic for titles, Play, labels and buttons; upright for reading),
 focus rings at least 3 px and never in the primary style. Sizes follow the mockups' unit (1 at 1366 × 768,
@@ -138,7 +137,7 @@ focus rings at least 3 px and never in the primary style. Sizes follow the mocku
 **Checks** (`launcher::tests`): every screen and state laid out at 640×480 … 3840×2160 with 1280×800 and
 1366×768 among them; `rendered_text_contrast` (WCAG 2 ≥ 4.5:1 and APCA Lc ≥ 60, reading text ≥ 75, measured
 against the rendered pixels under each text); `smallest_glyphs` (at 1280×800 a capital ≥ 9 px and a line ≥ 12 px,
-at 1920×1080 every text ≥ 18 px of em); the arrows reach every control; tests/launcher_render.rs compares the
+at 1920×1080 every text ≥ 18 px of em); the arrows reach every control; crates/ob-launcher/tests/launcher_render.rs compares the
 renders at the eight sizes. Start tests: tests/launcher_start.sh (also: Save support file… on the failure
 screen; under Wine the system folder dialog opened and cancelled), tests/launcher_fresh.sh (the pages:
 Settings › Advanced for the game folder and the shaders, Settings for the display rows, kept at once),
@@ -147,7 +146,7 @@ lists each legend as `[button legend:<button> …]`.
 
 ## Saves
 
-The fourth page (`screens::Screen::Saves`, `src/launcher/saves_page.rs`; the file work in `src/launcher/saves/`).
+The fourth page (`screens::Screen::Saves`, `crates/ob-launcher/src/launcher/saves_page.rs`; the file work in `crates/ob-launcher/src/launcher/saves/`).
 Settings › Advanced › Import saves opens it too. Not native: SPEED2.EXE has no such screen; what the page writes
 is the original's own layout and format, so the original reads it.
 
@@ -254,7 +253,7 @@ shows a busy line and greys the actions meanwhile; the page takes no input while
   else the kept texture-pack folder, else `texture-pack` beside the exe;
   `is_complete(root)` for the launcher.
 
-**The launcher core** (`src/bin/overbright.rs`, `src/launcher/`)
+**The launcher core** (`crates/ob-launcher/src/bin/overbright.rs`, `crates/ob-launcher/src/launcher/`)
 - winit window + softbuffer (CPU pixel buffer; no wgpu on its path, so it
   opens with no Vulkan driver: checked under Xvfb with
   `VK_ICD_FILENAMES=/nonexistent`), tiny-skia shapes, ab_glyph text.
@@ -277,7 +276,13 @@ shows a busy line and greys the actions meanwhile; the page takes no input while
   pressed again), and a pad that reports more than three buttons held at
   once is not read correctly (a wired Switch Pro Controller on Windows
   without its driver): its input is ignored until they are let go, and the
-  log says so (`launcher::pad_filter`).
+  log says so (`launcher::pad_filter`). On Windows XInput's slots are
+  read beside gilrs, through the game's own slot reader
+  (`ob_sim::pad::xinput::SlotReader`): Xbox pads and Steam Input's virtual
+  pads (which may send nothing through Windows.Gaming.Input) drive the menus
+  through XInput, through the same filter, and the gilrs copy of such a pad
+  is left out; the log names the path (`gamepad: … read through XInput
+  slot N (Steam virtual pad)`).
 - Scale: unit u = min(w/960, h/720), at least 0.75 × the display scale
   (body text ≥ 14 px at 100 %); content at most 1100 u wide, centred; a
   screen that does not fit is rebuilt smaller down to that floor, then the
@@ -293,7 +298,7 @@ shows a busy line and greys the actions meanwhile; the page takes no input while
   `unreadable-folder`, the Saves page's `saves-*`, the Dev page's `dev-studio-*` and the Mods page's
   `mods-empty`, `mods-busy`, `mods-results`, `mods-remove`, `mods-hud-complete`,
   `mods-hud-incomplete`.
-- Folders: `src/launcher/dirs.rs`, through `platform::dirs` (the home folder and the game's executable
+- Folders: `crates/ob-launcher/src/launcher/dirs.rs`, through `platform::dirs` (the home folder and the game's executable
   beside the program are `platform::dirs::{home, game_exe}`, which the map editor and the support file use too)
   (docs/playing/platform-dirs.md): Overbright's folder (options.txt, game-root.txt,
   texture-pack-root.txt, `launcher.lock`), `logs/`, the profiles folder,
@@ -309,14 +314,14 @@ only after a change.
 ## Part two (2026-11-12)
 
 **`game --probe`** (`src/bin/game/shell/probe.rs`; the format in
-`src/launch/probe.rs` in the library, one definition for both sides; the launcher runs it from
-`src/launcher/probe.rs`). Handled before the
+`crates/ob-menus/src/launch/probe.rs`, one definition for both sides; the launcher runs it from
+`crates/ob-launcher/src/launcher/probe.rs`). Handled before the
 command-line check and the game-folder search: no game files, no window, no
 device, no log file. `key=value` lines, unknown keys ignored, exit 0 (or 1
 with `error=` and `ok=0` without an adapter):
 ```
 probe=1
-version=Overbright 0.7.1 (commit unknown, linux-x86_64)
+version=Overbright 0.8.0 (commit unknown, linux-x86_64)
 adapter.name=…            adapter.backend=Vulkan   adapter.type=DiscreteGpu
 adapter.pci=1002:1234     adapter.driver=…         adapter.vram=<bytes, 0 unknown>
 gpu.class=high            (qol::classify_gpu: the presets' tiers)
@@ -359,7 +364,7 @@ ok=1
   `first_run_display` in its own process, which read the table from the
   current folder and ended the launcher with a panic on a fresh machine.
 
-**Screens, second part** (`src/launcher/screens.rs`)
+**Screens, second part** (`crates/ob-launcher/src/launcher/screens.rs`)
 - `main`: the Resolution row walks the list of the display path chosen,
   as the game's Options do (`display::modes_for` on the monitor: windowed
   sizes up to the desktop, the monitor's own modes in exclusive full
@@ -419,7 +424,7 @@ ok=1
   folder), the save import's "Choose folder…" and the HUD mod folder's
   "Choose folder…" open the **system's folder dialog**:
   - Windows: `IFileOpenDialog` with `FOS_PICKFOLDERS`
-    (`src/launcher/win_dialog.rs`, the COM interfaces declared by hand),
+    (`crates/ob-launcher/src/launcher/win_dialog.rs`, the COM interfaces declared by hand),
     on the window's thread (it runs its own message loop). Show's
     `ERROR_CANCELLED` is a cancel; any other failure means no dialog.
     Opened and cancelled by mouse under Wine, where it is Wine's own
@@ -459,7 +464,7 @@ ok=1
   - a folder that cannot be read is refused as such.
 - The check screen, **Game folder**, is described in "The game check" below.
 
-**The game check** (`src/launcher/check.rs`, `screens::build_check`)
+**The game check** (`crates/ob-launcher/src/launcher/check.rs`, `screens::build_check`)
 - What the player learns, in this order: can I play (one verdict), what
   will be different (one or two sentences), what to do (the focused
   button is the fix, or Use this folder), and on demand the proof
@@ -516,7 +521,7 @@ ok=1
 - docs/troubleshooting.md, "What the game check says", lists every title
   with its meaning and fix (test `troubleshooting_table_matches_the_check_screen`).
 
-**The state line is true** (`src/bin/overbright.rs`, `screens::game_state`)
+**The state line is true** (`crates/ob-launcher/src/bin/overbright.rs`, `screens::game_state`)
 - Before the window opens, the folder found (`setup::find`: NFSU2_ROOT,
   the kept folder, the current folder, the usual places) gets the same
   full check as the check screen (files, sizes, checksums and the
@@ -554,8 +559,8 @@ ok=1
   | no-program | The game could not be started | Try again |
   | other | The game stopped (during its start) | Try again |
 
-**Start and watch** (`src/launcher/run.rs`, `window.rs`,
-`src/bin/overbright.rs`)
+**Start and watch** (`crates/ob-launcher/src/launcher/run.rs`, `window.rs`,
+`crates/ob-launcher/src/bin/overbright.rs`)
 - `overbright [--launcher] [--screen <name>] [-- game args]`: arguments it
   does not know and all after `--` go to the game; the environment passes
   through.
@@ -566,7 +571,8 @@ ok=1
   exit, a panic line (`panicked at`, `[PANIC`) or the game's "could not
   open a window" line (it then exits with 0) is a failure, one within 10 s
   a failed start; the window comes back on the failure screen. A normal end
-  closes the launcher. Closing the window while the game runs waits for it.
+  closes the launcher (it does not come back, so nothing can start the game again; a tried pack's run is the
+  exception: the launcher returns to the Mods page). Closing the window while the game runs waits for it.
 - Logs: `logs/launcher-<UTC time>.log` (newest 5 kept; the game's
   `game-*.log` are its own): the command, and the end ("exit code 101 …
   (a failed start)"). For a plain run the game writes its own log
@@ -591,8 +597,8 @@ ok=1
 - Windows: `overbright.exe` is a window program (no console); a start from
   a terminal attaches to it.
 
-**When the launcher does not open** (`src/launcher/start_log.rs`,
-`src/bin/overbright.rs`)
+**When the launcher does not open** (`crates/ob-launcher/src/launcher/start_log.rs`,
+`crates/ob-launcher/src/bin/overbright.rs`)
 - `launcher.log` in Overbright's folder, next to options.txt (Windows
   `%LOCALAPPDATA%\Overbright\launcher.log`, Linux
   `~/.local/share/overbright/launcher.log`; `NFSU2_DATA_DIR` and portable mode
@@ -633,7 +639,7 @@ for players, the shipped program names per system (`overbright` /
 (NFSU2_ROOT, "the clone").
 
 ## Tests
-- `src/launcher/tests.rs`: every screen at 640×480, 1280×720,
+- `crates/ob-launcher/src/launcher/tests.rs`: every screen at 640×480, 1280×720,
   1920×1080, 2560×1080, 3840×2160 (and 2560×1440 at 200 %): every text
   inside its widget and off the marks/arrows, measured width = box, widgets
   inside the window and not overlapping, no two texts overlapping, every
@@ -650,13 +656,13 @@ for players, the shipped program names per system (`overbright` /
   game (shell script) printing a panic and exiting 101 → a failed start,
   the tail, the log; log pruning; the lock refusing a second holder.
   `qol::setup::tests::help_is_worded_for_each_system`.
-- `tests/launcher_render.rs`: the 66 renders (11 screens × 6 sizes) and the
+- `crates/ob-launcher/tests/launcher_render.rs`: the 66 renders (11 screens × 6 sizes) and the
   31 states at 1366 × 768 with 150 % scaling (`state-<name>-1366x768@150.png`)
   against `tests/launcher/*.png` (the Saves page's `saves-*` and the Dev page's `dev-*` states also at every
   size; our own images; at most 0.05 % of pixels off by
   more than 2), and a self-check that a changed screen fails. The Mods renders (7 sizes, 19 states) were re-blessed for the
   "affects play" mark under a mod pack's name and the Look inside tag line; no other page changed. Re-bless:
-  `OB_LAUNCHER_BLESS=1 cargo test --release --test launcher_render`, look
+  `OB_LAUNCHER_BLESS=1 cargo test --release -p ob-launcher --test launcher_render`, look
   at the PNGs, `optipng -o2`.
 - `tests/launcher_fresh.sh <dir with game and overbright> <X display|auto>
   <work dir>`: the first run on a fresh machine with the shipping
@@ -893,6 +899,11 @@ Under them **Mounted now** says what is on in the order the game takes it (`scre
 Use mods is off or nothing is added), then the side note. Add a mod…, Import a pack or map mod…, Add HUD mod… and
 Choose HUD folder… are under the list. The two-pack collision message of the texture packs stays under the list.
 
+**Extra Options settings.** When the game folder holds the settings file of NFSU2 Extra Options
+(`scripts/NFSU2ExtraOptionsSettings.ini` or the game folder's own), **Bring over Extra Options settings** is under
+the list (`Mods::exopts`, found again with the lists): it changes the display mode and Skip Intro Movies where the
+file asks for them, keeps them, and shows one result line per setting (docs/playing/extra-options.md).
+
 The order is changed in the list too: a mod pack row is dragged to another place (a press on it moves the row
 after 6 units of travel, a lime line shows where it lands, a click without travel still switches it), or moved
 one place with Alt+Up / Alt+Down (`Key::MoveUp` / `MoveDown`) or the pad's left / right triggers; both send
@@ -1085,6 +1096,56 @@ programs keep settings, saves, caches, logs, crash reports, screenshots and mods
 - State `portable` (`--render portable`): the About page of a portable install. Tests
   `about_shows_and_turns_on_portable_mode`, `start_log::tests::the_log_follows_a_moved_folder`.
 
+## Updates
+
+The launcher can tell you that a newer Overbright exists and, for a portable install, install it.
+
+**Off until you allow it.** The first time the main page opens after this feature arrived, the launcher asks "Check for new
+versions when Overbright starts?" (Yes or No; the keyboard and the pad work as in every question). Until it is answered,
+and when the answer is No, the launcher makes no network request at all. The answer is the row **New versions** in
+Settings > Advanced (`updates on|off` in `launcher.txt`); change it any time. Escape closes the question without an answer;
+it comes back at the next start. `OVERBRIGHT_NO_UPDATE_CHECK=1` turns the feature off for one run (no question, no request;
+the scripted window tests set it).
+
+**What is sent.** With the check on, once per start, in the background (the window never waits for it): one HTTPS GET of the
+public list of releases of `j0braun/overbright` on GitHub, `https://api.github.com/repos/j0braun/overbright/releases`, with
+the User-Agent `overbright-launcher/<version>` and the Accept header GitHub asks for. No cookies, no account, no identifier,
+no body; the timeout is 10 seconds; a failed check is only written to the launcher log. GitHub sees the address the request
+comes from, as for any web request. The newest release that is not a draft or a pre-release and has a newer version than the
+running one is shown on the main page: "Overbright X.Y.Z is available", with **Release notes** (opens the release page in the
+browser).
+
+**Package-manager installs** (the program is under `/usr/` or `/opt/` on Linux, or a file named `packaged` lies beside the
+program) are only told: the launcher says that the package manager updates Overbright and never replaces a file. For
+packagers: ship an empty `packaged` file in the program's folder when the program lives anywhere else.
+
+**Download and install** (portable installs only; a button next to the notice). It downloads the release's archive for this
+system and its `SHA256SUMS` (two more GETs of the release's own files), checks the archive against the published checksum
+(a mismatch stops with "The download does not match the release's checksum... Nothing was installed.") and unpacks it into a
+new folder beside the current one (never into it; nothing outside that folder is written, links in the archive are refused).
+A portable install's `portable.txt` and `data` folder are copied into the new folder. Then **Start the new version** starts it
+and closes this launcher.
+
+**The old version stays until the new one has run.** The two folders are tied by `update-pending.txt` (new folder) and
+`update-replaced-by.txt` (old folder), which hold a token and each other's name. When the new version has started the game
+and that start is past (the start marker is gone while the game still runs), its note says `started`; at the next start of the
+new launcher the old folder is removed, by the launcher's own code, which removes only a sibling folder whose note carries the
+same token, never a link, never a folder that holds the settings, saves, logs or game folder. A portable `data` folder in the
+old folder is left where it is. On Windows a folder whose program still runs cannot be removed; the notes stay and the next
+start tries again.
+
+**If the new version does not start**, its first start leaves the start marker behind and the recovery page offers **Go back to
+Overbright X.Y.Z**: it starts the old version, which then removes the new folder. Settings, saves, mods, the asset cache and
+the player's folders are never touched by any of this.
+
+**Tests.** The Windows path (zip, the old program still running) is run under Wine by the Windows smoke's `l_update` case
+(docs/developing/checks.md "Wine smoke") against a fake release served from the loopback address only. Only a
+developer-harness launcher takes its release list from `OVERBRIGHT_UPDATE_TEST_URL` (and only a `http://127.0.0.1:` one);
+the shipping launcher asks GitHub's address alone.
+
+Build facts: the network is ureq with rustls and the operating system's own trusted certificates (no bundled list of authorities); when the system has none to trust the main page says "Couldn't check for new versions: no trusted certificates on this system", the Linux archive is a gzip'd
+tar. Tests use a counting fake of the network (`launcher/update_tests.rs`), never the network.
+
 ## Open (next units)
 - Copy log (clipboard), a GPU class for the presets from the probe.
 - The game's exit code when its window cannot open (0 today).
@@ -1102,3 +1163,8 @@ place shows in the other. Both ticked, nothing plays between the start and the m
 Both are off by default (native). Render state `skip-movies` (the movies skipped, the title kept). Tests:
 `skip_boxes_round_trip_through_options_txt`, the focus order on Settings (`display`, `resolution`, `graphics`,
 `skip_movies`, `skip_title`, `skip`, `advanced`, `reset`).
+
+**Car Sound Tuner sounds** is a line of the Mods list (kind Sound mod, filter `kf_sound`), shown when the game folder
+holds an NFSU2 Car Sound Tuner install (`scripts/NFSU2CarSoundTuner.asi`) or the setting is on. It is options.txt's
+`enh.car_sound_tuner` (`Choices::car_sound_tuner`; no game-side row), off by default: on, the game reads the car
+sound records of `scripts/CarSoundData` ([sound packs](modding/sound-packs.md)); off, the 2004 game's.

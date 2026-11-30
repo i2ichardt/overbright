@@ -152,7 +152,7 @@ impl Game {
             // its row.
             (options::Category::Enhancements, pause) => {
                 // Compare off, the page's session state reset.
-                nfsu2::frontend::settings_page::reset_session(&self.settings);
+                ob_menus::frontend::settings_page::reset_session(&self.settings);
                 let mut d = options::OptionsScreen::new_in(
                     options::Category::Display,
                     &self.settings,
@@ -195,7 +195,7 @@ impl Game {
             (options::Category::Settings(_) | options::Category::Advanced, pause) => {
                 let (up, on) = match o.category {
                     options::Category::Settings(g)
-                        if nfsu2::frontend::settings_page::ADVANCED_GROUPS.contains(&g) =>
+                        if ob_menus::frontend::settings_page::ADVANCED_GROUPS.contains(&g) =>
                     {
                         (options::Category::Advanced, options::RowId::UxGroup(g))
                     }

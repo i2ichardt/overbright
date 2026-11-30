@@ -53,7 +53,7 @@ fn gb_nos_stream_ends_with_the_shot() {
     game.explore(None).unwrap();
     game.audio = Some(game.new_audio(Mixer::offline(48000)));
     // A 4 s tank filled to twice its size (0x592650: up to 2 tanks).
-    let mut tank = nfsu2::nitrous::Tank::new(4.0, 1);
+    let mut tank = ob_assets::nitrous::Tank::new(4.0, 1);
     tank.refill(1.0);
     assert!(tank.fraction() > 1.5);
     game.sim.drive.as_mut().unwrap().state.nitrous = Some(tank);
@@ -106,7 +106,7 @@ fn headless_drive(root: &std::path::Path, region: &str, car: &str) -> Drive {
     let car = Car::load(root, car).unwrap();
     let chase = ChaseCamera::new(&car, VIEW_ORDER[0]);
     let state = CarState::new(Vec3::ZERO, 0.0);
-    let camera = chase.clone().update(&state, 0.0, nfsu2::qol::fov_offset());
+    let camera = chase.clone().update(&state, 0.0, ob_settings::qol::fov_offset());
     let mut d = Drive {
         region: region.into(),
         world,
@@ -114,7 +114,7 @@ fn headless_drive(root: &std::path::Path, region: &str, car: &str) -> Drive {
         car_id: CarId::new(),
         state,
         chase,
-        fov_offset: nfsu2::qol::fov_offset(),
+        fov_offset: ob_settings::qol::fov_offset(),
         camera,
         fog: FogState::default(),
         tint: ScreenTintState::default(),
@@ -124,7 +124,7 @@ fn headless_drive(root: &std::path::Path, region: &str, car: &str) -> Drive {
         time_of_day: TimeOfDay::default(),
         clock: 1.0,
         world_clock: Default::default(),
-        weather: nfsu2::weather::Weather::new(),
+        weather: ob_sim::weather::Weather::new(),
         human_road: Default::default(),
         event_mover: 0,
         node_counts: (0, 0),
@@ -184,7 +184,7 @@ fn slalom_steers_like_the_original_at_low_frame_rates() {
                 let v: Vec<f32> = f[1..].iter().map(|x| x.parse().unwrap()).collect();
                 apply_replay_sync(&mut d, &v);
                 for _ in 0..50 {
-                    step_explore(&mut d, None, None, Controls::default(), 0.02, &mut nfsu2::opponents::GameRng::default(), &mut Default::default());
+                    step_explore(&mut d, None, None, Controls::default(), 0.02, &mut ob_core::game_rng::GameRng::default(), &mut Default::default());
                 }
                 apply_replay_sync(&mut d, &v);
             }
@@ -199,7 +199,7 @@ fn slalom_steers_like_the_original_at_low_frame_rates() {
                     nitrous: v[4] != 0.0,
                     ..Default::default()
                 };
-                step_explore(&mut d, None, None, controls, dt, &mut nfsu2::opponents::GameRng::default(), &mut Default::default());
+                step_explore(&mut d, None, None, controls, dt, &mut ob_core::game_rng::GameRng::default(), &mut Default::default());
                 let e = &expected[k];
                 let num = |i: usize| e[i].parse::<f32>().unwrap();
                 let t_of = |e: &Vec<&str>| e[1].parse::<f32>().unwrap();
@@ -246,7 +246,7 @@ fn world_acceleration_outer_frames_include_real_contact() {
     // the complete variable-duration interval exactly once.
     for dt in [0.05, 1.0 / 60.0, 0.03125] {
         let sample = d.state.begin_world_update(dt);
-        d.step(Controls { throttle: 1.0, ..Default::default() }, dt, &mut nfsu2::opponents::GameRng::default(), &mut Default::default());
+        d.step(Controls { throttle: 1.0, ..Default::default() }, dt, &mut ob_core::game_rng::GameRng::default(), &mut Default::default());
         let actual = d.state.world_acceleration;
         let mut expected = d.state.clone();
         expected.finish_world_update(sample);
@@ -260,7 +260,7 @@ fn world_acceleration_outer_frames_include_real_contact() {
     let r = &mut e.cars[0];
     r.active = true;
     r.state = CarState::placed(&r.car.car_type, &d.world, d.state.position + Vec3::X * 2.0, std::f32::consts::PI);
-    r.route = nfsu2::ai::route::RacerRoute::start(&e.routes, r.state.position, r.state.forward().truncate());
+    r.route = ob_sim::ai::route::RacerRoute::start(&e.routes, r.state.position, r.state.forward().truncate());
     r.state.velocity = r.state.forward() * 100.0;
     // Explicit synthetic/replay motion initialization; no native placement offset.
     r.state.publish_forward_speed();
@@ -287,7 +287,7 @@ fn world_acceleration_outer_frames_include_real_contact() {
     r.state.finish_world_update(zero);
     assert_eq!(r.state.world_acceleration, Vec3::ZERO);
     let after_reset = r.state.begin_world_update(0.05);
-    step_explore(d, None, Some(e), Controls::default(), 0.05, &mut nfsu2::opponents::GameRng::default(), &mut Default::default());
+    step_explore(d, None, Some(e), Controls::default(), 0.05, &mut ob_core::game_rng::GameRng::default(), &mut Default::default());
     let r = &mut e.cars[0];
     let mut expected = r.state.clone();
     expected.finish_world_update(after_reset);
@@ -306,20 +306,20 @@ fn world_acceleration_outer_frames_include_real_contact() {
     // The optional phase hook sees initial motion before contact
     // impulses and is not repeated by collision re-simulation.
     let (mut probe_me, mut probe_rival) = (d.state.clone(), r.state.clone());
-    let mut probe_field = nfsu2::drive::CarField::default();
+    let mut probe_field = ob_sim::drive::CarField::default();
     probe_field.bind(&[0, 1]);
     let mut calls = [0; 2];
-    nfsu2::drive::step_world_with_post_motion(
+    ob_sim::drive::step_world_with_post_motion(
         &mut [
-            nfsu2::drive::Racer {
+            ob_sim::drive::Racer {
                 car: &d.car,
                 state: &mut probe_me,
-                input: nfsu2::drive::Input::Player(Controls::default()),
+                input: ob_sim::drive::Input::Player(Controls::default()),
             },
-            nfsu2::drive::Racer { car: &r.car, state: &mut probe_rival, input: nfsu2::drive::Input::Ai(r.controls) },
+            ob_sim::drive::Racer { car: &r.car, state: &mut probe_rival, input: ob_sim::drive::Input::Ai(r.controls) },
         ],
         &mut probe_field,
-        &mut nfsu2::smackable::Props::default(),
+        &mut ob_sim::smackable::Props::default(),
         &d.world,
         0.05,
         &mut Default::default(),
@@ -332,7 +332,7 @@ fn world_acceleration_outer_frames_include_real_contact() {
     assert!(!probe_field.partners(0).is_empty(), "hook fixture reaches car contacts afterward");
     let human_sample = d.state.begin_world_update(0.05);
     let rival_sample = r.state.begin_world_update(0.05);
-    step_explore(d, None, Some(e), Controls::default(), 0.05, &mut nfsu2::opponents::GameRng::default(), &mut Default::default());
+    step_explore(d, None, Some(e), Controls::default(), 0.05, &mut ob_core::game_rng::GameRng::default(), &mut Default::default());
     let r = &e.cars[0];
     assert!(!e.field.partners(0).is_empty(), "fixture reached the real car-pair contact path");
     for (state, sample) in [(&d.state, human_sample), (&r.state, rival_sample)] {
@@ -359,7 +359,7 @@ fn world_acceleration_outer_frames_include_real_contact() {
     let sample = r.state.begin_world_update(0.05);
     let before_motion = r.state.velocity;
     let mut trace = Vec::new();
-    step_explore_traced(d, None, Some(e), Controls::default(), 0.05, Some(&mut trace), &mut nfsu2::opponents::GameRng::default(), &mut Default::default());
+    step_explore_traced(d, None, Some(e), Controls::default(), 0.05, Some(&mut trace), &mut ob_core::game_rng::GameRng::default(), &mut Default::default());
     assert_eq!(trace.len(), 1, "recovery runs once in the complete outer interval");
     assert_eq!(trace[0].0 + 1, trace[0].1, "recovery waits until final subdivision motion");
     assert_eq!(trace[0].1, 1, "one world step per frame (main loop 0x5811D0)");
@@ -374,7 +374,7 @@ fn world_acceleration_outer_frames_include_real_contact() {
         "recovery velocity change belongs inside the outer physics interval"
     );
     let mut trace = Vec::new();
-    step_explore_traced(d, None, Some(e), Controls::default(), 0.025, Some(&mut trace), &mut nfsu2::opponents::GameRng::default(), &mut Default::default());
+    step_explore_traced(d, None, Some(e), Controls::default(), 0.025, Some(&mut trace), &mut ob_core::game_rng::GameRng::default(), &mut Default::default());
     assert!(
         trace.is_empty(),
         "consumed requests do not repeat on the next world update"
@@ -421,9 +421,9 @@ fn drift_results_use_scores_despite_opposite_finish_order() {
                 std::iter::once(&mut race.scoring.style).chain(race.racers.rivals.iter_mut().map(|r| &mut r.style)).enumerate()
             {
                 let style = style.as_mut().unwrap();
-                let drift = style.tricks[nfsu2::drift::DRIFT].as_mut().unwrap();
+                let drift = style.tricks[ob_sim::drift::DRIFT].as_mut().unwrap();
                 drift.banked = scores[i];
-                drift.state = nfsu2::drift::TrickState::Idle;
+                drift.state = ob_sim::drift::TrickState::Idle;
                 drift.points = 0.0;
                 style.total = scores[i];
             }
@@ -495,7 +495,7 @@ fn world_clock_runs_in_free_roam_and_races() {
     // rounding of the cycle's phase.
     assert!(d.world_clock.tick.abs_diff(4000 + 90 * 4000) <= 2, "the 1/4000 s clock after 90 s: {}", d.world_clock.tick);
     assert!((d.clock - 91.0).abs() < 0.5, "free-roam clock after 90 s: {}", d.clock);
-    assert_eq!(d.time_of_day.sky(), nfsu2::sky::SkyFrame { set: 2, morph: None }, "night after the first fade");
+    assert_eq!(d.time_of_day.sky(), ob_render::sky::SkyFrame { set: 2, morph: None }, "night after the first fade");
     assert_eq!(d.time_of_day.fog_weight(), 0.0);
     // A race loads the world again: the clock starts over, then runs.
     let race = game
@@ -534,5 +534,5 @@ fn world_clock_runs_in_free_roam_and_races() {
     game.explore(None).unwrap();
     let d = game.sim.drive.as_ref().unwrap();
     assert!((d.clock - 1.0).abs() < 0.01, "free roam after the race starts at 1 s: {}", d.clock);
-    assert_eq!(d.time_of_day.sky(), nfsu2::sky::SkyFrame { set: 0, morph: None });
+    assert_eq!(d.time_of_day.sky(), ob_render::sky::SkyFrame { set: 0, morph: None });
 }

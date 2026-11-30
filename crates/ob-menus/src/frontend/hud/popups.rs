@@ -77,8 +77,8 @@ impl Popups {
     /// points, +0x10 the rounded multiplier unless banked, +0x18 = 0), or,
     /// with points not 0, a new popup goes to the back (to the front when
     /// the points are negative).
-    pub(super) fn queue(&mut self, tricks: &[crate::drift::TrickReport]) {
-        use crate::drift::TrickState;
+    pub(super) fn queue(&mut self, tricks: &[ob_sim::drift::TrickReport]) {
+        use ob_sim::drift::TrickState;
         let code = |s: TrickState| match s {
             TrickState::Running => 0,
             TrickState::Pending => 1,

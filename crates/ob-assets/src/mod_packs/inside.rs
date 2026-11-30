@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 
 use ob_asset_format::modpack::{self, BaseId};
 
-use crate::tools::map::format::PropEdit;
+use ob_map::tools::map::format::PropEdit;
 
 /// What a pack holds and how it stands among the packs that are on.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -236,7 +236,7 @@ pub fn inside_of(p: &modpack::Installed, base: Option<&BaseId>, installed: bool)
 /// The text of a pack's `provenance.toml` (a folder's file, or the entry in the pack file).
 pub(super) fn provenance_text(p: &modpack::Installed) -> Option<String> {
     use ob_asset_format::bundle::{self, Bundle};
-    let name = crate::tools::map::share::PROVENANCE;
+    let name = ob_map::tools::map::share::PROVENANCE;
     match &p.source {
         modpack::Source::Folder(d) => std::fs::read_to_string(d.join(name)).ok(),
         modpack::Source::File(f) => {

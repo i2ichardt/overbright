@@ -49,7 +49,7 @@ impl Game {
     pub(crate) fn icon_forward_left(&self) -> Option<f32> {
         let Mode::Menu(Menu::Icons(m, kind)) = &self.mode else { return None };
         let (start, _) = m.forward?;
-        let wait = self.game_data.assets.package(kind.package()).and_then(nfsu2::frontend::screens::forward_ms).unwrap_or(0.0);
+        let wait = self.game_data.assets.package(kind.package()).and_then(ob_menus::frontend::screens::forward_ms).unwrap_or(0.0);
         Some(start + wait - self.now())
     }
 
@@ -57,11 +57,15 @@ impl Game {
     pub(crate) fn icon_forward_finish(&mut self) {
         let Mode::Menu(Menu::Icons(m, kind)) = &mut self.mode else { return };
         let Some((_, action)) = m.forward else { return };
-        let kind = *kind;
+        let (kind, at) = (*kind, m.selected);
         if let Mode::Menu(Menu::Icons(m, _)) = &mut self.mode {
             m.forward = None;
         }
-        if let Err(e) = self.act(action, kind) {
+        let done = match action {
+            Some(action) => self.act(action, kind),
+            None => self.icons_back(kind, at),
+        };
+        if let Err(e) = done {
             log::warn!("icon menu {kind:?}: {action:?} after FORWARD: {e:#}");
         }
     }
@@ -78,7 +82,7 @@ impl Game {
     pub(crate) fn fe_map_tick(&self) {
         let recording =
             matches!(&self.mode, Mode::Menu(_)) || matches!(&self.mode, Mode::Race(r) if r.replay.playback.is_some());
-        nfsu2::frontend::mouse::begin_frame(recording);
+        ob_menus::frontend::mouse::begin_frame(recording);
         if recording {
             let now = self.now();
             if matches!(&self.mode, Mode::Race(r) if r.replay.playback.is_some()) {
@@ -89,7 +93,7 @@ impl Game {
             }
         }
         // The map done; layouts until the next tick's record nothing.
-        nfsu2::frontend::mouse::begin_frame(false);
+        ob_menus::frontend::mouse::begin_frame(false);
     }
 
     /// F4–F7 `garage_tick`: GarageMain's update (0x4D82D0, run by the front

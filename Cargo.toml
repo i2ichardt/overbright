@@ -16,9 +16,9 @@ license.workspace = true
 # here builds only the game, the editor, their tools and the public examples; `cargo check --release
 # -p devprobes` (scripts/checks/devprobes.sh) keeps the probes compiling.
 [workspace]
-members = [".", "crates/ob-core", "crates/ob-formats", "crates/ob-asset-format", "crates/ob-map", "crates/ob-settings", "crates/ob-assets", "crates/ob-sim", "crates/ob-audio", "crates/ob-render", "crates/ob-menus", "crates/ob-look", "crates/ob-studio", "crates/ob-studio-gui", "crates/ob-testkit"]
+members = [".", "crates/ob-core", "crates/ob-formats", "crates/ob-asset-format", "crates/ob-map", "crates/ob-settings", "crates/ob-assets", "crates/ob-sim", "crates/ob-audio", "crates/ob-render", "crates/ob-menus", "crates/ob-launcher", "crates/ob-look", "crates/ob-studio", "crates/ob-studio-gui", "crates/ob-testkit"]
 exclude = ["fuzz"]
-default-members = [".", "crates/ob-core", "crates/ob-formats", "crates/ob-asset-format", "crates/ob-map", "crates/ob-settings", "crates/ob-assets", "crates/ob-sim", "crates/ob-audio", "crates/ob-render", "crates/ob-menus", "crates/ob-look", "crates/ob-studio", "crates/ob-studio-gui"]
+default-members = [".", "crates/ob-core", "crates/ob-formats", "crates/ob-asset-format", "crates/ob-map", "crates/ob-settings", "crates/ob-assets", "crates/ob-sim", "crates/ob-audio", "crates/ob-render", "crates/ob-menus", "crates/ob-launcher", "crates/ob-look", "crates/ob-studio", "crates/ob-studio-gui"]
 
 # The versions every package of the workspace takes (`dep.workspace = true` in its manifest), so the
 # library's crates, the game and the leaf crates build against one copy of each.
@@ -50,30 +50,31 @@ proptest = { version = "1", default-features = false, features = ["std"] }
 
 # One version for every package of the workspace (the release's).
 [workspace.package]
-version = "0.7.1"
+version = "0.8.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
 
 [dependencies]
-# The library's lower layers (ARCHITECTURE.md "Layers"), re-exported at the old paths.
+# The layers under the game (ARCHITECTURE.md "Layers").
 ob-core = { path = "crates/ob-core" }
 ob-formats = { path = "crates/ob-formats" }
-# The map data (crates/ob-map: map mod files, edit operations, races, the simulation record), re-exported at
-# its old paths under `tools::map`.
+# The map data (crates/ob-map: map mod files, edit operations, races, the simulation record).
 ob-map = { path = "crates/ob-map" }
-# The settings layer (crates/ob-settings: the settings store `qol`, the extras' and pad options), re-exported at its old paths.
+# The settings layer (crates/ob-settings: the settings store `qol`, the extras' and pad options).
 ob-settings = { path = "crates/ob-settings" }
-# The asset layer (crates/ob-assets: the world, the cars and the records a car installs, the game data, the pack loader and the texture mods, the map tools' world side), re-exported at its old paths.
+# The asset layer (crates/ob-assets: the world, the cars and the records a car installs, the game data, the pack loader and the texture mods, the map tools' world side).
 ob-assets = { path = "crates/ob-assets" }
-# The simulation layer (crates/ob-sim: the driving physics, the AI, contacts, weather, opponents, the scenes' per-tick rules), re-exported at its old paths.
+# The simulation layer (crates/ob-sim: the driving physics, the AI, contacts, weather, opponents, the scenes' per-tick rules).
 ob-sim = { path = "crates/ob-sim" }
-# The audio layer (crates/ob-audio: the sound banks, the engine and car voices, the music and speech, the mix map and the mixer), re-exported at its old path.
+# The audio layer (crates/ob-audio: the sound banks, the engine and car voices, the music and speech, the mix map and the mixer).
 ob-audio = { path = "crates/ob-audio" }
-# The render layer (crates/ob-render: the GPU renderer and its shaders, the sky, the rear-view mirror, the GPU timing scopes, the monitor facts), re-exported at its old paths.
+# The render layer (crates/ob-render: the GPU renderer and its shaders, the sky, the rear-view mirror, the GPU timing scopes, the monitor facts).
 ob-render = { path = "crates/ob-render" }
-# The menus layer (crates/ob-menus: the front end, the career, the performance overlay), re-exported at its old paths.
+# The menus layer (crates/ob-menus: the front end, the career, the performance overlay).
 ob-menus = { path = "crates/ob-menus" }
-# The look shared by the launcher, the map editor and Studio (crates/ob-look), re-exported at `launch::theme`.
+# The launcher (crates/ob-launcher: the `launcher` module and the `overbright` program).
+ob-launcher = { path = "crates/ob-launcher" }
+# The look shared by the launcher, the map editor and Studio (crates/ob-look).
 ob-look = { path = "crates/ob-look" }
 # The asset format: the base set the game reads through by default once a verified import exists
 # (src/asset_layer.rs), the importer the launcher's Game data screen runs (src/launcher/game_data.rs), and the run
@@ -138,7 +139,6 @@ features = [
     "Win32_Devices_HumanInterfaceDevice",
     "Win32_Foundation",
     "Win32_System_LibraryLoader",
-    "Win32_System_ProcessStatus",
     "Win32_UI_WindowsAndMessaging",
 ]
 
@@ -162,7 +162,7 @@ mimalloc = ["dep:mimalloc"]
 # error. The checks, the gate, perf.sh and pgo.sh build with it:
 # `cargo build --release --features dev-harness`; the game's tests need it
 # too (`cargo test --release --features dev-harness`).
-dev-harness = ["ob-core/dev-harness", "ob-formats/dev-harness", "ob-map/dev-harness", "ob-settings/dev-harness", "ob-assets/dev-harness", "ob-sim/dev-harness", "ob-audio/dev-harness", "ob-render/dev-harness", "ob-menus/dev-harness", "ob-look/dev-harness"]
+dev-harness = ["ob-core/dev-harness", "ob-formats/dev-harness", "ob-map/dev-harness", "ob-settings/dev-harness", "ob-assets/dev-harness", "ob-sim/dev-harness", "ob-audio/dev-harness", "ob-render/dev-harness", "ob-menus/dev-harness", "ob-launcher/dev-harness", "ob-look/dev-harness"]
 
 # Integration tests that use the developer harness's library aids
 # (`frontend::drawn_texts`): built only with `dev-harness`.
@@ -185,39 +185,6 @@ codegen-units = 1
 
 [target.'cfg(target_os = "linux")'.dependencies]
 cpal = { version = "0.18", features = ["pulseaudio"] }
-# The launcher's system folder dialog (docs/launcher.md "Choosing the game
-# folder"): the desktop's file chooser through the XDG portal (libdbus is
-# opened at run time), else zenity. MIT.
-rfd = { version = "0.18", default-features = false, features = ["xdg-portal"] }
-
-
-# The launcher (`overbright`, src/launcher/, docs/launcher.md): a CPU-drawn
-# window (no GPU needed, so it can report a broken driver). softbuffer: the
-# window's pixel buffer, MIT OR Apache-2.0 (no KMS backend). tiny-skia
-# (BSD-3-Clause) and ab_glyph (Apache-2.0) were already in the tree through
-# winit's sctk-adwaita; the font is Go (BSD-3-Clause, crates/ob-look/fonts/).
-[[bin]]
-name = "overbright"
-path = "src/bin/overbright.rs"
-
-[dependencies.softbuffer]
-version = "0.4.8"
-default-features = false
-features = ["x11", "x11-dlopen", "wayland", "wayland-dlopen"]
-
-[dependencies.tiny-skia]
-version = "0.11.4"
-default-features = false
-features = ["std", "simd"]
-
-[dependencies.ab_glyph]
-workspace = true
-
-# The launcher's "Shift held at start" check on X11 / XWayland
-# (XQueryKeymap; libX11 loaded at run time): x11-dl 2.21, MIT, already in
-# the tree through winit (no new crate).
-[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies.x11-dl]
-version = "2.21"
 
 # Development and pre-merge builds (docs/developing/build-times.md): the release
 # settings without LTO, 16 codegen units, incremental. Same results (no

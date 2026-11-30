@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 /// different size or hash is reported as "different version or modded",
 /// not an error; a missing file is. SPEED2.EXE is not among them:
 /// Overbright never runs or reads it (its tables are in the code,
-/// [`crate::exe_tables`]), so any retail copy works, copy-protected or not.
+/// [`ob_formats::exe_tables`]), so any retail copy works, copy-protected or not.
 pub const KEY_FILES: [(&str, u64, Option<u64>); 9] = [
     ("GLOBAL/GLOBALB.BUN", 8_008_064, Some(0x18a8_155e_0fa1_6b74)),
     ("GLOBAL/GlobalB.lzc", 5_145_778, Some(0x8759_a0f3_dfa2_069c)),
@@ -42,6 +42,13 @@ pub struct Check {
     /// The full check's asset report: the edition, the movies and menu
     /// files the game will look for ([`crate::game_assets::scan`]).
     pub assets: Option<crate::game_assets::Report>,
+    /// Why the music cannot play, when it cannot
+    /// ([`ob_formats::formats::viv::MusicFiles::problem`]): the game runs
+    /// without it, so a warning, not a missing file.
+    pub music: Option<String>,
+    /// Where the music comes from when it can play ("the game folder", "the
+    /// game disc in D:\", …).
+    pub music_source: Option<String>,
 }
 
 impl Check {
@@ -67,7 +74,7 @@ pub fn check_for(root: &Path, hash: bool, language: &str) -> Check {
     let english = super::language::text_file_of(super::language::DEFAULT_LANGUAGE);
     for (file, size, known) in KEY_FILES {
         if file == english && !language.eq_ignore_ascii_case(super::language::DEFAULT_LANGUAGE) {
-            let own = super::language::text_file_of(language);
+            let own = super::language::text_file_of(&text_source(root, language));
             if key_file_path(root, &own).is_file() { c.unverified.push(own) } else { c.missing.push(own) }
             continue;
         }
@@ -95,6 +102,12 @@ pub fn check_for(root: &Path, hash: bool, language: &str) -> Check {
     if hash {
         c.assets = Some(crate::game_assets::scan_for(root, language));
     }
+    // Not for a folder that is mostly not a game (its error line says it).
+    if c.missing.len() <= 3 {
+        let m = ob_formats::formats::viv::music_files(root);
+        c.music = m.problem();
+        c.music_source = m.source().filter(|_| c.music.is_none()).map(str::to_string);
+    }
     c
 }
 
@@ -114,7 +127,7 @@ impl Check {
     }
 
     /// The file the fingerprint's verdict may leave out when it is missing
-    /// ([`crate::fingerprint::Fingerprint::verdict_skipping`]): the English
+    /// ([`ob_core::fingerprint::Fingerprint::verdict_skipping`]): the English
     /// text file, when the check was made for another language.
     pub fn verdict_skip(&self) -> Option<&'static str> {
         (!self.language.is_empty() && !self.language.eq_ignore_ascii_case(super::language::DEFAULT_LANGUAGE))
@@ -158,24 +171,31 @@ pub fn choose_language(root: &Path, requested: Option<&str>) -> String {
         .unwrap_or_else(|| DEFAULT_LANGUAGE.to_string())
 }
 
+/// Whether `name` is a language a mod pack adds (not one of the game folder's files).
+pub fn is_pack_language(root: &Path, name: &str) -> bool {
+    let game = game_languages(root);
+    !game.iter().any(|g| g.eq_ignore_ascii_case(name))
+        && installed_languages(root).iter().any(|i| i.eq_ignore_ascii_case(name))
+}
+
 /// Where a [`KEY_FILES`] entry is under `root`: every game file is found
-/// without regard to case ([`crate::game_fs`]).
+/// without regard to case ([`ob_core::game_fs`]).
 pub fn key_file_path(root: &Path, file: &str) -> PathBuf {
-    crate::game_fs::path(root, file)
+    ob_core::game_fs::path(root, file)
 }
 
 /// Whether `root` looks like the game folder (its main data files are
 /// there).
 pub fn looks_like_game(root: &Path) -> bool {
-    crate::game_fs::is_file(root, "GLOBAL/GlobalB.lzc")
-        && crate::game_fs::is_file(root, "FRONTEND/FrontB.lzc")
-        && crate::game_fs::is_dir(root, "TRACKS")
+    ob_core::game_fs::is_file(root, "GLOBAL/GlobalB.lzc")
+        && ob_core::game_fs::is_file(root, "FRONTEND/FrontB.lzc")
+        && ob_core::game_fs::is_dir(root, "TRACKS")
 }
 
 /// The file a folder chosen by `--set-root` or the prompt is kept in
 /// (`platform::dirs::config()/game-root.txt`; not options.txt).
 pub fn saved_root_file() -> PathBuf {
-    crate::platform::dirs::config().join("game-root.txt")
+    ob_core::platform::dirs::config().join("game-root.txt")
 }
 
 /// The kept game folder, resolved: a path kept relative to a portable
@@ -183,7 +203,7 @@ pub fn saved_root_file() -> PathBuf {
 pub fn saved_root() -> Option<PathBuf> {
     let text = std::fs::read_to_string(saved_root_file()).ok()?;
     let p = PathBuf::from(text.trim());
-    (!text.trim().is_empty()).then(|| crate::platform::dirs::load_path(&p))
+    (!text.trim().is_empty()).then(|| ob_core::platform::dirs::load_path(&p))
 }
 
 /// The game folder Studio's programs (editor, window, command line) use when
@@ -205,8 +225,8 @@ pub fn game_root_from(var: Option<std::ffi::OsString>, saved: impl FnOnce() -> O
 /// program folder when on the same drive (`platform::dirs::store_path`;
 /// docs/playing/platform-dirs.md, "Portable mode").
 pub fn save_root(root: &Path) -> std::io::Result<()> {
-    let root = crate::platform::dirs::store_path(root);
-    super::saves::write_atomic(&saved_root_file(), format!("{}\n", root.display()).as_bytes(), false)
+    let root = ob_core::platform::dirs::store_path(root);
+    ob_core::platform::fs::write_atomic(&saved_root_file(), format!("{}\n", root.display()).as_bytes(), false)
 }
 
 /// L1 (docs/launcher.md): the file the texture-pack folder chosen in the
@@ -222,7 +242,7 @@ pub fn saved_texture_pack_file() -> PathBuf {
 pub fn saved_texture_pack() -> Option<PathBuf> {
     let text = std::fs::read_to_string(saved_texture_pack_file()).ok()?;
     let p = PathBuf::from(text.trim());
-    (!text.trim().is_empty()).then(|| crate::platform::dirs::load_path(&p))
+    (!text.trim().is_empty()).then(|| ob_core::platform::dirs::load_path(&p))
 }
 
 /// Keeps `dir` as the texture-pack folder (the same atomic write and
@@ -231,8 +251,8 @@ pub fn save_texture_pack(dir: Option<&Path>) -> std::io::Result<()> {
     let file = saved_texture_pack_file();
     match dir {
         Some(d) => {
-            let d = crate::platform::dirs::store_path(d);
-            super::saves::write_atomic(&file, format!("{}\n", d.display()).as_bytes(), false)
+            let d = ob_core::platform::dirs::store_path(d);
+            ob_core::platform::fs::write_atomic(&file, format!("{}\n", d.display()).as_bytes(), false)
         }
         None => match std::fs::remove_file(&file) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
@@ -262,7 +282,7 @@ pub fn saved_language() -> Option<String> {
 pub fn save_language(name: Option<&str>) -> std::io::Result<()> {
     let file = saved_language_file();
     match name {
-        Some(n) => super::saves::write_atomic(&file, format!("{n}\n").as_bytes(), false),
+        Some(n) => ob_core::platform::fs::write_atomic(&file, format!("{n}\n").as_bytes(), false),
         None => match std::fs::remove_file(&file) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
             _ => Ok(()),
@@ -275,7 +295,36 @@ pub fn save_language(name: Option<&str>) -> std::io::Result<()> {
 /// a language (`Labels`, `Largest`, `LanguageTextures`). Which of them the
 /// engine can show is [`super::language::language_support`].
 pub fn installed_languages(root: &Path) -> Vec<String> {
-    let Some(dir) = crate::formats::viv::find_ci(root, "LANGUAGES") else { return Vec::new() };
+    let mut v = game_languages(root);
+    crate::mod_packs::ensure_mounted();
+    let added = crate::mod_packs::strings::added_languages(&v);
+    let names: Vec<String> = added.iter().map(crate::mod_packs::strings::list_name).collect();
+    super::language::set_added_languages(&names);
+    if !added.is_empty() {
+        v.extend(names);
+        v.sort_by_key(|s| s.to_ascii_lowercase());
+    }
+    v
+}
+
+/// The language whose game file (strings, fonts) `language` is read from: itself when the game folder has its file,
+/// English for a language a mod pack adds (its strings come from the pack, [`crate::mod_packs::strings`]).
+pub fn text_source(root: &Path, language: &str) -> String {
+    let game = game_languages(root);
+    if game.iter().any(|g| g.eq_ignore_ascii_case(language)) {
+        return language.to_string();
+    }
+    crate::mod_packs::ensure_mounted();
+    if crate::mod_packs::strings::added_languages(&game).iter().any(|a| a.key.eq_ignore_ascii_case(language)) {
+        super::language::DEFAULT_LANGUAGE.to_string()
+    } else {
+        language.to_string()
+    }
+}
+
+/// The language files of the game folder alone ([`installed_languages`] without what mod packs add).
+pub fn game_languages(root: &Path) -> Vec<String> {
+    let Some(dir) = ob_formats::formats::viv::find_ci(root, "LANGUAGES") else { return Vec::new() };
     let Ok(rd) = std::fs::read_dir(dir) else { return Vec::new() };
     let mut v: Vec<String> = rd
         .filter_map(|e| e.ok())
@@ -316,8 +365,8 @@ pub enum Mark {
 /// screen so both say the same. `fp` (the SHA-256 fingerprint) adds the
 /// version line and the mod files; without it the version is judged by
 /// [`KEY_FILES`]' sizes and hashes alone.
-pub fn check_lines(c: &Check, fp: Option<&crate::fingerprint::Fingerprint>) -> Vec<(Mark, String)> {
-    use crate::fingerprint::Verdict;
+pub fn check_lines(c: &Check, fp: Option<&ob_core::fingerprint::Fingerprint>) -> Vec<(Mark, String)> {
+    use ob_core::fingerprint::Verdict;
     let mut v = Vec::new();
     match fp.map(|f| (f, f.verdict_skipping(c.verdict_skip()))) {
         Some((_, Verdict::Known(e))) => v.push((Mark::Ok, format!("Version: {e} — recognised"))),
@@ -366,6 +415,14 @@ pub fn check_lines(c: &Check, fp: Option<&crate::fingerprint::Fingerprint>) -> V
     {
         v.push((Mark::Info, format!("Mod files found next to the game: {} (Overbright ignores them)", f.mods.join(", "))));
     }
+    if let Some(m) = &c.music {
+        v.push((Mark::Warn, format!("No music: {m}")));
+    }
+    if let Some(s) = c.music_source.as_deref().filter(|s| *s != "the game folder") {
+        // Only a source outside the game folder (the game disc, the registry's drive) gets the note.
+        let outside = if s.contains("game folder") { "" } else { " (not in the game folder)" };
+        v.push((Mark::Info, format!("Music: from {s}{outside}")));
+    }
     // The edition and the movies (not for a folder that is mostly not a
     // game: its error line says it).
     if let Some(a) = c.assets.as_ref().filter(|_| c.missing.len() <= 3) {
@@ -408,7 +465,7 @@ pub fn candidates() -> Vec<PathBuf> {
         let exe = std::env::current_exe().ok();
         windows_candidates(
             &|name| std::env::var_os(name),
-            crate::platform::win::registry_install_dirs(),
+            ob_core::platform::win::registry_install_dirs(),
             exe.as_deref().and_then(Path::parent),
         )
     }

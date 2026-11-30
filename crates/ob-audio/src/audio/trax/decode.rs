@@ -1,5 +1,5 @@
 use super::Mpf;
-use crate::formats::viv::Viv;
+use ob_formats::formats::viv::Viv;
 
 /// How a decoder thread spreads a stream's decode over its playing time
 /// instead of decoding it whole at once (a song is 0.6–1.1 s of a full
@@ -59,14 +59,55 @@ pub fn decode_sample_paced(
     buf: &crate::audio::mixer::TrackBuf,
     pace: Option<Pace>,
 ) -> Option<()> {
+    decode_sample_checked(viv, mpf, s, buf, pace).ok()
+}
+
+/// Why a stream's decode ended early ([`decode_sample_checked`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DecodeEnd {
+    /// The track was dropped (the song stopped): not a failure.
+    Dropped,
+    /// The `.mpf` has no such stream.
+    NoStream,
+    /// The archive holds no `pfdata/MusicSFx.mus`.
+    NoMus,
+    /// The stream's bytes could not be read from the archive.
+    Unreadable,
+    /// The stream's bytes are not an EA stream (no "SCHl" header).
+    NotAStream,
+    /// The stream decoded to no samples.
+    Silent,
+}
+
+impl std::fmt::Display for DecodeEnd {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            DecodeEnd::Dropped => "stopped",
+            DecodeEnd::NoStream => "pfdata/MusicSFx.mpf has no such stream",
+            DecodeEnd::NoMus => "the archive holds no pfdata/MusicSFx.mus",
+            DecodeEnd::Unreadable => "its bytes could not be read from the archive (file cut short or unreadable)",
+            DecodeEnd::NotAStream => "its bytes are not an EA audio stream (damaged or replaced archive)",
+            DecodeEnd::Silent => "it decoded to no samples (damaged or replaced archive)",
+        })
+    }
+}
+
+/// [`decode_sample_paced`] with the reason it ended early.
+pub fn decode_sample_checked(
+    viv: &Viv,
+    mpf: &Mpf,
+    s: usize,
+    buf: &crate::audio::mixer::TrackBuf,
+    pace: Option<Pace>,
+) -> Result<(), DecodeEnd> {
     let started = std::time::Instant::now();
-    let (off, _) = *mpf.samples.get(s)?;
+    let (off, _) = *mpf.samples.get(s).ok_or(DecodeEnd::NoStream)?;
     let next = mpf.samples.get(s + 1).map(|n| n.0);
-    let e = viv.find("pfdata/MusicSFx.mus")?;
+    let e = viv.find("pfdata/MusicSFx.mus").ok_or(DecodeEnd::NoMus)?;
     let len = next.unwrap_or(e.size).saturating_sub(off) as usize;
-    let d = viv.read_range(e, off, len)?;
-    let len = crate::audio::schl::stream_len(&d)?;
-    let h = crate::audio::schl::header(&d)?;
+    let d = viv.read_range(e, off, len).ok_or(DecodeEnd::Unreadable)?;
+    let len = crate::audio::schl::stream_len(&d).ok_or(DecodeEnd::NotAStream)?;
+    let h = crate::audio::schl::header(&d).ok_or(DecodeEnd::NotAStream)?;
     let ch = h.channels.max(1) as usize;
     {
         // The whole song's room up front (the header's sample count and a
@@ -74,7 +115,7 @@ pub fn decode_sample_paced(
         // otherwise be moved while the lock is held, which the mixer's
         // callback waits on.
         let room = Vec::with_capacity((h.samples.min(48_000 * 60 * 20) as usize + 2304) * ch);
-        let mut b = buf.lock().ok()?;
+        let mut b = buf.lock().map_err(|_| DecodeEnd::Dropped)?;
         b.rate = h.rate;
         b.channels = h.channels as usize;
         if b.samples.is_empty() {
@@ -93,12 +134,12 @@ pub fn decode_sample_paced(
         }
         if out.len() >= 32000 * ch {
             let decoded = {
-                let mut b = buf.lock().ok()?;
+                let mut b = buf.lock().map_err(|_| DecodeEnd::Dropped)?;
                 b.samples.extend(out.drain(..).map(|s| s.clamp(-1.0, 1.0)));
                 (b.samples.len() / ch) as f64 / f64::from(h.rate.max(1))
             };
             if Arc_strong_one(buf) {
-                return None;
+                return Err(DecodeEnd::Dropped);
             }
             if let Some(pace) = pace {
                 // In short sleeps, so a dropped song's decoder ends soon.
@@ -109,16 +150,16 @@ pub fn decode_sample_paced(
                     }
                     std::thread::sleep(std::time::Duration::from_secs_f64(wait.min(0.05)));
                     if Arc_strong_one(buf) {
-                        return None;
+                        return Err(DecodeEnd::Dropped);
                     }
                 }
             }
         }
     }
-    let mut b = buf.lock().ok()?;
+    let mut b = buf.lock().map_err(|_| DecodeEnd::Dropped)?;
     b.samples.extend(out.drain(..).map(|s| s.clamp(-1.0, 1.0)));
     b.done = true;
-    Some(())
+    if b.samples.is_empty() { Err(DecodeEnd::Silent) } else { Ok(()) }
 }
 
 /// Nobody else holds the buffer any more: the song was dropped.

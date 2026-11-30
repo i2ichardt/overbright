@@ -4,13 +4,14 @@
 
 mod decode_thread;
 mod lines;
+mod music_log;
 mod music_manager;
 mod score;
 
 use super::mixer::{Levels, Mixer, TrackBuf, TrackPcm};
 use super::music::{self, Mpf};
 use super::speech::{self, Bank};
-use crate::formats::viv::Viv;
+use ob_formats::formats::viv::Viv;
 use lines::{Backup, LineStamp};
 pub use lines::{LineClock, line_limit_frames, line_limit_secs};
 use music_manager::Backoff;
@@ -138,10 +139,13 @@ impl Streams {
     /// Mount the archive (the audio start-up 0x486510) and read the NIS
     /// bank's index files and the music map.
     pub fn new(root: &Path) -> Streams {
-        let viv = Viv::mount_game(root).map(Arc::new);
+        // Where the original looks (the game folder, then the CD path).
+        let search = ob_formats::formats::viv::find_sound_archive(root);
+        let viv = Viv::mount_found(root, &search).map(Arc::new);
         let nis = viv.as_ref().and_then(|v| Bank::load(v, "nisaudio")).map(Arc::new);
         let speech = viv.as_ref().and_then(|v| Bank::load(v, "UG2_Speech")).map(Arc::new);
         let mpf = viv.as_ref().and_then(|v| v.read("pfdata/MusicSFx.mpf")).and_then(|d| Mpf::parse(&d)).map(Arc::new);
+        music_log::log_start(&ob_formats::formats::viv::music_files_of(root, search), viv.as_deref(), mpf.as_deref());
         Streams {
             backoff: Backoff::default(),
             song_since: None,

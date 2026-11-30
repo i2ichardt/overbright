@@ -26,7 +26,7 @@ impl Game {
     /// A drawn frame of `units` (`frame_clock::UNITS`).
     fn advance_frame(&mut self, units: i64) -> Result<f32> {
         // With a world loaded it advances by ticks (
-        // `nfsu2::frame_clock::TickClock`): each tick's rate is picked from
+        // `ob_core::frame_clock::TickClock`): each tick's rate is picked from
         // the state before it, inside the catch-up loop: the
         // original's 60 fps (0x57EAE0: 30, 29, 31 of 1/1800 s, once per
         // 1/60 s of real time) or, while a scene holds the cars, its 1/30 s
@@ -37,7 +37,7 @@ impl Game {
         // way at RACE (the original runs 0x57EAE0 in the
         // menus too, measured under Wine): one accumulator and one carry
         // from boot through menu → load → world → menu.
-        let rate_now = |g: &Game| if g.scene_frame_cap() { nfsu2::frame_clock::SCENE } else { nfsu2::frame_clock::RACE };
+        let rate_now = |g: &Game| if g.scene_frame_cap() { ob_core::frame_clock::SCENE } else { ob_core::frame_clock::RACE };
         let mut frame = self.pacing.cadence.begin(units);
         let (mut updates, mut world) = (0usize, 0.0f32);
         while let Some(dt) = self.pacing.cadence.tick(&mut frame, rate_now(self)) {
@@ -53,7 +53,7 @@ impl Game {
         }
         self.pacing.frame_updates = updates;
         self.pacing.frame_world = world;
-        self.pacing.frame_dropped = frame.dropped as f32 / nfsu2::frame_clock::UNITS as f32;
+        self.pacing.frame_dropped = frame.dropped as f32 / ob_core::frame_clock::UNITS as f32;
         let alpha = self.pacing.cadence.alpha(&frame, rate_now(self));
         let drawn = self.smooth_slow_alpha(alpha);
         // The draw clocks run at the ticks' pace under smooth slow
@@ -66,16 +66,20 @@ impl Game {
     /// captured (`render::snapshot`: S_n, the values the tick's
     /// frame draws with; the one before kept as S_{n−1}).
     fn advance_tick(&mut self, dt: f32) -> Result<()> {
+        // A recorded run's inputs driving (`--replay`): the tick as long as it was recorded.
+        let dt = self.feed_dt(dt);
         let before = self.replay_at();
-        let span = nfsu2::prof::acc::span("tick: snapshot before");
+        let span = ob_core::prof::acc::span("tick: snapshot before");
         self.refresh_snapshot();
         drop(span);
         self.step(dt)?;
-        let span = nfsu2::prof::acc::span("tick: snapshot capture");
+        let span = ob_core::prof::acc::span("tick: snapshot capture");
         self.capture_tick(dt);
         drop(span);
         self.pacing.last_update_dt = dt;
         self.record_tick(dt);
+        self.feed_after_tick();
+        self.ghost_tick();
         self.smooth_slow_update(before);
         Ok(())
     }
@@ -116,7 +120,7 @@ impl Game {
             return alpha;
         };
         let Some(next) = rec.frames.get(p.at) else { return alpha };
-        nfsu2::replay_cams::slow_alpha(p.carry, alpha, nfsu2::frame_clock::RACE.update as f32, p.smooth, next.dt)
+        ob_sim::replay_cams::slow_alpha(p.carry, alpha, ob_core::frame_clock::RACE.update as f32, p.smooth, next.dt)
     }
 
     /// Draws `alpha` of the way from the tick snapshot before the last
@@ -190,30 +194,30 @@ pub(crate) struct Pacing {
     /// tick's schedule index: the original's 0x870818 counts
     /// its loop's frames, one per tick at 60 fps).
     pub(crate) frame_count: u32,
-    /// The game's clocks on ticks (`nfsu2::game_clock`): the tick
+    /// The game's clocks on ticks (`ob_core::game_clock`): the tick
     /// index, the package clock `Game::now` derives from, the real-time
     /// clock, the sim clock 0x865188 and the world counter 0x7FB724 the
     /// zone lookup's every-8th phase follows (+1 per tick the world runs,
     /// the front end included; reset at world create and teardown; frozen
     /// in the pause). Stepped in `Game::update`, never per drawn
     /// frame.
-    pub(crate) clocks: nfsu2::game_clock::GameClock,
+    pub(crate) clocks: ob_core::game_clock::GameClock,
     pub(crate) last: Instant,
     /// The world's tick clock: fixed 1/60 s (RACE) or 1/30 s (SCENE)
     /// ticks with the original's tick patterns (0x57EAE0), drawn frames in
-    /// between interpolated (`nfsu2::frame_clock::TickClock`; agreed
+    /// between interpolated (`ob_core::frame_clock::TickClock`; agreed
     /// deviation, docs/playing/native-deviations.md "World update rate").
-    pub(crate) cadence: nfsu2::frame_clock::TickClock,
+    pub(crate) cadence: ob_core::frame_clock::TickClock,
     /// Low Latency (docs/playing/modern-extras.md): the pacer, the VRR probe
     /// (redone every few seconds) and the window's monitor's refresh rate.
-    pub(crate) pacer: nfsu2::latency::Pacer,
+    pub(crate) pacer: ob_sim::latency::Pacer,
     /// The next frame's start and frame cap (`Game::frame_due`), asked by
     /// the event loop before the frame, and when that began.
     pub(crate) due: Option<(Option<Instant>, Option<std::time::Duration>)>,
     pub(crate) wait_began: Option<Instant>,
-    pub(crate) vrr: Option<(nfsu2::latency::vrr::Vrr, Instant)>,
+    pub(crate) vrr: Option<(ob_sim::latency::vrr::Vrr, Instant)>,
     pub(crate) refresh_hz: Option<f64>,
-    /// Power Saving (`nfsu2::extras::power_cap`): the window's focus and
+    /// Power Saving (`ob_settings::extras::power_cap`): the window's focus and
     /// visibility (winit's Focused / Occluded), and the battery state with
     /// when it was read (again every few seconds).
     pub(crate) focused: bool,

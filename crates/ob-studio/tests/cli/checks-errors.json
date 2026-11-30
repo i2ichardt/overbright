@@ -44,5 +44,8 @@
   "exit": 3,
   "format": 1,
   "ok": false,
+  "placement": {
+    "ran": false
+  },
   "warnings": 0
 }

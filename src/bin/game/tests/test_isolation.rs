@@ -57,12 +57,13 @@ thread_local! {
 /// The native defaults of the globals a test may change, put back as an
 /// exclusive test ends.
 fn reset_globals() {
-    nfsu2::frontend::options::Settings::default().apply_enhancements();
-    nfsu2::render::blur_dof::set_photo_mode(false);
-    nfsu2::render::probes::set_burst_serial(false);
-    nfsu2::render::probes::set_read_back_lag(false);
-    nfsu2::qol::set_output_size((0, 0));
-    nfsu2::frontend::career::UNLOCK_ALL.store(false, std::sync::atomic::Ordering::Relaxed);
+    ob_menus::frontend::options::Settings::default().apply_enhancements();
+    ob_render::render::blur_dof::set_photo_mode(false);
+    ob_render::render::probes::set_burst_serial(false);
+    ob_render::render::probes::set_read_back_lag(false);
+    ob_render::render::probes::set_read_back_busy(0);
+    ob_settings::qol::set_output_size((0, 0));
+    ob_menus::frontend::career::UNLOCK_ALL.store(false, std::sync::atomic::Ordering::Relaxed);
     // A test's rain scene (`--shot explore_rain`'s clock): also put back
     // when the test failed before it did so itself.
     crate::dev::hooks::SHOT_RAIN_CLOCK.store(0, std::sync::atomic::Ordering::Relaxed);
@@ -78,7 +79,7 @@ pub(crate) fn enter() {
         return;
     }
     let parent = std::env::temp_dir().join(format!("nfsu2-unittest-{}", std::process::id()));
-    nfsu2::frontend::profiles::sandbox::enter(&parent);
+    ob_menus::frontend::profiles::sandbox::enter(&parent);
     shared();
 }
 

@@ -16,8 +16,10 @@ use super::super::nav::{Area, Level, Pad};
 use super::super::shot::{frames, raw_input};
 use super::super::workspace::Workspace;
 use super::{LINES, Line, load};
-use crate::tools::map::history::{self, History};
-use crate::tools::map::{MapMod, PropEdit, PropRef, store};
+use ob_studio::history;
+use ob_studio::history::History;
+use ob_map::tools::map::format::{MapMod, PropEdit, PropRef};
+use ob_map::tools::map::store;
 
 fn target(x: f32) -> PropRef {
     PropRef {
@@ -53,6 +55,7 @@ fn maps(name: &str, derived: bool) -> PathBuf {
         props: vec![mv(-860.2, -842.4), mv(-805.1, -799.2)],
         races: vec![],
         collision: vec![],
+        looks: vec![],
     };
     let drift = MapMod { name: "Drift park".into(), props: vec![mv(-805.1, -801.0)], ..Default::default() };
     put(&d, "harbour-edits", &harbour);
@@ -92,6 +95,23 @@ fn key(k: egui::Key, ctrl: bool) -> egui::Event {
         repeat: false,
         modifiers: egui::Modifiers { ctrl, command: ctrl, ..Default::default() },
     }
+}
+
+#[test]
+fn a_mods_check_rules_count_with_the_checks() {
+    let dir = maps("rules", false);
+    let rules = dir.join("harbour-edits").join("studio").join("rules");
+    std::fs::create_dir_all(&rules).unwrap();
+    // A warning: the mod moves two props, the rule allows one.
+    std::fs::write(rules.join("few.toml"), "[[rule]]\nid = \"few\"\ntitle = \"One moved prop at most\"\nmeasure = \"props.moved\"\nmax = 1\n").unwrap();
+    let d = load(&dir, "harbour-edits", None, None).unwrap();
+    assert_eq!(d.check_warnings, 1, "{:?}", d.ready);
+    assert!(ob_studio::share::is_ready(&d.ready), "a warning does not stop sharing: {:?}", d.ready);
+    // At error level it does.
+    std::fs::write(rules.join("few.toml"), "[[rule]]\nid = \"few\"\ntitle = \"One moved prop at most\"\nmeasure = \"props.moved\"\nmax = 1\nlevel = \"error\"\n").unwrap();
+    let d = load(&dir, "harbour-edits", None, None).unwrap();
+    assert!(!ob_studio::share::is_ready(&d.ready), "{:?}", d.ready);
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -167,8 +187,8 @@ fn export_warns_for_derived_textures_and_imports_again_as_the_same_mod() {
     s.go(&Address::view("harbour-edits", "@mod")).unwrap();
     // Proposed: Overbright's exports folder, never the home folder itself.
     let proposed = PathBuf::from(&s.mod_page.export_to);
-    assert_eq!(proposed, ob_studio::share::default_zip(&crate::platform::dirs::exports(), "harbour-edits"));
-    assert_ne!(proposed.parent(), crate::platform::dirs::home().as_deref(), "not the home folder");
+    assert_eq!(proposed, ob_map::tools::map::share::default_zip(&ob_core::platform::dirs::exports(), "harbour-edits"));
+    assert_ne!(proposed.parent(), ob_core::platform::dirs::home().as_deref(), "not the home folder");
     // A folder that does not exist yet is made.
     let zip = dir.join("shared/harbour-edits.zip");
     s.mod_page.export_to = zip.display().to_string();
@@ -192,7 +212,7 @@ fn export_warns_for_derived_textures_and_imports_again_as_the_same_mod() {
     assert!(s.mod_page.note.as_ref().unwrap().1.starts_with("Exported to"));
     // Imported into a fresh mods folder: the same mod, its texture, no work files.
     let fresh = dir.join("fresh");
-    let f = ob_studio::share::import(&fresh, &zip).unwrap();
+    let f = ob_map::tools::map::share::import(&fresh, &zip).unwrap();
     assert_eq!(
         store::read_file(&fresh.join(&f).join(store::FILE)).unwrap(),
         store::read_file(&dir.join("harbour-edits").join(store::FILE)).unwrap()

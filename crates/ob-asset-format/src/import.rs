@@ -33,8 +33,11 @@ pub const CONTENT_FOLDERS: &[&str] = &[
     "LANGUAGES",
     "MOVIES",
     "NIS",
+    // The archive's folders unpacked at the top (an install without SDATA).
+    "pfdata",
     "SDATA",
     "SOUND",
+    "speech",
     "SUBTITLES",
     "TRACKS",
     "memcard",
@@ -209,7 +212,7 @@ fn walk(
 }
 
 /// Size and SHA-256 of a file, read in 1 MiB pieces.
-fn hash_file(p: &Path) -> std::io::Result<(u64, [u8; 32])> {
+pub(crate) fn hash_file(p: &Path) -> std::io::Result<(u64, [u8; 32])> {
     let mut f = std::fs::File::open(p)?;
     let mut h = sha2::Sha256::new();
     let mut buf = vec![0u8; 1 << 20];
@@ -394,7 +397,7 @@ pub fn unit_of(path: &str) -> String {
     let upper = name.to_ascii_uppercase();
     let stem = |n: &str| n.split('.').next().unwrap_or(n).to_ascii_lowercase();
     match top.as_str() {
-        "GLOBAL" | "SDATA" => "global".into(),
+        "GLOBAL" | "SDATA" | "PFDATA" | "SPEECH" => "global".into(),
         "FRONTEND" => "frontend".into(),
         "NIS" => "scenes".into(),
         "MOVIES" | "SUBTITLES" => "movies".into(),

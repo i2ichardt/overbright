@@ -26,7 +26,18 @@ fn vis() -> Visibility {
 }
 
 fn prop(section: u32, at: Vec3, was: Option<Vec3>, added: bool) -> Prop {
-    Prop { name: "XO_Cone".into(), added, at, was, section, radius: 6.0, solid: 1, empty: false }
+    Prop {
+        name: "XO_Cone".into(),
+        added,
+        at,
+        was,
+        section,
+        radius: 6.0,
+        solid: 1,
+        empty: false,
+        index: 0,
+        z: (at.z, at.z + 1.0),
+    }
 }
 
 #[test]

@@ -410,3 +410,80 @@ pub const FIELD_PINS: &[(&str, &str)] = &[
     ("qr_default_cars", "4bf4e88fcf270fedb7c9ab1126d20bf33ab7ab74816395f48391320127a49af2"),
     ("ranked_rides", "8040550a1a0f45e23596219fe4f1da5efbbf56492cdda571ac0e559fb5b90ea6"),
 ];
+
+/// The values of a table that override files may change ([`Tables::numbers`]): its entries in row order, flat, and
+/// the size of each dimension.
+#[derive(Debug, PartialEq)]
+pub enum Numbers<'a> {
+    F32(&'a [f32]),
+    I32(&'a [i32]),
+}
+
+/// The same, to write.
+#[derive(Debug, PartialEq)]
+pub enum NumbersMut<'a> {
+    F32(&'a mut [f32]),
+    I32(&'a mut [i32]),
+}
+
+macro_rules! number_tables {
+    ($($name:ident: $ty:ident [$($dim:expr),+]),+ $(,)?) => {
+        /// The tables that override files may change: name and dimensions (row-major, the last fastest).
+        pub const NUMBER_TABLES: &[(&str, &[usize])] = &[$((stringify!($name), &[$($dim),+])),+];
+
+        impl Tables {
+            /// The entries of the number table `name` ([`NUMBER_TABLES`]), flat in row order.
+            pub fn numbers(&self, name: &str) -> Option<Numbers<'_>> {
+                match name {
+                    $(stringify!($name) => Some(Numbers::$ty(flat!(&self.$name, $($dim),+))),)+
+                    _ => None,
+                }
+            }
+
+            /// The same, to write (the override files' apply step).
+            pub fn numbers_mut(&mut self, name: &str) -> Option<NumbersMut<'_>> {
+                match name {
+                    $(stringify!($name) => Some(NumbersMut::$ty(flat_mut!(&mut self.$name, $($dim),+))),)+
+                    _ => None,
+                }
+            }
+        }
+    };
+}
+
+macro_rules! flat {
+    ($e:expr, $a:expr) => {
+        &$e[..]
+    };
+    ($e:expr, $a:expr, $b:expr) => {
+        $e.as_flattened()
+    };
+}
+
+macro_rules! flat_mut {
+    ($e:expr, $a:expr) => {
+        &mut $e[..]
+    };
+    ($e:expr, $a:expr, $b:expr) => {
+        $e.as_flattened_mut()
+    };
+}
+
+number_tables! {
+    steer_response: F32[21],
+    steer_response_drift: F32[21],
+    steer_response_wheel: F32[21],
+    lateral: F32[7, 6],
+    drift_tune: F32[3, 22],
+    street_x_tune: F32[3, 22],
+    drag_tune: F32[3, 22],
+    zero_60_factor: F32[31],
+    zero_100_factor: F32[31],
+    surface_weight: F32[29],
+    shake: F32[5, 4],
+    drift_level_speed: F32[6],
+    drift_level_points: I32[4, 4],
+    ai_lock: F32[10],
+    ai_table_rate_speed: F32[10],
+    collision_levels: F32[20],
+}

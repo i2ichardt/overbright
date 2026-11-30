@@ -30,11 +30,14 @@ use std::process::{Child, Command, Stdio};
 use glam::Vec3;
 
 use super::state::{EditorState, Level};
-use crate::tools::map::link::{self, Aim, Op};
-use crate::tools::map::{CustomRace, MapMod, store};
+use crate::studio::words;
+use ob_map::tools::map::link;
+use ob_map::tools::map::link::{Aim, Op};
+use ob_map::tools::map::format::{CustomRace, MapMod};
+use ob_map::tools::map::store;
 
 /// The result file's name in the mod's `.editor/` folder.
-pub const RESULT_FILE: &str = crate::tools::map::store::TEST_RESULT;
+pub const RESULT_FILE: &str = ob_map::tools::map::store::TEST_RESULT;
 
 /// What the game is asked to do.
 #[derive(Clone, Debug, PartialEq)]
@@ -48,18 +51,35 @@ pub enum Target {
 /// The game's executable beside the editor's (`game`, `game.exe`);
 /// `OB_GAME_EXE` names another (tests).
 pub fn game_exe() -> PathBuf {
-    crate::platform::dirs::game_exe()
+    ob_core::platform::dirs::game_exe()
+}
+
+fn exe_id() -> egui::Id {
+    egui::Id::unique("editor.testplay.exe")
+}
+
+/// The game this window starts: [`game_exe`], or the stand-in a test named ([`use_game`]).
+fn exe(ctx: &egui::Context) -> PathBuf {
+    ctx.data(|d| d.get_temp::<PathBuf>(exe_id())).unwrap_or_else(game_exe)
+}
+
+/// Start `exe` instead of the game in this window (tests: a stand-in that writes its arguments and a result).
+#[cfg(test)]
+pub(crate) fn use_game(ctx: &egui::Context, exe: PathBuf) {
+    ctx.data_mut(|d| d.insert_temp(exe_id(), exe));
 }
 
 /// The game's command line for a test run of the mod file `file`, with the
 /// mod's texture folder `looks` (`<mod>/textures`; watched in that run, so a
 /// texture painted while it runs shows too).
 pub fn args(file: &Path, target: &Target, result: &Path, looks: &Path, link: &Path, focus: &link::Focus) -> Vec<String> {
-    run_args(file, target, result, looks, link, focus, None)
+    run_args(file, target, result, looks, link, focus, None, None, None)
 }
 
 /// [`args`] for a run that is kept (Drive to record): the game also writes its run file to `record`, with the
-/// drive channels and the state hash of every tick (`--record`, `--run-channels`, docs/modding/studio.md, "Runs").
+/// drive channels and the state hash of every tick (`--record`, `--run-channels`, docs/modding/studio.md, "Runs");
+/// and for a run raced against, `ghost` is the run file the game shows as a see-through car (`--ghost`);
+/// `telemetry` is a local address the game sends each tick's channels to (`--telemetry`).
 pub fn run_args(
     file: &Path,
     target: &Target,
@@ -68,6 +88,8 @@ pub fn run_args(
     link: &Path,
     focus: &link::Focus,
     record: Option<&Path>,
+    ghost: Option<&Path>,
+    telemetry: Option<std::net::SocketAddr>,
 ) -> Vec<String> {
     let mut a = vec!["--map-file".to_string(), file.display().to_string()];
     match target {
@@ -79,9 +101,20 @@ pub fn run_args(
     a.extend(["--studio-link".to_string(), link.display().to_string()]);
     a.extend(focus.args());
     if let Some(r) = record {
-        a.extend(["--record".to_string(), r.display().to_string(), "--run-channels".to_string(), "drive,hash".to_string()]);
+        a.extend(["--record".to_string(), r.display().to_string(), "--run-channels".to_string(), "drive,hash,inputs,ai".to_string()]);
+    }
+    if let Some(g) = ghost {
+        a.extend(["--ghost".to_string(), g.display().to_string()]);
+    }
+    if let Some(t) = telemetry {
+        a.extend(["--telemetry".to_string(), t.to_string()]);
     }
     a
+}
+
+/// Take over here's part of the game's command line: the run replayed up to `tick`, the player from there.
+pub fn replay_args(run: &Path, tick: u64) -> Vec<String> {
+    vec!["--replay".to_string(), run.display().to_string(), "--take-over".to_string(), tick.to_string()]
 }
 
 /// A test run's result as the game wrote it.
@@ -168,6 +201,9 @@ pub struct TestPlay {
     probe_every: std::time::Duration,
     /// The number of a "what did you load" question waiting for its answer.
     loaded: Option<u64>,
+    /// When the game was started, and where its log files are (the crash notice reads the newest since the start).
+    started: std::time::SystemTime,
+    logs: PathBuf,
 }
 
 /// How long a probe may wait for its answer before the game counts as not
@@ -190,6 +226,9 @@ pub enum Ended {
     /// The game ended without one (it failed to start the race, or
     /// crashed): its exit status.
     Failed(String),
+    /// The game stopped with an error (a panic or a native crash: its exit status was not success): the notice with
+    /// the message and the last log lines ([`super::crash_note`]).
+    Crashed(super::crash_note::CrashNote),
 }
 
 /// Why a test cannot start (the status bar shows it).
@@ -213,12 +252,29 @@ impl TestPlay {
     /// start the game with `exe`. The editor keeps its state, unsaved
     /// changes included; only the status changes.
     pub fn start(s: &mut EditorState, exe: &Path, target: Target) -> Result<TestPlay, String> {
-        TestPlay::start_run(s, exe, target, false)
+        TestPlay::start_run(s, exe, target, false, None)
     }
 
     /// [`TestPlay::start`], with `record` the drive is kept as a run in the mod's runs folder
     /// (`.editor/runs/drive-<race>.obrun`, never over another run).
-    pub fn start_run(s: &mut EditorState, exe: &Path, target: Target, record: bool) -> Result<TestPlay, String> {
+    pub fn start_run(s: &mut EditorState, exe: &Path, target: Target, record: bool, ghost: Option<&Path>) -> Result<TestPlay, String> {
+        TestPlay::start_with(s, exe, target, record, ghost, None)
+    }
+
+    /// Take over here: the run `ask.path` replayed to its tick `ask.tick` by the game, the player driving from
+    /// there (`--replay`, `--take-over`); the drive is recorded as a new run (`takeover-<run>`).
+    pub fn start_take_over(s: &mut EditorState, exe: &Path, target: Target, ask: &TakeOverAsk) -> Result<TestPlay, String> {
+        TestPlay::start_with(s, exe, target, true, None, Some(ask))
+    }
+
+    fn start_with(
+        s: &mut EditorState,
+        exe: &Path,
+        target: Target,
+        record: bool,
+        ghost: Option<&Path>,
+        take_over: Option<&TakeOverAsk>,
+    ) -> Result<TestPlay, String> {
         if let Some(why) = blocked(s, &target) {
             return Err(why);
         }
@@ -238,9 +294,10 @@ impl TestPlay {
         };
         let label = race.as_ref().map_or_else(|| "free roam".to_string(), |r| r.name.clone());
         let recording = if record {
-            let base = match &target {
-                Target::Race(id) => format!("drive-{id}"),
-                Target::At(..) => "drive-free-roam".to_string(),
+            let base = match (&target, take_over) {
+                (_, Some(t)) => format!("takeover-{}", t.name),
+                (Target::Race(id), None) => format!("drive-{id}"),
+                (Target::At(..), None) => "drive-free-roam".to_string(),
             };
             let dir = super::sim::library::dir(&s.maps, &s.session.folder);
             let name = super::sim::library::free_name(&dir, &base)?;
@@ -248,21 +305,29 @@ impl TestPlay {
         } else {
             None
         };
-        let child = Command::new(exe)
-            .args(run_args(
-                &file,
-                &target,
-                &result,
-                &s.maps.join(&s.session.folder).join(store::TEXTURES),
-                &link,
-                &s.run_focus,
-                recording.as_ref().map(|r| r.0.as_path()),
-            ))
-            .args(link::mem_cap_args())
-            .env("NFSU2_ROOT", &s.root)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
+        let mut cmd = Command::new(exe);
+        cmd.args(run_args(
+            &file,
+            &target,
+            &result,
+            &s.maps.join(&s.session.folder).join(store::TEXTURES),
+            &link,
+            &s.run_focus,
+            recording.as_ref().map(|r| r.0.as_path()),
+            ghost,
+            s.run_telemetry,
+        ))
+        .args(take_over.map_or_else(Vec::new, |t| replay_args(&t.path, t.tick)))
+        .args(link::mem_cap_args())
+        .env("NFSU2_ROOT", &s.root)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+        // Profile test runs: the game writes its Chrome trace beside the run it keeps (the Performance view).
+        if let (true, Some((_, name))) = (s.run_profile, recording.as_ref()) {
+            cmd.env("NFSU2_TRACE", ob_studio::runs::library::trace_path(&super::sim::library::dir(&s.maps, &s.session.folder), name));
+        }
+        let child = cmd
             .spawn()
             .map_err(|e| format!("The game could not start ({}): {e}", exe.display()))?;
         let unsaved = match (s.session.dirty, s.left_out.len()) {
@@ -271,6 +336,9 @@ impl TestPlay {
             _ => String::new(),
         };
         s.status = match (&target, &recording) {
+            (_, Some((_, n))) if take_over.is_some() => {
+                format!("Taking over {} at tick {}, recorded as {n}…{unsaved}", take_over.map_or("", |t| t.name.as_str()), take_over.map_or(0, |t| t.tick))
+            }
             (Target::Race(_), Some((_, n))) => format!("Recording {label} as {n}…{unsaved}"),
             (Target::At(..), Some((_, n))) => format!("Recording a drive from the camera's spot as {n}…{unsaved}"),
             (Target::Race(_), None) => format!("Testing {label}…{unsaved}"),
@@ -297,6 +365,8 @@ impl TestPlay {
             probe_next: std::time::Instant::now() + PROBE_EVERY,
             probe_every: PROBE_EVERY,
             loaded: None,
+            started: std::time::SystemTime::now(),
+            logs: ob_core::platform::dirs::logs(),
         })
     }
 
@@ -307,6 +377,11 @@ impl TestPlay {
             Ok(Some(st)) => st,
             Err(e) => return Some(Ended::Failed(e.to_string())),
         };
+        // A game that stopped with an error says why; one that was closed leaves nothing to report. The process is
+        // gone, so reading its log cannot wait on it.
+        if !status.success() {
+            return Some(Ended::Crashed(super::crash_note::collect(status.to_string(), &self.logs, self.started)));
+        }
         Some(match std::fs::read_to_string(&self.result) {
             Ok(line) => Ended::Done(Outcome::parse(&line)),
             Err(_) => Ended::Failed(status.to_string()),
@@ -457,6 +532,11 @@ pub fn write_run_copy(s: &EditorState) -> Result<PathBuf, String> {
 /// Look at a running test: when it ended, the status and (a finished
 /// race) the tested mark. Some(marked) when it ended.
 pub fn poll(s: &mut EditorState, test: &mut Option<TestPlay>) -> Option<bool> {
+    poll_crash(s, test, &mut None)
+}
+
+/// [`poll`], the notice of a game that stopped with an error put in `crash` (the test window shows it).
+pub fn poll_crash(s: &mut EditorState, test: &mut Option<TestPlay>, crash: &mut Option<super::crash_note::CrashNote>) -> Option<bool> {
     let t = test.as_mut()?;
     let end = t.poll()?;
     let mut marked = false;
@@ -473,6 +553,11 @@ pub fn poll(s: &mut EditorState, test: &mut Option<TestPlay>) -> Option<bool> {
             o.words(&t.label)
         }
         Ended::Failed(how) => format!("The game ended without a result ({how}); see its log"),
+        Ended::Crashed(note) => {
+            let line = note.status();
+            *crash = Some(note.clone());
+            line
+        }
     };
     if let Some(name) = &t.recording {
         s.status = format!("{} · kept as the run {name} (Runs)", s.status);
@@ -497,6 +582,10 @@ pub struct TestPanel {
     pub told: Option<String>,
     /// The last thing the game said it did (command number, words), so the status says it once.
     pub told_done: Option<(u64, String)>,
+    /// The notice of the last test game that stopped with an error (cleared when a new test starts or it is closed).
+    pub crash: Option<super::crash_note::CrashNote>,
+    /// A support file being saved for the notice.
+    pub support: Option<super::crash_note::SupportJob>,
 }
 
 /// How often a running test is looked at while the window is idle.
@@ -529,6 +618,7 @@ pub fn strip(ctx: &egui::Context) -> Option<String> {
 impl super::state::Panel for TestPanel {
     fn ui(&mut self, s: &mut EditorState, ui: &mut egui::Ui) {
         self.run(s, ui);
+        self.notice(s, ui.ctx());
         let words = self.test.as_ref().map(|t| super::modes::strip(t.race.as_ref().map(|r| r.name.as_str())));
         set_strip(ui.ctx(), words);
     }
@@ -547,19 +637,89 @@ pub fn set_strip(ctx: &egui::Context, words: Option<String>) {
 }
 
 impl TestPanel {
+    /// The notice's two buttons (and their menu commands): the game's log opened, a support file saved.
+    fn crash_commands(&mut self, s: &mut EditorState, ctx: &egui::Context) {
+        use super::menu::{Command, take};
+        use crate::studio::words;
+        let (open, save) = (take(ctx, Command::OpenGameLog), take(ctx, Command::SaveSupportFile));
+        if open {
+            s.status = match self.crash.as_ref().and_then(|c| c.log.as_deref()) {
+                Some(p) => match super::crash_note::open_path(p) {
+                    Ok(()) => s.status.clone(),
+                    Err(e) => words::log_not_opened(&e),
+                },
+                None => words::NO_LOG_FILE.into(),
+            };
+        }
+        if save && self.support.is_none() {
+            let out = store::editor_dir(&s.maps, &s.session.folder);
+            self.support = Some(super::crash_note::SupportJob::start(&game_exe(), &s.root, &out, super::crash_note::SUPPORT_TIMEOUT));
+            s.status = words::SAVING_SUPPORT_FILE.into();
+        }
+        if let Some(r) = self.support.as_ref().and_then(|j| j.poll()) {
+            self.support = None;
+            s.status = match r {
+                Ok(p) => words::support_file_saved(&p.display().to_string()),
+                Err(e) => words::support_file_failed(&e),
+            };
+        }
+        if self.support.is_some() {
+            ctx.request_repaint_after(POLL_EVERY);
+        }
+    }
+
+    /// The notice of a game that stopped with an error: the message, the last log lines, Open log, Save support file.
+    fn notice(&mut self, _s: &mut EditorState, ctx: &egui::Context) {
+        use crate::studio::words;
+        let Some(c) = self.crash.clone() else { return };
+        let mut close = true;
+        egui::Window::new(words::GAME_STOPPED).id(egui::Id::new("editor.testplay.crash")).open(&mut close).collapsible(false).default_width(560.0).show(ctx, |ui| {
+            let (msg, col) = if c.message.is_empty() { (words::game_ended_with(&c.exit), super::theme::warn()) } else { (c.message.clone(), super::theme::error()) };
+            ui.colored_label(col, egui::RichText::new(msg).size(14.0));
+            if !c.message.is_empty() {
+                ui.colored_label(super::theme::dim(), egui::RichText::new(words::game_ended_with(&c.exit)).size(12.0));
+            }
+            ui.add_space(6.0);
+            ui.label(egui::RichText::new(if c.lines.is_empty() { words::GAME_NO_LOG_LINES } else { words::GAME_LAST_LOG_LINES }).size(12.0));
+            if !c.lines.is_empty() {
+                egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
+                    for l in &c.lines {
+                        ui.add(egui::Label::new(egui::RichText::new(l).monospace().size(11.0)).wrap());
+                    }
+                });
+            }
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                if ui.add_enabled(c.log.is_some(), egui::Button::new(words::OPEN_LOG)).clicked() {
+                    super::menu::post(ctx, super::menu::Command::OpenGameLog);
+                }
+                if ui.add_enabled(self.support.is_none(), egui::Button::new(words::SAVE_SUPPORT_FILE)).clicked() {
+                    super::menu::post(ctx, super::menu::Command::SaveSupportFile);
+                }
+            });
+        });
+        if !close {
+            self.crash = None;
+        }
+    }
+
     fn run(&mut self, s: &mut EditorState, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         let race = super::menu::take(&ctx, super::menu::Command::TestRace);
+        let again = super::menu::take(&ctx, super::menu::Command::TestAgain);
         let drive = super::menu::take(&ctx, super::menu::Command::DriveHere);
-        if let Some(marked) = poll(s, &mut self.test) {
+        if let Some(marked) = poll_crash(s, &mut self.test, &mut self.crash) {
             if marked && let Some(r) = &self.races {
                 r.borrow_mut().reload_tested();
             }
             ctx.request_repaint();
         }
+        self.crash_commands(s, &ctx);
         let ask_loaded = super::menu::take(&ctx, super::menu::Command::WhatLoaded);
         let without = super::menu::take(&ctx, super::menu::Command::TestWithout);
         let mut race = race;
+        // Test without selected props is for this one run: it never becomes the target F5 repeats.
+        let mut keeps_target = true;
         if without {
             let keys: Vec<_> = s.selection.iter().filter_map(|&i| s.session.key_of(i)).collect();
             let named = s.session.map.without(&keys).props.len() < s.session.map.props.len();
@@ -570,14 +730,79 @@ impl TestPanel {
             } else {
                 s.left_out = keys;
                 race = true;
+                keeps_target = false;
             }
         }
         let restart = super::menu::take(&ctx, super::menu::Command::RestartTest);
         let record = super::menu::take(&ctx, super::menu::Command::RecordDrive);
+        let ghost = take_ghost(&ctx);
+        let take_over = take_take_over(&ctx);
+        if let Some(ask) = take_check(&ctx) {
+            s.status = match start_check(&ctx, s, &ask) {
+                Ok(()) => format!("Replay check of {} started (30, 60, 120 and 200 fps)", ask.name),
+                Err(e) => e,
+            };
+        }
+        s.run_telemetry = super::run_race::telemetry(&ctx);
+        s.run_profile = super::run_race::profile(&ctx);
+        if let Some(ask) = super::run_race::take(&ctx) {
+            super::run_race::make(s, &ask);
+        }
+        if take_over.is_some() && self.test.is_some() {
+            s.status = "A test is open: close its game window, then Take over here starts a new one".into();
+            return;
+        }
+        if let Some(ask) = &take_over {
+            let target = match (&ask.race, ask.at) {
+                (Some(id), _) if s.session.map.races.iter().any(|r| &r.id == id) => Some(Target::Race(id.clone())),
+                (Some(id), _) => {
+                    s.status = format!("The run is of the race {id}, which this mod does not have");
+                    None
+                }
+                (None, Some((p, h))) => Some(Target::At(p, h)),
+                (None, None) => {
+                    s.status = "The run does not say where it started".into();
+                    None
+                }
+            };
+            if let Some(t) = target {
+                match TestPlay::start_take_over(s, &exe(&ctx), t, ask) {
+                    Ok(t) => {
+                        self.test = Some(t);
+                        count_start(&ctx);
+                    }
+                    Err(e) => s.status = e,
+                }
+                ctx.request_repaint_after(POLL_EVERY);
+            }
+            return;
+        }
+        if ghost.is_some() && self.test.is_some() {
+            s.status = "A test is open: close its game window, then Race against a run starts a new one".into();
+            return;
+        }
         if record && self.test.is_some() {
             // The game writes its run from its start: the open test stays as it is.
             s.status = "A test is open: close its game window, then Drive to record starts a new one".into();
             return;
+        }
+        // What is asked to test: the selected race (Test race), the spot (Drive here), or the target that stays (F5:
+        // with none chosen yet, the selected race). Choosing replaces the target.
+        let selected = |s: &EditorState| s.race.and_then(|k| s.session.map.races.get(k)).map(|r| Target::Race(r.id.clone()));
+        let chosen: Option<Target> = if race {
+            selected(s)
+        } else if drive {
+            Some(drive_spot(s))
+        } else if again {
+            s.test_target.clone().or_else(|| selected(s))
+        } else {
+            None
+        };
+        if let Some(t) = chosen.clone().filter(|_| keeps_target && ghost.is_none()) {
+            super::target::choose(s, t);
+        }
+        if (race || drive || again) && chosen.is_none() && !record {
+            s.status = if again && !race { words::t(words::NOTHING_TO_TEST_YET).into() } else { "Choose a race to test (Races)".into() };
         }
         if let Some(t) = self.test.as_mut() {
             let (words, quiet, done) = (t.link_words(), t.problem(), t.done());
@@ -591,23 +816,15 @@ impl TestPanel {
                 s.status = e;
             }
             set_link(&ctx, Some(words.to_string()));
-            let aim = if race {
-                s.race.and_then(|k| s.session.map.races.get(k)).map(|r| Aim::Race(r.id.clone()))
-            } else if drive {
-                Some(match drive_spot(s) {
-                    Target::At(p, h) => Aim::At(p.x, p.y, p.z, h),
-                    Target::Race(id) => Aim::Race(id),
-                })
-            } else {
-                None
-            };
-            let ask = race || drive || restart;
+            let aim = chosen.as_ref().map(|t| match t {
+                Target::At(p, h) => Aim::At(p.x, p.y, p.z, *h),
+                Target::Race(id) => Aim::Race(id.clone()),
+            });
+            let ask = aim.is_some() || restart;
             if ask && !t.connected() {
                 s.status = "The game is not connected yet; try again in a moment".into();
             } else if ask {
-                if race && aim.is_none() {
-                    s.status = "Choose a race to test (Races)".into();
-                } else if let Some(why) = aim.as_ref().and_then(|a| match a {
+                if let Some(why) = aim.as_ref().and_then(|a| match a {
                     Aim::Race(id) => blocked(s, &Target::Race(id.clone())),
                     Aim::At(..) => None,
                 }) {
@@ -645,24 +862,28 @@ impl TestPanel {
         if ask_loaded {
             s.status = "No test is running (F5 starts one)".into();
         }
-        let target = if race || record {
-            match s.race.and_then(|k| s.session.map.races.get(k)) {
-                Some(r) => Some(Target::Race(r.id.clone())),
-                None if record => Some(drive_spot(s)),
-                None => {
-                    s.status = "Choose a race to test (Races)".into();
+        let target = if let Some(g) = &ghost {
+            // The race the run was made on, from its start; a free-roam run from the spot Drive here takes.
+            match &g.race {
+                Some(id) if s.session.map.races.iter().any(|r| &r.id == id) => Some(Target::Race(id.clone())),
+                Some(id) => {
+                    s.status = format!("The run is of the race {id}, which this mod does not have");
                     None
                 }
+                None => Some(drive_spot(s)),
             }
-        } else if drive {
-            Some(drive_spot(s))
+        } else if let Some(t) = chosen {
+            Some(t)
+        } else if record {
+            Some(selected(s).unwrap_or_else(|| drive_spot(s)))
         } else {
             None
         };
         if let Some(t) = target {
-            match TestPlay::start_run(s, &game_exe(), t, record) {
+            match TestPlay::start_run(s, &exe(&ctx), t, record, ghost.as_ref().map(|g| g.path.as_path())) {
                 Ok(t) => {
                     self.test = Some(t);
+                    self.crash = None;
                     count_start(&ctx);
                 }
                 Err(e) => s.status = e,
@@ -678,6 +899,128 @@ impl TestPanel {
 /// Whether an edit must wait: a race of the test with a blocking issue.
 fn blocked_now(s: &EditorState, t: &TestPlay) -> Option<String> {
     blocked(s, t.target())
+}
+
+/// A run to race against: Runs' "Race it" asks, the test panel starts the game with it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct GhostAsk {
+    /// The run file.
+    pub path: PathBuf,
+    /// The custom race it is of (None: free roam).
+    pub race: Option<String>,
+}
+
+/// Take over here: Runs asks, the test panel starts the game replaying the run up to the tick.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct TakeOverAsk {
+    /// The run file and its name.
+    pub path: PathBuf,
+    pub name: String,
+    /// The tick the player takes over at.
+    pub tick: u64,
+    /// The custom race it is of (None: free roam from `at`).
+    pub race: Option<String>,
+    pub at: Option<(Vec3, f32)>,
+}
+
+/// A replay check Runs asks for: the test panel writes the run copy and checks the run on a thread
+/// (`ob_studio::runs::replay::check`), its verdict kept with the run.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct CheckAsk {
+    pub dir: PathBuf,
+    pub name: String,
+}
+
+/// The replay check under way: the run and the rate being replayed (0: starting), shared with its thread.
+pub type Checking = std::sync::Arc<std::sync::Mutex<Option<(String, u32)>>>;
+
+fn take_over_id() -> egui::Id {
+    egui::Id::unique("editor.testplay.take_over")
+}
+
+fn check_id() -> egui::Id {
+    egui::Id::unique("editor.testplay.check")
+}
+
+fn checking_id() -> egui::Id {
+    egui::Id::unique("editor.testplay.checking")
+}
+
+/// Ask for Take over here (taken by the open editor's next frame).
+pub fn ask_take_over(ctx: &egui::Context, ask: TakeOverAsk) {
+    ctx.data_mut(|d| d.insert_temp(take_over_id(), ask));
+    ctx.request_repaint();
+}
+
+pub(crate) fn take_take_over(ctx: &egui::Context) -> Option<TakeOverAsk> {
+    ctx.data_mut(|d| d.remove_temp::<TakeOverAsk>(take_over_id()))
+}
+
+/// Ask for a replay check of a run.
+pub fn ask_check(ctx: &egui::Context, ask: CheckAsk) {
+    ctx.data_mut(|d| d.insert_temp(check_id(), ask));
+    ctx.request_repaint();
+}
+
+pub(crate) fn take_check(ctx: &egui::Context) -> Option<CheckAsk> {
+    ctx.data_mut(|d| d.remove_temp::<CheckAsk>(check_id()))
+}
+
+/// The replay check under way (the run, the rate), if any.
+pub fn checking(ctx: &egui::Context) -> Option<(String, u32)> {
+    let c: Option<Checking> = ctx.data(|d| d.get_temp(checking_id()));
+    c.and_then(|c| c.lock().ok().and_then(|g| g.clone()))
+}
+
+/// Start the replay check `ask` on a thread: the run copy written now, the verdict kept with the run when done.
+pub(crate) fn start_check(ctx: &egui::Context, s: &EditorState, ask: &CheckAsk) -> Result<(), String> {
+    if checking(ctx).is_some() {
+        return Err("A replay check is running; wait for it to end".into());
+    }
+    let file = write_run_copy(s)?;
+    let flag: Checking = std::sync::Arc::new(std::sync::Mutex::new(Some((ask.name.clone(), 0))));
+    ctx.data_mut(|d| d.insert_temp(checking_id(), flag.clone()));
+    let (exe, root, ask, ctx2) = (exe(ctx), s.root.clone(), ask.clone(), ctx.clone());
+    std::thread::Builder::new()
+        .name("replay check".into())
+        .spawn(move || {
+            use ob_studio::runs::{library, replay};
+            let run = library::path(&ask.dir, &ask.name);
+            let work = ask.dir.join(format!(".replay-check-{}", std::process::id()));
+            let v = replay::check(&exe, &root, &file, &run, &work, |fps| {
+                if let Ok(mut g) = flag.lock() {
+                    *g = Some((ask.name.clone(), fps));
+                }
+                ctx2.request_repaint();
+            });
+            let _ = std::fs::remove_dir(&work);
+            let bytes = std::fs::metadata(&run).map_or(0, |m| m.len());
+            let mut notes = replay::Notes::read(&ask.dir, &ask.name);
+            notes.check = Some((v, bytes));
+            if let Err(e) = notes.write(&ask.dir, &ask.name) {
+                log::warn!("replay check: not kept: {e}");
+            }
+            if let Ok(mut g) = flag.lock() {
+                *g = None;
+            }
+            ctx2.request_repaint();
+        })
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+fn ghost_id() -> egui::Id {
+    egui::Id::unique("editor.testplay.ghost")
+}
+
+/// Ask for a test race against `ask` (taken by the open editor's next frame).
+pub fn ask_ghost(ctx: &egui::Context, ask: GhostAsk) {
+    ctx.data_mut(|d| d.insert_temp(ghost_id(), ask));
+    ctx.request_repaint();
+}
+
+pub(crate) fn take_ghost(ctx: &egui::Context) -> Option<GhostAsk> {
+    ctx.data_mut(|d| d.remove_temp::<GhostAsk>(ghost_id()))
 }
 
 fn link_id() -> egui::Id {
@@ -705,8 +1048,8 @@ fn set_link(ctx: &egui::Context, words: Option<String>) {
 /// camera's way.
 pub fn drive_spot(s: &EditorState) -> Target {
     let (eye, f) = (s.camera.position, s.camera.forward());
-    let at = crate::tools::map::edit::ray_ground(&s.session.world, eye, f, 300.0)
-        .or_else(|| crate::tools::map::edit::ray_ground(&s.session.world, eye, -Vec3::Z, 1500.0))
+    let at = ob_assets::tools::map::edit::ray_ground(&s.session.world, eye, f, 300.0)
+        .or_else(|| ob_assets::tools::map::edit::ray_ground(&s.session.world, eye, -Vec3::Z, 1500.0))
         .unwrap_or(eye);
     let heading = if f.truncate().length() > 1e-3 { f.y.atan2(f.x).to_degrees() } else { 0.0 };
     Target::At(clear_of_added_props(s, at), heading)
@@ -746,7 +1089,7 @@ pub fn clear_of_added_props(s: &EditorState, at: Vec3) -> Vec3 {
     if !moved {
         return at;
     }
-    let z = crate::tools::map::edit::ray_ground(w, xy.extend(at.z + 50.0), -Vec3::Z, 400.0).map_or(at.z, |g| g.z);
+    let z = ob_assets::tools::map::edit::ray_ground(w, xy.extend(at.z + 50.0), -Vec3::Z, 400.0).map_or(at.z, |g| g.z);
     xy.extend(z)
 }
 
@@ -799,7 +1142,7 @@ impl super::app::Overlay for SpawnMarker {
 mod tests {
     use super::*;
     use super::super::state::Panel;
-    use crate::tools::map::{MapMod, RaceKind};
+    use ob_map::tools::map::format::{MapMod, RaceKind};
     use super::super::validate::Tested;
     use glam::Vec2;
 
@@ -855,9 +1198,33 @@ mod tests {
         let plain = args(f, &Target::Race("dock".into()), r, l, k, &link::Focus::default());
         assert!(!plain.iter().any(|a| a.starts_with("--record")), "a test that is not recorded has no flag");
         let rec = Path::new("/m/m/.editor/runs/drive-dock.obrun");
-        let a = run_args(f, &Target::Race("dock".into()), r, l, k, &link::Focus::default(), Some(rec));
+        let a = run_args(f, &Target::Race("dock".into()), r, l, k, &link::Focus::default(), Some(rec), None, None);
         assert_eq!(a[..plain.len()], plain[..], "the same test");
-        assert_eq!(a[plain.len()..], ["--record", "/m/m/.editor/runs/drive-dock.obrun", "--run-channels", "drive,hash"]);
+        assert_eq!(a[plain.len()..], ["--record", "/m/m/.editor/runs/drive-dock.obrun", "--run-channels", "drive,hash,inputs,ai"]);
+    }
+
+    #[test]
+    fn telemetry_is_a_local_flag_only_when_asked_for() {
+        let (r, f) = (Path::new("/m/m/.editor/test-result.txt"), Path::new("/m/m/.editor/run/map.obmap"));
+        let (l, k) = (Path::new("/m/m/textures"), Path::new("/m/m/.editor/link"));
+        let plain = args(f, &Target::Race("dock".into()), r, l, k, &link::Focus::default());
+        assert!(!plain.iter().any(|a| a == "--telemetry"), "off unless asked");
+        let to = "127.0.0.1:9000".parse().unwrap();
+        let a = run_args(f, &Target::Race("dock".into()), r, l, k, &link::Focus::default(), None, None, Some(to));
+        assert_eq!(a[..plain.len()], plain[..], "the same test");
+        assert_eq!(a[plain.len()..], ["--telemetry", "127.0.0.1:9000"]);
+    }
+
+    #[test]
+    fn race_against_a_run_asks_the_game_for_its_ghost_and_nothing_else() {
+        let (r, f) = (Path::new("/m/m/.editor/test-result.txt"), Path::new("/m/m/.editor/run/map.obmap"));
+        let (l, k) = (Path::new("/m/m/textures"), Path::new("/m/m/.editor/link"));
+        let plain = args(f, &Target::Race("dock".into()), r, l, k, &link::Focus::default());
+        assert!(!plain.iter().any(|a| a == "--ghost"), "no ghost unless asked");
+        let run = Path::new("/m/m/.editor/runs/drive-dock.obrun");
+        let a = run_args(f, &Target::Race("dock".into()), r, l, k, &link::Focus::default(), None, Some(run), None);
+        assert_eq!(a[..plain.len()], plain[..], "the same test");
+        assert_eq!(a[plain.len()..], ["--ghost", "/m/m/.editor/runs/drive-dock.obrun"]);
     }
 
     #[test]
@@ -880,8 +1247,8 @@ mod tests {
             dir.join("maps"),
             "my-map",
             map,
-            crate::world::World::default(),
-            crate::draw::camera::Camera::new(Vec3::new(10.0, 20.0, 5.0), 0.0, 0.0),
+            ob_assets::world::World::default(),
+            ob_core::draw::camera::Camera::new(Vec3::new(10.0, 20.0, 5.0), 0.0, 0.0),
         )
     }
 
@@ -953,6 +1320,109 @@ mod tests {
         exe
     }
 
+    /// A stand-in game that panics on purpose as the real one does (exit code 101): its log in `<dir>/logs` has the
+    /// panic entry the game's hook writes.
+    #[cfg(unix)]
+    fn panicking_stand_in(dir: &Path) -> PathBuf {
+        let exe = dir.join("game");
+        crate::testkit::write_script(
+            &exe,
+            &format!("#!/bin/sh\nmkdir -p {l}\nprintf 'Overbright 0.8 log\\n    0.500 [WARN game] loading the region\\n    1.000 [PANIC main] at src/x.rs:7: link test: a panic on purpose\\nbacktrace:\\n   0: std::panicking\\n    1.001 [WARN events] the last events (a panic):\\nwindow focused\\n' > {l}/game-20261127-100000.log\nexit 101\n", l = dir.join("logs").display()),
+        );
+        exe
+    }
+
+    #[cfg(unix)]
+    fn state_in(scratch: &crate::testkit::Scratch) -> EditorState {
+        let dir = scratch.path().to_path_buf();
+        let mut race = CustomRace::new("dock", 4001, RaceKind::Sprint);
+        race.checkpoints = vec![Vec2::new(1.0, 2.0), Vec2::new(30.0, 2.0)];
+        let maps = dir.join("maps");
+        let map = MapMod { name: "Saved".into(), races: vec![race], ..Default::default() };
+        store::save(&maps, "my-map", &map).unwrap();
+        EditorState::new(dir, "L4RA", maps, "my-map", map, ob_assets::world::World::default(), ob_core::draw::camera::Camera::new(Vec3::ZERO, 0.0, 0.0))
+    }
+
+    /// A linked test game that panics: the test ends within the wait, the status and the notice carry the message
+    /// and the last log lines (and not the call stack); the same game ended normally leaves no notice.
+    #[cfg(unix)]
+    #[test]
+    fn a_crashed_test_game_reports_its_message_and_last_log_lines() {
+        let scratch = crate::testkit::Scratch::new("testplay-crash");
+        let dir = scratch.path().to_path_buf();
+        let mut s = state_in(&scratch);
+        let exe = panicking_stand_in(&dir);
+        let mut test = Some(start_test(&mut s, &exe, Target::Race("dock".into())).unwrap());
+        test.as_mut().unwrap().logs = dir.join("logs");
+        let mut crash = None;
+        let t0 = std::time::Instant::now();
+        while poll_crash(&mut s, &mut test, &mut crash).is_none() {
+            assert!(t0.elapsed().as_secs() < 20, "the link must close when the game dies");
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert!(test.is_none());
+        let c = crash.expect("a notice");
+        assert_eq!(c.message, "link test: a panic on purpose (src/x.rs:7)");
+        assert!(c.exit.contains("101"), "{}", c.exit);
+        let lines = c.lines.join("\n");
+        assert!(lines.contains("loading the region") && lines.contains("window focused"), "{lines}");
+        assert!(!lines.contains("std::panicking"), "{lines}");
+        assert!(c.log.as_deref().is_some_and(|p| p.ends_with("game-20261127-100000.log")));
+        assert_eq!(s.status, "The game stopped: link test: a panic on purpose (src/x.rs:7)");
+        // The notice's log button opens that file only when there is one; a game that wrote none still says how it ended.
+        let none = super::super::crash_note::collect("exit status: 101".into(), &dir.join("nowhere"), std::time::SystemTime::now());
+        assert_eq!((none.message.as_str(), none.log.is_none(), none.status().as_str()), ("", true, "The game stopped: The game's process ended with exit status: 101"));
+    }
+
+    /// A game that was closed (exit code 0) shows no notice.
+    #[cfg(unix)]
+    #[test]
+    fn a_game_that_closed_normally_leaves_no_notice() {
+        let scratch = crate::testkit::Scratch::new("testplay-nocrash");
+        let mut s = state_in(&scratch);
+        let exe = stand_in(scratch.path(), "0");
+        let mut test = Some(start_test(&mut s, &exe, Target::Race("dock".into())).unwrap());
+        test.as_mut().unwrap().logs = scratch.path().join("logs");
+        let mut crash = None;
+        let t0 = std::time::Instant::now();
+        while poll_crash(&mut s, &mut test, &mut crash).is_none() {
+            assert!(t0.elapsed().as_secs() < 20);
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert!(crash.is_none());
+        assert!(s.status.starts_with("Tested"), "{}", s.status);
+    }
+
+    /// The support file command's answer is read, and a command that hangs is given up at its limit.
+    #[cfg(unix)]
+    #[test]
+    fn the_support_file_job_reads_the_path_and_gives_up_at_the_limit() {
+        use super::super::crash_note::SupportJob;
+        let scratch = crate::testkit::Scratch::new("testplay-support");
+        let dir = scratch.path().to_path_buf();
+        let exe = dir.join("game");
+        crate::testkit::write_script(&exe, "#!/bin/sh\n[ \"$1\" = --support-file ] || exit 2\necho \"$2/support-1.txt\"\n");
+        let out = dir.join("out");
+        let job = SupportJob::start(&exe, &dir, &out, std::time::Duration::from_secs(20));
+        let got = loop {
+            if let Some(r) = job.poll() {
+                break r;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        };
+        assert_eq!(got, Ok(out.join("support-1.txt")));
+        crate::testkit::write_script(&exe, "#!/bin/sh\nsleep 30\n");
+        let t = std::time::Instant::now();
+        let job = SupportJob::start(&exe, &dir, &out, std::time::Duration::from_millis(300));
+        let got = loop {
+            if let Some(r) = job.poll() {
+                break r;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        };
+        assert!(got.is_err() && t.elapsed().as_secs() < 10, "{got:?}");
+    }
+
     /// [`TestPlay::start`], tried again while the stand-in is "busy": a
     /// test on another thread may fork while this one still has the
     /// script open for writing (ETXTBSY until that child execs).
@@ -1004,17 +1474,17 @@ mod tests {
             maps.clone(),
             "my-map",
             map.clone(),
-            crate::world::World::default(),
-            crate::draw::camera::Camera::new(Vec3::ZERO, 0.0, 0.0),
+            ob_assets::world::World::default(),
+            ob_core::draw::camera::Camera::new(Vec3::ZERO, 0.0, 0.0),
         );
         s.session.dirty = true;
         // A blocking issue stops the test before anything is written.
-        s.session.issues.push(super::super::state::Issue {
-            level: Level::Error,
-            text: "no road from 1 to 2".into(),
-            race: Some(0),
-            at: None,
-        });
+        s.session.issues.push(super::super::state::Issue::at(
+            Level::Error,
+            "no road from 1 to 2".into(),
+            Some(0),
+            None,
+        ));
         assert!(start_test(&mut s, &exe, Target::Race("dock".into())).unwrap_err().contains("no road"));
         assert!(!store::run_file(&maps, "my-map").exists());
         s.session.issues.clear();
@@ -1062,7 +1532,7 @@ mod tests {
             let mut test = None;
             let mut tries = 0;
             loop {
-                match TestPlay::start_run(&mut s, &exe, Target::Race("dock".into()), true) {
+                match TestPlay::start_run(&mut s, &exe, Target::Race("dock".into()), true, None) {
                     Err(e) if e.contains("os error 26") && tries < 100 => {
                         tries += 1;
                         std::thread::sleep(std::time::Duration::from_millis(20));
@@ -1078,7 +1548,7 @@ mod tests {
         let kept: Vec<String> = super::super::sim::library::list(&runs).into_iter().map(|e| e.name).collect();
         assert_eq!(kept.len(), 2, "{kept:?}");
         let argv = std::fs::read_to_string(dir.join("args")).unwrap();
-        assert!(argv.contains("--record\n") && argv.contains("--run-channels\ndrive,hash\n"), "{argv}");
+        assert!(argv.contains("--record\n") && argv.contains("--run-channels\ndrive,hash,inputs,ai\n"), "{argv}");
         // A test that is open is not turned into a recording: the command says so and starts nothing.
         let mut panel = TestPanel::default();
         let ctx = egui::Context::default();
@@ -1119,11 +1589,11 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_test_without_selected_props_leaves_them_out_of_one_run() {
-        use crate::tools::map::ops::PropKey as Named;
+        use ob_map::tools::map::ops::PropKey as Named;
         let scratch = crate::testkit::Scratch::new("testplay-without");
         let dir = scratch.path().to_path_buf();
         let exe = stand_in(&dir, "0.3");
-        let prop = |x: f32| crate::tools::map::PropEdit::Add {
+        let prop = |x: f32| ob_map::tools::map::format::PropEdit::Add {
             id: format!("a{x}"),
             region: "L4RA".into(),
             solid: "XO_CONE_01".into(),
@@ -1206,7 +1676,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn the_link_probes_says_reloads_and_carries_the_focus() {
-        use crate::tools::map::PropEdit;
+        use ob_map::tools::map::format::PropEdit;
         let scratch = crate::testkit::Scratch::new("testplay-probe");
         let dir = scratch.path().to_path_buf();
         let exe = stand_in(&dir, "5");
@@ -1237,13 +1707,13 @@ mod tests {
         assert_eq!(test.link_words(), GAME_CONNECTED, "answered");
         // Props moved: the game applies them to the running world, no reload.
         s.session.map.props.push(PropEdit::Delete {
-            target: crate::tools::map::PropRef { region: "L4RA".into(), section: 1, solid: "X".into(), at: Vec3::ZERO, nth: 0 },
+            target: ob_map::tools::map::format::PropRef { region: "L4RA".into(), section: 1, solid: "X".into(), at: Vec3::ZERO, nth: 0 },
         });
         test.send(&s, Op::Apply, None).unwrap();
         assert_eq!(test.link_words(), GAME_APPLYING);
         said(2);
         // A race added while the run is not that race: applied in place; the probe does not wait over it.
-        s.session.map.races.push(crate::tools::map::CustomRace::new("r2", 1, crate::tools::map::RaceKind::Sprint));
+        s.session.map.races.push(ob_map::tools::map::format::CustomRace::new("r2", 1, ob_map::tools::map::format::RaceKind::Sprint));
         test.send(&s, Op::Apply, None).unwrap();
         assert_eq!(test.link_words(), GAME_APPLYING);
         test.probe_due().unwrap();
@@ -1260,7 +1730,7 @@ mod tests {
         assert_eq!(test.link_words(), GAME_RELOADING, "a new aim");
         said(5);
         assert_eq!(test.link_words(), GAME_CONNECTED);
-        s.session.map.races.push(crate::tools::map::CustomRace::new("r3", 1, crate::tools::map::RaceKind::Sprint));
+        s.session.map.races.push(ob_map::tools::map::format::CustomRace::new("r3", 1, ob_map::tools::map::format::RaceKind::Sprint));
         s.session.map.races[1].name = "Edited".into();
         test.send(&s, Op::Apply, None).unwrap();
         assert_eq!(test.link_words(), GAME_APPLYING, "another race than the run's");

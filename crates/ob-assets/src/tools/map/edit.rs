@@ -14,7 +14,7 @@ use glam::{Mat3, Vec2, Vec3};
 use super::format::{CustomRace, MapMod, PropEdit, PropRef, RaceKind, Spot};
 // The race parts and the refusal reasons are the map data's (ob-map), kept at their old paths here.
 pub use super::ops::{RacePart, Refused};
-use crate::draw::camera::Camera;
+use ob_core::draw::camera::Camera;
 use crate::world::{World, parts_of, transform_of};
 
 /// Placements larger than this (radius, metres) are not picked: road and
@@ -742,10 +742,10 @@ pub mod tests {
     const REGION: &str = "L4RA";
     const FOLDER: &str = "my-map";
 
-    fn solid(name: &str) -> crate::formats::solid::Solid {
-        crate::formats::solid::Solid {
+    fn solid(name: &str) -> ob_formats::formats::solid::Solid {
+        ob_formats::formats::solid::Solid {
             name: name.into(),
-            hash: crate::formats::hash::bin_hash(name),
+            hash: ob_formats::formats::hash::bin_hash(name),
             bbox_min: [-0.5, -0.5, 0.0],
             bbox_max: [0.5, 0.5, 1.0],
             textures: Vec::new(),

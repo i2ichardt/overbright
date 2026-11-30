@@ -54,11 +54,11 @@ impl Game {
             _ => !career,
         };
         if outside {
-            return nfsu2::garage::PLATFORMS[1].into();
+            return ob_sim::garage::PLATFORMS[1].into();
         }
         match self.shop.visit.and_then(|h| self.game_data.career.shops.iter().find(|s| s.hash == h)) {
             Some(shop) => shop.scene_file.split('.').next().unwrap_or_default().to_string(),
-            None => nfsu2::garage::PLATFORMS[4].into(),
+            None => ob_sim::garage::PLATFORMS[4].into(),
         }
     }
 
@@ -230,7 +230,7 @@ impl Game {
             if let Some((.., view)) = self.garage_fe.view.as_mut() {
                 let changed = view.drag_step(now, dt);
                 let drawn = *view;
-                view.drag_input(input, nfsu2::garage::DragScreen::default(), now);
+                view.drag_input(input, ob_sim::garage::DragScreen::default(), now);
                 if changed && let Some(last) = self.garage_fe.last.as_mut() {
                     last.view = drawn;
                 }
@@ -254,7 +254,7 @@ impl Game {
         // A fresh GarageMain (or another scene) starts on the
         // constructor's view (0x4EA900: camera record +0x154 = 0).
         if self.garage_fe.view.as_ref().is_none_or(|(p, ..)| *p != platform) {
-            self.garage_fe.view = Some((platform.clone(), None, nfsu2::garage::View::new(0)));
+            self.garage_fe.view = Some((platform.clone(), None, ob_sim::garage::View::new(0)));
             self.garage_fe.left = false;
             // A fresh GarageMain's loader has no car yet (0x4C17DE: +0x2CE0
             // = 1 until its first car is in).
@@ -291,12 +291,12 @@ impl Game {
         let (swing, view) = self.garage_view_tick(request, returns, now, dt)?;
         self.car_turn_sound(view.at(now).car_angle, view.turn_rate());
         // The swing's sound (0x4D82D0: 0x51DE40(5 / 4, 0x17)) as it starts.
-        if swing && let Some(id) = nfsu2::audio::fe_rules::garage_swing(garage_left) {
+        if swing && let Some(id) = ob_audio::audio::fe_rules::garage_swing(garage_left) {
             self.fe_id(id);
         }
         let (car, installed, perf) = self.fe_car_ride();
         let hydraulics = self.garage_hydraulics(car.as_deref(), &installed, &perf);
-        let camber = nfsu2::car::camber_angle(&|id| perf.contains(&id));
+        let camber = ob_assets::car::camber_angle(&|id| perf.contains(&id));
         // The Lights list (slot 0x9F) lights the FE car's lamps: entering a
         // UI_IcePartsOverlay list runs 0x54FB80(item, 1), which for slot
         // 0x9F sets 0x8A1C68; leaving (0x560642, 0x5569EE, 0x568A21)
@@ -392,7 +392,7 @@ impl Game {
         for c in 0..4 {
             if open[c] != self.garage_fe.parts_sounded[c] {
                 self.garage_fe.parts_sounded[c] = open[c];
-                if let Some(id) = nfsu2::audio::fe_rules::part_sound_fe(c, open[c], animstyle_one) {
+                if let Some(id) = ob_audio::audio::fe_rules::part_sound_fe(c, open[c], animstyle_one) {
                     self.fe_id(id);
                 }
             }
@@ -448,10 +448,10 @@ impl Game {
         // ≥ 1200 ticks; before, 0.3 s of the package clock (19 ticks, not
         // 18).
         if self.garage_fe.crib.is_some()
-            && nfsu2::game_clock::real_at_least(
+            && ob_core::game_clock::real_at_least(
                 self.real_now(),
                 self.garage_fe.crib_real,
-                nfsu2::audio::fe_rules::CRIB_SWING_DELAY,
+                ob_audio::audio::fe_rules::CRIB_SWING_DELAY,
             )
         {
             self.garage_fe.crib = None;
@@ -468,7 +468,7 @@ impl Game {
         returns: bool,
         now: f32,
         dt: f32,
-    ) -> Option<(bool, nfsu2::garage::View)> {
+    ) -> Option<(bool, ob_sim::garage::View)> {
         let garage_left = self.garage_fe.left;
         let changing = self.garage_fe.view.as_ref()?.2.changing(now);
         let swing_at = if changing { None } else { self.lot_load(now) };
@@ -514,8 +514,8 @@ impl Game {
     /// screens' flag 0x838578 (set by UI_MagazineSelect's openers 0x53DDC0
     /// / 0x53DE00, cleared on its way back 0x53DE40) and the generic parts
     /// browser (the wheel only). Dialogs: `garage_update_request`.
-    fn garage_drag_screen(&self) -> nfsu2::garage::DragScreen {
-        nfsu2::garage::DragScreen {
+    fn garage_drag_screen(&self) -> ob_sim::garage::DragScreen {
+        ob_sim::garage::DragScreen {
             blocked: matches!(&self.mode, Mode::Menu(Menu::Icons(_, MenuKind::Covers(_)) | Menu::Cover(..))),
             parts_browser: matches!(&self.mode, Mode::Menu(Menu::Parts(b)) if b.package == "UI_GenericParts_Browser"),
         }
@@ -665,7 +665,7 @@ impl Game {
             }
             // 0x55C180 → 0x631D30 → 0x61BCE0: the derived slots follow.
             if let Some(car) = car.as_deref() {
-                installed = nfsu2::car::with_derived_slots(&installed, &self.game_data.parts, car);
+                installed = ob_assets::car::with_derived_slots(&installed, &self.game_data.parts, car);
             }
         }
         // The performance parts' brakes and engine (0x6399E0 by 0x639CF0):
@@ -702,7 +702,7 @@ impl Game {
             _ => Default::default(),
         };
         if let Some(c) = &car {
-            installed = nfsu2::car::perf_visual_parts(&installed, &self.game_data.parts, c, &self.game_data.career.packages, &|id| {
+            installed = ob_assets::car::perf_visual_parts(&installed, &self.game_data.parts, c, &self.game_data.career.packages, &|id| {
                 perf.contains(&id)
             });
         }
@@ -724,9 +724,9 @@ impl Game {
         &mut self,
         swing: bool,
         ride: (&Option<String>, &std::collections::BTreeMap<u8, u32>, &std::collections::BTreeSet<u8>),
-        view: nfsu2::garage::View,
+        view: ob_sim::garage::View,
         now: f32,
-    ) -> nfsu2::garage::View {
+    ) -> ob_sim::garage::View {
         let car = ride.0;
         let mut view = view;
         let other_type = car.is_some()
@@ -758,7 +758,7 @@ impl Game {
                 v.change_car(!left, at);
                 view = v.at(now);
             }
-            if let Some(id) = nfsu2::audio::fe_rules::garage_swing(left) {
+            if let Some(id) = ob_audio::audio::fe_rules::garage_swing(left) {
                 self.fe_id(id);
             }
         }
@@ -786,7 +786,7 @@ impl Game {
                 .shop_preview_neighbours()
                 .into_iter()
                 .map(|item| {
-                    nfsu2::car::perf_visual_parts(
+                    ob_assets::car::perf_visual_parts(
                         &self.preview_ride_with(&p.installed, Some(item)),
                         &self.game_data.parts,
                         c,
@@ -861,7 +861,7 @@ pub(crate) struct GarageRequest {
     pub(crate) lights: String,
     pub(crate) car: Option<String>,
     pub(crate) installed: std::collections::BTreeMap<u8, u32>,
-    pub(crate) view: nfsu2::garage::View,
+    pub(crate) view: ob_sim::garage::View,
     /// The hood, trunk and doors the menu holds open
     /// (`Game::garage_open_parts`), asked at `asked` (seconds).
     pub(crate) open: [bool; 4],
@@ -876,7 +876,7 @@ pub(crate) struct GarageRequest {
     /// 0x4C1920(13, 1.0, 0) → 0x61FBB0 → 0x615CD0 (kinds 13 and 14).
     pub(crate) purge: bool,
     /// The front wheels' x-turn from the performance parts
-    /// (`nfsu2::car::camber_angle`).
+    /// (`ob_assets::car::camber_angle`).
     pub(crate) camber: f32,
     /// The FE car's performance parts: its car type is the upgraded one
     /// (0x4A6670 reads the wheels from its own physics object, FE car

@@ -8,8 +8,8 @@ use egui::{RichText, Ui};
 
 use super::props::{colour, delete_selection, reset_selection};
 use super::state::EditorState;
-use crate::launch::theme::THEME_A;
-use crate::tools::map::PropEdit;
+use ob_look::theme::THEME_A;
+use ob_map::tools::map::format::PropEdit;
 
 /// One row of the branch: the edit, the placement it is in the world
 /// (None when it names a placement or solid the region lacks).
@@ -119,7 +119,7 @@ fn row(s: &mut EditorState, ui: &mut Ui, r: &Row, added: bool) -> Option<Event> 
             reset_selection(s);
             ui.close();
         }
-        if ui.button(words::DELETE).clicked() {
+        if ui.button(words::t(words::DELETE)).clicked() {
             s.selection = vec![i];
             delete_selection(s);
             ui.close();

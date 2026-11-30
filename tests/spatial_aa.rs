@@ -1,4 +1,7 @@
-use nfsu2::{qol::{self, Enhancements}, frontend::options::{self, Category, RowId, Settings, Value}};
+use ob_settings::qol;
+use ob_settings::qol::Enhancements;
+use ob_menus::frontend::options;
+use ob_menus::frontend::options::{Category, RowId, Settings, Value};
 
 #[test]
 fn extreme_spatial_aa_and_native_override() {
@@ -19,7 +22,7 @@ fn extreme_spatial_aa_and_native_override() {
     assert!(e.parse("enh.aa_filter", "4"));
     e.apply();
     assert_eq!(qol::msaa_override(), Some(4));
-    let p = nfsu2::render::enhance::Plan::of(&nfsu2::render::RenderOptions::in_force());
+    let p = ob_render::render::enhance::Plan::of(&ob_render::render::RenderOptions::in_force());
     assert!(p.fxaa && p.smaa);
     let mut saved = String::new();
     e.write(&mut saved);
@@ -39,7 +42,7 @@ fn extreme_spatial_aa_and_native_override() {
                 e.parse("enh.aa_filter", &filter.to_string());
                 e.apply();
                 if msaa != 0 { assert_eq!(qol::msaa_override(), Some(msaa)); }
-                let plan = nfsu2::render::enhance::Plan::of(&nfsu2::render::RenderOptions::in_force());
+                let plan = ob_render::render::enhance::Plan::of(&ob_render::render::RenderOptions::in_force());
                 let expected = match filter { 0 => (preset == 1, preset == 2), 1 => (false,false), 2 => (true,false), 3 => (false,true), _ => (true,true) };
                 assert_eq!((plan.fxaa, plan.smaa), expected);
                 let mut text = String::new(); e.write(&mut text);

@@ -35,6 +35,7 @@ fn index(line: &args::Line, env: &Env) -> Result<(String, Index), Done> {
 
 fn hit_json(ix: &Index, h: Hit) -> Value {
     match h {
+        Hit::Item(k, i) => item_json(ix, k, i),
         Hit::Model(i) => {
             let m = &ix.models[i];
             json!({
@@ -65,8 +66,64 @@ fn hit_json(ix: &Index, h: Hit) -> Value {
     }
 }
 
+/// What one item of a viewer kind says, for the command line: its facts and what its kind adds.
+fn item_json(ix: &Index, kind: Kind, i: usize) -> Value {
+    use crate::browser::views::Data;
+    let Some(it) = ix.item(kind, i) else { return Value::Null };
+    let mut d = json!({
+        "type": word(kind.name()), "name": it.name, "line": it.line,
+        "facts": it.facts.iter().map(|(k, v)| json!({ "label": k, "value": v })).collect::<Vec<_>>(),
+    });
+    match &it.data {
+        Data::Menu(m) => {
+            d["quads"] = json!(m.quads.len());
+            d["texts"] = json!(m.texts);
+        }
+        Data::Font(f) => {
+            d["glyphs"] = json!(f.font.glyphs.len());
+            d["line_height"] = json!(f.font.line_height);
+            d["sheet"] = json!(f.font.texture);
+        }
+        Data::Animation(a) => {
+            d["animation"] = json!(match a.kind { crate::browser::views::AnimKind::Loop => "loop", _ => "door" });
+            d["parts"] = json!(a.parts);
+            d["frames"] = json!(a.frames);
+            d["stands_at"] = json!([a.origin.x, a.origin.y, a.origin.z]);
+        }
+        Data::Cover(c) => {
+            d["layers"] = json!(c.layers.iter().map(|(t, l)| json!({ "layer": t, "pictures": l.iter().map(|p| &p.1).collect::<Vec<_>>() })).collect::<Vec<_>>());
+            d["cameras"] = json!(c.cameras);
+            d["environment_maps"] = json!(c.envmaps);
+        }
+        Data::Movie(m) => {
+            d["file"] = json!(m.file);
+            d["opens"] = json!(m.how);
+            d["seconds"] = json!(m.seconds());
+            d["frames"] = json!(m.frames);
+            d["fps"] = json!(m.fps);
+            d["size"] = json!([m.size.0, m.size.1]);
+            d["bytes"] = json!(m.bytes);
+            d["audio"] = json!(m.audio.map(|(c, r, s)| json!({ "channels": c, "rate": r, "samples": s })));
+            d["rules"] = json!(m.rules.iter().map(|(k, v)| json!({ "rule": k, "value": v })).collect::<Vec<_>>());
+        }
+        Data::Speech(s) => {
+            d["bank"] = json!(s.bank);
+            d["entry"] = json!(s.entry);
+            d["selector"] = json!(s.selector);
+            d["line_number"] = json!(s.record + 1);
+            d["keys"] = json!(s.keys);
+            d["bytes"] = json!(s.bytes);
+        }
+    }
+    d
+}
+
 fn hit_line(ix: &Index, h: Hit) -> String {
     match h {
+        Hit::Item(k, i) => {
+            let it = ix.item(k, i);
+            format!("{:<10} {:<28} {}", word(k.name()), it.map_or("", |x| x.name.as_str()), it.map_or("", |x| x.line.as_str()))
+        }
         Hit::Model(i) => format!("model    {:<28} {}", ix.models[i].name, ix.model_used(i)),
         Hit::Sound(i) => {
             let s = &ix.sounds.as_deref().unwrap_or_default()[i];
@@ -88,6 +145,12 @@ pub(super) fn run(name: &str, line: &args::Line, env: &Env) -> Done {
         "browser.used" => used(line, env),
         "browser.sounds" => search_kind(line, env, Some(Kind::Sounds)),
         "browser.strings" => search_kind(line, env, Some(Kind::Strings)),
+        "browser.menus" => search_kind(line, env, Some(Kind::Menus)),
+        "browser.fonts" => search_kind(line, env, Some(Kind::Fonts)),
+        "browser.animations" => search_kind(line, env, Some(Kind::Animations)),
+        "browser.magazines" => search_kind(line, env, Some(Kind::Magazines)),
+        "browser.movies" => search_kind(line, env, Some(Kind::Movies)),
+        "browser.speech" => search_kind(line, env, Some(Kind::Speech)),
         "browser.wav" => wav(line, env),
         "browser.mesh" => mesh(line, env),
         "browser.area" => area(line, env),
@@ -137,7 +200,7 @@ fn search_kind(line: &args::Line, env: &Env, preset: Option<Kind>) -> Done {
         q.kind = k;
     }
     // Sounds and lines come from the game's files, not from a region's world: no world is loaded for them.
-    let (region, ix) = if matches!(q.kind, Kind::Sounds | Kind::Strings) {
+    let (region, ix) = if matches!(q.kind, Kind::Sounds | Kind::Strings | Kind::Menus | Kind::Fonts | Kind::Magazines | Kind::Movies | Kind::Speech) {
         let mut ix = Index::empty(line.flag("region").unwrap_or(REGION));
         if let Err(d) = read_media(line, env, &mut ix, q.kind) {
             return d;
@@ -196,7 +259,7 @@ fn used(line: &args::Line, env: &Env) -> Done {
                 d["section_list"] = json!(m.sections.iter().map(|(s, n)| json!({ "section": s, "placed": n })).collect::<Vec<_>>());
                 d["texture_list"] = json!(tex);
             }
-            Hit::Sound(_) | Hit::Line(_) => {}
+            Hit::Sound(_) | Hit::Line(_) | Hit::Item(..) => {}
             Hit::Texture(i) => {
                 let t = &ix.textures[i];
                 let models: Vec<Value> = t
@@ -419,7 +482,7 @@ fn mesh(line: &args::Line, env: &Env) -> Done {
     }
 }
 
-fn world(line: &args::Line, env: &Env) -> Result<(String, nfsu2::studio_api::world::World), Done> {
+fn world(line: &args::Line, env: &Env) -> Result<(String, ob_assets::world::World), Done> {
     let root = game_root(line, env)?;
     let region = line.flag("region").unwrap_or(REGION).to_string();
     let world = (env.world)(&root, &region).map_err(|e| fail(NO_GAME, format!("the game's world does not load: {e}")))?;

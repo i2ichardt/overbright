@@ -184,7 +184,7 @@ fn listing_takes_pack_files_only() {
 /// the domain as a whole.
 #[test]
 fn watcher_publishes_changes_and_the_loader_follows() {
-    let _stack = crate::mod_packs::test_lock();
+    let _stack = ob_assets::mod_packs::test_lock();
     const CHILD: &str = "NFSU2_PACK_WATCH_TEST_CHILD";
     let dir = match crate::render::debug_env::test_child(CHILD) {
         Some(_) => PathBuf::from(crate::render::debug_env::nfsu2_world_texture_pack_raw().unwrap()),
@@ -208,8 +208,8 @@ fn watcher_publishes_changes_and_the_loader_follows() {
         assert!(status.success());
         return;
     }
-    crate::hd_ui_pack::initialize(false);
-    use crate::formats::texture::{Blend, PixelFormat, Scroll, Texture};
+    ob_assets::hd_ui_pack::initialize(false);
+    use ob_formats::formats::texture::{Blend, PixelFormat, Scroll, Texture};
     let t = Texture {
         name: "road".into(),
         hash: 0xabcdef12,
@@ -287,9 +287,9 @@ fn watcher_publishes_changes_and_the_loader_follows() {
 #[test]
 fn frame_does_nothing_with_the_setting_off() {
     let _g = crate::qol::test_globals();
-    crate::qol::Enhancements::default().apply();
+    ob_settings::qol::Enhancements::default().apply();
     let g = generation();
-    assert!(!frame(true, crate::qol::reload_packs()));
+    assert!(!frame(true, ob_settings::qol::reload_packs()));
     assert!(!RUNNING.load(Ordering::Relaxed));
     assert_eq!(generation(), g);
 }
@@ -304,7 +304,7 @@ fn renderers_follow_changes_on_the_gpu() {
     if !crate::render::debug_env::nfsu2_pack_test_gpu() {
         return;
     }
-    let sky = crate::formats::hash::bin_hash(crate::sky::SKY_TABLE[0]);
+    let sky = ob_formats::formats::hash::bin_hash(crate::sky::SKY_TABLE[0]);
     let file = format!("{sky:08X}.png");
     let dir = match crate::render::debug_env::test_child(CHILD) {
         Some(_) => PathBuf::from(crate::render::debug_env::nfsu2_world_texture_pack_raw().unwrap()),
@@ -325,8 +325,8 @@ fn renderers_follow_changes_on_the_gpu() {
             return;
         }
     };
-    crate::hd_ui_pack::initialize(false);
-    use crate::formats::texture::{Blend, PixelFormat, Scroll, Texture};
+    ob_assets::hd_ui_pack::initialize(false);
+    use ob_formats::formats::texture::{Blend, PixelFormat, Scroll, Texture};
     let t = Texture {
         name: crate::sky::SKY_TABLE[0].into(),
         hash: sky,
@@ -342,7 +342,7 @@ fn renderers_follow_changes_on_the_gpu() {
         late_buckets: false,
         scroll: Scroll::default(),
     };
-    let mut world = crate::world::World::default();
+    let mut world = ob_assets::world::World::default();
     world.textures.insert(sky, t.clone());
     let gpu = pollster::block_on(crate::render::Gpu::new(
         None,
@@ -455,7 +455,7 @@ fn every_save_shows_under_a_slow_disk() {
         assert!(out.status.success(), "{text}");
         return;
     }
-    use crate::formats::texture::{Blend, PixelFormat, Scroll, Texture};
+    use ob_formats::formats::texture::{Blend, PixelFormat, Scroll, Texture};
     use std::sync::Arc;
     use std::time::Instant;
     let scratch = PathBuf::from(crate::render::debug_env::test_child(CHILD).unwrap());
@@ -485,7 +485,7 @@ fn every_save_shows_under_a_slow_disk() {
             let mut seen = generation();
             *drawn.lock().unwrap() = loaded_top(false, &tex).2;
             while !stop.load(Ordering::Relaxed) {
-                frame(false, crate::qol::reload_packs());
+                frame(false, ob_settings::qol::reload_packs());
                 let (now, hit) = changed_since(seen, false, HASH);
                 seen = now;
                 if hit {

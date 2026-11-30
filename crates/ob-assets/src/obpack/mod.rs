@@ -59,13 +59,13 @@ pub const ENCODER: &str = "bc7-fast-1";
 
 /// The installed packs' folder: `<data>/overbright/packs`.
 pub fn packs_dir() -> PathBuf {
-    crate::platform::dirs::mods_root().join("packs")
+    ob_core::platform::dirs::mods_root().join("packs")
 }
 
 /// The compiled packs' folder in the asset cache (None: no cache, then
 /// packs are compiled into `<packs>/.compiled`).
 pub fn compiled_root() -> PathBuf {
-    match crate::cache::dir() {
+    match ob_core::cache::dir() {
         Some(c) => c.join("packs"),
         None => packs_dir().join(".compiled"),
     }
@@ -179,7 +179,7 @@ pub fn load_order(packs: &Path) -> Vec<OrderEntry> {
 /// Keep the order (atomic write).
 pub fn save_order(packs: &Path, list: &[OrderEntry]) -> std::io::Result<()> {
     std::fs::create_dir_all(packs)?;
-    crate::qol::saves::write_atomic(&packs.join(ORDER_FILE), format_order(list).as_bytes(), false)
+    ob_core::platform::fs::write_atomic(&packs.join(ORDER_FILE), format_order(list).as_bytes(), false)
 }
 
 /// An installed pack as the list shows it: its place, on or off, and the
@@ -274,7 +274,7 @@ fn write_stamps(out: &Path, s: &Stamps) -> std::io::Result<()> {
     for ((d, h), (src, len, t, enc, file)) in s {
         text += &format!("{d}\t{h:08X}\t{src}\t{len}\t{t}\t{enc}\t{file}\n");
     }
-    crate::qol::saves::write_atomic(&out.join(STAMPS), text.as_bytes(), false)
+    ob_core::platform::fs::write_atomic(&out.join(STAMPS), text.as_bytes(), false)
 }
 
 /// The largest side and decoded size the loader takes (as for PNG packs).
@@ -371,7 +371,7 @@ pub fn sync(pack: &Pack, out: &Path, progress: &mut dyn FnMut(usize, usize)) -> 
                 // The other kind's file would shadow or stay behind.
                 let other = format!("{:08X}.{}", e.hash, if *ext == "png" { "dds" } else { "png" });
                 let _ = std::fs::remove_file(dir.join(other));
-                crate::qol::saves::write_atomic(&dir.join(&file), bytes, false)?;
+                ob_core::platform::fs::write_atomic(&dir.join(&file), bytes, false)?;
                 new.insert(key, (rel, len, t, enc.to_string(), file));
                 report.compiled += 1;
             }
@@ -478,7 +478,7 @@ pub fn create(packs: &Path, id: &str, manifest: &Manifest) -> Result<Pack> {
     std::fs::create_dir_all(&dir)?;
     let mut m = manifest.clone();
     m.format = manifest::FORMAT;
-    crate::qol::saves::write_atomic(&dir.join(manifest::FILE), m.to_toml().as_bytes(), false)?;
+    ob_core::platform::fs::write_atomic(&dir.join(manifest::FILE), m.to_toml().as_bytes(), false)?;
     Pack::open(&dir)
 }
 
@@ -487,7 +487,7 @@ pub fn write_manifest(pack: &Pack, manifest: &Manifest) -> Result<()> {
     let mut m = manifest.clone();
     m.format = manifest::FORMAT;
     Manifest::parse(&m.to_toml())?;
-    crate::qol::saves::write_atomic(&pack.dir.join(manifest::FILE), m.to_toml().as_bytes(), false)?;
+    ob_core::platform::fs::write_atomic(&pack.dir.join(manifest::FILE), m.to_toml().as_bytes(), false)?;
     Ok(())
 }
 
@@ -518,7 +518,7 @@ pub fn put_png(pack: &Pack, domain: Domain, hash: u32, name: &str, png: &[u8]) -
         let _ = std::fs::remove_file(pack.dir.join(&e.file));
     }
     let path = dir.join(format!("{}.png", stem_for(hash, name)));
-    crate::qol::saves::write_atomic(&path, png, false)?;
+    ob_core::platform::fs::write_atomic(&path, png, false)?;
     Ok(path)
 }
 

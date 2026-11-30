@@ -56,9 +56,9 @@ impl Game {
             }
             // Not while paused (manager +0x14).
             // Replay Cameras "Extended": smooth ½ / ¼ speed.
-            KeyCode::Comma if !p.paused && nfsu2::extras::replay_cameras() => {
+            KeyCode::Comma if !p.paused && ob_settings::extras::replay_cameras() => {
                 p.slow = false;
-                let next = nfsu2::replay_cams::next_speed(if p.smooth > 0.0 { p.smooth } else { 1.0 });
+                let next = ob_sim::replay_cams::next_speed(if p.smooth > 0.0 { p.smooth } else { 1.0 });
                 p.smooth = if next < 1.0 { next } else { 0.0 };
                 p.slow_prev = None;
             }

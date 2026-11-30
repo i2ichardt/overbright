@@ -5,11 +5,19 @@
 //! without them.
 use super::*;
 
+/// A new game on the heap, built in a frame of its own (never inlined), so
+/// its callers' frames hold the box and not the game.
+#[inline(never)]
+fn boxed_game() -> Box<Game> {
+    Box::new(Game::new().unwrap())
+}
+
 /// A career at `stage` with the first `wins` of each earlier stage's
 /// plain events and of its own won (the stage's skill reads the wins),
-/// in free roam.
-pub(super) fn career_at(stage: u8, wins: usize) -> Game {
-    let mut game = Game::new().unwrap();
+/// in free roam. Boxed: a `Game` is some 200 KB, and the tests here hold
+/// two or three at once on a test thread's 2 MB stack.
+pub(super) fn career_at(stage: u8, wins: usize) -> Box<Game> {
+    let mut game = boxed_game();
     let mut p = Profile::new("RIVALS_AHEAD_TEST");
     p.skip_intro(&game.game_data.career, &game.game_data.root, "PEUGOT", &mut game.rng);
     for s in 1..=stage {
@@ -130,7 +138,7 @@ fn the_engaged_race_takes_every_rival_loaded_ahead() {
 fn the_quick_race_takes_every_rival_loaded_ahead() {
     testkit::game();
     use screens::QrMode;
-    let probe = Game::new().unwrap();
+    let probe = boxed_game();
     let suv = probe.game_data.car_types.iter().find(|t| t.suv).map(|t| t.name.clone()).expect("an SUV");
     let mut checked = 0;
     for mode in [QrMode::Circuit, QrMode::Sprint, QrMode::Drag, QrMode::Drift, QrMode::StreetX, QrMode::Url] {
@@ -175,3 +183,4 @@ fn the_quick_race_takes_every_rival_loaded_ahead() {
     }
     assert!(checked >= 18, "Quick Races checked: {checked}");
 }
+

@@ -26,7 +26,7 @@ fn road_reflection_gpu_native_restore_angle_and_mask() {
             for coverage in [false, true] {
                 let key = PipelineKey { effect: Effect::Reflect, blend: Blend::None, alpha_test: true };
                 make_pipeline(&gpu.device, &mode.layout, &mode.shader, key, wgpu::TextureFormat::Rgba8Unorm, wgpu::ColorWrites::ALL, None,
-                    SceneMode { samples: if coverage { 4 } else { 1 }, reversed: false, coverage, hdr: false, lamps: false, modern: 0, bias_q: 0, lamp_features: 0 }, None, fade);
+                    SceneMode { samples: if coverage { 4 } else { 1 }, reversed: false, coverage, hdr: false, lamps: false, modern: 0, bias_q: 0, lamp_features: 0, shade: 0 }, None, fade);
             }
         }
     }
@@ -94,23 +94,23 @@ fn environment_capture_enhanced_detail_and_native_restore() {
     let _globals = crate::qol::test_globals();
     let gpu = pollster::block_on(Gpu::new(None, wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle()))).unwrap();
     let mut world = World::default();
-    world.solids.push(crate::formats::solid::Solid {
+    world.solids.push(ob_formats::formats::solid::Solid {
         name: "capture fixture".into(), hash: 1,
         bbox_min: [-1.0, -1.0, -1.0], bbox_max: [1.0, 1.0, 1.0],
         textures: vec![], normals: vec![], light_materials: vec![],
         vertices: [[0.0, -1.0, -1.0], [0.0, 1.0, -1.0], [0.0, 0.0, 1.0]].into_iter()
             .map(|position| Vertex { position, color: [255; 4], uv: [0.0; 2] }).collect(),
         indices: vec![0, 1, 2, 2, 1, 0],
-        materials: vec![crate::formats::solid::Material { texture_slot: 0, light_material: 255, first_index: 0, index_count: 6, flags: 0 }],
+        materials: vec![ob_formats::formats::solid::Material { texture_slot: 0, light_material: 255, first_index: 0, index_count: 6, flags: 0 }],
         mesh_flags: 0, markers: vec![], light_markers: vec![],
     });
-    world.placements.push(crate::world::Placement {
+    world.placements.push(ob_assets::world::Placement {
         solid: 0, mid_solid: Some(0), low_solid: None,
         transform: Mat4::from_translation(Vec3::new(10.0, 0.0, 0.0)),
         section: 1, flags: 0x60, cull_radius: 1.0,
     });
     // A second, native-visible prop makes restoration a non-black image check.
-    world.placements.push(crate::world::Placement {
+    world.placements.push(ob_assets::world::Placement {
         solid: 0, mid_solid: Some(0), low_solid: Some(0),
         transform: Mat4::from_translation(Vec3::new(10.0, 4.0, 0.0)),
         section: 1, flags: 0x60, cull_radius: 2.0,
@@ -135,13 +135,13 @@ fn environment_capture_enhanced_detail_and_native_restore() {
         headlight_pools: &[], reflection_glows: &[], display: display::Display::ALL, opts: &crate::render::RenderOptions::in_force(), rear_view: None, occluders: &[] };
     let mut frames = Vec::new();
     for enhanced in [false, true, false] {
-        crate::qol::Enhancements { enhanced_reflections: enhanced, ..Default::default() }.apply();
+        ob_settings::qol::Enhancements { enhanced_reflections: enhanced, ..Default::default() }.apply();
         let plan = renderer.plan_environment(&gpu, Vec3::ZERO, (Vec3::X, -Vec3::Z, Vec3::Y), &FrameParams { opts: &crate::render::RenderOptions::in_force(), ..params }, [true; 6], true);
         assert_eq!(plan.lod, if enhanced { MAIN_LOD } else { LOW_LOD });
         let expected_size = if enhanced { MAIN_MIN_SIZE } else { LOW_LOD_MIN_SIZE };
         assert!(plan.faces.iter().all(|(_, face)| face.min_size == expected_size), "enhanced face culling follows main-view detail");
         // A UI toggle after planning must not change asynchronous recording.
-        crate::qol::Enhancements::default().apply();
+        ob_settings::qol::Enhancements::default().apply();
         let groups = renderer.core.kept_groups(&plan.visible, &plan.cube, WorldView::Environment, false, false, None, plan.lod);
         assert_eq!(groups.len(), 1 + usize::from(enhanced), "main-only prop is present only in enhanced capture");
         let mut encoder = gpu.device.create_command_encoder(&Default::default());
@@ -160,7 +160,7 @@ fn environment_capture_enhanced_detail_and_native_restore() {
         }
     }
     // Camera rotation must not change the coordinate frame of retained faces.
-    crate::qol::Enhancements { enhanced_reflections: true, ..Default::default() }.apply();
+    ob_settings::qol::Enhancements { enhanced_reflections: true, ..Default::default() }.apply();
     let capture = |renderer: &mut WorldRenderer, centre, axes, faces| {
         let plan = renderer.plan_environment(&gpu, centre, axes, &FrameParams { opts: &crate::render::RenderOptions::in_force(), ..params }, faces, true);
         let count = plan.faces.len();
@@ -180,13 +180,13 @@ fn environment_capture_enhanced_detail_and_native_restore() {
     let (_, moved) = capture(&mut renderer, Vec3::new(0.0, 0.75, 0.0), rotated, [true, false, false, false, false, false]);
     let (_, moved_full) = capture(&mut renderer, Vec3::new(0.0, 0.75, 0.0), axes, [true; 6]);
     assert_eq!(moved, moved_full, "updated face at a translated capture centre matches a full capture independently of camera axes");
-    crate::qol::Enhancements::default().apply();
+    ob_settings::qol::Enhancements::default().apply();
     let (count, restored) = capture(&mut renderer, Vec3::ZERO, axes, [true, false, false, false, false, false]);
     assert_eq!(count, 6, "return to native replaces world-oriented faces");
     assert_eq!(restored, frames[0], "partial update on toggle restores native image exactly");
     for lod_b in [false, true] {
         let mut params = FrameParams { display: display::Display { world_lod_b: lod_b, ..display::Display::ALL }, ..params };
-        crate::qol::Enhancements { enhanced_reflections: true, detail_distance: 300, ..Default::default() }.apply();
+        ob_settings::qol::Enhancements { enhanced_reflections: true, detail_distance: 300, ..Default::default() }.apply();
         let plan = renderer.plan_environment(&gpu, Vec3::ZERO, (Vec3::X, -Vec3::Z, Vec3::Y), &FrameParams { opts: &crate::render::RenderOptions::in_force(), ..params }, [true; 6], true);
         assert_eq!(plan.lod, if lod_b { MAIN_LOD_B } else { MAIN_LOD });
         assert!(plan.faces.iter().all(|(_, face)| face.min_size == MAIN_MIN_SIZE / 3.0));
@@ -195,13 +195,13 @@ fn environment_capture_enhanced_detail_and_native_restore() {
         assert!(plan.faces.is_empty());
         assert_eq!(plan.cleared, (0..6).collect::<Vec<_>>());
     }
-    crate::qol::Enhancements { enhanced_reflections: true, car_reflection: 256, ..Default::default() }.apply();
+    ob_settings::qol::Enhancements { enhanced_reflections: true, car_reflection: 256, ..Default::default() }.apply();
     assert!(renderer.sync_environment_size(&gpu, &crate::render::RenderOptions::in_force()));
     let plan = renderer.plan_environment(&gpu, Vec3::ZERO, axes, &FrameParams { opts: &crate::render::RenderOptions::in_force(), ..params }, [true, false, false, false, false, false], true);
     assert_eq!(plan.faces.len(), 6, "new enhanced cube storage initializes every face");
     let plan = renderer.plan_environment(&gpu, Vec3::ZERO, axes, &FrameParams { opts: &crate::render::RenderOptions::in_force(), ..params }, [true, false, false, false, false, false], true);
     assert_eq!(plan.faces.len(), 1, "size transition does not permanently override the update budget");
-    crate::qol::Enhancements::default().apply();
+    ob_settings::qol::Enhancements::default().apply();
 }
 
 #[test]
@@ -209,7 +209,7 @@ fn environment_capture_enhanced_detail_and_native_restore() {
 fn car_dynamic_cube_lookup_and_static_frontend_convention() {
     let _globals = crate::qol::test_globals();
     let gpu = pollster::block_on(Gpu::new(None, Gpu::new_instance())).unwrap();
-    let car = crate::car::Car::load(&crate::game_root(), "RX8").unwrap();
+    let car = ob_assets::car::Car::load(&ob_core::game_root(), "RX8").unwrap();
     let mut renderer = car::CarRenderer::new(&gpu, &car, wgpu::TextureFormat::Rgba8Unorm, &crate::render::RenderOptions::in_force());
     let cube = gpu.device.create_texture(&wgpu::TextureDescriptor {
         label: Some("asymmetric cube fixture"), size: wgpu::Extent3d { width: 1, height: 1, depth_or_array_layers: 6 },
@@ -229,7 +229,7 @@ fn car_dynamic_cube_lookup_and_static_frontend_convention() {
     let camera = Camera::looking_at(Vec3::new(4.0, -6.0, 2.5), Vec3::new(0.0, 0.0, 0.5));
     let lighting = lighting::CarLighting::frontend(&lighting::DEFAULT_RIG, &camera, Mat4::IDENTITY);
     let render = |renderer: &mut car::CarRenderer, enhanced, dynamic, view| {
-        crate::qol::Enhancements { enhanced_reflections: enhanced, ..Default::default() }.apply();
+        ob_settings::qol::Enhancements { enhanced_reflections: enhanced, ..Default::default() }.apply();
         if dynamic { renderer.set_world_environment(&gpu, &cube); } else { renderer.set_environment(&gpu, &cube); }
         let mut encoder = gpu.device.create_command_encoder(&Default::default());
         {
@@ -238,7 +238,7 @@ fn car_dynamic_cube_lookup_and_static_frontend_convention() {
                 depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment { view: &depth, depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(1.0), store: wgpu::StoreOp::Store }), stencil_ops: None }), timestamp_writes: None, occlusion_query_set: None, multiview_mask: None,
             });
         }
-        renderer.render(&gpu, &mut encoder, &color, &depth, camera.view_projection(4.0/3.0), view, &lighting, Mat4::IDENTITY, &[crate::car::WheelPose::default(); 4], &crate::render::RenderOptions::in_force());
+        renderer.render(&gpu, &mut encoder, &color, &depth, camera.view_projection(4.0/3.0), view, &lighting, Mat4::IDENTITY, &[ob_assets::car::WheelPose::default(); 4], &crate::render::RenderOptions::in_force());
         gpu.queue.submit([encoder.finish()]);
         read_back(&gpu, &target, 320, 240)
     };
@@ -257,7 +257,7 @@ fn car_dynamic_cube_lookup_and_static_frontend_convention() {
             image::save_buffer(std::path::Path::new(&directory).join(format!("{name}.png")), &pixels, 320, 240, image::ColorType::Rgba8).unwrap();
         }
     }
-    crate::qol::Enhancements::default().apply();
+    ob_settings::qol::Enhancements::default().apply();
 }
 
 #[test]
@@ -288,22 +288,22 @@ fn road_planar_capture_geometry_effects_and_native_fallback() {
         let min = vertices.iter().fold(Vec3::splat(f32::INFINITY), |v, p| v.min(Vec3::from(p.position)));
         let max = vertices.iter().fold(Vec3::splat(f32::NEG_INFINITY), |v, p| v.max(Vec3::from(p.position)));
         let mut world = World::default();
-        world.solids.push(crate::formats::solid::Solid {
+        world.solids.push(ob_formats::formats::solid::Solid {
             name: "planar capture fixture".into(), hash: 1, bbox_min: min.to_array(), bbox_max: max.to_array(),
             textures: vec![], normals: vec![], light_materials: vec![], vertices, indices: vec![0, 1, 2, 2, 1, 0],
-            materials: vec![crate::formats::solid::Material { texture_slot: 0, light_material: 255, first_index: 0, index_count: 6, flags: MESH_FLAG_REFLECTIVE }],
+            materials: vec![ob_formats::formats::solid::Material { texture_slot: 0, light_material: 255, first_index: 0, index_count: 6, flags: MESH_FLAG_REFLECTIVE }],
             mesh_flags: MESH_FLAG_REFLECTIVE, markers: vec![], light_markers: vec![],
         });
-        world.placements.push(crate::world::Placement {
+        world.placements.push(ob_assets::world::Placement {
             solid: 0, mid_solid: Some(0), low_solid: Some(0), transform: if transformed { transform } else { Mat4::IDENTITY },
             section: 1, flags: 0x60 | if transformed { 0 } else { NO_MATRIX_FLAG }, cull_radius: 0.0,
         });
         WorldRenderer::new(&gpu, &world, wgpu::TextureFormat::Rgba8Unorm, &crate::render::RenderOptions::in_force())
     };
     let pools = [HeadlightPool { transform: Mat4::from_translation(Vec3::new(-13.0, 8.0, 3.0)), color: [80, 100, 120] }];
-    let glows = [crate::particles::Quad { texture: 0, corners: [Vec3::new(-1.0, 8.0, 1.0), Vec3::new(1.0, 8.0, 1.0), Vec3::new(1.0, 8.0, 3.0), Vec3::new(-1.0, 8.0, 3.0)], uv: [[0.0; 2]; 4], rgba: [80, 100, 120, 255] }];
+    let glows = [ob_assets::particles::Quad { texture: 0, corners: [Vec3::new(-1.0, 8.0, 1.0), Vec3::new(1.0, 8.0, 1.0), Vec3::new(1.0, 8.0, 3.0), Vec3::new(-1.0, 8.0, 3.0)], uv: [[0.0; 2]; 4], rgba: [80, 100, 120, 255] }];
     let render = |renderer: &mut WorldRenderer, enhanced, height, effects| {
-        crate::qol::Enhancements { enhanced_reflections: enhanced, ..Default::default() }.apply();
+        ob_settings::qol::Enhancements { enhanced_reflections: enhanced, ..Default::default() }.apply();
         let params = FrameParams { camera: &camera, aspect: 4.0/3.0, visible_sections: None, far_sections: None, fog: None, time: 0.0,
             road_reflections: true, road_reflection_plane: height, sky: SkyFrame::default(), reversed: false,
             headlight_pools: if effects == 1 { &pools } else { &[] }, reflection_glows: if effects == 2 { &glows } else { &[] }, display: display::Display::ALL, opts: &crate::render::RenderOptions::in_force(), rear_view: None, occluders: &[] };
@@ -357,7 +357,7 @@ fn road_planar_capture_geometry_effects_and_native_fallback() {
             image::save_buffer(std::path::Path::new(&directory).join(format!("{name}.png")), &pixels, 320, 240, image::ColorType::Rgba8).unwrap();
         }
     }
-    crate::qol::Enhancements::default().apply();
+    ob_settings::qol::Enhancements::default().apply();
 }
 
 /// The GPS arrow must not be visible in the
@@ -368,7 +368,7 @@ fn road_planar_capture_geometry_effects_and_native_fallback() {
 /// as the game draws it in the player's view alone (0x631767).
 #[test]
 fn gps_aid_is_drawn_in_the_main_view_only() {
-    let flags = crate::world::HIDDEN_FLAG & VIEW_FLAGS;
+    let flags = ob_assets::world::HIDDEN_FLAG & VIEW_FLAGS;
     assert_eq!(flags, 0);
     for reversed in [false, true] {
         assert!(!WorldView::Main.culls(flags, reversed));

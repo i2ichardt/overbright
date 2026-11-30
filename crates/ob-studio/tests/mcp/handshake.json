@@ -1,0 +1,16 @@
+{
+  "capabilities": {
+    "resources": {
+      "listChanged": false,
+      "subscribe": false
+    },
+    "tools": {
+      "listChanged": false
+    }
+  },
+  "instructions": "Overbright Studio, on one open mod. Read-only: only tools that read are listed. The user turns edits on by starting the server with --suggest or --write. Every tool is a Studio command and returns its JSON document. The schemas are the resources ob://schema/commands and ob://schema/kinds. Nothing outside the open mod is read or written by a tool.",
+  "protocolVersion": "2025-06-18",
+  "serverInfo": {
+    "name": "overbright-studio"
+  }
+}

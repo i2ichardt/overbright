@@ -2,7 +2,7 @@
 
 use glam::Vec2;
 
-use crate::formats::hash::fe_hash;
+use ob_formats::formats::hash::fe_hash;
 use crate::frontend::career::Profile;
 use crate::frontend::screens::*;
 use crate::frontend::{Assets, Quad, ScreenState, layout};
@@ -19,10 +19,10 @@ pub struct IconMenu {
     pub opened: f32,
     /// The scroll offset's ease (0x574E40).
     scroll: ScrollEase,
-    /// Accept played the Event Handler's FORWARD (0xDE6EFF34) at this time
-    /// (ms): the option's action runs on its 0xE1FDE1D1 (see
-    /// [`forward_ms`]); keys wait for it.
-    pub forward: Option<(f32, Action)>,
+    /// Accept or Back played the Event Handler's FORWARD (0xDE6EFF34) at
+    /// this time (ms): the option's action (Some) or the screen's Back
+    /// (None) runs on its 0xE1FDE1D1 (see [`forward_ms`]); keys wait for it.
+    pub forward: Option<(f32, Option<Action>)>,
     /// Text the screen's code sets per option (object, text), by option.
     pub extra: Vec<Vec<(u32, String)>>,
     /// Objects the screen hides.
@@ -144,7 +144,7 @@ pub fn forward_ms(package: &crate::frontend::feng::Package) -> Option<f32> {
     let handler = package.object(crate::frontend::EVENT_HANDLER)?;
     let s = handler.scripts.iter().find(|s| s.name == FORWARD_SCRIPT)?;
     let e = s.events.iter().find(|e| e.message == 0xE1FD_E1D1)?;
-    Some(e.time as f32 / crate::frontend::feng::script::FE_RATE)
+    Some(e.time as f32 / ob_core::game_clock::FE_RATE)
 }
 pub(crate) const UNSELECTED_SCALE: f32 = 0.8;
 
@@ -202,7 +202,7 @@ impl IconMenu {
     // prov: open frontend.screens.sound_event
     /// generic Up / Down (**open**: its own handler's sound).
     pub fn sound_event(&self, key: Key) -> Option<u8> {
-        use crate::audio::fe::event as e;
+        use ob_audio::audio::fe::event as e;
         let n = self.options.len();
         match key {
             Key::Left => (n > 0 && self.selected > 0).then_some(e::LEFT),

@@ -68,6 +68,10 @@ build() { # build <name> <triple> <target dir> <exe suffix>
         echo "== $name: dev-harness (--bin game)"
         cargo build --release --locked --offline --target "$triple" --target-dir "$tdir" --features dev-harness --bin game
         cp -p "$tdir/$triple/release/game$ext" "$out-dev/"
+        # The launcher with the harness's updater steps (`overbright --update-test`, scripts/checks/wine_smoke.sh l_update).
+        echo "== $name: dev-harness (--bin overbright)"
+        cargo build --release --locked --offline --target "$triple" --target-dir "$tdir" -p ob-launcher --features dev-harness --bin overbright
+        cp -p "$tdir/$triple/release/overbright$ext" "$out-dev/"
     fi
     if [ "${TESTS:-0}" = 1 ]; then
         echo "== $name: cargo test --no-run (dev-harness)"

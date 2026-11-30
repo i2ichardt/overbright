@@ -21,7 +21,7 @@ pub(crate) fn fill_flare_pools(
     world_renderer: Option<&WorldRenderer>,
     lod_b: bool,
     drawn: Option<&[u32]>,
-    opts: &nfsu2::render::RenderOptions,
+    opts: &ob_render::render::RenderOptions,
 ) {
     d.flare_pools.clear();
     d.flare_pools.blink = blink;
@@ -33,12 +33,12 @@ pub(crate) fn fill_flare_pools(
     world.light_placements_in(visible, &mut lights);
     let eye = camera.position;
     let forward = camera.forward();
-    let scale = nfsu2::render::cull_scale(camera.game_fov.unwrap_or(camera.fov_y));
+    let scale = ob_render::render::cull_scale(camera.game_fov.unwrap_or(camera.fov_y));
     for &i in &lights {
         let p = &world.placements[i];
         // 0x5D674A: an instance without a matrix (flag 0x0100) takes the
         // null-transform path, which adds no flares.
-        if nfsu2::render::WorldView::Main.culls(p.flags, d.barriers.reversed) || p.flags & 0x0100 != 0 {
+        if ob_render::render::WorldView::Main.culls(p.flags, d.barriers.reversed) || p.flags & 0x0100 != 0 {
             continue;
         }
         let at = p.transform.w_axis.truncate();
@@ -50,8 +50,8 @@ pub(crate) fn fill_flare_pools(
             Some(_) => {}
             // 17 px (0x5D66A4), divided by the Detail Distance option.
             None => {
-                if nfsu2::render::scenery_cull_size(at, p.cull_radius, eye, forward, scale)
-                    < nfsu2::render::main_min_size(opts)
+                if ob_render::render::scenery_cull_size(at, p.cull_radius, eye, forward, scale)
+                    < ob_render::render::main_min_size(opts)
                 {
                     continue;
                 }
@@ -68,7 +68,7 @@ pub(crate) fn fill_flare_pools(
 /// 0x433090, into pool 1 with mask 3) while the race start scene's
 /// characters play; `frame`: the crowd's frame as drawn.
 pub(crate) fn flag_girl_flares(d: &mut Drive, c: &SceneCrowd, frame: f32) {
-    for p in c.set.flare_glows(frame / nfsu2::shop_scene::FPS, c.origin, &c.lifts) {
+    for p in c.set.flare_glows(frame / ob_assets::world::SCENE_FPS, c.origin, &c.lifts) {
         d.flare_pools.add_flag_girl_flare(p);
     }
 }
@@ -88,13 +88,13 @@ pub(crate) fn flag_girl_lights(d: &mut Drive, c: Option<(&SceneCrowd, f32)>) {
         d.world.scene_lights.clear();
         return;
     };
-    let flares = c.set.flares(frame / nfsu2::shop_scene::FPS, c.origin, &c.lifts);
+    let flares = c.set.flares(frame / ob_assets::world::SCENE_FPS, c.origin, &c.lifts);
     if flares.is_empty() {
         return;
     }
     d.world.scene_lights = flares
         .into_iter()
-        .map(|(tip, _)| nfsu2::formats::lights::WorldLight {
+        .map(|(tip, _)| ob_formats::formats::lights::WorldLight {
             kind: 2,
             sub: 2,
             on: true,

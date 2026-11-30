@@ -67,7 +67,7 @@ mod tests {
     #[test]
     #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
     fn bayview_palette() {
-        let world = crate::world::World::load(&crate::testkit::game_root(), "L4RA").unwrap();
+        let world = ob_assets::world::World::load(&crate::testkit::game_root(), "L4RA").unwrap();
         let p = Palette::from_world(&world);
         let lum = |c: [f32; 4]| 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
         let mean = |s: &Stats| s.iter().map(|r| lum(r[1])).sum::<f32>() / ROWS as f32;

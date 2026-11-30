@@ -16,7 +16,7 @@ impl Game {
 
     /// A race's ending scene is playing (behind the post-race screens).
     pub(crate) fn ending_scene(&self) -> bool {
-        self.scenes.shop.as_ref().is_some_and(|r| matches!(r.scene.kind, nfsu2::shop_scene::SceneKind::Ending(_)))
+        self.scenes.shop.as_ref().is_some_and(|r| matches!(r.scene.kind, ob_sim::shop_scene::SceneKind::Ending(_)))
     }
 
     /// The race's AI racers while its ending plays, by rival index: their
@@ -30,7 +30,7 @@ impl Game {
         shop_scene: &'a Option<ShopRun>,
         replay: &'a Option<Race>,
     ) -> Vec<(usize, &'a Car, &'a CarState)> {
-        let Some(run) = shop_scene.as_ref().filter(|r| matches!(r.scene.kind, nfsu2::shop_scene::SceneKind::Ending(_)))
+        let Some(run) = shop_scene.as_ref().filter(|r| matches!(r.scene.kind, ob_sim::shop_scene::SceneKind::Ending(_)))
         else {
             return Vec::new();
         };
@@ -57,7 +57,7 @@ impl Game {
         if let Some(a) = self.audio.as_mut() {
             // Decoded GIN assets survive; the native car sound context does not.
             if let Some((entry, h, _)) = a.engine.as_mut() {
-                *h = nfsu2::audio::hybrid::HybridMotor::new(*entry);
+                *h = ob_audio::audio::hybrid::HybridMotor::new(*entry);
             }
             a.scripted_pattern = Default::default();
             a.ai_patterns.clear();
@@ -74,7 +74,7 @@ impl Game {
     /// per-frame block. level[0] is the mix map's (section 1; under Wine
     /// 18236 idle, 6477 while Rachel speaks: soundcmp).
     pub(crate) fn engine_sound(&mut self, dt: f32) {
-        use nfsu2::audio::engine;
+        use ob_audio::audio::engine;
         self.mix_sounds(dt);
         let perf = self.driven_perf();
         // A race's ending scene plays behind the post-race screens with the
@@ -127,12 +127,18 @@ impl Game {
     /// The engine entry's recording loaded into the mixer's two engine voices
     /// when the car's entry changed (`engine_sound`).
     fn engine_load(a: &mut Audio, root: &std::path::Path, entry: usize) {
-        use nfsu2::audio::{engine, gin, hybrid};
+        use ob_audio::audio::{engine, gin, hybrid};
         if a.engine.as_ref().is_none_or(|e| e.0 != entry) {
             a.scripted_pattern = Default::default();
             a.scripted_engine = false;
             let load = |name: &str| {
-                engine::gin_file(root, name).and_then(|p| nfsu2::game_fs::read_file(&p).ok()).and_then(|b| gin::Gin::parse(&b))
+                let g = engine::gin_file(root, name).and_then(|p| ob_core::game_fs::read_file(&p).ok()).and_then(|b| gin::Gin::parse(&b));
+                if g.is_none() {
+                    // A missing or unreadable recording plays nothing: name it (a sound pack's GIN in the wrong place
+                    // or another format).
+                    log::warn!("engine sound: SOUND/ENGINE/{name} cannot be read as an engine recording; that layer is silent");
+                }
+                g
             };
             let h = hybrid::HybridMotor::new(entry);
             let accel = load(h.rec80().gin);
@@ -150,8 +156,8 @@ impl Game {
         data: &CareerData,
         perf: &std::collections::BTreeSet<u8>,
         car_type: usize,
-    ) -> nfsu2::audio::hybrid::EngineInput {
-        use nfsu2::audio::hybrid;
+    ) -> ob_audio::audio::hybrid::EngineInput {
+        use ob_audio::audio::hybrid;
         let e = &d.car.car_type.handling.engine;
         // 0x484D1E: SFXCTL_Physics reads the input block's gas (car +0x30 →
         // +0x30 → +0x20C), not the engine's throttle +0x78 (0x5ABC00 zeroes
@@ -178,7 +184,7 @@ impl Game {
             gear,
             mph: d.state.speed() * 2.237,
             up_rpm,
-            shift_record: nfsu2::audio::carfx::shift_record(car_type, transmission),
+            shift_record: ob_audio::audio::carfx::shift_record(car_type, transmission),
             transmission: transmission as i32,
             race_type_8: false,
             // 0x5ECD80: the player's car (+0x28 == 1) mid gear change.
@@ -196,9 +202,9 @@ impl Game {
         mode: &Mode,
         ending: bool,
         ending_rivals: &[usize],
-        h: &mut nfsu2::audio::hybrid::HybridMotor,
-        scripted: (&mut bool, &mut nfsu2::audio::scripted::Pattern, &mut Vec<nfsu2::audio::scripted::Pattern>),
-        input: &nfsu2::audio::hybrid::EngineInput,
+        h: &mut ob_audio::audio::hybrid::HybridMotor,
+        scripted: (&mut bool, &mut ob_audio::audio::scripted::Pattern, &mut Vec<ob_audio::audio::scripted::Pattern>),
+        input: &ob_audio::audio::hybrid::EngineInput,
         dt: f32,
     ) {
         let (scripted_engine, scripted_pattern, ai_patterns) = scripted;
@@ -211,7 +217,7 @@ impl Game {
             // (race status 2..4 with Physics +0xD0); the racers (0x47C490)
             // through the whole start scene. Audio updates every 1/30 s while
             // the scene holds the cars, else every 1/60 s (0x483B40).
-            use nfsu2::shop_scene::{SceneKind, audio as nis};
+            use ob_sim::shop_scene::{SceneKind, audio as nis};
             // The frame's cap is the one set before it (the camera cut's frame
             // still ran at 1/30 s); the player's scripting follows the race
             // status, which the cut changes within the frame (under Wine its
@@ -219,7 +225,7 @@ impl Game {
             let holds = run.holds_cars();
             let capped = run.audio.held.replace(holds).unwrap_or(holds);
             let period =
-                if capped { nfsu2::audio::scripted::SCENE_PERIOD } else { nfsu2::audio::scripted::FREE_PERIOD };
+                if capped { ob_audio::audio::scripted::SCENE_PERIOD } else { ob_audio::audio::scripted::FREE_PERIOD };
             let intro = matches!(run.scene.kind, SceneKind::Intro(_));
             let player_scripted = !intro || holds;
             // Slot binding (0x4328B0): a start scene's slot n is the racer on
@@ -297,7 +303,7 @@ impl Game {
         let cam_dist = (((d.camera.position.x - d.state.position.x) as f64).powi(2)
             + ((d.camera.position.y - d.state.position.y) as f64).powi(2))
         .sqrt() as i32;
-        block[21] = nfsu2::audio::hybrid::HybridMotor::engine_cutoff(cam_dist, far_cam);
+        block[21] = ob_audio::audio::hybrid::HybridMotor::engine_cutoff(cam_dist, far_cam);
         a.car_sfx.engine_abk(&mut a.mixer, &path, &first, &block, dt);
         a.mixer.engine(0, rpm, bytes[0] as f32 / 127.0);
         a.mixer.engine(1, rpm, bytes[1] as f32 / 127.0);

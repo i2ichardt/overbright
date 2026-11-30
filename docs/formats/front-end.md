@@ -2476,7 +2476,10 @@ the maintainer's probe `pad_probe` lists what the game sees.
   (0B43:0003, 0x8005B0) lX, lY, lZ, lRz all at 10000 read as 0. The two
   states are copied to 0x870760 +0. Clone deviation (hot-plug support):
   gilrs's Connected / Disconnected attach and detach at once (hot-plug),
-  and an attached pad gets the profile's block for its GUID.
+  and an attached pad gets the profile's block for its GUID. gilrs and
+  the force-feedback device lookup run off the game's thread (clone; the
+  original enumerates at start, 0x5CD200); the frame never waits for
+  either (docs/playing/controller-support.md, **How it works**).
 * **The record** (0x874C40, 0x370 bytes; keyboard 0x5C1090 type 0x13): +8 a
   64-bit action mask, active low; +0x10..+0x13 the analog bytes (throttle,
   brake, steering, combined); +0x18 / +0x98 / +0x118 / +0x198 four tables of
@@ -3592,6 +3595,59 @@ follows from the selection alone). What each list's fill passes to it:
   0x50CA00), so only the PARTS_ICON clones show. Clone: `ScreenState::played`. Observed under Wine at 60 fps: the
   column comes in over about four frames (alpha 0.52, 0.72, 0.93, 1 of full on the frames after the key); nothing
   grows, and the bright spot left of the car is the garage's own light, there before the key.
+* **Back and the performance categories' accept (FORWARD), the list's close (ASS).** The shop strips' Back plays
+  the Event Handler's FORWARD and leaves (0x55BE00) on its 0xE1FDE1D1: UI_ChooseCustomizeCategory 0x55E530,
+  UI_ChooseVinylLayer 0x56AB10, UI_ChooseRimBrand 0x55F090, UI_ChoosePerformanceCategory 0x55C530 and
+  UI_ChoosePaintCategory 0x562C60 outside their question cases; UI_ChoosePerformanceCategory's accept plays FORWARD
+  from its code. Back in a body shop list (0x5671DA → 0x55EF90(1)) frees the column's clones (0x5385D0) and plays
+  ASS (fe_hash 0x9326): the column's frame, bar and arrows fade out over 100 ms. The option clones fade with their
+  template's answer to FORWARD's broadcast (OPTION_1's 0xBCBFCC87). Details, Wine frame comparison:
+  docs/notes/front-end/shop-animations.md. Clone: `Game::back_plays_forward`, `parts_browser::ASS_SCRIPT`.
 * **The selection glow** (CATEGORY_ONLY 0xDF422345) runs its looping Animate (1200 package ms: lit, fades out
   over 320, dark, back over 200) whatever the strip does; a step does not restart or hide it (Wine: a step at the
   end of the lit phase fades the glow while the strip slides, the pulse's own timing).
+
+## Held directions repeat (traced in SPEED2.EXE; observed in the original under Wine)
+
+A held Up, Down, Left or Right keeps stepping every front-end list, strip and slider: the press, a repeat
+320 package ms later, then one every 120 package ms (0.27 s, then 0.1 s apart; ten steps a second).
+
+* **The counters** (**verified**, disassembly): FEng_Update 0x558C10 gets the tick's package ms
+  (`_ftol(f32 0x865194 × 1200)`, 0x5662D0) and polls every FE pad (the keyboard and each controller; two on the
+  test machine) into its 0x88-byte state with 0x504FA0: +0 the previous mask, +4 the current one, and per held
+  bit a counter at +8 + 4·bit that is 0 on the press and grows by the ms on each later poll it stays held (a
+  bit let go keeps its stale count; the next press zeroes it). 0x504FF0 reads the smallest counter of a mask.
+* **The repeat** (**verified**, REA decompile of FEngine_ProcessPad 0x54D4C0, its last loop): the eight
+  entries of 0x7F7CFC are walked in order: the pairs Up+Left, Up+Right, Down+Left, Down+Right (messages
+  0x6FFB6F23, 0x6FD81B16, 0x79891376, 0xAB1A49C9; no code compares them) and then Up, Down, Left, Right (FE
+  pad bits 0..3; 0x72619778, 0x911C0A4B, 0x9120409E, 0xB5971BF1, table 0x7F7C90). An entry's held time is
+  its bits' counter (the smaller one for a pair; 0 unless held on both polls; the largest over the pads).
+  Its limit is 0x140 = 320, or 0x140 + 0xFFFFFF38 = 120 while its repeat bit in FEng +0x2C is set
+  (0x54DC97..0x54DCA2). At or past the limit the entry's message goes to the focused object or the package
+  (as a press does), its repeat bit is set in +0x30 and its bits are marked consumed (+0x34, the limit in
+  +0x38[bit]); a press with no held time sends the message without the bit; a held time of 0 without a press
+  clears the bit. The first entry that sends ends the pass: one direction message a poll. Back in 0x558C10
+  (0x558D00..0x558D8C) each pad's counter of a consumed bit drops by the limit (to 0 at most), the marks are
+  cleared and +0x2C takes +0x30. The button bits 4..0x12 do not repeat (L1 / R1 send their own held messages
+  0x447315AF / 0x20AD4EB5 each poll; no screen here reacts to them).
+* **Which inputs** (**verified** from the descriptor table, `formats/career-1.md`): the keyboard's arrows
+  (FENG_PAD_UP..RIGHT, rows 14–17, key bits held while down) and a controller's d-pad bound to those events.
+  The stick's menu rows 18–21 (0x571D60) send a press on crossing only (their own deadline never passes,
+  `formats` "Gamepads and joysticks"), so the stick does not repeat. DirectInput's buffered keyboard has no
+  system auto-repeat: the repeat is the game's own.
+* **Observed** (2026-11-28, the original under Wine, 120 fps, X auto-repeat off, main menu; the FE pad states
+  read from memory while xdotool held the key; `docs/evidence/fe-dir-repeat/`): Right held: the counter at
+  +8 + 4·3 counts 0, 10, 20 … 310 (10 ms a frame), at 320 it drops to 0 with +0x2C bit 7 (the Right entry) set,
+  then drops by 120 each time it reaches 120 (`right1.txt`, both pads alike; a stall's large step left a
+  remainder of 2 that carried on). Left held 0.5 s from Options: four steps (press, +0.263 s, +0.114 s,
+  +0.089 s on the real-time clock, frame-quantised), the strip from Options to Online, four items
+  (`left05.txt`). Up held: press, +0.283 s, then about 0.1 s apart (`up08.txt`).
+* **Clone**: `ob_menus::frontend::dir_repeat::DirRepeat` is the counters and the pass, stepped once a tick
+  (`Game::fe_repeat`, after the tick's key events and the controllers) with the tick's package ms
+  (`game_clock::package_ms`: 20, 19, 20 at 60 Hz, 40 per scene tick), so the repeats land on the same ticks
+  at any display rate (at 60 Hz the 17th tick after the press, then the 23rd, 29th …). A repeat goes to the
+  screen as the direction's key press; the press itself stays with the key's own event. The keyboard's arrows
+  and the controllers' d-pad directions are one held set (**inferred** difference: the original keeps a
+  counter per device and takes the largest, which differs only with two devices holding one direction). Not
+  in the Controls screen's key capture, photo mode or the free camera. Before, the clone sent only the press.
+  Tests: `dir_repeat::tests`, `tests::menu_repeat` (30 / 60 / 144 / 200 Hz, keyboard and d-pad).

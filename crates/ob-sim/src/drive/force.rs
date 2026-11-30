@@ -54,7 +54,7 @@ pub(super) fn gripping_wheel_spin_rate(spin_rate: f32, slip: f32, radius: f32, d
 }
 
 /// Lateral tyre force for a load (kN) and slip angle (radians), 0x59D520.
-pub(super) fn lateral_force(tyre: &crate::handling::Tyre, load: f32, slip_angle: f32) -> f32 {
+pub(super) fn lateral_force(tyre: &ob_assets::handling::Tyre, load: f32, slip_angle: f32) -> f32 {
     let x = slip_angle.to_degrees() / tyre.slip_angle_scale * 12.0 * 0.5;
     let load_x = 0.8 * load / tyre.load_scale;
     let curve = |i: usize| sample(&LATERAL[i.min(6)], 0.0, 10.0, load_x);
@@ -172,7 +172,7 @@ impl CarState {
     /// becomes c(w·|ω_z| + (1 − w)·|slip|)·s, c the curve 0x7FC910, w and s
     /// by layout (0x7FC2DC, 0x7FC2E0); it applies from the next pass.
     pub(super) fn drift_assist(&mut self, h: &Handling, up: Vec3, down: usize) -> Vec3 {
-        let layout = crate::race::layout(h);
+        let layout = ob_assets::race::layout(h);
         let v = self.velocity;
         let travel = if v.x == 0.0 && v.y == 0.0 { 0.0 } else { v.y.atan2(v.x) };
         let pi = std::f32::consts::PI;
@@ -197,7 +197,7 @@ impl CarState {
         if drivetrain.shift_bonus <= 0.0 {
             return;
         }
-        let k = SHIFT_BONUS_GRIP[crate::race::layout(h)][h.performance_class.min(3)];
+        let k = SHIFT_BONUS_GRIP[ob_assets::race::layout(h)][h.performance_class.min(3)];
         let factor = (drivetrain.shift_bonus / k).min(1.0) + 1.0;
         for wheel in &mut self.wheels {
             wheel.grip *= factor;
@@ -241,7 +241,7 @@ impl CarState {
                 }
                 if most > 0.5 {
                     let g = graph(&HOP_GRIP, most);
-                    let k = SHIFT_BONUS_GRIP[crate::race::layout(h)][h.performance_class.min(3)];
+                    let k = SHIFT_BONUS_GRIP[ob_assets::race::layout(h)][h.performance_class.min(3)];
                     self.hop_grip = 1.0 / k * g;
                     self.hop = ((1.5 - g) * 6.0 + (wheel & 1) as f32) as i32;
                     self.hop_timer = 0.5;
@@ -442,7 +442,7 @@ impl CarState {
         &mut self,
         world: &World,
         h: &Handling,
-        table: &[crate::car::Wheel; 4],
+        table: &[ob_assets::car::Wheel; 4],
         pose: &SubstepPose,
     ) -> ([f32; 4], [Option<(Vec3, Vec3)>; 4]) {
         let SubstepPose { rot, up, .. } = *pose;
@@ -486,7 +486,7 @@ impl CarState {
     fn bump_stops(
         &mut self,
         h: &Handling,
-        table: &[crate::car::Wheel; 4],
+        table: &[ob_assets::car::Wheel; 4],
         drivetrain: &mut Drivetrain,
         pose: &SubstepPose,
         compressions: &[f32; 4],
@@ -601,7 +601,7 @@ impl CarState {
     fn tyre_forces(
         &mut self,
         h: &Handling,
-        table: &[crate::car::Wheel; 4],
+        table: &[ob_assets::car::Wheel; 4],
         drivetrain: &mut Drivetrain,
         pose: &SubstepPose,
         compressions: &[f32; 4],
@@ -670,7 +670,7 @@ impl CarState {
     fn wheel_load(
         &mut self,
         i: usize,
-        s: &crate::handling::Suspension,
+        s: &ob_assets::handling::Suspension,
         compressions: &[f32; 4],
         contacts: &[Option<(Vec3, Vec3)>; 4],
         bump_visited: bool,
@@ -721,8 +721,8 @@ impl CarState {
         &mut self,
         i: usize,
         h: &Handling,
-        w: &crate::car::Wheel,
-        tyre: &crate::handling::Tyre,
+        w: &ob_assets::car::Wheel,
+        tyre: &ob_assets::handling::Tyre,
         load: f32,
         drive: f32,
         contact: Vec3,
@@ -828,7 +828,7 @@ impl CarState {
     fn rolling_constraint(
         &self,
         h: &Handling,
-        table: &[crate::car::Wheel; 4],
+        table: &[ob_assets::car::Wheel; 4],
         drivetrain: &mut Drivetrain,
         pose: &SubstepPose,
         force: Vec3,
@@ -971,7 +971,7 @@ impl CarState {
     fn wheel_spin(
         &mut self,
         h: &Handling,
-        table: &[crate::car::Wheel; 4],
+        table: &[ob_assets::car::Wheel; 4],
         drivetrain: &mut Drivetrain,
         snapped: bool,
         dt: f32,
@@ -1025,7 +1025,7 @@ impl CarState {
     fn hydraulics_pass(
         &mut self,
         h: &Handling,
-        table: &[crate::car::Wheel; 4],
+        table: &[ob_assets::car::Wheel; 4],
         pose: &SubstepPose,
         compressions: &[f32; 4],
         contacts: &[Option<(Vec3, Vec3)>; 4],

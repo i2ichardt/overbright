@@ -10,12 +10,13 @@ use super::matrix;
 use super::shot::{frames, raw_input};
 use super::workspace::Workspace;
 use crate::editor::app::App;
-use crate::editor::sim::record::Recording;
-use crate::editor::sim::summary::tests::lines;
-use crate::editor::sim::{graphs, library, telemetry};
+use ob_studio::runs::record::Recording;
+use ob_studio::runs::fixtures::lines;
+use crate::editor::sim::graphs;
+use ob_studio::runs::{library, telemetry};
 use crate::testkit::Scratch;
-use crate::tools::map::{CustomRace, RaceKind};
-use crate::world::World;
+use ob_map::tools::map::format::{CustomRace, RaceKind};
+use ob_assets::world::World;
 
 /// A mod "harbour-edits" with the race "r" along the x axis (the recorded runs' race), kept runs `seed1` (a prop
 /// crash, as `lines(1, true, false)`) and `seed2` (a crash at the start), and Studio on it with the editor.
@@ -220,6 +221,153 @@ fn the_keyboard_opens_compares_renames_and_deletes() {
     assert!(!library::path(&dir(&s), "other").exists(), "{:?}", s.runs.note);
 }
 
+/// Race against it: a run with its looks is asked for (its file and its race); one without them is refused in
+/// words and the game is not asked; a run of a race the mod has not is asked for all the same (the test panel
+/// says it).
+#[test]
+fn race_against_a_run_asks_for_a_complete_one_only() {
+    use crate::editor::testplay::{GhostAsk, take_ghost};
+    let sc = Scratch::new("runs-ghost");
+    let mut s = studio(&sc);
+    enter(&mut s);
+    let (d, ctx) = (dir(&s), s.ctx.clone());
+    // Not checked yet: no ghost is offered.
+    s.runs.race(&d, &ctx, "seed1");
+    assert_eq!(s.runs.note.as_deref(), Some(super::words::RACE_NEEDS_THE_CHECK));
+    assert_eq!(take_ghost(&ctx), None, "the game is not asked");
+    passed(&mut s, "seed1");
+    s.runs.race(&d, &ctx, "seed1");
+    let note = s.runs.note.clone().unwrap_or_default();
+    assert!(note.starts_with("Cannot race against seed1") && note.contains("has no look"), "{note}");
+    assert_eq!(take_ghost(&ctx), None, "the game is not asked");
+    use ob_map::tools::map::sim::format::{CarInfo, CarKind, CarLook, CarSample, Frame, Header, Line};
+    let car = |x: f32| CarSample {
+        id: 0,
+        kind: CarKind::Player,
+        position: glam::Vec3::new(x, 0.0, 0.0),
+        rotation: glam::Quat::IDENTITY,
+        speed: 10.0,
+        lap: 0,
+        checkpoint: 0,
+        place: 1,
+        wheels: None,
+        drive: None,
+    };
+    let mut lines = vec![
+        Line::Header(Header { version: 1, race: "r".into(), ..Default::default() }),
+        Line::Car(CarInfo { id: 0, kind: CarKind::Player, name: "Me".into() }),
+        Line::Look(CarLook { id: 0, model: "RX8".into(), camber_bits: 0, parts: Vec::new() }),
+    ];
+    lines.extend((0..5u64).map(|t| Line::Frame(Frame { tick: t, time: t as f32 / 60.0, cars: vec![car(t as f32)] })));
+    lines.push(Line::End("quit".into()));
+    let whole: String = lines.iter().map(|l| l.write() + "\n").collect();
+    std::fs::write(library::path(&d, "whole"), whole).unwrap();
+    passed(&mut s, "whole");
+    s.runs.race(&d, &ctx, "whole");
+    assert_eq!(s.runs.note, None, "{:?}", s.runs.note);
+    assert_eq!(take_ghost(&ctx), Some(GhostAsk { path: library::path(&d, "whole"), race: Some("r".into()) }));
+}
+
+/// Run `name` passes the replay check (its notes say so for the file as it is), and the list has read it.
+fn passed(s: &mut Studio, name: &str) {
+    use ob_studio::runs::replay::{Notes, Verdict};
+    let d = dir(s);
+    let bytes = std::fs::metadata(library::path(&d, name)).unwrap().len();
+    let mut n = Notes::read(&d, name);
+    n.check = Some((Verdict::Passes { ticks: 9 }, bytes));
+    n.write(&d, name).unwrap();
+    s.runs.changed();
+    frames(s, SIZE, 1.0, 2);
+}
+
+/// Run `name` with a problem mark of the player's at 10 s (tick 660).
+fn with_mark(s: &Studio, name: &str) {
+    use ob_map::tools::map::sim::format::{Event, EventKind, Line};
+    let d = dir(s);
+    let mut l = lines(1, true, false);
+    let end = l.len() - 4;
+    l.insert(end, Line::Event(Event { tick: 660, time: 10.0, kind: EventKind::Mark, car: 0, checkpoint: 2, value: 0.0 }));
+    std::fs::write(library::path(&d, name), l.iter().map(|x| x.write() + "\n").collect::<String>()).unwrap();
+}
+
+/// Replay check (R) asks the test panel for the run's check; Take over here (T) asks the game for the shown run at the
+/// timeline's tick, and refuses a run not shown or without inputs; a check's verdict shows on the row; Race against it
+/// waits for a passing check.
+#[test]
+fn replay_check_and_take_over_ask_for_the_run() {
+    use crate::editor::testplay::{CheckAsk, take_check, take_take_over};
+    let sc = Scratch::new("runs-replay");
+    let mut s = studio(&sc);
+    enter(&mut s);
+    let (d, ctx, sm) = (dir(&s), s.ctx.clone(), sim(&s));
+    // The ask is read here before a frame: the test panel would take it (and start the game) in the next one.
+    s.runs.replay_check(&d, &ctx, "seed1");
+    assert_eq!(take_check(&ctx), Some(CheckAsk { dir: d.clone(), name: "seed1".into() }));
+    s.runs.take_over(&d, &sm, &ctx, "seed1");
+    assert_eq!(s.runs.note.as_deref(), Some(super::words::TAKE_OVER_OPEN_FIRST), "not shown: refused");
+    s.runs.open(&d, &sm, &ctx, "seed1");
+    frames(&mut s, SIZE, 1.0, 3);
+    s.runs.take_over(&d, &sm, &ctx, "seed1");
+    assert!(s.runs.note.as_deref().unwrap_or_default().starts_with(super::words::REPLAY_CANNOT), "{:?}", s.runs.note);
+    assert_eq!(take_take_over(&ctx), None);
+    // A verdict on the row, in the window's words.
+    use ob_studio::runs::replay::{Notes, Verdict};
+    let bytes = std::fs::metadata(library::path(&d, "seed2")).unwrap().len();
+    Notes { check: Some((Verdict::Differs { fps: 120, tick: 532, time: Some(8.9) }, bytes)), ..Default::default() }.write(&d, "seed2").unwrap();
+    s.runs.changed();
+    frames(&mut s, SIZE, 1.0, 2);
+    assert_eq!(super::runs::verdict_words(s.runs.verdict("seed2").unwrap()), "Replay check: differs at 120 fps from tick 532 (8.9 s)");
+    assert!(s.runs.verdict("seed1").is_none());
+    // The take-over ask of a run with inputs: the timeline's tick.
+    let rec_text: String = {
+        let base: String = lines(1, true, false).iter().map(|x| x.write() + "\n").collect();
+        let mut out = String::new();
+        for l in base.lines() {
+            if let Some(rest) = l.strip_prefix("F ") {
+                let tick = rest.split(' ').next().unwrap();
+                out.push_str(&format!("I {tick} 0.016666668 0 0 0 0 - 0 0 0\n"));
+            }
+            out.push_str(l);
+            out.push('\n');
+        }
+        out
+    };
+    // The fixture's ticks are 15 apart: not a complete run, so it is refused with the reason.
+    std::fs::write(library::path(&d, "inputs"), &rec_text).unwrap();
+    s.runs.changed();
+    s.runs.open(&d, &sm, &ctx, "inputs");
+    frames(&mut s, SIZE, 1.0, 3);
+    s.runs.take_over(&d, &sm, &ctx, "inputs");
+    assert!(s.runs.note.as_deref().unwrap_or_default().contains("not complete"), "{:?}", s.runs.note);
+}
+
+/// A run's problem marks under its row: "is here" with the spot, and the "should be here" note typed and kept beside
+/// the run, renamed with it.
+#[test]
+fn a_problem_marks_note_is_typed_and_kept() {
+    let sc = Scratch::new("runs-marks");
+    let mut s = studio(&sc);
+    with_mark(&s, "seed1");
+    enter(&mut s);
+    let d = dir(&s);
+    s.runs.cursor = Some("seed1".into());
+    frames(&mut s, SIZE, 1.0, 2);
+    s.runs.typing = Some(("seed1".into(), 660, "the barrier should end here".into()));
+    frames(&mut s, SIZE, 1.0, 1);
+    let ev = egui::Event::Key { key: egui::Key::Enter, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() };
+    s.frame(raw_input(SIZE, 1.0, 0, vec![ev]));
+    frames(&mut s, SIZE, 1.0, 1);
+    let n = ob_studio::runs::replay::Notes::read(&d, "seed1");
+    assert_eq!(n.marks.get(&660).map(String::as_str), Some("the barrier should end here"));
+    assert!(s.runs.typing.is_none());
+    let sm = sim(&s);
+    s.runs.rename(&d, &sm, "seed1", "marked");
+    assert!(ob_studio::runs::replay::notes_path(&d, "marked").is_file(), "the notes go with the run");
+    let rec = Recording::read(&std::fs::read_to_string(library::path(&d, "marked")).unwrap());
+    assert_eq!(rec.marks().len(), 1);
+    assert!(rec.marks()[0].at.is_some(), "is here: the car's spot at the mark");
+}
+
 /// The pad: LT / RT to the list, the D-pad over the runs, A opens, X's menu compares.
 #[test]
 fn the_pad_moves_over_the_list_and_opens() {
@@ -296,8 +444,17 @@ fn it_draws_at_the_review_sizes() {
             let (px, scale) = ((size.w, size.h), matrix::scale_of(size));
             s.nav.input = input;
             frames(&mut s, px, scale, 3);
+            with_mark(&s, "seed1");
             let d = dir(&s);
             let (sm, ctx) = (sim(&s), s.ctx.clone());
+            {
+                use ob_studio::runs::replay::{Notes, Verdict};
+                let bytes = std::fs::metadata(library::path(&d, "seed1")).unwrap().len();
+                let mut n = Notes { check: Some((Verdict::Passes { ticks: 241 }, bytes)), ..Default::default() };
+                n.marks.insert(660, "the barrier should end here".into());
+                n.write(&d, "seed1").unwrap();
+            }
+            s.runs.cursor = Some("seed1".into());
             s.runs.open(&d, &sm, &ctx, "seed1");
             frames(&mut s, px, scale, 3);
             s.runs.compare(&d, &sm, "seed2");
@@ -315,7 +472,13 @@ fn it_draws_at_the_review_sizes() {
                 p.push("the list did not draw".into());
             }
             if let Some(left) = l.left {
-                let rows: Vec<(&str, _)> = s.runs.rows.iter().map(|r| ("row", matrix::rect(*r))).collect();
+                // The rows the list shows whole: one the list's scroll cuts at the panel's foot (under the cursor
+                // row's buttons, verdict and marks) is scrolled to, not clipped.
+                let rows: Vec<(&str, _)> =
+                    s.runs.rows.iter().filter(|r| r.max.y <= left.max.y).map(|r| ("row", matrix::rect(*r))).collect();
+                if rows.is_empty() {
+                    p.push("no run row shows whole".into());
+                }
                 p.extend(ob_testkit::matrix::clipped(matrix::rect(left), &rows));
             }
             if let Some(bottom) = l.bottom.filter(|_| matches!(l.bottom_dock, layout::Dock::Open(_))) {
@@ -369,4 +532,128 @@ fn a_recorded_drive_shows_gear_and_inputs_and_compares_by_tick() {
             }
         }
     }
+}
+
+/// A run recorded with the AI channel shows the racer's action and goal as tracks under the graphs and the target
+/// speed over the speed driven, marks the changes in the view's overlay, and a run without the channel says so.
+#[test]
+fn an_ai_run_shows_tracks_and_marks_and_a_run_without_the_channel_says_so() {
+    use ob_studio::runs::fixtures::ai_lines;
+    for (w, h, sys) in [(960, 600, 1.0), (1920, 1080, 1.0)] {
+        let sc = Scratch::new(&format!("runs-ai-{w}x{h}"));
+        let mut s = studio(&sc);
+        let d = dir(&s);
+        let text: String = ai_lines(1).iter().map(|l| l.write() + "\n").collect();
+        std::fs::write(library::path(&d, "ai1"), text).unwrap();
+        s.runs.changed();
+        s.nav.workspace = Workspace::Runs;
+        let scale = sys * layout::ui_scale((w as f32 / sys) as u32, (h as f32 / sys) as u32);
+        frames(&mut s, (w, h), scale, 3);
+        let (sm, ctx) = (sim(&s), s.ctx.clone());
+        s.runs.open(&d, &sm, &ctx, "ai1");
+        {
+            let mut b = sm.borrow_mut();
+            b.tele_car = Some(1);
+            let rec = b.rec.clone();
+            b.play.seek_frame(&rec, 6.0);
+        }
+        let (_, l) = frames(&mut s, (w, h), scale, 4);
+        assert!(l.problems().is_empty(), "{w}x{h}: {:?}", l.problems());
+        let b = sm.borrow();
+        let t = b.ai_tracks(1).expect("racer 1 has AI tracks");
+        let words: Vec<&str> = t.actions.iter().map(|a| a.word.as_str()).collect();
+        assert_eq!(words, ["just-drive", "pass", "block"]);
+        assert_eq!(t.action_at(6.0).map(|a| a.word.as_str()), Some("pass"), "the time shown");
+        assert!(b.ai_tracks(0).is_none(), "the AI does not drive the car 0 in this run");
+        assert!(b.ai_marks, "the marks are on by default");
+        // The graphs and the strips are drawn inside the dock.
+        if let Some(bottom) = l.bottom.filter(|_| matches!(l.bottom_dock, layout::Dock::Open(_))) {
+            let g = graphs::drawn(&s.ctx);
+            assert!(!g.is_empty(), "{w}x{h}: the graphs drew");
+            for r in g {
+                assert!(r.max.y <= bottom.max.y + 1.0, "{w}x{h}: {r:?} outside {bottom:?}");
+            }
+        }
+        drop(b);
+        // A run without the channel: no tracks, and the tab says so instead of showing empty strips.
+        s.runs.open(&d, &sm, &ctx, "seed1");
+        let (_, l) = frames(&mut s, (w, h), scale, 3);
+        assert!(l.problems().is_empty(), "{w}x{h}: {:?}", l.problems());
+        assert!(sm.borrow().rec.ai.is_empty() && sm.borrow().ai_tracks(1).is_none());
+    }
+}
+
+/// The Performance tab reads the trace beside the run: frame times and worst frames against the numbers of the file,
+/// no trace says so, and Export for profiler writes the whole trace; a run renamed takes its trace with it.
+#[test]
+fn the_performance_tab_shows_the_trace_beside_the_run_and_exports_it() {
+    use ob_studio::runs::perf;
+    for (w, h, sys) in [(960, 600, 1.0), (1920, 1080, 1.0)] {
+        let sc = Scratch::new(&format!("runs-perf-{w}x{h}"));
+        let mut s = studio(&sc);
+        let d = dir(&s);
+        std::fs::write(library::trace_path(&d, "seed1"), perf::sample(300, 16.0, 150)).unwrap();
+        s.runs.changed();
+        s.nav.workspace = Workspace::Runs;
+        let scale = sys * layout::ui_scale((w as f32 / sys) as u32, (h as f32 / sys) as u32);
+        frames(&mut s, (w, h), scale, 3);
+        let (sm, ctx) = (sim(&s), s.ctx.clone());
+        s.runs.open(&d, &sm, &ctx, "seed1");
+        s.editor_pick_tab("performance");
+        let (_, l) = frames(&mut s, (w, h), scale, 4);
+        assert!(l.problems().is_empty(), "{w}x{h}: {:?}", l.problems());
+        assert_eq!(s.editor_tab(), Some("performance"));
+        // Another run has no trace: the tab says so (and draws without a problem).
+        s.runs.open(&d, &sm, &ctx, "seed2");
+        let (_, l) = frames(&mut s, (w, h), scale, 3);
+        assert!(l.problems().is_empty(), "{w}x{h}: {:?}", l.problems());
+        // The numbers are the file's.
+        let t = perf::read(&std::fs::read_to_string(library::trace_path(&d, "seed1")).unwrap()).unwrap();
+        let st = t.stats();
+        assert_eq!(st.frames, 300);
+        assert!((st.worst_ms - 96.0).abs() < 1e-6 && (st.median_ms - 16.0).abs() < 1e-6);
+        assert_eq!(t.worst(8)[0].index, 150);
+        let said = crate::editor::sim::perf::export_trace(&d, "seed1");
+        assert!(said.contains("seed1-profile.json written") && said.contains("Perfetto"), "{said}");
+        let whole = std::fs::read_to_string(d.join("seed1-profile.json")).unwrap();
+        assert!(whole.trim_start().starts_with('[') && whole.trim_end().ends_with(']'), "a complete array");
+        assert_eq!(perf::read(&whole).unwrap().frames().len(), 300);
+        assert!(crate::editor::sim::perf::export_trace(&d, "seed2").starts_with("Not exported"));
+    }
+}
+
+/// A race from a run's line: Make a race asks for it (a run that is not complete is refused with its reasons), the
+/// editor makes the race in one undo step, opens it in Races, and Undo takes it back.
+#[test]
+fn make_a_race_from_a_run_is_one_undo_step_and_refuses_an_incomplete_run() {
+    use crate::editor::run_race::{RaceAsk, take};
+    use ob_studio::runs::fixtures;
+    let sc = Scratch::new("runs-make-race");
+    let mut s = studio(&sc);
+    enter(&mut s);
+    let (d, ctx) = (dir(&s), s.ctx.clone());
+    // The fixtures' recordings have no look: not complete, refused with the reasons, nothing asked.
+    s.runs.make_race(&d, &ctx, "seed1");
+    let note = s.runs.note.clone().unwrap_or_default();
+    assert!(note.starts_with("Cannot make a race from seed1"), "{note}");
+    assert_eq!(take(&ctx), None);
+    let whole: String = fixtures::line(700.0, 1).iter().map(|l| l.write() + "\n").collect();
+    std::fs::write(library::path(&d, "whole"), whole).unwrap();
+    s.runs.make_race(&d, &ctx, "whole");
+    assert_eq!(s.runs.note, None, "{:?}", s.runs.note);
+    let ask = take(&ctx).expect("the editor is asked");
+    assert_eq!(ask, RaceAsk { path: library::path(&d, "whole"), name: "whole".into() });
+    let st = s.editor.as_mut().unwrap().app.state.as_mut().unwrap();
+    let before = st.session.map.races.len();
+    crate::editor::run_race::make(st, &ask);
+    assert_eq!(st.session.map.races.len(), before + 1, "{}", st.status);
+    let made = st.session.map.races.last().unwrap();
+    assert_eq!((made.id.as_str(), made.track), ("from-whole", 1));
+    let xs: Vec<f32> = made.checkpoints.iter().map(|c| c.x).collect();
+    assert_eq!(xs, vec![0.0, 200.0, 400.0, 600.0, 700.0], "no road in this test: every 200 m, and the end");
+    assert_eq!(st.race, Some(before), "it is open in Races");
+    assert!(st.status.starts_with("Made race From whole from whole: 5 checkpoints"), "{}", st.status);
+    // One step: a single undo takes the whole race back.
+    assert!(crate::editor::undo::undo(st), "one step");
+    assert_eq!(st.session.map.races.len(), before);
 }

@@ -94,7 +94,7 @@ fn splash_timers_count_the_real_clock() {
     let ready = ready_at.expect("the prompt");
     assert!(ready - opened > 16_000 && ready - opened <= 16_000 + 69, "prompt at {} ticks", ready - opened);
     let gone = gone_at.expect("the intro again");
-    assert!(nfsu2::game_clock::real_over(gone, opened, 30.0), "intro at {}", gone - opened);
+    assert!(ob_core::game_clock::real_over(gone, opened, 30.0), "intro at {}", gone - opened);
     assert!(gone - opened <= 120_000 + 69, "intro at {} ticks", gone - opened);
 }
 
@@ -250,5 +250,40 @@ fn garage_sounds_go_out_with_their_tick() {
             heard_ticks += usize::from(game.dev.fe_played.len() > before);
         }
         assert!(heard_ticks > 0, "{hz} Hz: the garage played sounds");
+    }
+}
+
+/// Back in a body shop list (0x5671DA → 0x55EF90(1)) plays ASS on
+/// UI_GenericParts_Browser's handler: the column's items go at once, its
+/// frame, bar and arrows fade out over ASS's 100 package ms and are gone
+/// after it. Under Wine at 60 fps the column is gone five frames after the
+/// key, the same at any display rate here (the fade is by time).
+#[test]
+#[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
+fn body_shop_list_back_fades_the_column() {
+    for rate in [30.0f32, 60.0, 120.0, 200.0] {
+        let mut game = career("ASS");
+        game.mode = game.new_parts_browser(0);
+        game.menu_key(Key::Accept).unwrap();
+        for _ in 0..30 {
+            game.advance(1.0 / rate).unwrap();
+        }
+        assert!(matches!(&game.mode, Mode::Menu(Menu::Parts(b)) if b.part.is_some()), "{rate}: the list");
+        game.menu_key(Key::Back).unwrap();
+        assert!(matches!(&game.mode, Mode::Menu(Menu::Parts(b)) if b.part.is_none()), "{rate}: Back leaves the list");
+        // The browser's scrollers step on the front end's tick (60 a
+        // second whatever the display rate).
+        game.advance(1.0 / 60.0).unwrap();
+        let alpha = |game: &Game, at: f32| -> (usize, f32) {
+            let Mode::Menu(Menu::Parts(b)) = &game.mode else { panic!() };
+            let q = b.quads(&game.game_data.assets, game.profile.as_ref(), at);
+            (q.len(), q.iter().map(|q| q.color[3]).sum())
+        };
+        let now = game.now();
+        let (n_gone, a_gone) = alpha(&game, now + 200.0);
+        let (n0, a0) = alpha(&game, now);
+        let (n1, a1) = alpha(&game, now + 40.0);
+        assert!(n0 > n_gone && n1 > n_gone, "{rate}: the column still drawn ({n0}, {n1} vs {n_gone})");
+        assert!(a0 > a1 && a1 > a_gone, "{rate}: fading ({a0} > {a1} > {a_gone})");
     }
 }

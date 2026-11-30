@@ -21,12 +21,12 @@ pub(crate) fn selftest_garage_returns(game: &mut Game) -> Result<()> {
             game.garage_request();
         }
     };
-    let view = |game: &Game| -> Result<nfsu2::garage::View> {
+    let view = |game: &Game| -> Result<ob_sim::garage::View> {
         let (_, _, v) = game.garage_fe.view.as_ref().context("no garage view")?;
         Ok(v.at(game.now() / 1000.0))
     };
-    let base = nfsu2::garage::SHOTS[0];
-    let check = |game: &Game, what: &str, camera: &nfsu2::garage::Shot, angle: f32, steer: f32| -> Result<()> {
+    let base = ob_sim::garage::SHOTS[0];
+    let check = |game: &Game, what: &str, camera: &ob_formats::exe_tables::records::Shot, angle: f32, steer: f32| -> Result<()> {
         let v = view(game)?;
         anyhow::ensure!(
             (v.camera.fov - camera.fov).abs() < 0.01
@@ -52,7 +52,7 @@ pub(crate) fn selftest_garage_returns(game: &mut Game) -> Result<()> {
         _ => anyhow::bail!("the body shop's first list did not open"),
     };
     run(game, 4.0);
-    let shot = nfsu2::garage::slot_shot(slot, false, false, None).context("the list's slot has a view")?;
+    let shot = ob_sim::garage::slot_shot(slot, false, false, None).context("the list's slot has a view")?;
     check(game, "in the list", &shot, shot.car_angle, shot.steer)?;
     game.menu_key(Key::Back)?;
     anyhow::ensure!(matches!(&game.mode, Mode::Menu(Menu::Parts(b)) if b.part.is_none()), "Back closes the list");
@@ -60,7 +60,7 @@ pub(crate) fn selftest_garage_returns(game: &mut Game) -> Result<()> {
     check(game, "back on the strip", &base, shot.car_angle, shot.steer)?;
     // The rims: the styles ask Front Wheel; Back from the sizes returns
     // the camera; a style step asks the wheel again.
-    let wheel = nfsu2::garage::slot_shot(0x1D, false, false, None).context("Front Wheel")?;
+    let wheel = ob_sim::garage::slot_shot(0x1D, false, false, None).context("Front Wheel")?;
     game.mode = game.rims_browser(0, None, None);
     run(game, 4.0);
     check(game, "rim styles", &wheel, wheel.car_angle, wheel.steer)?;

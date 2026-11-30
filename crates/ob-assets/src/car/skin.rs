@@ -112,7 +112,7 @@ pub fn vinyl_layers(
     db: &PartDb,
     installed: &std::collections::BTreeMap<u8, u32>,
 ) -> Vec<VinylLayer> {
-    let mut wanted: Vec<(u8, &crate::formats::parts::Part, String)> = Vec::new();
+    let mut wanted: Vec<(u8, &ob_formats::formats::parts::Part, String)> = Vec::new();
     for layer in 0x40u8..=0x43 {
         let Some(&hash) = installed.get(&layer) else { continue };
         if wanted.iter().any(|w| w.1.hash == hash) {
@@ -127,7 +127,7 @@ pub fn vinyl_layers(
     }
     // Mapped (the whole 17 MB file was read for each part change;
     // the walk touches only the packs' headers and the vinyls asked for).
-    let Ok(data) = crate::cache::SourceBytes::open(&crate::game_fs::path(car_dir, "VINYLS.BIN")) else { return Vec::new() };
+    let Ok(data) = ob_core::cache::SourceBytes::open(&ob_core::game_fs::path(car_dir, "VINYLS.BIN")) else { return Vec::new() };
     let hashes: Vec<u32> = wanted
         .iter()
         .flat_map(|w| [bin_hash(&format!("{car}_{}", w.2)), bin_hash(&format!("{car}_{}_MASK", w.2))])
@@ -135,7 +135,7 @@ pub fn vinyl_layers(
     let mut found: HashMap<u32, Texture> = HashMap::new();
     bundle::walk(bundle::chunks(&data, 0), &mut |c| {
         if c.id == id::TEXTURE_PACK
-            && let Ok(ts) = crate::formats::texture::parse_texture_pack_where(c, &|h| hashes.contains(&h))
+            && let Ok(ts) = ob_formats::formats::texture::parse_texture_pack_where(c, &|h| hashes.contains(&h))
         {
             found.extend(ts.into_iter().filter(|t| hashes.contains(&t.hash)).map(|t| (t.hash, t)));
         }
@@ -284,12 +284,12 @@ pub fn composite_skin(
         hash: 0,
         width,
         height,
-        format: crate::formats::texture::PixelFormat::Rgba8,
+        format: ob_formats::formats::texture::PixelFormat::Rgba8,
         mip_count: 1,
         data: rgba.into(),
         palette: Vec::new(),
         alpha_test: false,
-        blend: crate::formats::texture::Blend::None,
+        blend: ob_formats::formats::texture::Blend::None,
         rendering_order: 0,
         late_buckets: false,
         scroll: Default::default(),

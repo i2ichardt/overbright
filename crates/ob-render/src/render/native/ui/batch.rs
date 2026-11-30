@@ -82,17 +82,17 @@ impl UiRenderer {
         // under Wine as 121,194,194,194,121 across its edge, not the
         // alpha-blended 7,75,192,192,192,75,7 the clone drew. Flat colours
         // and rendered textures blend by alpha, untested.
-        use crate::formats::texture::Blend;
+        use ob_formats::formats::texture::Blend;
         // Each quad's texture, looked up once (`tex_of`).
         let tex_of = |q: &Quad| q.texture.and_then(|h| assets.textures.get(&h));
-        let blend_of = |t: Option<&crate::formats::texture::Texture>| match t.map(|t| t.blend) {
+        let blend_of = |t: Option<&ob_formats::formats::texture::Texture>| match t.map(|t| t.blend) {
             Some(Blend::Additive) => 1,
             Some(Blend::DestAlpha) => 2,
             Some(Blend::DestAlphaAdditive) => 3,
             Some(Blend::None) => 5,
             _ => 0,
         };
-        let tested = |t: Option<&crate::formats::texture::Texture>| t.is_some_and(|t| t.alpha_test);
+        let tested = |t: Option<&ob_formats::formats::texture::Texture>| t.is_some_and(|t| t.alpha_test);
         // Destination alpha: the frame function ends (0x5CBA9F..0x5CBAE6)
         // with COLORWRITEENABLE 8 (alpha alone) and a full-screen quad of
         // colour 0 (0x5C7150), so the front end draws over alpha 0 and its
@@ -278,7 +278,7 @@ fn alpha_prelude(
     let clear_colour = if masked { wgpu::Color::TRANSPARENT } else { wgpu::Color::BLACK };
     if masked && (clear || alpha.zeroed) {
         // Listed among the bench's parts: the frames that took this way.
-        let _counted = crate::prof::acc::span("ui: alpha 0 without its pass");
+        let _counted = ob_core::prof::acc::span("ui: alpha 0 without its pass");
     }
     if masked && !clear && !alpha.zeroed {
         full(vertices, 0.0);
@@ -329,7 +329,7 @@ fn scene_bar_bands(
 /// fill, spans the target).
 fn quad_pieces(
     q: &Quad,
-    qt: Option<&crate::formats::texture::Texture>,
+    qt: Option<&ob_formats::formats::texture::Texture>,
     frame: &crate::render::display::UiFrame,
     boxed: bool,
     hairline: f32,
@@ -423,7 +423,7 @@ fn fill_continuation(
         let mut pieces = [[(glam::Vec2::ZERO, glam::Vec2::ZERO); 4]; 9];
         let mut n = 0;
         let mut spans = place.stretch;
-        if boxed && flat && q.angle == 0.0 && q.uv != crate::draw::quad::HAIRLINE_UV {
+        if boxed && flat && q.angle == 0.0 && q.uv != ob_core::draw::quad::HAIRLINE_UV {
             let edges = frame.edges(place);
             let (c0, c2) = (corners[0], corners[2]);
             let (lo, hi) = (c0.0.min(c2.0), c0.0.max(c2.0));
@@ -471,7 +471,7 @@ fn fill_continuation(
 /// A hairline's corners: a line one target pixel wide (`hairline` pixels
 /// on tall screens) along the rectangle's middle.
 fn hairline_corners(q: &Quad, frame: &crate::render::display::UiFrame, hairline: f32, corners: &mut Corners) {
-        // A hairline (no texture, [`crate::draw::quad::HAIRLINE_UV`]) is a
+        // A hairline (no texture, [`ob_core::draw::quad::HAIRLINE_UV`]) is a
         // line one target pixel wide along the rectangle's middle:
         // the dyno graph's lines (0x50DCD0 → 0x5C5760) are a
         // DrawPrimitiveUP line strip (type 3, one line), one pixel at
@@ -479,7 +479,7 @@ fn hairline_corners(q: &Quad, frame: &crate::render::display::UiFrame, hairline:
         // menus114 ch14). A quad one pixel across stands in for the
         // line's rasterisation (diamond rule; tiny differences at
         // the ends).
-        if q.texture.is_none() && q.uv == crate::draw::quad::HAIRLINE_UV {
+        if q.texture.is_none() && q.uv == ob_core::draw::quad::HAIRLINE_UV {
             let scale = glam::Vec2::new(frame.scale.0, frame.scale.1);
             let (p0, p1) = ((corners[0].0 + corners[3].0) * 0.5, (corners[1].0 + corners[2].0) * 0.5);
             let d = (p1 - p0) * scale;

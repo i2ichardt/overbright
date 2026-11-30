@@ -20,7 +20,7 @@ engine reads it, in its own binary layouts, and reserves the shape of a later co
 | `<REGION>.BUN` `0x0003412F` | barrier groups (L4RA 126 entries) | `collision/shared.toml` |
 | `<REGION>.BUN` `0x80034020` (`0x39200`, `0x39201`, `0x39202` per volume) | the knock-over props' collision volumes (L4RA 89) | `collision/shared.toml` |
 
-**Not here:** the cars' own collision volumes (`0x80034020` in `CARS/*/GEOMETRY.BIN`): no kind owns them yet; they
+**Not here:** the cars' own collision volumes (`0x80034020` in `CARS/*/GEOMETRY.BIN`): no kind owns them; they
 are imported byte for byte into the residual (kept) until a page defines them ([README.md](README.md) §3). The
 behaviour (the height query 0x5E72F0, the polygon gather 0x5E0D40, barrier switching, contacts): engine code,
 documented in docs/formats/cars-1.md "Collision" and "Contacts" (`src/ground.rs`, `src/collision.rs`). The engine's

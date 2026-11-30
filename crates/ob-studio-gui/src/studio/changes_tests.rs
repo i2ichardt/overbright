@@ -16,8 +16,10 @@ use super::super::nav::{Area, Level, Pad};
 use super::super::shot::{frames, raw_input};
 use super::super::workspace::Workspace;
 use super::{Mode, load};
-use crate::tools::map::history::{self, History};
-use crate::tools::map::{CustomRace, MapMod, PropEdit, PropRef, RaceKind, store};
+use ob_studio::history;
+use ob_studio::history::History;
+use ob_map::tools::map::format::{CustomRace, MapMod, PropEdit, PropRef, RaceKind};
+use ob_map::tools::map::store;
 
 fn target(x: f32) -> PropRef {
     PropRef {
@@ -56,6 +58,7 @@ fn maps(name: &str) -> PathBuf {
         props: vec![mv(-860.2, -842.4), mv(-805.1, -799.2), PropEdit::Delete { target: target(-700.0) }],
         races: vec![race],
         collision: vec![],
+        looks: vec![],
     };
     let drift = MapMod {
         name: "Drift park".into(),
@@ -64,6 +67,7 @@ fn maps(name: &str) -> PathBuf {
         props: vec![mv(-805.1, -801.0)],
         races: vec![],
         collision: vec![],
+        looks: vec![],
     };
     put(&d, "harbour-edits", &harbour);
     put(&d, "drift-park", &drift);
@@ -303,8 +307,8 @@ fn pad_walks_the_rows_and_picks_with_a() {
 /// editor lets the mod go no note is left that would claim it later (a note a killed writer left is ignored).
 #[test]
 fn the_editor_of_this_window_is_not_another_program() {
-    use crate::tools::map::session::MapSession;
-    use nfsu2::studio_api::world::World;
+    use ob_studio::session::MapSession;
+    use ob_assets::world::World;
     let dir = maps("own-lock");
     let folder = "harbour-edits";
     let (mdir, edir) = (dir.join(folder), store::editor_dir(&dir, folder));
@@ -584,10 +588,14 @@ fn the_focus_menu_shows_each_row_where_it_has_a_place() {
     assert_eq!(s.nav.level, Level::Menu);
     let (out, _) = frames(&mut s, size, 1.0, 1);
     let t = drawn_texts(&out);
-    // The menu's items: Reset to original, then the row's Show, then Copy address.
+    // The menu's items: Reset to original, Take theirs and Keep yours (off here: nothing beats the race), then
+    // the row's Show, then Copy address.
     let r = t.iter().rposition(|x| x == "Reset to original").expect("the menu is drawn");
-    assert_eq!(t[r + 1], "Show in Races", "{t:?}");
-    assert_eq!(t[r + 2], "Copy address", "{t:?}");
+    assert_eq!(t[r + 1], "Take theirs", "{t:?}");
+    assert_eq!(t[r + 2], "Keep yours", "{t:?}");
+    assert_eq!(t[r + 3], "Show in Races", "{t:?}");
+    assert_eq!(t[r + 4], "Show the stack", "{t:?}");
+    assert_eq!(t[r + 5], "Copy address", "{t:?}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -642,5 +650,114 @@ fn the_blank_guide_is_drawn_and_never_saved() {
         }
     }
     assert_eq!(bytes_of(&dir), before, "the guide is never saved: every file of the mod keeps its bytes");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Three packs move the same prop: harbour (yours, first), drift, night (last, wins).
+fn three(name: &str) -> PathBuf {
+    let d = maps(name);
+    let night = MapMod {
+        name: "Night run".into(),
+        author: String::new(),
+        description: String::new(),
+        props: vec![mv(-805.1, -795.0)],
+        races: vec![],
+        collision: vec![],
+        looks: vec![],
+    };
+    put(&d, "night-run", &night);
+    std::fs::write(d.join("enabled.txt"), "harbour-edits\ndrift-park\nnight-run\n").unwrap();
+    d
+}
+
+#[test]
+fn three_packs_on_one_record_give_the_rows_and_the_winner() {
+    let dir = three("three");
+    let d = load(&dir, "harbour-edits").unwrap();
+    let r = d.rows.iter().find(|r| r.values.iter().any(|v| v.loses())).unwrap();
+    let v = r.values.iter().find(|v| v.field == "position").unwrap();
+    assert_eq!(v.from, From::Other("night-run".into()), "the last in the load order wins");
+    assert!(v.yours.is_some() && v.original.is_some());
+    let c = d.clashes.iter().find(|c| c.field == "position" && c.key == r.key).unwrap();
+    let packs: Vec<&str> = c.stack.iter().map(|(p, _)| p.as_str()).collect();
+    assert_eq!(packs, ["", "harbour-edits", "drift-park", "night-run"], "original, then every pack in order");
+    assert_eq!(c.winner, From::Other("night-run".into()));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn take_theirs_and_keep_yours_are_byte_exact_undo_steps() {
+    let dir = three("take");
+    let mut s = Studio::new(dir.clone(), Some("harbour-edits"));
+    s.go(&Address::parse("ob://harbour-edits/@changes").unwrap()).unwrap();
+    let file = dir.join("harbour-edits").join(store::FILE);
+    let order = dir.join("enabled.txt");
+    let (map0, order0) = (std::fs::read(&file).unwrap(), std::fs::read(&order).unwrap());
+    let p = &mut s.changes;
+    let find = |p: &super::Page| {
+        let rows = p.rows();
+        let g = rows.iter().position(|r| r.values.iter().any(|v| v.loses())).unwrap();
+        let v = rows[g].values.iter().position(|v| v.loses()).unwrap();
+        (g, v)
+    };
+    let (g, v) = find(p);
+    let rows = p.rows();
+    let acts = p.actions(&rows[g], &rows[g].values[v]);
+    assert!(acts.contains(&super::Action::TakeTheirs) && acts.contains(&super::Action::KeepYours));
+    // Take theirs: the edit is out of the mod, one step; undo gives the file back byte for byte.
+    p.take_theirs(g, v, None);
+    assert!(p.note.as_deref().unwrap().starts_with("Took "), "{:?}", p.note);
+    assert_ne!(std::fs::read(&file).unwrap(), map0);
+    assert_eq!(p.data().unwrap().steps.len(), 2);
+    assert_eq!(std::fs::read(&order).unwrap(), order0, "the load order is not touched");
+    p.undo(false);
+    assert_eq!(std::fs::read(&file).unwrap(), map0);
+    p.undo(true);
+    assert_ne!(std::fs::read(&file).unwrap(), map0);
+    p.undo(false);
+    assert_eq!(std::fs::read(&file).unwrap(), map0);
+    // Keep yours: the mod goes above the winner; undo restores enabled.txt byte for byte.
+    let (g, v) = find(p);
+    p.keep_yours(g, v);
+    assert_eq!(store::enabled(&dir), ["drift-park", "night-run", "harbour-edits"]);
+    assert_eq!(std::fs::read(&file).unwrap(), map0, "the mod's own file is not touched");
+    let d = p.data().unwrap();
+    assert!(d.rows.iter().all(|r| !r.loses()), "yours wins now");
+    p.undo(false);
+    assert_eq!(std::fs::read(&order).unwrap(), order0);
+    assert!(p.data().unwrap().rows.iter().any(|r| r.loses()));
+    p.undo(true);
+    assert_eq!(store::enabled(&dir), ["drift-park", "night-run", "harbour-edits"]);
+    // Only a losing value offers them; nothing was written by looking.
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_car_edit_is_one_history_step_that_undo_takes_back() {
+    let dir = maps("car-edit");
+    let mut s = Studio::new(dir.clone(), Some("harbour-edits"));
+    s.go(&Address::parse("ob://harbour-edits/@changes").unwrap()).unwrap();
+    let p = &mut s.changes;
+    let record = |mass: f64| {
+        use ob_asset_format::records as rec;
+        let mut r = vec![0u8; rec::CAR_SIZE];
+        r[..5].copy_from_slice(b"ALPHA");
+        rec::write(rec::field(rec::CAR, "mass").unwrap(), &mut r, mass);
+        r
+    };
+    let originals = vec![record(1.25)];
+    let file = dir.join("harbour-edits").join(ob_studio::records::file_of(ob_studio::records::CAR));
+    let edit = |text: &str| ob_studio::data::CellEdit { key: "car:ALPHA".into(), field: "mass", text: text.into() };
+    let label = p.edit_records(None, "harbour-edits", ob_studio::records::CAR, &originals, &[edit("1.4")], "ALPHA mass 1.4").unwrap();
+    assert_eq!(label, "ALPHA mass 1.4");
+    let text = std::fs::read_to_string(&file).unwrap();
+    assert!(text.contains("value = 1.4") && text.contains("guard = 1.25"), "{text}");
+    // A value the record's layout refuses leaves the file as it was.
+    let bad = ob_studio::data::CellEdit { key: "car:ALPHA".into(), field: "brake.balance", text: "1.5".into() };
+    assert!(p.edit_records(None, "harbour-edits", ob_studio::records::CAR, &originals, &[bad], "x").unwrap_err().contains("outside"));
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), text);
+    p.load("harbour-edits");
+    p.undo(false);
+    assert!(std::fs::read_to_string(&file).unwrap_or_default().is_empty(), "undo takes the overlay back");
     let _ = std::fs::remove_dir_all(&dir);
 }

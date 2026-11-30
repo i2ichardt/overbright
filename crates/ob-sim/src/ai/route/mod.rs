@@ -15,17 +15,19 @@ use anyhow::{Context, Result};
 use glam::{Vec2, Vec3};
 
 use super::junction_cache::JunctionCache;
-use crate::formats::ai_routes::{RouteFile, lane, lane_offset};
-use crate::formats::bundle::{chunks, read_f32, read_u16, read_u32, walk};
-use crate::frontend::career::tracks::Track;
-use crate::frontend::career::triggers::Trigger;
-use crate::opponents::{Bounds, GameRng};
+use ob_formats::formats::ai_routes::{RouteFile, lane, lane_offset};
+use ob_formats::formats::bundle::{chunks, read_f32, read_u16, read_u32, walk};
+use ob_assets::frontend::career::tracks::Track;
+use ob_assets::frontend::career::triggers::Trigger;
+use crate::opponents::Bounds;
+use ob_core::game_rng::GameRng;
 
 mod human;
 mod lane_speeds;
 mod path;
 mod query;
 mod target_speed;
+mod turns;
 mod walk;
 
 pub use human::{HumanRoad, HumanStep, ROAD_PATH_SPEED, human_append};
@@ -140,7 +142,7 @@ impl ResetZone {
     /// 30 × 20 m zone at (835, −1214) in ROUTESL4RD's Paths4401 / 4402 /
     /// 4404 / FreeRoam; every Paths file's PCDEMO one does nothing.
     pub fn parse_blocks(d: &[u8]) -> Vec<ResetZone> {
-        let demo = crate::formats::hash::bin_hash("PCDEMO");
+        let demo = ob_formats::formats::hash::bin_hash("PCDEMO");
         Self::parse_kind(d, 3).into_iter().filter(|z| z.trigger.name != demo).collect()
     }
 
@@ -198,14 +200,14 @@ impl ResetZone {
 impl AiRoutes {
     /// `TRACKS/ROUTES<region>/Routes<track><F|B>.bin` (0x57F554).
     pub fn load(root: &Path, track: &Track, backward: bool) -> Result<AiRoutes> {
-        let path = crate::game_fs::path(root, &format!(
+        let path = ob_core::game_fs::path(root, &format!(
             "TRACKS/ROUTES{}/Routes{}{}.bin",
             track.region,
             track.number,
             if backward { "B" } else { "F" }
         ));
-        let data = crate::game_fs::read_file(&path).with_context(|| format!("reading {}", path.display()))?;
-        let paths = crate::game_fs::read(root, &format!("TRACKS/ROUTES{}/Paths{}.bin", track.region, track.number))
+        let data = ob_core::game_fs::read_file(&path).with_context(|| format!("reading {}", path.display()))?;
+        let paths = ob_core::game_fs::read(root, &format!("TRACKS/ROUTES{}/Paths{}.bin", track.region, track.number))
             .unwrap_or_default();
         Ok(AiRoutes {
             file: RouteFile::parse(&data),
@@ -308,6 +310,12 @@ impl AiTuning {
     /// The route speed factor (+0x538).
     pub fn speed_factor(&self, skill: usize) -> f32 {
         self.row(skill, 0x538)
+    }
+
+    /// The route speed factor in a Street X race (+0x540: 0x41C7BA,
+    /// Race_IsStreetX 0x401930, takes it in place of +0x538).
+    pub fn street_x_speed_factor(&self, skill: usize) -> f32 {
+        self.row(skill, 0x540)
     }
 
     /// The fewest seconds of nitrous an AI racer starts a shot with
@@ -450,7 +458,7 @@ impl Presets {
         let mut out = Vec::new();
         walk(chunks(globalb, 0), &mut |c| {
             if c.id == 0x34A31 {
-                let n = crate::formats::bundle::read_u32(c.body, 0) as usize;
+                let n = ob_formats::formats::bundle::read_u32(c.body, 0) as usize;
                 out.push(
                     (0..n)
                         .filter_map(|i| c.body.get(4 + i * 16..4 + i * 16 + 16))
@@ -505,6 +513,48 @@ pub fn handling_score(record: &[u8], bounds: &Bounds) -> f32 {
     W.iter().zip(f).map(|(w, f)| w * f).sum::<f32>().clamp(0.03, 1.0)
 }
 
+/// The handling score 0x5B6AE0 reads after a preset is fitted: 0x5B4DD0
+/// rebuilds the AI racer's tuning block from its parts (0x5AC500) and then
+/// applies the race's tune (by the race flags at 0x5B6B9F..0x5B6C0C: 3 for
+/// drift → 0x5A7760, 10 for Street X → 0x5A77D0, 2 for drag → 0x5A7840,
+/// else none), and 0x5B54A0 scores that tuned block, so in a drift, Street
+/// X or drag race the mass, grip, downforce, balance and drive split it
+/// weighs are the tuned ones. `upgraded` is the record with the parts
+/// fitted.
+pub fn fitted_score(
+    upgraded: &[u8],
+    packages: &[ob_assets::performance::Package],
+    fitted: &BTreeSet<u8>,
+    bounds: &Bounds,
+    race: ob_core::race_mode::RaceMode,
+) -> f32 {
+    let mut h = ob_assets::handling::parse_handling(upgraded);
+    h.upgrade_state = ob_assets::handling::upgrade_state(packages, &|id| fitted.contains(&id));
+    if !ob_assets::race::apply_tune(&mut h, race) {
+        return handling_score(upgraded, bounds);
+    }
+    // The tuned values back at their record offsets (the tuning block is
+    // the record from +0x110 on, which 0x5B54A0 reads).
+    let mut r = upgraded.to_vec();
+    let mut put = |o: usize, v: f32| r[o..o + 4].copy_from_slice(&v.to_le_bytes());
+    put(0x374, h.downforce[0]);
+    put(0x378, h.downforce[1]);
+    put(0x270, h.unknown_270);
+    put(0x220, h.mass);
+    put(0x118, h.centre_of_mass[2]);
+    put(0x1EC, h.tyres[0].grip);
+    put(0x1F0, h.tyres[0].sliding);
+    put(0x20C, h.tyres[1].grip);
+    put(0x210, h.tyres[1].sliding);
+    put(0x38C, h.brake_balance);
+    put(0x2D0, h.gearbox.rear_split);
+    put(0x230, h.inertia[0]);
+    put(0x244, h.inertia[1]);
+    put(0x258, h.inertia[2]);
+    put(0x3B0, h.nitrous_capacity);
+    handling_score(&r, bounds)
+}
+
 /// An opponent's fitted performance parts from its skill (0x5260C0 for
 /// skill sources 0 and 3, offline → 0x5B6AE0): a rating between the
 /// player's car's first and last presets by skill / 10, the opponent car's
@@ -525,9 +575,10 @@ pub fn fit_performance(
     player_car: usize,
     skill: f32,
     record: &[u8],
-    packages: &[crate::performance::Package],
-    drag: bool,
+    packages: &[ob_assets::performance::Package],
+    race: ob_core::race_mode::RaceMode,
 ) -> BTreeSet<u8> {
+    let drag = race.drag();
     let s = skill.clamp(0.0, 10.0) / 10.0;
     let Some(range) = presets.0.get(player_car).filter(|l| !l.is_empty()) else { return BTreeSet::new() };
     let (lo, hi) = (range[0].rating, range[range.len() - 1].rating);
@@ -539,8 +590,8 @@ pub fn fit_performance(
         return fitted;
     }
     let mut upgraded = record.to_vec();
-    crate::performance::upgrade(&mut upgraded, packages, &|id| fitted.contains(&id));
-    rating += (target - handling_score(&upgraded, bounds)) * 150.0;
+    ob_assets::performance::upgrade(&mut upgraded, packages, &|id| fitted.contains(&id));
+    rating += (target - fitted_score(&upgraded, packages, &fitted, bounds, race)) * 150.0;
     if let Some(p) = presets.nearest(car, rating) {
         fitted = p.parts.clone();
     }
@@ -567,7 +618,7 @@ pub struct HumanPerf {
 /// then once more with the rating moved by 150 × (the human's score − the
 /// fitted car's) — then nitrous fitted up to the human's level
 /// (0x5A64B0(level, 2): nitrous off, levels 1 to it on), then the
-/// category-9 refit of 0x6399E0(1, 1) ([`crate::performance::ai_refit`]).
+/// category-9 refit of 0x6399E0(1, 1) ([`ob_assets::performance::ai_refit`]).
 /// `record` is the AI's stock car-type record.
 pub fn match_to_human(
     presets: &Presets,
@@ -575,25 +626,64 @@ pub fn match_to_human(
     car: usize,
     human: &HumanPerf,
     record: &[u8],
-    packages: &[crate::performance::Package],
+    packages: &[ob_assets::performance::Package],
+    race: ob_core::race_mode::RaceMode,
 ) -> BTreeSet<u8> {
     let mut fitted = presets.nearest(car, human.rating).map(|p| p.parts.clone()).unwrap_or_default();
     if presets.nearest(car, human.rating).is_some() {
         let mut upgraded = record.to_vec();
-        crate::performance::upgrade(&mut upgraded, packages, &|id| fitted.contains(&id));
-        let rating = (human.score - handling_score(&upgraded, bounds)) * 150.0 + human.rating;
+        ob_assets::performance::upgrade(&mut upgraded, packages, &|id| fitted.contains(&id));
+        let rating = (human.score - fitted_score(&upgraded, packages, &fitted, bounds, race)) * 150.0 + human.rating;
         if let Some(p) = presets.nearest(car, rating) {
             fitted = p.parts.clone();
         }
     }
-    crate::performance::fit_category(&mut fitted, packages, 2, human.nitrous);
-    crate::performance::ai_refit(&mut fitted, packages);
+    ob_assets::performance::fit_category(&mut fitted, packages, 2, human.nitrous);
+    ob_assets::performance::ai_refit(&mut fitted, packages);
     fitted
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 0x5B6AE0 scores a fitted preset on the race-tuned block (0x5B4DD0's
+    /// tune), and the human's block it is matched to is tuned as well (read
+    /// under Wine: the player's racer info +0x50 holds the Street X tune's
+    /// grip and +0x270 at the countdown). A Street X Quick Race in the stock
+    /// PEUGOT gave the original's COROLLA rival the 175.9 preset (racer info
+    /// +0x350: parts 0x10, 0x12, 0x1E, 0x26, 0x30, 0x32; streetx_qr_scene);
+    /// the untuned scores fit the 189.2 preset, whose engine revs the car
+    /// 6 % harder on the line.
+    #[test]
+    #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
+    fn the_quick_race_match_scores_the_race_tuned_cars() {
+        use ob_core::race_mode::RaceMode;
+        let root = crate::testkit::game_root();
+        let globalb = std::fs::read(root.join("GLOBAL/GLOBALB.BUN")).unwrap();
+        let raw = ob_formats::formats::jdlz::decompress(&std::fs::read(root.join("GLOBAL/GlobalB.lzc")).unwrap()).unwrap();
+        let career = chunks(&raw, 0).find(|c| c.id == 0x8003_4A10).unwrap();
+        let packages = ob_assets::performance::parse(career.child(0x34A15).unwrap().body);
+        let presets = Presets::parse(&globalb);
+        let bounds = Bounds::parse(&globalb).unwrap();
+        let records = ob_assets::car::car_type_records(&globalb).unwrap();
+        let index = |name: &str| records.iter().position(|(n, _)| n == name).unwrap();
+        let peugot = &records[index("PEUGOT")].1;
+        let mut h = ob_assets::handling::parse_handling(peugot);
+        ob_assets::handling::setup_performance(&mut h, RaceMode::FreeRoam);
+        let corolla = index("COROLLA");
+        let fit = |race: RaceMode| {
+            let human = HumanPerf {
+                rating: h.performance_rating,
+                score: fitted_score(peugot, &packages, &BTreeSet::new(), &bounds, race),
+                nitrous: 0,
+            };
+            match_to_human(&presets, &bounds, corolla, &human, &records[corolla].1, &packages, race)
+        };
+        assert_eq!(fit(RaceMode::StreetX), BTreeSet::from([0x10, 0x12, 0x1E, 0x26, 0x30, 0x32]));
+        // No tune outside the tuned modes: the 189.2 preset.
+        assert_eq!(fit(RaceMode::FreeRoam), BTreeSet::from([0x0F, 0x10, 0x11, 0x12, 0x1E, 0x28, 0x30, 0x32]));
+    }
 
     #[test]
     #[cfg_attr(not(ob_private), ignore = "needs OB_PRIVATE (private captures and saves)")]
@@ -711,7 +801,7 @@ mod tests {
         let (_, mut route) = outrun_speed_fixture();
         let mut file = RouteFile::default();
         file.junctions =
-            vec![crate::formats::ai_routes::Junction { target_point: [0, 0], target_record: [-1, -1], flags: 8 }; 2];
+            vec![ob_formats::formats::ai_routes::Junction { target_point: [0, 0], target_record: [-1, -1], flags: 8 }; 2];
         route.clock = 0.0;
         route.branch_hold = 12.0;
         assert!(!route.accept(&file, 0), "a racer in its hold: no type 8");
@@ -725,7 +815,7 @@ mod tests {
         let (_, mut route) = outrun_speed_fixture();
         let mut file = RouteFile::default();
         file.junctions =
-            vec![crate::formats::ai_routes::Junction { target_point: [0, 0], target_record: [-1, -1], flags: 0 }; 18];
+            vec![ob_formats::formats::ai_routes::Junction { target_point: [0, 0], target_record: [-1, -1], flags: 0 }; 18];
         route.outrun_leader_positions = Some((Vec2::ZERO, Vec2::new(149.0, 0.0)));
         for j in 0..17 {
             route.accept(&file, j);
@@ -762,7 +852,7 @@ mod tests {
     fn outrun_leader_route_uses_goal_filter_and_cache_eligibility() {
         let (_, mut route) = outrun_speed_fixture();
         let mut file = RouteFile::default();
-        file.junctions.push(crate::formats::ai_routes::Junction {
+        file.junctions.push(ob_formats::formats::ai_routes::Junction {
             target_point: [0, 0],
             target_record: [-1, -1],
             flags: 0,
@@ -792,7 +882,7 @@ mod tests {
         let mut file = RouteFile::parse(&crate::testkit::private("tests/fixtures/outrun-native/routes.bin"));
         // Deliberately distinct destination and source; native 5D3F90 reads
         // the second pair (+06/+0A), not Junction::target's first pair.
-        file.junctions[0] = crate::formats::ai_routes::Junction {
+        file.junctions[0] = ob_formats::formats::ai_routes::Junction {
             target_point: [0, 0],
             target_record: [file.records[1].id as i16, file.records[0].id as i16],
             flags: 0,
@@ -896,7 +986,7 @@ mod tests {
     /// A straight 400 m record along +x (41 control points 10 m apart,
     /// 8 m to either side of the line).
     fn straight_road() -> AiRoutes {
-        use crate::formats::ai_routes::{ControlPoint, RouteRecord};
+        use ob_formats::formats::ai_routes::{ControlPoint, RouteRecord};
         let points = (0..41)
             .map(|i| ControlPoint {
                 position: Vec3::new(10.0 * i as f32, 0.0, 0.0),
@@ -959,6 +1049,84 @@ mod tests {
         assert!(first.x < at.x + 15.0 && (first.y.abs() - 4.0).abs() < 1e-3, "{jumped:?}");
         let edge = route.line_path(&routes, JUMP_RATE, at, Vec3::X, 16.0, false, false, 7.5);
         assert!(edge.iter().all(|q| (q.y.abs() - 7.5).abs() < 1e-3), "no margin at the jump rate: {edge:?}");
+    }
+
+    /// A path planned afresh starts at the list point after the one the
+    /// car's own road entry is filed at (0x41D530 with a count of 0: entry
+    /// +0x28 + 1, the nearest point of 0x419C10), whatever the car's
+    /// distance: a car 0.2 m short of a point drops it, so no path point
+    /// lies beside the car (under Wine, the Street X grid's rivals plan
+    /// from the second point on; the clone's kept the point beside them,
+    /// and their first sweeps met the grid neighbour half a second early).
+    /// The offset starts at the entry's off the line (0x60BFB0).
+    #[test]
+    fn a_fresh_path_starts_past_the_point_the_car_is_filed_at() {
+        let routes = straight_road();
+        let at = Vec3::new(19.8, 3.0, 0.0);
+        let mut route = RacerRoute::from_node(&routes, at, 0, 0, false);
+        for _ in 0..3 {
+            route.update(&routes, at, 0.0, Vec2::X, 0, false, &|_| 1.0);
+        }
+        assert_eq!(route.nearest_index(&routes, at).map(|k| route.points[k].s.round()), Some(20.0));
+        let path = route.line_path(&routes, 0.2, at, Vec3::X, 0.0, false, true, 0.0);
+        let first = path.first().expect("a path");
+        assert!((first.x - 30.0).abs() < 1e-3, "{path:?}");
+        // 3 m off the line less 0.2 per metre over the 10 m step.
+        assert!((first.y - 1.0).abs() < 1e-3, "{path:?}");
+    }
+
+    /// 0x41A180 at the list's first point takes the start tangent from the
+    /// point's vt+0x20 (0x41A4DF): forward 0x40D090 → 0x401AA0, the previous
+    /// control point's direction reversed, not the travel direction the end
+    /// takes (vt+0x1C). The list here starts on control point 1 of a road
+    /// whose point 0 heads 45° off; the points between 1 and 2 are bent by
+    /// a Hermite whose start tangent is −(point 0's direction). Under Wine
+    /// the Street X grid's racing line sat that way: the clone's, with the
+    /// travel direction, was up to 0.107 m off beside the grid.
+    #[test]
+    fn the_first_smoothing_run_starts_against_the_way_back() {
+        let mut routes = straight_road();
+        let rec = &mut routes.file.records[0];
+        rec.points[0].tangent = Vec2::new(1.0, 1.0).normalize();
+        rec.points[2].tangent = Vec2::new(1.0, 0.2).normalize();
+        let plain = |cp: usize, s: f32| FuturePoint {
+            record: 0,
+            cp,
+            backward: false,
+            s,
+            offset: 0.0,
+            adjust: 0.0,
+            lane_adjust: [0.0; 4],
+            speed: [30.0; 5],
+            inserted: None,
+        };
+        let f = &routes.file;
+        let gap = |d: f32| {
+            let mut p = plain(1, 10.0 + d);
+            p.offset = d;
+            p.inserted = Some(f.point(0, 1, false, d, 0.0));
+            p
+        };
+        let (_, mut route) = outrun_speed_fixture();
+        route.points = vec![plain(1, 10.0), gap(2.5), gap(5.0), gap(7.5), plain(2, 20.0), plain(3, 30.0)];
+        route.smooth(f, 0);
+        // The curve, written out: p(u) = h00 p0 + h10 t0 + h01 p1 + h11 t1.
+        let p = |cp: usize| f.records[0].points[cp].position.truncate();
+        let len = 10.0 * 0.75;
+        let t0 = -f.records[0].points[0].tangent * len;
+        let t1 = (p(3) - p(2)).normalize() * len;
+        for (k, u) in [(1, 0.25f32), (2, 0.5), (3, 0.75)] {
+            let h = (2.0 * u * u * u - 3.0 * u * u + 1.0) * p(1)
+                + (u * u * u - 2.0 * u * u + u) * t0
+                + (-2.0 * u * u * u + 3.0 * u * u) * p(2)
+                + (u * u * u - u * u) * t1;
+            let want = f.lateral(0, 1, false, h);
+            let got = route.points[k].adjust;
+            assert!((got - want).abs() < 1e-4, "point {k}: adjust {got} against the original's curve {want}");
+            // The travel direction at the start would bend it the other way.
+            let travel = h - (u * u * u - 2.0 * u * u + u) * (t0 + f.records[0].points[1].tangent * len);
+            assert!((f.lateral(0, 1, false, travel) - want).abs() > 0.05, "point {k} does not tell the tangents apart");
+        }
     }
 
     fn outrun_speed_fixture() -> (AiTuning, RacerRoute) {
@@ -1051,6 +1219,24 @@ mod tests {
         assert_eq!(world.0, before);
         a.update(&tuning, &route, &mut world, 1.0003, None, 0.016);
         assert_ne!(world.0, before);
+    }
+
+    /// 0x41C5E0 in a Street X race (Race_IsStreetX, 0x41C7BA..0x41C7E2):
+    /// the route speed at the car's own distance without the jitter (still
+    /// drawn from the world's generator), times the row's +0x540, not
+    /// +0x538. Observed under Wine: with the original's skill rows the
+    /// rivals' target speed at the green matches within 0.02 m/s.
+    #[test]
+    fn street_x_speed_skips_the_jitter_and_takes_its_own_factor() {
+        let (mut tuning, route) = outrun_speed_fixture();
+        tuning.data[0x540 + 2 * 0x68..0x540 + 2 * 0x68 + 4].copy_from_slice(&0.75f32.to_le_bytes());
+        let mut world = GameRng(923_776_375);
+        let mut expected = world.clone();
+        let mut speed = SpeedTarget::new(2);
+        let target = speed.update_street_x(&tuning, &route, &mut world, 0.0, None);
+        assert_eq!(speed.jitter, expected.unit(40.0) - 20.0, "the jitter is still drawn");
+        assert_ne!(speed.jitter, 0.0);
+        assert!((target - 30.0 * 0.75).abs() < 1e-5, "{target}: the route's 30 m/s at the distance itself × +0x540");
     }
 
     #[test]

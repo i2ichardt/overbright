@@ -1,15 +1,17 @@
 //! CPU refinement benchmark and exact terrain-query comparison on shipped roads.
 //! NFSU2_ROOT=... cargo run --release --example shadow_refinement
 use glam::{Mat4, Quat, Vec3};
-use nfsu2::{shadow::{Shadow, ShadowVertex, Ground}, ground::GroundQuery, world::World};
+use ob_assets::shadow::{Shadow, ShadowVertex, Ground};
+use ob_assets::ground::GroundQuery;
+use ob_assets::world::World;
 use std::{hint::black_box, time::Instant};
 include!("fixtures/shadow-refine-reference.rs");
 fn main() -> anyhow::Result<()> {
     // A developer tool: the developer cache, never the player's (docs/developing/asset-cache.md).
-    nfsu2::platform::dirs::developer_program();
-    let root = nfsu2::game_root();
+    ob_core::platform::dirs::developer_program();
+    let root = ob_core::game_root();
     let world = World::load(&root, "L4RA")?;
-    let routes = nfsu2::formats::ai_routes::RouteFile::parse(&std::fs::read(root.join("TRACKS/ROUTESL4RA/RoutesFreeRoam.bin"))?);
+    let routes = ob_formats::formats::ai_routes::RouteFile::parse(&std::fs::read(root.join("TRACKS/ROUTESL4RA/RoutesFreeRoam.bin"))?);
     let box_ = (Vec3::new(-2.0,-1.0,0.0),Vec3::new(2.0,1.0,1.3));
     let wheels = [Vec3::new(1.3,0.8,0.3),Vec3::new(1.3,-0.8,0.3),Vec3::new(-1.3,-0.8,0.3),Vec3::new(-1.3,0.8,0.3)];
     let mut samples = Vec::new();
@@ -17,7 +19,7 @@ fn main() -> anyhow::Result<()> {
         let mut query = GroundQuery::default();
         let at = p.position + Vec3::Z * 0.2;
         let mut ground = |p| world.ground_for(&mut query,p).map(|(z,n,_)|(z,n));
-        if let Some(shadow) = nfsu2::shadow::car_shadow(Mat4::from_rotation_translation(Quat::from_rotation_z(i as f32 * 0.37),at),box_,wheels,Some(&mut ground)) {
+        if let Some(shadow) = ob_assets::shadow::car_shadow(Mat4::from_rotation_translation(Quat::from_rotation_z(i as f32 * 0.37),at),box_,wheels,Some(&mut ground)) {
             samples.push((shadow,query));
         }
     }

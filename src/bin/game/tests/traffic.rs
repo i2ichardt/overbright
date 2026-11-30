@@ -95,14 +95,14 @@ fn resident_world_reload_equals_fresh_load() {
 fn drag_rival_rollover_probe() {
     assert!(std::env::var_os("NFSU2_ROOT").is_some());
     let mut game = Game::new().unwrap();
-    game.rng = nfsu2::opponents::GameRng(20261103);
+    game.rng = ob_core::game_rng::GameRng(20261103);
     game.quick.tracks = game.quick_track_select(screens::QrMode::Drag, 0.0);
     let tracks: Vec<_> = game.quick.tracks.as_ref().unwrap().tracks.iter().map(|t| t.number).collect();
     println!("drag regression tracks={tracks:?}");
     if let Ok(track) = std::env::var("ROLLOVER_TRACK") {
         let track: u16 = track.parse().expect("numeric ROLLOVER_TRACK");
         assert!(tracks.contains(&track), "track must belong to drag mode");
-        game.settings.qr[nfsu2::frontend::quick_race::race_type(screens::QrMode::Drag)].track = track;
+        game.settings.qr[ob_menus::frontend::quick_race::race_type(screens::QrMode::Drag)].track = track;
     }
     let event = game.quick_event(screens::QrMode::Drag);
     game.start_race(event, true, false).unwrap();
@@ -464,7 +464,7 @@ impl CircleWatch {
 
 /// The lane pursuit the probes' player drives (as `traffic_probe`'s
 /// PROBE_DRIVE): the nearest traffic lane's walk, about 20 m/s.
-fn lane_pursuit(game: &mut Game, walk: &mut Option<(usize, usize, bool)>, rng: &mut nfsu2::opponents::GameRng) {
+fn lane_pursuit(game: &mut Game, walk: &mut Option<(usize, usize, bool)>, rng: &mut ob_core::game_rng::GameRng) {
     let Some(t) = game.sim.traffic.as_ref() else { return };
     let f = &t.routes;
     let st = &game.sim.drive.as_ref().unwrap().state;
@@ -482,17 +482,17 @@ fn lane_pursuit(game: &mut Game, walk: &mut Option<(usize, usize, bool)>, rng: &
     let mut target = None;
     if let Some(mut w) = *walk {
         while f.along(w.0, w.1, w.2, pos) > f.segment(w.0, w.1, w.2) {
-            match nfsu2::ai::traffic::road_walk(f, w.0, w.1, w.2, 0.01, rng) {
+            match ob_sim::ai::traffic::road_walk(f, w.0, w.1, w.2, 0.01, rng) {
                 Some(n) => w = n,
                 None => break,
             }
         }
         *walk = Some(w);
-        let ahead = nfsu2::ai::traffic::road_walk(f, w.0, w.1, w.2, 12.0, &mut rng.clone()).unwrap_or(w);
+        let ahead = ob_sim::ai::traffic::road_walk(f, w.0, w.1, w.2, 12.0, &mut rng.clone()).unwrap_or(w);
         let r = &f.records[ahead.0];
-        let l = (2..6).find(|&l| r.lanes[nfsu2::formats::ai_routes::lane(l, ahead.2)]).unwrap_or(2);
+        let l = (2..6).find(|&l| r.lanes[ob_formats::formats::ai_routes::lane(l, ahead.2)]).unwrap_or(2);
         let off =
-            nfsu2::formats::ai_routes::lane_offset(&r.points[ahead.1], nfsu2::formats::ai_routes::lane(l, ahead.2));
+            ob_formats::formats::ai_routes::lane_offset(&r.points[ahead.1], ob_formats::formats::ai_routes::lane(l, ahead.2));
         target = Some(f.point(ahead.0, ahead.1, ahead.2, 0.0, off).truncate());
         // Lost (off the walk by far): take the nearest lane again.
         if target.is_some_and(|t| t.distance(pos) > 60.0) {
@@ -528,7 +528,7 @@ fn lane_pursuit(game: &mut Game, walk: &mut Option<(usize, usize, bool)>, rng: &
 /// over the lanes' control points, from the free-roam start).
 /// `near`: only points within that radius of that place (x, y, r).
 fn lane_spots(
-    f: &nfsu2::formats::ai_routes::RouteFile,
+    f: &ob_formats::formats::ai_routes::RouteFile,
     start: Vec3,
     n: usize,
     near: Option<(Vec2, f32)>,
@@ -555,8 +555,8 @@ fn lane_spots(
         };
         let (r, c) = *best;
         let rec = &f.records[r];
-        let l = (2..6).map(|l| nfsu2::formats::ai_routes::lane(l, false)).find(|&l| rec.lanes[l]).unwrap_or(2);
-        let at = f.point(r, c, false, 0.0, nfsu2::formats::ai_routes::lane_offset(&rec.points[c], l));
+        let l = (2..6).map(|l| ob_formats::formats::ai_routes::lane(l, false)).find(|&l| rec.lanes[l]).unwrap_or(2);
+        let at = f.point(r, c, false, 0.0, ob_formats::formats::ai_routes::lane_offset(&rec.points[c], l));
         let dir = f.direction(r, c, false);
         chosen.push(pos(best));
         out.push((at + Vec3::Z, dir.y.atan2(dir.x)));
@@ -597,9 +597,13 @@ fn traffic_circling_soak() {
 /// HATCHBACK02 at an intersection in the countdown, 8.4 / 10.4 s; on
 /// the default stream a PICKUP flips at 93 s). How often the clone's belt cars
 /// get there is the open part (docs/notes/parity/race-ai-parity.md "Belt
-/// cars in "Avoid Cars""). The MeloMvr car in "Avoid Cars" once seen
-/// orbiting at 12.6 m/s on stream 5 (spot 1, 66 s) no longer appears with
-/// the traffic and racer fixes since (#141, #217): streams 0–12 pass.
+/// cars in "Avoid Cars""). The MeloMvr car once seen looping at 12.6 m/s
+/// on stream 5 (spot 1, 66 s) was the driver's pinned branch (0x421030)
+/// reading 0x591FD0's outputs as right / ahead while the player's car
+/// pushed it: it steered the wrong way, spun when the contact ended and
+/// looped back onto its lane; with the literal reading (`travel_frame`,
+/// #217) it slows and recovers (docs/notes/parity/circuit-traffic-206.md).
+/// Streams 0–19 pass.
 #[test]
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn traffic_does_not_circle() {
@@ -631,7 +635,7 @@ fn traffic_soak(spots: usize, secs: f32, races: usize, race_secs: f32) -> Vec<St
         game.explore(Some(places.remove(0))).unwrap();
     }
     let mut found = Vec::new();
-    let mut rng = nfsu2::opponents::GameRng(11);
+    let mut rng = ob_core::game_rng::GameRng(11);
     let mut frames_total = 0usize;
     for (k, at) in std::iter::once(None).chain(places.into_iter().map(Some)).enumerate().take(spots) {
         if at.is_some() {
@@ -748,8 +752,8 @@ fn traffic_probe() {
             .unwrap();
         let back = std::env::var_os("PROBE_BACK").is_some();
         let rec = &f.records[r];
-        let l = (2..6).map(|l| nfsu2::formats::ai_routes::lane(l, back)).find(|&l| rec.lanes[l]).unwrap_or(2);
-        let at = f.point(r, c, back, 0.0, nfsu2::formats::ai_routes::lane_offset(&rec.points[c], l));
+        let l = (2..6).map(|l| ob_formats::formats::ai_routes::lane(l, back)).find(|&l| rec.lanes[l]).unwrap_or(2);
+        let at = f.point(r, c, back, 0.0, ob_formats::formats::ai_routes::lane_offset(&rec.points[c], l));
         let dir = f.direction(r, c, back);
         game.explore(Some((at + Vec3::Z, dir.y.atan2(dir.x)))).unwrap();
     }
@@ -783,7 +787,7 @@ fn traffic_probe() {
     // record has), as a player did when traffic looked wrong.
     let drive = std::env::var_os("PROBE_DRIVE").is_some();
     let mut walk: Option<(usize, usize, bool)> = None;
-    let mut auto_rng = nfsu2::opponents::GameRng(7);
+    let mut auto_rng = ob_core::game_rng::GameRng(7);
     let mut player_hits = 0usize;
     let mut player_touch = false;
     for frame in 0..frames {
@@ -804,18 +808,18 @@ fn traffic_probe() {
             let mut target = None;
             if let Some(mut w) = walk {
                 while f.along(w.0, w.1, w.2, pos) > f.segment(w.0, w.1, w.2) {
-                    match nfsu2::ai::traffic::road_walk(f, w.0, w.1, w.2, 0.01, &mut auto_rng) {
+                    match ob_sim::ai::traffic::road_walk(f, w.0, w.1, w.2, 0.01, &mut auto_rng) {
                         Some(n) => w = n,
                         None => break,
                     }
                 }
                 walk = Some(w);
-                let ahead = nfsu2::ai::traffic::road_walk(f, w.0, w.1, w.2, 12.0, &mut auto_rng.clone()).unwrap_or(w);
+                let ahead = ob_sim::ai::traffic::road_walk(f, w.0, w.1, w.2, 12.0, &mut auto_rng.clone()).unwrap_or(w);
                 let r = &f.records[ahead.0];
-                let l = (2..6).find(|&l| r.lanes[nfsu2::formats::ai_routes::lane(l, ahead.2)]).unwrap_or(2);
-                let off = nfsu2::formats::ai_routes::lane_offset(
+                let l = (2..6).find(|&l| r.lanes[ob_formats::formats::ai_routes::lane(l, ahead.2)]).unwrap_or(2);
+                let off = ob_formats::formats::ai_routes::lane_offset(
                     &r.points[ahead.1],
-                    nfsu2::formats::ai_routes::lane(l, ahead.2),
+                    ob_formats::formats::ai_routes::lane(l, ahead.2),
                 );
                 target = Some(f.point(ahead.0, ahead.1, ahead.2, 0.0, off).truncate());
             }
@@ -859,7 +863,7 @@ fn traffic_probe() {
             }
             game.advance_for(1.0 / 60.0).unwrap();
             let d = game.sim.drive.as_ref().unwrap();
-            let touch = d.state.contacts.iter().any(|x| matches!(x.touching, nfsu2::drive::Touching::Car { .. }));
+            let touch = d.state.contacts.iter().any(|x| matches!(x.touching, ob_sim::drive::Touching::Car { .. }));
             if touch && !player_touch {
                 player_hits += 1;
                 if verbose {
@@ -967,7 +971,7 @@ fn traffic_probe() {
                     }
                 }
                 let wall = c.state.wall_contact.is_some()
-                    && c.state.contacts.iter().any(|x| matches!(x.touching, nfsu2::drive::Touching::Track { .. }));
+                    && c.state.contacts.iter().any(|x| matches!(x.touching, ob_sim::drive::Touching::Track { .. }));
                 if wall && !k.wall {
                     *ev.entry(if c.mover.is_some() { "wall (mover)" } else { "wall (melo)" }).or_default() += 1;
                     if verbose {
@@ -981,7 +985,7 @@ fn traffic_probe() {
                     }
                 }
                 k.wall = wall;
-                let touch = c.state.contacts.iter().any(|x| matches!(x.touching, nfsu2::drive::Touching::Car { .. }));
+                let touch = c.state.contacts.iter().any(|x| matches!(x.touching, ob_sim::drive::Touching::Car { .. }));
                 if touch && !k.touch {
                     *ev.entry("car contact").or_default() += 1;
                 }
@@ -1141,9 +1145,9 @@ fn traffic_probe() {
             near.2.distance(p)
         );
         for back in [false, true] {
-            let mut rng = nfsu2::opponents::GameRng(3);
+            let mut rng = ob_core::game_rng::GameRng(3);
             let ok = (0..20)
-                .filter(|_| nfsu2::ai::traffic::road_walk(f, near.0, near.1, back, 250.0, &mut rng).is_some())
+                .filter(|_| ob_sim::ai::traffic::road_walk(f, near.0, near.1, back, 250.0, &mut rng).is_some())
                 .count();
             println!("  walk 250 m {}: {ok}/20 reach", if back { "backward" } else { "forward" });
         }
@@ -1166,7 +1170,7 @@ type Passed = Vec<Option<(usize, usize)>>;
 /// moving from A to the next control point B: B a junction target of A
 /// (taken), or A's neighbour on its record (straight on).
 fn turn_tally(
-    f: &nfsu2::formats::ai_routes::RouteFile,
+    f: &ob_formats::formats::ai_routes::RouteFile,
     walks: &[Passed],
 ) -> std::collections::BTreeMap<(u16, usize), (usize, usize, usize)> {
     let mut out = std::collections::BTreeMap::new();
@@ -1215,7 +1219,7 @@ struct DumpPlayer<'a> {
     at: Vec3,
     fwd: Vec2,
     speed: f32,
-    road: Option<&'a nfsu2::formats::roads::RoadRoute>,
+    road: Option<&'a ob_formats::formats::roads::RoadRoute>,
     along: f32,
     /// The human controller's road node (record index, cp), the
     /// placer's start (0x42E9F0 on controller +0x0C).
@@ -1279,7 +1283,7 @@ fn watch_walks(t: &Traffic, walks: &mut [(Passed, Option<Vec2>)], modes: &mut Mo
             let mut e = e.borrow_mut();
             let Some(e) = e.as_mut() else { return };
             for i in 0..t.cars.len() {
-                if let Some(line) = nfsu2::ai::traffic::probe::take(i) {
+                if let Some(line) = ob_sim::ai::traffic::probe::take(i) {
                     let _ = writeln!(e, "{n}\t{i}\t{line}");
                 }
             }
@@ -1404,7 +1408,7 @@ fn traffic_turn_stats() {
                 Ok("streetx") => screens::QrMode::StreetX,
                 _ => screens::QrMode::Circuit,
             };
-            let ty = nfsu2::frontend::quick_race::race_type(qr);
+            let ty = ob_menus::frontend::quick_race::race_type(qr);
             if let Some(level) = std::env::var("TURN_TRAFFIC").map_or(Some(3), |v| v.parse().ok()) {
                 game.settings.qr[ty].traffic = level;
             }

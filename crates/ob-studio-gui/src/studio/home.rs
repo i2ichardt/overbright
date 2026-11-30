@@ -7,8 +7,10 @@ use std::sync::Arc;
 
 use anyhow::{Context as _, Result};
 
-use crate::tools::map::history::{self, History};
-use crate::tools::map::{MapMod, PropEdit, store};
+use ob_studio::history;
+use ob_studio::history::History;
+use ob_map::tools::map::format::{MapMod, PropEdit};
+use ob_map::tools::map::store;
 use super::words;
 
 /// How the mod's work stands on the disk.
@@ -44,6 +46,8 @@ pub struct ModSummary {
     pub read_only_by: Option<String>,
     /// The last kept step's words ("Move Dome roof").
     pub last_step: Option<String>,
+    /// The map file does not read and has a safe repair (Home's and the Mod page's Repair button).
+    pub repairable: bool,
 }
 
 impl ModSummary {
@@ -72,7 +76,7 @@ impl ModSummary {
     /// Home's "Changes" row.
     pub fn changes_text(&self) -> String {
         if self.changes() == 0 {
-            return words::NONE_YET_THE_ORIGINAL_EVERYWHERE.into();
+            return words::t(words::NONE_YET_THE_ORIGINAL_EVERYWHERE).into();
         }
         let mut parts = vec![];
         for (n, one, many) in [
@@ -98,7 +102,7 @@ pub fn plural(n: usize, one: &str, many: &str) -> String {
 pub fn summary(maps: &Path, folder: &str) -> Result<ModSummary> {
     let dir = maps.join(folder);
     let edir = store::editor_dir(maps, folder);
-    let h = History::open_read(&dir, &edir, ob_studio::MOD_DOCS, Arc::new(history::disk::Real))
+    let h = History::open_read(&dir, &edir, &ob_studio::mod_docs(&dir), Arc::new(history::disk::Real))
         .with_context(|| format!("reading the history of {folder}"))?;
     let in_game = store::enabled(maps).iter().any(|f| f == folder);
     let read_only_by = h.read_only_by().flatten().map(|o| o.program.clone());
@@ -117,6 +121,7 @@ pub fn summary(maps: &Path, folder: &str) -> Result<ModSummary> {
         saved: saved_state,
         read_only_by,
         last_step,
+        repairable: false,
     };
     match MapMod::parse(text) {
         Ok(m) => {
@@ -138,7 +143,7 @@ pub fn summary(maps: &Path, folder: &str) -> Result<ModSummary> {
                 for f in ob_studio::writer_bugs::check(text, h.saved_by().as_ref()) {
                     why.push_str(&format!(". {}", f.sentence()));
                 }
-                why.push_str(&format!(". {}", ob_studio::cli::repair_hint(&s.dir)));
+                s.repairable = true;
             }
             s.saved = Saved::Error(why)
         }
@@ -151,14 +156,14 @@ pub fn summary(maps: &Path, folder: &str) -> Result<ModSummary> {
 /// holding `map.obmap`) anywhere. The mods folder to show (a path's own parent folder when it is not `maps`) and the
 /// mod's folder name in it; neither is an error that says what was looked for.
 pub fn find_mod(maps: &Path, arg: &str) -> Result<(PathBuf, String), String> {
-    if crate::tools::map::valid_id(arg) && maps.join(arg).join(store::FILE).is_file() {
+    if ob_map::tools::map::format::valid_id(arg) && maps.join(arg).join(store::FILE).is_file() {
         return Ok((maps.to_path_buf(), arg.to_string()));
     }
     let given = Path::new(arg);
     if given.join(store::FILE).is_file() {
         let dir = std::fs::canonicalize(given).unwrap_or_else(|_| given.to_path_buf());
         let name = dir.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_string();
-        let Some(parent) = dir.parent().filter(|_| crate::tools::map::valid_id(&name)) else {
+        let Some(parent) = dir.parent().filter(|_| ob_map::tools::map::format::valid_id(&name)) else {
             return Err(format!(
                 "{}: a mod's folder name may use only a-z, 0-9, - and _ (rename the folder)",
                 given.display()

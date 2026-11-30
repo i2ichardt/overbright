@@ -30,11 +30,15 @@ pub const SHIFT_BANKS: [(&str, i32, f32, i32, f32); 16] = [
 /// Per sound index (0x459240) and transmission level, the shift record
 /// (dword +4 of the 12-byte entries of 0x7F2230, read by 0x45E6A3 with the
 /// sound context's transmission level +0xA4).
-pub static SHIFTS: crate::exe_tables::Table<[[u8; 4]; 33]> = crate::exe_tables::Table::new(|t| &t.shifts);
+pub static SHIFTS: ob_formats::exe_tables::Table<[[u8; 4]; 33]> = ob_formats::exe_tables::Table::new(|t| &t.shifts);
 
 /// The shift record a car plays.
 pub fn shift_record(car_type: usize, transmission_level: usize) -> usize {
-    SHIFTS.get(crate::audio::engine::sound_index(car_type)).map_or(0, |r| r[transmission_level.min(3)] as usize)
+    let row = crate::audio::engine::sound_index(car_type);
+    if let Some(m) = super::tuner::mapping(row, transmission_level) {
+        return m[1];
+    }
+    SHIFTS.get(row).map_or(0, |r| r[transmission_level.min(3)] as usize)
 }
 
 /// The nitrous bank (0x465830): Nitrous_01 for nitrous level 2 or 3,
@@ -48,12 +52,15 @@ pub fn nitrous_bank(level: usize) -> &'static str {
 /// {bank name under sound\Engine\, the CAR_SWTN volume (+4), the
 /// CAR_Sputter volume (+8)}; entries past 0x2B take record 0, 0x45E6DE /
 /// 0x45F72F).
-pub static SWTN: crate::exe_tables::Table<[(u8, i32, i32); 43]> = crate::exe_tables::Table::new(|t| &t.swtn);
+pub static SWTN: ob_formats::exe_tables::Table<[(u8, i32, i32); 43]> = ob_formats::exe_tables::Table::new(|t| &t.swtn);
 
 /// The sweetener bank of an engine entry (CARSFX_Shift's second bank,
 /// 0x465A2F: loaded when the record's name is not empty).
 pub fn swtn_path(entry: usize) -> String {
-    format!("SOUND/ENGINE/SWTN_CAR_{:02}_MB.abk", SWTN[entry.min(42)].0)
+    match super::tuner::sweetener(entry) {
+        Some(s) => format!("SOUND/ENGINE/{}", s.bank),
+        None => format!("SOUND/ENGINE/SWTN_CAR_{:02}_MB.abk", SWTN[entry.min(42)].0),
+    }
 }
 
 /// The CAR_SWTN "ShiftDisengage" block (0x4720D0 at the up-shift's start,
@@ -69,8 +76,8 @@ pub fn swtn_block(variant: i32, id: i32, rpm: f32, entry: usize, level: i32) -> 
     }
     let t = ((rpm - 4000.0) / (7000.0 - 4000.0)).clamp(0.0, 1.0);
     let ramp = ((32767.0 - 26000.0) * t + 26000.0) as i32;
-    let vol = ((ramp * SWTN[entry.min(42)].1) >> 15) * level >> 15;
-    Some([variant, id.clamp(0, 60), (rpm as i32).clamp(0, 10000), vol.clamp(0, 0x8013), 0, 0, 0])
+    let vol = ((ramp * swtn_volume(entry, 4)) >> 15) * level >> 15;
+    Some([variant, id.clamp(0, super::tuner::id_max()), (rpm as i32).clamp(0, 10000), vol.clamp(0, 0x8013), 0, 0, 0])
 }
 
 /// The shift event's volume (0x45E730): t = (trunc(ctx rpm +0x48) − 1500)
@@ -80,7 +87,10 @@ pub fn swtn_block(variant: i32, id: i32, rpm: f32, entry: usize, level: i32) -> 
 /// object's slot 0x38 (index 0 up, 1 down: the mix map's, `mixmap`; the
 /// clone passes 0x7FFF). The event's parameter is clamped to 0..0x7FFF.
 pub fn shift_volume(rpm: f32, up: bool, record: usize, level: i32) -> i32 {
-    let (_, vol_up, _, vol_down, _) = SHIFT_BANKS[record.min(15)];
+    let (vol_up, vol_down) = match super::tuner::shift(record) {
+        Some(s) => (s.vol_up, s.vol_down),
+        None => (SHIFT_BANKS[record.min(15)].1, SHIFT_BANKS[record.min(15)].3),
+    };
     let t = ((rpm as i32) as f32 - 1500.0) / (8000.0 - 1500.0);
     let t = if t > 0.0 { t.min(1.0) } else { 0.0 };
     let k = (512.0 - 512.0 * (t * 0.9 + 0.1)) as usize;
@@ -116,15 +126,22 @@ pub const TURBO_DECAY: f32 = 0.5;
 /// Per sound index and turbo level, the turbo record (dword +8 of the
 /// 12-byte entries of 0x7F2230, read by CARSFX_Turbo's bind 0x45EB30 with
 /// level = round(upgrade state float[4]) (0x5995F0)).
-pub static TURBOS: crate::exe_tables::Table<[[u8; 4]; 33]> = crate::exe_tables::Table::new(|t| &t.turbos);
+pub static TURBOS: ob_formats::exe_tables::Table<[[u8; 4]; 33]> = ob_formats::exe_tables::Table::new(|t| &t.turbos);
 
 /// The turbo record a car plays at its turbo level.
 pub fn turbo_record(car_type: usize, turbo_level: usize) -> usize {
-    TURBOS.get(crate::audio::engine::sound_index(car_type)).map_or(0, |r| r[turbo_level.min(3)] as usize)
+    let row = crate::audio::engine::sound_index(car_type);
+    if let Some(m) = super::tuner::mapping(row, turbo_level) {
+        return m[2];
+    }
+    TURBOS.get(row).map_or(0, |r| r[turbo_level.min(3)] as usize)
 }
 
 pub fn turbo_path(record: usize) -> String {
-    format!("SOUND/TURBO/{}.abk", TURBO_BANKS[record.min(14)].0)
+    match super::tuner::turbo(record) {
+        Some(t) => format!("SOUND/TURBO/{}", t.bank),
+        None => format!("SOUND/TURBO/{}.abk", TURBO_BANKS[record.min(14)].0),
+    }
 }
 
 /// The bank paths.
@@ -133,12 +150,26 @@ pub fn nitrous_path(level: usize) -> String {
 }
 
 pub fn shift_path(record: usize) -> String {
-    format!("SOUND/SHIFTING/{}.abk", SHIFT_BANKS[record.min(15)].0)
+    match super::tuner::shift(record) {
+        Some(s) => format!("SOUND/SHIFTING/{}", s.bank),
+        None => format!("SOUND/SHIFTING/{}.abk", SHIFT_BANKS[record.min(15)].0),
+    }
+}
+
+/// The sweetener record's volume at `offset` (4 or 8) for an engine entry (0x7F3040; a Car Sound Tuner's record
+/// when one is in use).
+pub fn swtn_volume(entry: usize, offset: usize) -> i32 {
+    match (super::tuner::sweetener(entry), offset) {
+        (Some(s), 4) => s.vol4,
+        (Some(s), _) => s.vol8,
+        (None, 4) => SWTN[entry.min(42)].1,
+        (None, _) => SWTN[entry.min(42)].2,
+    }
 }
 
 /// Per sound index, the engine entry for each level (0x7F2230).
-pub static LEVELS: crate::exe_tables::Table<[[u8; 4]; 33]> = crate::exe_tables::Table::new(|t| &t.engine_levels);
+pub static LEVELS: ob_formats::exe_tables::Table<[[u8; 4]; 33]> = ob_formats::exe_tables::Table::new(|t| &t.engine_levels);
 
 /// The engine entries' GIN names (SOUND/ENGINE/GIN_<name>.gin); 41 and 42
 /// reuse entries 14's and 12's banks and recordings.
-pub static GINS: crate::exe_tables::Table<[&str; 43]> = crate::exe_tables::Table::new(|t| &t.gins);
+pub static GINS: ob_formats::exe_tables::Table<[&str; 43]> = ob_formats::exe_tables::Table::new(|t| &t.gins);

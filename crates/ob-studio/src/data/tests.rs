@@ -2,7 +2,7 @@
 
 use super::*;
 use glam::Vec2;
-use nfsu2::studio_api::world::{Placement, World};
+use ob_assets::world::{Placement, World};
 use ob_map::tools::map::format::CustomRace;
 
 const PACK: &str = "my-map";
@@ -337,4 +337,21 @@ fn fifty_thousand_rows_build_and_stay_in_step() {
     assert_eq!(g.counts(), (50_000, 50_000));
     assert!(t.elapsed().as_secs() < 20, "{:?}", t.elapsed());
     assert_eq!(g.csv().lines().count(), 50_001);
+}
+
+#[test]
+fn floats_show_six_digits_and_keep_their_value() {
+    let ty = Ty::Float { min: -1e9, max: 1e9 };
+    // An f32 as the game stores it, widened and written: its own shortest text.
+    let one = text_of(ty, &toml::Value::Float(f64::from(1.055_f32)));
+    assert_eq!(one, "1.055");
+    assert_eq!(shown(ty, &one), "1.055");
+    // One step above it is a different f32 whose shortest text carries noise; the window shows six digits.
+    let noisy = text_of(ty, &toml::Value::Float(f64::from(f32::from_bits(1.055_f32.to_bits() + 1))));
+    assert_eq!(noisy, "1.0550001");
+    assert_eq!(shown(ty, &noisy), "1.055");
+    assert_eq!(shown(ty, "4.4700003"), "4.47");
+    assert_eq!(shown(ty, "0.00025000004"), "0.00025");
+    assert_eq!(shown(ty, "6500.0"), "6500.0");
+    assert_eq!(shown(Ty::Text, "1.0550001"), "1.0550001");
 }

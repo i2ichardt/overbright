@@ -14,8 +14,20 @@ cargo-fuzz = true
 libfuzzer-sys = "0.4"
 glam = "0.32"
 
-[dependencies.nfsu2]
-path = ".."
+[dependencies.ob-assets]
+path = "../crates/ob-assets"
+
+[dependencies.ob-audio]
+path = "../crates/ob-audio"
+
+[dependencies.ob-formats]
+path = "../crates/ob-formats"
+
+[dependencies.ob-menus]
+path = "../crates/ob-menus"
+
+[dependencies.ob-sim]
+path = "../crates/ob-sim"
 
 [[bin]]
 name = "bundle_walk"

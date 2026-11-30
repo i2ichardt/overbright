@@ -32,18 +32,18 @@
 //!   overwrite part of it. The byte left in the bit buffer after a frame
 //!   is the next frame's marker; the bit reader restarts after it.
 
-static RC: crate::exe_tables::Table<[f32; 64]> = crate::exe_tables::Table::new(|t| &t.utk_rc);
+static RC: ob_formats::exe_tables::Table<[f32; 64]> = ob_formats::exe_tables::Table::new(|t| &t.utk_rc);
 
 /// The two codebooks (0x819308): the normal and the large-pulse model's
 /// command for the bit buffer's low byte.
-static CODEBOOKS: crate::exe_tables::Table<[[u8; 256]; 2]> = crate::exe_tables::Table::new(|t| &t.utk_codebooks);
+static CODEBOOKS: ob_formats::exe_tables::Table<[[u8; 256]; 2]> = ob_formats::exe_tables::Table::new(|t| &t.utk_codebooks);
 
 fn codebook(model: usize, b: usize) -> usize {
     CODEBOOKS[model][b] as usize
 }
 
 /// {next model, code size, pulse} (0x819508).
-static COMMANDS: crate::exe_tables::Table<[(u8, u8, f32); 29]> = crate::exe_tables::Table::new(|t| &t.utk_commands);
+static COMMANDS: ob_formats::exe_tables::Table<[(u8, u8, f32); 29]> = ob_formats::exe_tables::Table::new(|t| &t.utk_commands);
 
 pub struct Utk<'a> {
     d: &'a [u8],

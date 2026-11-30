@@ -10,18 +10,23 @@
 use std::time::Instant;
 
 use egui::{Align2, Rect, Stroke, UiBuilder, pos2, vec2};
-use nfsu2::studio_api::render::Gpu;
+use ob_render::render::Gpu;
 use ob_look::lamp::Mark;
 
-use crate::draw::camera::Camera;
+use ob_core::draw::camera::Camera;
 use crate::editor::app::{self, App};
 use crate::editor::menu;
-use crate::editor::state::{EditorState, Focus, Level, Mode, RacePoint};
-use crate::tools::map::assets::Place;
+use crate::editor::state::{EditorState, Focus, Mode};
+use ob_studio::session::Level;
+use ob_map::tools::map::ops::RacePoint;
+use ob_menus::tools::map::assets::Place;
+use ob_map::tools::map::store;
 use crate::editor::theme::{font, rgb, tokens};
 
 use super::Studio;
 use super::address::{Address, Target};
+use ob_studio::changes::map;
+use super::changes;
 use super::draw;
 use super::layout::Layout;
 use super::workspace::{Kind, Workspace};
@@ -44,6 +49,16 @@ pub struct Hosted {
     kept: Vec<(Workspace, Kept)>,
 }
 
+/// What the Stack chip's counts were made from (so they are made again only when it changes).
+pub(super) struct StackFrom {
+    folder: String,
+    map: ob_map::tools::map::format::MapMod,
+    enabled: Vec<String>,
+    at: Instant,
+    /// Counts up each time the stack was made again (what a preview made from it is kept against).
+    stamp: u64,
+}
+
 /// A workspace's own view of the open mod, kept while another workspace shows.
 #[derive(Clone, Debug)]
 pub(super) struct Kept {
@@ -51,7 +66,7 @@ pub(super) struct Kept {
     pub race: Option<usize>,
     pub point: Option<RacePoint>,
     pub camera: Camera,
-    pub collision: crate::editor::collision::Show,
+    pub collision: ob_studio::collision_view::Show,
     pub tab: &'static str,
 }
 
@@ -84,7 +99,12 @@ impl Studio {
         crate::editor::menu::set_hosted(&app.ctx);
         let mut app = app;
         let sim = app.panels.sim.clone();
-        app.panels.tabs.push(("telemetry", words::TELEMETRY, Box::new(crate::editor::sim::graphs::TelemetryTab(sim))));
+        app.panels.tabs.push(("telemetry", words::t(words::TELEMETRY), Box::new(crate::editor::sim::graphs::TelemetryTab(sim.clone()))));
+        app.panels.tabs.push((
+            "performance",
+            words::t(words::PERFORMANCE),
+            Box::new(crate::editor::sim::perf::PerfTab::new(sim)),
+        ));
         self.editor = Some(Hosted { app, asked: None, tools_for: None, seen_tab, kept: Vec::new() });
     }
 
@@ -105,24 +125,20 @@ impl Studio {
     /// for the workspace, a part's tab request followed.
     pub(super) fn sync_editor(&mut self) {
         let ws = self.nav.workspace;
-        if ws.kind() != Kind::Tool && ws != Workspace::Browser {
+        // The Mod page has the Browser in its dock: the mod is opened in the editor (its world is the Browser's
+        // source) once that dock shows, not before.
+        let readable = self.open_mod().is_some_and(|m| !matches!(m.saved, super::home::Saved::Error(_)));
+        let mod_dock = ws == Workspace::Mod
+            && readable
+            && (self.nav.drawer_open || self.last.as_ref().is_some_and(|l| matches!(l.right_dock, super::layout::Dock::Open(_))));
+        if ws.kind() != Kind::Tool && !matches!(ws, Workspace::Browser | Workspace::Looks) && !mod_dock {
             return;
         }
-        let folder = self.open_mod().map(|m| m.folder.clone());
+        self.open_in_editor();
         let Some(h) = self.editor.as_mut() else { return };
-        if let Some(folder) = folder
-            && h.asked.as_deref() != Some(folder.as_str())
-        {
-            h.asked = Some(folder.clone());
-            h.kept.clear();
-            let open = h.app.state.as_ref().is_some_and(|s| s.session.folder == folder);
-            if !open && let Err(e) = h.app.open(&folder, None) {
-                self.verdict = Some(format!("Could not open the mod: {e:#}"));
-            }
-            h.tools_for = None;
-        }
         if let Some(s) = h.app.state.as_mut()
-            && ws != Workspace::Browser
+            && !matches!(ws, Workspace::Browser | Workspace::Looks)
+            && ws != Workspace::Mod
             && h.tools_for != Some(ws)
         {
             // Leave the last workspace's selection, camera and layers with it; take this one's back.
@@ -149,7 +165,7 @@ impl Studio {
                     if prev.is_some() {
                         s.selection.clear();
                         s.point = None;
-                        s.collision = crate::editor::collision::Show::Off;
+                        s.collision = ob_studio::collision_view::Show::Off;
                     }
                     match ws {
                         Workspace::World => h.app.tab = "browser",
@@ -172,6 +188,212 @@ impl Studio {
             if h.app.tab != "log" {
                 self.bottom_tab = super::shell::BottomTab::Editor;
             }
+        }
+    }
+
+    /// The open mod is open in the editor (once per mod: a mod that fails to open is not retried every frame).
+    pub(super) fn open_in_editor(&mut self) {
+        let folder = self.open_mod().map(|m| m.folder.clone());
+        let Some(h) = self.editor.as_mut() else { return };
+        if let Some(folder) = folder
+            && h.asked.as_deref() != Some(folder.as_str())
+        {
+            h.asked = Some(folder.clone());
+            h.kept.clear();
+            let open = h.app.state.as_ref().is_some_and(|s| s.session.folder == folder);
+            if !open && let Err(e) = h.app.open(&folder, None) {
+                self.verdict = Some(format!("Could not open the mod: {e:#}"));
+            }
+            h.tools_for = None;
+        }
+    }
+
+    /// F5 (Test): the test target that stays, tested again, from any workspace. In World and Races the editor's own
+    /// part takes it; elsewhere the mod is opened in the editor out of sight and the same part takes it, so every
+    /// workspace starts the same target.
+    pub(super) fn test_again(&mut self) {
+        if self.open_mod().is_none() {
+            self.verdict = Some(words::t(words::OPEN_A_MOD_TO_TEST).into());
+            return;
+        }
+        if !self.editing() {
+            self.open_in_editor();
+        }
+        if self.editor.as_ref().is_none_or(|h| h.app.state.is_none()) {
+            return;
+        }
+        menu::post(&self.ctx, menu::Command::TestAgain);
+    }
+
+    /// In the workspaces that do not show the editor: its hooks still run (a posted test, a running test game
+    /// polled and its end taken), and what it said goes to the status bar's own line.
+    pub(super) fn background_editor(&mut self, ui: &mut egui::Ui) {
+        if let Some(h) = self.editor.as_mut().filter(|h| h.app.state.is_some()) {
+            h.app.run_hooks(ui);
+        }
+    }
+
+    /// The test target as the status bar names it (None: nothing chosen yet). The open editor's, else the mod's own
+    /// kept one (read once per mod).
+    pub(super) fn target_words(&mut self, short: bool) -> Option<String> {
+        let folder = self.open_mod()?.folder.clone();
+        let live = self
+            .editor
+            .as_ref()
+            .and_then(|h| h.app.state.as_ref())
+            .filter(|s| s.session.folder == folder)
+            .map(|s| crate::editor::target::state_words(s, short));
+        if let Some(w) = live {
+            self.kept_target = None;
+            return w;
+        }
+        if self.kept_target.as_ref().is_none_or(|(f, _)| *f != folder) {
+            let view = crate::editor::app::ModView::read(&self.maps, &folder);
+            let map = store::read_file(&self.maps.join(&folder).join(store::FILE)).unwrap_or_default();
+            let name = |id: &str| map.races.iter().find(|r| r.id == id).map(|r| r.name.clone());
+            let of = |short| view.test.as_ref().map(|t| crate::editor::target::words(t, &view.focus, &name, short));
+            self.kept_target = Some((folder.clone(), (of(false), of(true))));
+        }
+        self.kept_target.as_ref().and_then(|(_, (full, short_words))| if short { short_words.clone() } else { full.clone() })
+    }
+
+    /// The Stack chip's counts for the Properties dock, kept current while the editor shows: made again when the
+    /// mod's last step, the open mod or the enabled mods changed (the enabled list is read every couple of seconds),
+    /// then published for the editor's parts ([`super::stack::publish`]).
+    pub(super) fn refresh_stack(&mut self) {
+        if !self.editing() {
+            return;
+        }
+        let Some(folder) = self.open_mod().map(|m| m.folder.clone()) else { return };
+        let Some(live) = self.editor.as_ref().and_then(|h| h.app.state.as_ref()).filter(|s| s.session.folder == folder)
+        else {
+            return;
+        };
+        let map = live.session.undo.current();
+        let due = self.stack_from.as_ref().is_none_or(|f| f.folder != folder || f.map != *map || f.at.elapsed().as_secs() >= 2);
+        if due {
+            let enabled = store::enabled(&self.maps);
+            let same = self.stack_from.as_ref().is_some_and(|f| f.folder == folder && f.map == *map && f.enabled == enabled);
+            if !same {
+                let mods = self.game_mods(&folder, map, &enabled);
+                let clashes = ob_studio::changes::map::Game::new(&mods).clashes(&folder);
+                self.stack = std::sync::Arc::new(super::stack::Index::from_clashes(&clashes));
+            }
+            let stamp = self.stack_from.as_ref().map_or(0, |f| f.stamp) + u64::from(!same);
+            self.stack_from = Some(StackFrom { folder, map: map.clone(), enabled, at: Instant::now(), stamp });
+        }
+        super::stack::publish(&self.ctx, self.stack.clone());
+    }
+
+    /// The enabled mods as the layering reads them, the open mod as the editor holds it now (on top when it is not
+    /// enabled, as turning it on puts it).
+    fn game_mods(
+        &self,
+        folder: &str,
+        map: &ob_map::tools::map::format::MapMod,
+        enabled: &[String],
+    ) -> Vec<(String, ob_map::tools::map::format::MapMod)> {
+        let mut mods: Vec<(String, ob_map::tools::map::format::MapMod)> = vec![];
+        for f in enabled {
+            if f == folder {
+                mods.push((f.clone(), map.clone()));
+            } else if let Ok(m) = store::read_file(&self.maps.join(f).join(store::FILE)) {
+                mods.push((f.clone(), m));
+            }
+        }
+        if !enabled.iter().any(|f| f == folder) {
+            mods.push((folder.to_string(), map.clone()));
+        }
+        mods
+    }
+
+    /// The change World and Races draw against the original: the pinned item's preview from the mod as the editor
+    /// holds it, so an undo (or any edit) in the view redraws it; none while another workspace shows or the item
+    /// no longer differs.
+    pub(super) fn refresh_preview(&mut self) {
+        let shown = self.editing() && self.ghost_pin.is_some();
+        let from = self.stack_from.as_ref().map(|f| (f.stamp, f.folder.clone()));
+        let Some((stamp, folder)) = from.filter(|_| shown) else {
+            super::preview::publish(&self.ctx, None);
+            return;
+        };
+        if let Some(p) = self.ghost_fixed.clone() {
+            super::preview::publish(&self.ctx, Some(p));
+            return;
+        }
+        if self.ghost.as_ref().is_none_or(|(pin, g, _)| *pin != self.ghost_pin || *g != stamp) {
+            let f = self.stack_from.as_ref().expect("checked above");
+            let mods = self.game_mods(&folder, &f.map, &f.enabled);
+            let rows = ob_studio::changes::map::Game::new(&mods).this_mod(&folder);
+            let made = self.ghost_pin.as_ref().and_then(|(k, key)| {
+                rows.iter().find(|r| r.kind == k.as_str() && r.key == *key).and_then(super::preview::of_row)
+            });
+            self.ghost = Some((self.ghost_pin.clone(), stamp, made.map(std::sync::Arc::new)));
+        }
+        super::preview::publish(&self.ctx, self.ghost.as_ref().and_then(|g| g.2.clone()));
+    }
+
+    /// `--preview N` of a screenshot: Changes' N-th row shown in World or Races with its change drawn.
+    pub fn preview_row(&mut self, i: usize) -> Result<(), String> {
+        let folder = self.open_mod().map(|m| m.folder.clone()).ok_or("--preview needs a mod open")?;
+        self.workspace(Workspace::Changes);
+        self.changes.focus = i.min(self.changes.lines().len().saturating_sub(1));
+        let a = self.changes.focused_address().ok_or(format!("{folder} has no row {i} to show"))?;
+        let a = Address::parse(&a).map_err(|e| e.to_string())?;
+        self.show_change(&a)
+    }
+
+    /// A Changes row's Show: the item's place in World or Races, with its change drawn against the original there
+    /// when it has one (the item is pinned; Hide in the view's strip lets go).
+    pub(super) fn show_change(&mut self, a: &Address) -> Result<(), String> {
+        let item = match &a.target {
+            Target::Item { kind, key, .. } if kind == map::PLACEMENT || kind == map::RACE => self
+                .changes
+                .focused_item()
+                .filter(|(k, i)| k == kind && *i == key.join("/") && self.changes.focused_preview().is_some()),
+            _ => None,
+        };
+        // A history step or a version compare is a fixed pair of states (the race's route before and after: a race
+        // has no original of its own otherwise): its preview is kept as it was shown.
+        let fixed = (!matches!(self.changes.mode, changes::Mode::ThisMod | changes::Mode::Clashes) && item.is_some())
+            .then(|| self.changes.focused_preview().map(std::sync::Arc::new))
+            .flatten();
+        let r = self.go(a);
+        self.ghost_pin = item;
+        self.ghost_fixed = fixed;
+        self.ghost = None;
+        r
+    }
+
+    /// The value whose stack the focus is on: the Changes row, the Data cell, or the selected prop's first value
+    /// that other mods change (None: this value has no stack).
+    pub(super) fn focused_stack(&self) -> Option<super::stack::Key> {
+        let (kind, key, field) = match self.nav.workspace {
+            Workspace::Changes => {
+                let (k, i, f, _) = self.changes.focused_stack()?;
+                (k, i, f)
+            }
+            Workspace::Data => {
+                let (k, i, f, _) = self.data.focused_stack()?;
+                (k, i, f)
+            }
+            _ => {
+                let s = self.editor.as_ref()?.app.state.as_ref().filter(|_| self.editing())?;
+                let r = s.session.world.placement_ref(&s.session.region, *s.selection.first()?)?;
+                let key = ob_assets::mod_packs::placement_key(&r);
+                let (f, _) = self.stack.first_of(ob_studio::changes::map::PLACEMENT, &key)?;
+                (ob_studio::changes::map::PLACEMENT.to_string(), key, f.to_string())
+            }
+        };
+        Some(super::stack::Key { kind, key, field })
+    }
+
+    /// A Stack chip was used (or Show the stack): the value's rows on the Changes page, in Clashes, the value
+    /// focused.
+    pub(super) fn show_stack(&mut self, k: &super::stack::Key) {
+        self.workspace(Workspace::Changes);
+        if !self.changes.focus_value(&k.kind, &k.key, &k.field) {
+            self.verdict = Some(words::t(words::CHANGES_HAS_NO_ENTRY_FOR_THAT).into());
         }
     }
 
@@ -252,19 +474,33 @@ impl Studio {
         let Target::Item { kind, key, .. } = &a.target else { return Ok(()) };
         self.sync_editor();
         let Some(h) = self.editor.as_mut() else { return Ok(()) };
-        let Some(s) = h.app.state.as_mut() else { return Err(words::THE_MOD_IS_NOT_OPEN_IN.into()) };
+        let Some(s) = h.app.state.as_mut() else { return Err(words::t(words::THE_MOD_IS_NOT_OPEN_IN).into()) };
         match kind.as_str() {
             "placement" | "prop" => {
-                let [region, sec, n] = key.as_slice() else {
-                    return Err(words::A_PROP_S_ADDRESS_IS_REGION.into());
+                let (region, i) = match key.as_slice() {
+                    // Changes' own keys: an original placement as the mod names it (region, section, solid, place,
+                    // which of those), a prop the mod added (region, mod:id).
+                    [region, _, _, _, _] => {
+                        let at = super::preview::prop_ref(&key.join("/")).and_then(|r| s.session.world.find_placement(&r));
+                        (region, at)
+                    }
+                    [region, added] => {
+                        let id = added.split_once(':').map_or("", |(_, id)| id);
+                        (region, s.session.world.map_overlay.placement_of_add(&s.session.folder, id))
+                    }
+                    [region, sec, n] => {
+                        let at = match (sec.parse::<u32>(), n.parse::<u32>()) {
+                            (Ok(sec), Ok(n)) => s.session.world.original_placement(sec, n),
+                            _ => return Err(words::t(words::A_PROP_S_ADDRESS_IS_REGION).into()),
+                        };
+                        (region, at)
+                    }
+                    _ => return Err(words::t(words::A_PROP_S_ADDRESS_IS_REGION).into()),
                 };
-                if *region != s.session.region {
+                if !region.eq_ignore_ascii_case(&s.session.region) {
                     return Err(format!("This mod is open on {}, not {region}", s.session.region));
                 }
-                let (Ok(sec), Ok(n)) = (sec.parse::<u32>(), n.parse::<u32>()) else {
-                    return Err(words::A_PROP_S_ADDRESS_IS_REGION.into());
-                };
-                let i = s.session.world.original_placement(sec, n).ok_or(words::NO_SUCH_PROP_IN_THIS_REGION)?;
+                let i = i.ok_or(words::t(words::NO_SUCH_PROP_IN_THIS_REGION))?;
                 s.selection = vec![i];
                 s.mode = Mode::Props;
                 menu::post(&self.ctx, menu::Command::FrameSelection);
@@ -272,7 +508,7 @@ impl Studio {
             }
             "race" => {
                 let id = key.first().and_then(|k| k.split_once(':')).map(|(_, id)| id).unwrap_or_default();
-                let i = s.session.map.races.iter().position(|r| r.id == id).ok_or(words::NO_SUCH_RACE_IN_THIS_MOD)?;
+                let i = s.session.map.races.iter().position(|r| r.id == id).ok_or(words::t(words::NO_SUCH_RACE_IN_THIS_MOD))?;
                 s.race = Some(i);
                 s.point = None;
                 s.mode = Mode::Races;
@@ -346,7 +582,7 @@ impl Studio {
         let Some(folder) = self.open_mod().map(|m| m.folder.clone()) else { return };
         let Some(h) = self.editor.as_ref() else { return };
         let sim = h.app.panels.sim.clone();
-        let dir = crate::editor::sim::library::dir(&self.maps, &folder);
+        let dir = ob_studio::runs::library::dir(&self.maps, &folder);
         // A run the Simulate button just kept is in the list at once.
         if sim.borrow().running() {
             self.runs.changed();
@@ -374,7 +610,7 @@ impl Studio {
                     .app
                     .tab_titles()
                     .into_iter()
-                    .filter(|t| t.0 != "log" && (runs || t.0 != "telemetry"))
+                    .filter(|t| t.0 != "log" && (runs || !matches!(t.0, "telemetry" | "performance")))
                     .filter(|t| !(ws == Workspace::World && t.0 == crate::editor::sim::TAB))
                     .filter(|t| !(ws == Workspace::Races && t.0 == "browser"))
                     .filter(|t| !(ws == Workspace::World && t.0 == crate::editor::race_strip::TAB))
@@ -391,7 +627,7 @@ impl Studio {
     }
 
     /// The editor's tab `key` was picked in the bottom dock.
-    pub(super) fn editor_pick_tab(&mut self, key: &'static str) {
+    pub fn editor_pick_tab(&mut self, key: &'static str) {
         if let Some(h) = self.editor.as_mut() {
             h.app.tab = key;
             h.seen_tab = key;
@@ -433,27 +669,61 @@ impl Studio {
                     p.text(
                         pos2(r.left() + 24.0, y),
                         Align2::LEFT_CENTER,
-                        super::words::NO_PROBLEMS,
+                        super::words::t(words::NO_PROBLEMS),
                         font("body", 15.0),
                         rgb(t.ink),
                     );
                 }
-                for i in issues {
-                    if y > r.bottom() {
-                        break;
-                    }
-                    let mark = match i.level {
-                        Level::Error => Mark::Error,
-                        Level::Warning => Mark::Warn,
-                        _ => Mark::Info,
-                    };
-                    draw::lamp(&p, pos2(r.left() + 8.0, y), 10.0, mark, time);
-                    p.text(pos2(r.left() + 24.0, y), Align2::LEFT_CENTER, &i.text, font("body", 15.0), rgb(t.ink));
-                    p.line_segment(
-                        [pos2(r.left(), y + 16.0), pos2(r.right(), y + 16.0)],
-                        Stroke::new(1.0, draw::rule()),
+                // Each finding with Show, the Validation tab's action (Tab and the arrows reach it, Enter or A takes it);
+                // a long list scrolls, a long line ends in an ellipsis.
+                let mut shown: Option<usize> = None;
+                ui.scope_builder(UiBuilder::new().max_rect(r), |ui| {
+                    ui.set_clip_rect(r);
+                    egui::ScrollArea::vertical().auto_shrink([false, false]).show_rows(
+                        ui,
+                        32.0,
+                        issues.len(),
+                        |ui, range| {
+                            for n in range {
+                                let i = &issues[n];
+                                let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), 32.0), egui::Sense::hover());
+                                let (left, y) = (row.left(), row.center().y);
+                                let p = ui.painter();
+                                let mark = match i.level {
+                                    Level::Error => Mark::Error,
+                                    Level::Warning => Mark::Warn,
+                                    _ => Mark::Info,
+                                };
+                                draw::lamp(p, pos2(left + 8.0, y), 10.0, mark, time);
+                                let button_w = if i.shows() { 72.0 } else { 0.0 };
+                                let text_w = row.width() - 24.0 - button_w - 16.0;
+                                let mut job = egui::text::LayoutJob::simple_singleline(
+                                    i.text.clone(),
+                                    font("body", 15.0),
+                                    rgb(t.ink),
+                                );
+                                job.wrap = egui::text::TextWrapping::truncate_at_width(text_w.max(40.0));
+                                let galley = ui.fonts_mut(|f| f.layout_job(job));
+                                p.galley(pos2(left + 24.0, y - galley.size().y / 2.0), galley, rgb(t.ink));
+                                if i.shows() {
+                                    let b = Rect::from_center_size(
+                                        pos2(row.right() - button_w / 2.0 - 4.0, y),
+                                        vec2(button_w, 26.0),
+                                    );
+                                    if ui.put(b, egui::Button::new(super::words::t(words::SHOW))).clicked() {
+                                        shown = Some(n);
+                                    }
+                                }
+                                ui.painter().line_segment(
+                                    [pos2(left, row.bottom()), pos2(row.right(), row.bottom())],
+                                    Stroke::new(1.0, draw::rule()),
+                                );
+                            }
+                        },
                     );
-                    y += 32.0;
+                });
+                if let (Some(n), Some(st)) = (shown, app.state.as_mut()) {
+                    crate::editor::validate::show_issue(st, &issues[n]);
                 }
             }
         }
@@ -461,9 +731,19 @@ impl Studio {
 
     /// The view: the strips over it (the game window, read-only), the editor's view, the hint line under it.
     pub(super) fn editor_view(&mut self, ui: &mut egui::Ui, l: &Layout) {
+        self.editor_view_in(ui, l.view);
+    }
+
+    /// The editor's view in `area` (the window's view area, or a pop-out's body).
+    pub(super) fn editor_view_in(&mut self, ui: &mut egui::Ui, area: Rect) {
         let ctx = self.ctx.clone();
         let Some(app) = self.editor_app() else { return };
-        let mut view = l.view;
+        // The mod's checks run every frame the editor is open (not only while Races or Validation is drawn), so the
+        // status bar and the Problems dock count what they found, the placement run a few objects at a time.
+        if let Some(st) = app.state.as_mut() {
+            app.panels.races.borrow_mut().update(st);
+        }
+        let mut view = area;
         let strip_r = |v: Rect| Rect::from_min_size(v.min, vec2(v.width(), STRIP_H));
         let fill = app::strip_frame().fill;
         if let Some(words) = crate::editor::testplay::strip(&ctx) {
@@ -484,6 +764,19 @@ impl Studio {
             }
             view.min.y += STRIP_H;
         }
+        let mut hide = false;
+        if let Some(p) = super::preview::published(&ctx) {
+            let r = strip_r(view);
+            ui.painter().rect_filled(r, 0.0, fill);
+            let text = super::preview::strip_words(&p);
+            ui.scope_builder(UiBuilder::new().max_rect(r.shrink2(vec2(10.0, 0.0))), |ui| {
+                ui.horizontal_centered(|ui| {
+                    ui.colored_label(rgb(tokens().lime), egui::RichText::new(text).font(font(crate::editor::theme::SEMI, 13.0)));
+                    hide = ui.button(words::t(words::HIDE)).clicked();
+                });
+            });
+            view.min.y += STRIP_H;
+        }
         if app.layout.hint {
             let r = Rect::from_min_size(pos2(view.left(), view.bottom() - STRIP_H), vec2(view.width(), STRIP_H));
             ui.painter().rect_filled(r, 0.0, fill);
@@ -495,6 +788,10 @@ impl Studio {
             ui.set_clip_rect(view);
             app.view_ui(ui);
         });
+        if hide {
+            self.ghost_pin = None;
+            self.ghost_fixed = None;
+        }
     }
 }
 

@@ -1,11 +1,11 @@
 //! The difficulty against the shipped data: what Easy, Medium and Hard
-//! change (see `nfsu2::difficulty` and docs/formats.md "Difficulty").
+//! change (see `ob_sim::difficulty` and docs/formats.md "Difficulty").
 
 mod common;
 
-use nfsu2::ai::route::AiTuning;
-use nfsu2::difficulty::RaceGlobals;
-use nfsu2::frontend::career::{CareerData, EventKind};
+use ob_sim::ai::route::AiTuning;
+use ob_sim::difficulty::RaceGlobals;
+use ob_menus::frontend::career::{CareerData, EventKind};
 
 fn root() -> std::path::PathBuf {
     common::game_root()
@@ -72,11 +72,11 @@ fn random_rows_climb_with_the_difficulty() {
 #[test]
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn drift_and_drag_by_difficulty() {
-    assert_eq!(nfsu2::drift::AI_DIFFICULTY, [1.0, 1.25, 1.5]);
-    let s = [0, 1, 2].map(|d| nfsu2::drift::virtual_scores(4174, 3, d).unwrap()[0]);
+    assert_eq!(ob_sim::drift::AI_DIFFICULTY, [1.0, 1.25, 1.5]);
+    let s = [0, 1, 2].map(|d| ob_sim::drift::virtual_scores(4174, 3, d).unwrap()[0]);
     assert!(s[0] < s[1] && s[1] < s[2], "{s:?}");
-    assert_eq!([0, 1, 2].map(|d| nfsu2::handling::drag_shift_scale(true, false, d)), [3.0, 1.5, 1.0]);
-    assert_eq!([0, 1, 2].map(|d| nfsu2::handling::drag_shift_scale(true, true, d)), [1.0; 3]);
+    assert_eq!([0, 1, 2].map(|d| ob_assets::handling::drag_shift_scale(true, false, d)), [3.0, 1.5, 1.0]);
+    assert_eq!([0, 1, 2].map(|d| ob_assets::handling::drag_shift_scale(true, true, d)), [1.0; 3]);
 }
 
 /// The globals over a session: a career race takes the career difficulty

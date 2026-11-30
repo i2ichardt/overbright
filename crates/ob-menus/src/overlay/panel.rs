@@ -7,7 +7,8 @@
 
 use super::{DisplayInfo, Layout, Overlay, Settings, last_load_ms, stats};
 use crate::frontend::font::Font;
-use crate::frontend::{Assets, CANVAS, Place, Quad, text_quads};
+use crate::frontend::{Assets, CANVAS, Quad, text_quads};
+use ob_render::render::display::Place;
 use glam::Vec2;
 
 /// MangoHud's default colours (RGB): text, GPU, CPU, VRAM, RAM, engine
@@ -242,7 +243,7 @@ impl Overlay {
                     colour::GPU,
                     "GPU passes".into(),
                     match self.gpu_timing {
-                        Some(false) if crate::prof::gpu::ready() => "timed by the bench".into(),
+                        Some(false) if ob_render::prof::gpu::ready() => "timed by the bench".into(),
                         Some(false) => "n/a (no GPU timestamps)".into(),
                         _ => "starting".into(),
                     },

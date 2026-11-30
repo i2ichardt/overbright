@@ -48,7 +48,7 @@ impl Game {
             let text = self.label(text, "");
             let ok = self.label(0x0639, "OK");
             let mut d = Dialog::new(screens::dialog_package(&self.game_data.assets, &text), &text, &[&ok], self.now());
-            d.dim_scripts = Some((nfsu2::frontend::MENUFADEOUT_SCRIPT, nfsu2::frontend::UNDIM_SCRIPT));
+            d.dim_scripts = Some((ob_menus::frontend::MENUFADEOUT_SCRIPT, ob_menus::frontend::UNDIM_SCRIPT));
             let under = std::mem::replace(&mut self.mode, Mode::Explore);
             self.mode = dialog_over(Mode::Menu(Menu::Dialog(d, vec![under])), true, None);
             return Ok(None);
@@ -320,7 +320,7 @@ impl Game {
             // checked first and floored at 0 — then fitted
             // (0x55C240).
             let level = if fit == 0xC8D3_13AC { 0 } else { 3 };
-            let price = self.game_data.career.costs.price(nfsu2::formats::parts::SLOT_CATEGORIES[slot as usize], level);
+            let price = self.game_data.career.costs.price(ob_formats::formats::parts::SLOT_CATEGORIES[slot as usize], level);
             // In a career only (0x567055).
             if !p.scratch && !p.owned.contains(&(slot, fit)) {
                 p.cash = p.cash.saturating_sub(price.max(0) as u32);
@@ -358,7 +358,7 @@ impl Game {
             let again = self.parts_browser(category, None);
             self.mode = self.shop_exit_question(again);
             if let Mode::Menu(Menu::Dialog(d, _)) = &mut self.mode {
-                d.dim_scripts = Some((nfsu2::frontend::MENUFADEOUT_SCRIPT, nfsu2::frontend::MENUFADE_SCRIPT));
+                d.dim_scripts = Some((ob_menus::frontend::MENUFADEOUT_SCRIPT, ob_menus::frontend::MENUFADE_SCRIPT));
             }
         } else {
             self.leave_shop()?;

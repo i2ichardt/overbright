@@ -11,7 +11,7 @@ mod common;
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn stage_4_and_5_media_milestones_load() {
     let root = common::game_root();
-    let data = nfsu2::frontend::career::CareerData::load(&root).unwrap();
+    let data = ob_menus::frontend::career::CareerData::load(&root).unwrap();
     let mut dump = String::new();
     for stage in [4u8, 5] {
         let media: Vec<_> = data.milestones.iter().filter(|m| m.stage == stage && matches!(m.kind, 1..=4)).collect();

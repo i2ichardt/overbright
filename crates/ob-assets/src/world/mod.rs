@@ -9,18 +9,19 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::collision::{BarrierSwitches, Collision, Source};
-use crate::formats::collision::BarrierGroup;
-use crate::formats::lights::{FlarePack, LightPack};
-use crate::formats::parameter_map::ParameterMap;
-use crate::formats::solid::Solid;
-use crate::formats::texture::Texture;
-use crate::formats::texture_anim::TextureAnimation;
-use crate::formats::track::StreamingSection;
-use crate::formats::visibility::Visibility;
+use ob_formats::formats::collision::BarrierGroup;
+use ob_formats::formats::lights::{FlarePack, LightPack};
+use ob_formats::formats::parameter_map::ParameterMap;
+use ob_formats::formats::solid::Solid;
+use ob_formats::formats::texture::Texture;
+use ob_formats::formats::texture_anim::TextureAnimation;
+use ob_formats::formats::track::StreamingSection;
+use ob_formats::formats::visibility::Visibility;
 
 mod anims;
 mod cache;
 mod data;
+mod looks;
 mod map_overlay;
 mod parse;
 mod prop_collision;
@@ -31,8 +32,9 @@ mod scenery;
 pub use self::anims::*;
 pub use self::data::*;
 pub use self::props::Prop;
+pub use self::looks::{LookState, LooksApplied};
 pub use self::map_overlay::{MATCH_DISTANCE, MapIndex, parts_of, transform_of};
-pub use self::prop_collision::{CollisionOrigin, DrawnCollision, LocalFace, PropCollision, SceneryEdit, WriteError, cells_of, face_key, packs_of, world_face, write_edited_packs};
+pub use self::prop_collision::{CollisionOrigin, DrawnCollision, LocalFace, PropCollision, SceneryEdit, WriteError, cells_of, face_key, packs_of, same_floor, world_face, write_edited_packs};
 use self::parse::*;
 pub use self::cache::geometry;
 pub use self::scenery::*;
@@ -90,7 +92,7 @@ pub struct World {
     light_placements: std::sync::OnceLock<Vec<usize>>,
     /// [`World::light_placements`] by their sections (each list ascending),
     /// built on first use from that list.
-    light_by_section: std::sync::OnceLock<crate::fxhash::FxHashMap<u32, Vec<usize>>>,
+    light_by_section: std::sync::OnceLock<ob_core::fxhash::FxHashMap<u32, Vec<usize>>>,
     /// Keep All Loaded's look-ahead (clone deviation, built on first use).
     lookahead: LookaheadCache,
     /// The world clock 0x7FB718 (`weather::set_clock`).
@@ -106,13 +108,13 @@ pub struct World {
     /// walks after the packs: the flag girl's two flare lights while a race
     /// start scene's props object lives (0x433090; see `flag_girl_lights`).
     /// Set each frame, not cached.
-    pub scene_lights: Vec<crate::formats::lights::WorldLight>,
+    pub scene_lights: Vec<ob_formats::formats::lights::WorldLight>,
     /// Each section's flare pack (0x80135100): the street lamps' glows.
     pub flare_packs: Vec<FlarePack>,
     /// Knock-over props, each standing in for one placement.
     pub smackables: Vec<Prop>,
     /// The track bundle's scenery groups (`0x34108`).
-    pub scenery_groups: Vec<crate::formats::smackable::SceneryGroup>,
+    pub scenery_groups: Vec<ob_formats::formats::smackable::SceneryGroup>,
     /// The track bundle's barrier groups (`0x3412F`), by face group byte.
     pub barrier_groups: Vec<BarrierGroup>,
     /// Their switches, shared with the ground lookup and the collision
@@ -121,7 +123,7 @@ pub struct World {
     /// The scenery-instance table (`0x34107`) as the game keeps it: an
     /// entry's flags change when a scenery group listing it is switched,
     /// and go to its instance (0x5DB0F0).
-    links: Vec<crate::formats::smackable::SceneryLink>,
+    links: Vec<ob_formats::formats::smackable::SceneryLink>,
     /// The placement each entry stands for.
     pub link_placements: Vec<Option<usize>>,
     /// The original placements' keys (docs/modding/asset-format/world.md
@@ -155,7 +157,7 @@ pub struct World {
     /// switch runs only while it is here (0x5D7450).
     pub switches: [u32; 8],
     /// The track bundle's world animations (`formats::world_anim`).
-    pub world_anims: crate::formats::world_anim::WorldAnimations,
+    pub world_anims: ob_formats::formats::world_anim::WorldAnimations,
     /// The shop doors among them, each slat a placement.
     pub doors: Vec<WorldDoor>,
     /// The other world animations (searchlights, planes, cranes, graffiti
@@ -164,12 +166,12 @@ pub struct World {
     /// The track [`World::set_track`] last set the windowed world
     /// animations for (None: as loaded, none of them made).
     pub anim_track: Option<u32>,
-    /// The track's cache entry (see [`crate::cache`]): the renderer's
+    /// The track's cache entry (see [`ob_core::cache`]): the renderer's
     /// upload-ready data comes from it, or goes into it.
-    pub cache: Option<Arc<crate::cache::TrackCache>>,
+    pub cache: Option<Arc<ob_core::cache::TrackCache>>,
     /// Everything but the solids and textures as loaded (the cache's
     /// "w.rest" section): what [`World::reset_to_loaded`] restores.
-    loaded: crate::cache::Bytes,
+    loaded: ob_core::cache::Bytes,
     /// The map mods applied to this world (`tools::map`; empty without
     /// any, docs/modding/map-editor.md).
     pub map_overlay: crate::tools::map::Applied,
@@ -195,19 +197,19 @@ mod tests {
         let at = Vec3::new(c.x, c.y, 0.0);
         let section = world.visibility.section_at(c).unwrap();
         let native = world.visibility.visible_from(section).unwrap().to_vec();
-        assert!(world.far_sections_at(at, &native, crate::qol::far_draw()).is_none(), "off: native");
-        crate::qol::Enhancements { far_draw: true, keep_loaded: true, detail_distance: 200, ..Default::default() }
+        assert!(world.far_sections_at(at, &native, ob_settings::qol::far_draw()).is_none(), "off: native");
+        ob_settings::qol::Enhancements { far_draw: true, keep_loaded: true, detail_distance: 200, ..Default::default() }
             .apply();
-        let far = world.far_sections_at(at, &native, crate::qol::far_draw()).unwrap();
+        let far = world.far_sections_at(at, &native, ob_settings::qol::far_draw()).unwrap();
         assert!(far.iter().all(|s| !native.contains(s)));
         let ultra = world.lookahead_sections(section, c, LOOKAHEAD_RING);
-        let extreme = world.lookahead_sections(section, c, crate::qol::FAR_RING);
+        let extreme = world.lookahead_sections(section, c, ob_settings::qol::FAR_RING);
         assert!(ultra.iter().all(|s| extreme.contains(s)), "Extreme's ring holds Ultra's set");
         assert!(far.len() > ultra.len() - native.len().min(ultra.len()), "{} far sections", far.len());
         // Anywhere in the section: the same set.
         let p0 = b.points[0] * 0.9 + c * 0.1;
         if world.visibility.section_at(p0) == Some(section) {
-            assert_eq!(world.far_sections_at(Vec3::new(p0.x, p0.y, 0.0), &native, crate::qol::far_draw()).unwrap(), far);
+            assert_eq!(world.far_sections_at(Vec3::new(p0.x, p0.y, 0.0), &native, ob_settings::qol::far_draw()).unwrap(), far);
         }
     }
 
@@ -221,7 +223,7 @@ mod tests {
         let root = crate::testkit::game_root();
         let world = World::load(Path::new(&root), "L4RA").unwrap();
         let _g = crate::qol::test_globals();
-        crate::qol::Enhancements { far_draw: true, keep_loaded: true, detail_distance: 200, ..Default::default() }
+        ob_settings::qol::Enhancements { far_draw: true, keep_loaded: true, detail_distance: 200, ..Default::default() }
             .apply();
         let fresh = |at: Vec3, drawn: &[u32]| -> Option<Vec<u32>> {
             let section = world.visibility.section_at(at.truncate())?;
@@ -230,10 +232,10 @@ mod tests {
                 world.visibility.drivable().find(|(_, b)| b.section == section).map_or(at.truncate(), |(_, b)| {
                     b.points.iter().copied().sum::<glam::Vec2>() / b.points.len().max(1) as f32
                 });
-            let far = world.lookahead_sections(section, centre, crate::qol::FAR_RING);
+            let far = world.lookahead_sections(section, centre, ob_settings::qol::FAR_RING);
             Some(far.iter().copied().filter(|s| !drawn.contains(s)).collect())
         };
-        let outlines: Vec<&crate::formats::visibility::DrivableBoundary> =
+        let outlines: Vec<&ob_formats::formats::visibility::DrivableBoundary> =
             world.visibility.drivable().map(|(_, b)| b).step_by(7).take(40).collect();
         let mut checked = 0;
         for (k, b) in outlines.iter().enumerate() {
@@ -246,7 +248,7 @@ mod tests {
                     .and_then(|s| world.visibility.visible_from(s))
                     .map(|l| l.iter().copied().skip(k % 3).collect())
                     .unwrap_or_default();
-                assert_eq!(world.far_sections_at(at, &drawn, crate::qol::far_draw()), fresh(at, &drawn), "outline {k}");
+                assert_eq!(world.far_sections_at(at, &drawn, ob_settings::qol::far_draw()), fresh(at, &drawn), "outline {k}");
                 checked += 1;
             }
         }
@@ -266,7 +268,7 @@ mod tests {
     fn look_ahead_lends_no_panorama() {
         let world = World::load(&crate::testkit::game_root(), "L4RA").unwrap();
         let _g = crate::qol::test_globals();
-        crate::qol::Enhancements { far_draw: true, keep_loaded: true, detail_distance: 200, ..Default::default() }
+        ob_settings::qol::Enhancements { far_draw: true, keep_loaded: true, detail_distance: 200, ..Default::default() }
             .apply();
         let own = |s: u32| -> Vec<u32> {
             world.visibility.visible_from(s).unwrap().iter().copied().filter(|&x| is_panorama(x)).collect()
@@ -279,14 +281,14 @@ mod tests {
             if world.visibility.visible_from(section).is_none() {
                 continue;
             }
-            for ring in [LOOKAHEAD_RING, crate::qol::FAR_RING] {
+            for ring in [LOOKAHEAD_RING, ob_settings::qol::FAR_RING] {
                 let set = world.lookahead_sections(section, c, ring);
                 let pans: Vec<u32> = set.iter().copied().filter(|&x| is_panorama(x)).collect();
                 assert_eq!(pans, own(section), "section {section}, ring {ring}");
             }
             let at = Vec3::new(c.x, c.y, 0.0);
             let drawn = world.lookahead_sections(section, c, LOOKAHEAD_RING);
-            let far = world.far_sections_at(at, &drawn, crate::qol::far_draw()).unwrap();
+            let far = world.far_sections_at(at, &drawn, ob_settings::qol::far_draw()).unwrap();
             assert!(far.iter().all(|&s| !is_panorama(s)), "section {section}: {far:?}");
             checked += 1;
         }
@@ -322,7 +324,7 @@ mod tests {
             let c = b.points.iter().copied().sum::<glam::Vec2>() / b.points.len() as f32;
             for eye in [c, b.points[0], b.points[0] * 0.5 + c * 0.5, c + glam::Vec2::new(37.0, -23.0)] {
                 let Some(section) = vis.section_at(eye) else { continue };
-                for ring in [LOOKAHEAD_RING, crate::qol::FAR_RING] {
+                for ring in [LOOKAHEAD_RING, ob_settings::qol::FAR_RING] {
                     let near = world.lookahead_near(section, eye, ring);
                     assert_eq!(bits(&near), bits(&plain(section, eye, ring)), "outline {k}, ring {ring}");
                     checked += !near.is_empty() as usize;

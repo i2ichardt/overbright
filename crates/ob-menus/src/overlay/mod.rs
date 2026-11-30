@@ -133,8 +133,8 @@ impl Overlay {
     pub fn push(&mut self, mut frame: stats::FrameRecord, s: &Settings) {
         // The GPU frames read back by now (the timestamps the overlay
         // started; the bench reads its own).
-        if self.gpu_timing == Some(true) && crate::prof::gpu::active() {
-            let read = crate::prof::gpu::take_frames();
+        if self.gpu_timing == Some(true) && ob_render::prof::gpu::active() {
+            let read = ob_render::prof::gpu::take_frames();
             frame.gpu = (read.iter().sum::<f64>() / 1000.0) as f32;
             frame.gpu_frames = read.len() as u32;
             frame.gpu_timed = true;
@@ -176,9 +176,9 @@ impl Overlay {
         }
         if self.gpu_timing == Some(true) {
             // Taken every refresh (the totals do not pile up), shown in Full.
-            let parts = crate::prof::gpu::take();
+            let parts = ob_render::prof::gpu::take();
             if self.shown == Some(Layout::Full) {
-                let mut v: Vec<(&'static str, f32)> = parts.into_iter().filter(|p| p.0 != crate::prof::gpu::GAP && p.2 > 0).map(|p| (p.0, (p.1 / p.2 as f64) as f32)).collect();
+                let mut v: Vec<(&'static str, f32)> = parts.into_iter().filter(|p| p.0 != ob_render::prof::gpu::GAP && p.2 > 0).map(|p| (p.0, (p.1 / p.2 as f64) as f32)).collect();
                 v.sort_by(|a, b| b.1.total_cmp(&a.1));
                 if !v.is_empty() || self.passes.is_none() {
                     self.passes = Some(v);
@@ -195,16 +195,16 @@ impl Overlay {
         let want = self.active(s);
         match self.gpu_timing {
             None if want => {
-                if crate::prof::gpu::ready() {
+                if ob_render::prof::gpu::ready() {
                     self.gpu_timing = Some(false);
                 } else {
-                    let ok = crate::prof::gpu::init(device, queue);
+                    let ok = ob_render::prof::gpu::init(device, queue);
                     self.gpu_timing = Some(ok);
                 }
             }
             Some(true) => {
-                if crate::prof::gpu::active() != want {
-                    crate::prof::gpu::set_active(want);
+                if ob_render::prof::gpu::active() != want {
+                    ob_render::prof::gpu::set_active(want);
                 }
             }
             _ => {}
@@ -363,7 +363,7 @@ mod tests {
     fn numbers_do_not_change_width() {
         use crate::frontend::font::{Font, Glyph};
         let glyph = |advance: f32| Glyph { width: advance, height: 10.0, x: 0.0, y: 0.0, x_offset: 0.0, y_offset: 0.0, advance, kerning: Vec::new() };
-        let mut glyphs = crate::fxhash::FxHashMap::default();
+        let mut glyphs = ob_core::fxhash::FxHashMap::default();
         for (i, c) in ('0'..='9').enumerate() {
             glyphs.insert(u32::from(c), glyph(if c == '1' { 4.0 } else { 6.0 + i as f32 * 0.1 }));
         }

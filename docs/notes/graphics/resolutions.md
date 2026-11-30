@@ -230,3 +230,11 @@ The failures: F1 portrait 1080×1920 (free roam, race, pause; every option): a f
 3D view (Vert− at 9:16 makes the vertical angle 2.37× the 4:3 one); F2 320×240 race HUD: text and gauges
 minified past legibility. Everything the maintainer saw at 1366×768 (menu panel centred at its proportions, 3D full
 width, cinematic bars on the start scene) holds at every other size too.
+
+## HUD layout anchors
+
+A mod's HUD layout can anchor a top-level HUD element to a side of the screen ([HUD layout](../../modding/hud-layout.md)).
+`cargo test -p ob-menus anchors_hold_on_every_size_of_the_resolution_matrix` reads this matrix's sizes from
+`scripts/checks/resolutions.py` and, for every race mode, every anchor and both HUD Layout settings, checks that no
+element that was on the screen leaves it, that an element anchored to a side is never farther from it than the same
+element centred, and that at 4:3 nothing moves (needs the game's files).

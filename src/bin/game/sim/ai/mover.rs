@@ -18,7 +18,7 @@ use crate::*;
 /// the car along its path, vtable 0x7A214C, update 0x59EC90) replaces 1 / 3
 /// while the world under the car is not loaded (car +0x5CC null, 0x42C0D7,
 /// 0x4024CE): the clone keeps the whole world loaded, so never.
-pub(crate) fn racer_mover(r: &mut Rival, race_type: nfsu2::race::RaceMode, clock: f32, rating: f32, dt: f32) {
+pub(crate) fn racer_mover(r: &mut Rival, race_type: ob_core::race_mode::RaceMode, clock: f32, rating: f32, dt: f32) {
     if race_type.drag() || race_type.drift() {
         return;
     }
@@ -46,12 +46,12 @@ pub(crate) fn racer_mover(r: &mut Rival, race_type: nfsu2::race::RaceMode, clock
         r.state.leave_melo();
         r.belt.belt = None;
     } else if r.state.melo.is_none() && r.belt.belt.is_none() {
-        r.state.melo = Some(nfsu2::melo::Melo::new(&r.car, &r.state, rating));
+        r.state.melo = Some(ob_sim::melo::Melo::new(&r.car, &r.state, rating));
     }
 }
 
 /// The racers' off-screen mover (mode 4, the BeltMover 0x5A9040,
-/// `nfsu2::ai::belt`; verified in the code, **observed** under Wine, Quick
+/// `ob_sim::ai::belt`; verified in the code, **observed** under Wine, Quick
 /// Race circuit 4014, the human parked at the start: every rival went to
 /// mode 4 at race clock 30.0 s 395–434 m away with the world under it
 /// loaded, back to the MeloMvr 91–165 m → 64–126 m from the human when it
@@ -80,12 +80,12 @@ pub(crate) fn racer_mover(r: &mut Rival, race_type: nfsu2::race::RaceMode, clock
 /// formats.md "BeltMover").
 pub(crate) fn belt_wanted(
     r: &Rival,
-    race_type: nfsu2::race::RaceMode,
+    race_type: ob_core::race_mode::RaceMode,
     clock: f32,
     human: Vec3,
     path_points: usize,
 ) -> bool {
-    use nfsu2::ai::actions::Kind;
+    use ob_sim::ai::actions::Kind;
     !(race_type.drag()
         || race_type.drift()
         || path_points <= 2
@@ -133,14 +133,14 @@ pub(crate) const BELT_CONTACT_BLOCK: f32 = 2.0;
 
 /// Back from mode 4 to 0x5F4410's mode (0x5F46B0(0x5F4410(car))): the
 /// physics mover while the hold runs or in drag / drift, else the MeloMvr.
-pub(crate) fn leave_belt(r: &mut Rival, race_type: nfsu2::race::RaceMode, rating: f32) {
+pub(crate) fn leave_belt(r: &mut Rival, race_type: ob_core::race_mode::RaceMode, rating: f32) {
     if r.belt.belt.take().is_none() {
         return;
     }
     if race_type.drag() || race_type.drift() || r.hold > 0 {
         r.state.leave_melo();
     } else {
-        r.state.melo = Some(nfsu2::melo::Melo::new(&r.car, &r.state, rating));
+        r.state.melo = Some(ob_sim::melo::Melo::new(&r.car, &r.state, rating));
     }
 }
 
@@ -175,13 +175,13 @@ pub(crate) fn build_belt_state(
         }
         a - drag + slope
     };
-    let car = nfsu2::ai::belt::CarNow {
+    let car = ob_sim::ai::belt::CarNow {
         position: state.position + state.orientation * Vec3::from(h.centre_of_mass),
         velocity: state.velocity,
         speed,
         heading: state.heading(),
     };
-    let built = nfsu2::ai::belt::Belt::build(belt.belt.as_ref(), path, car, target, 0.0, max_accel);
+    let built = ob_sim::ai::belt::Belt::build(belt.belt.as_ref(), path, car, target, 0.0, max_accel);
     belt.belt = Some(built);
 }
 
@@ -228,7 +228,7 @@ pub(crate) fn step_belt_state(
 ) -> bool {
     let h = &car.car_type.handling;
     let Some(b) = belt.belt.as_mut() else { return false };
-    let dropped = loaded && b.valid && b.drop(h.downforce[0] + h.downforce[1], h.mass) > nfsu2::ai::belt::DROP_LIMIT;
+    let dropped = loaded && b.valid && b.drop(h.downforce[0] + h.downforce[1], h.mass) > ob_sim::ai::belt::DROP_LIMIT;
     let before = (state.position, state.heading());
     match b.step(dt) {
         Some((at, heading, speed)) => {

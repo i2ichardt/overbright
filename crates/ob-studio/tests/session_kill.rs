@@ -17,7 +17,7 @@ use ob_map::tools::map::store;
 use ob_studio::history::disk::Real;
 use ob_studio::history::{History, STUDIO};
 use ob_studio::session::MapSession;
-use ob_studio::studio_api::world::World;
+use ob_assets::world::World;
 use ob_testkit::Scratch;
 
 /// The mod in `dir` open in a session kept in its history, its unsaved steps restored.

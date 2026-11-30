@@ -92,7 +92,7 @@ pub struct Run {
     seconds: f32,
     cursor: Cursor,
     /// The frame limiter's carry (0x865144) as the scene's frames leave it.
-    pub frames: crate::frame_clock::FrameClock,
+    pub frames: ob_core::frame_clock::FrameClock,
     /// Whether the scene held the cars at the end of the last frame: the
     /// frame cap (and so the audio period) of the frame that follows.
     pub held: Option<bool>,
@@ -103,7 +103,7 @@ pub struct Run {
 /// The native frames behind one audio update of `period`: one 1/30 s frame
 /// while the scene holds the cars, else two 1/120 s frames (0x483B40 runs
 /// the contexts once 15 ms passed). Returns the event clock after them.
-pub fn native_update(frames: &mut crate::frame_clock::FrameClock, seconds: f32, period: f32) -> f32 {
+pub fn native_update(frames: &mut ob_core::frame_clock::FrameClock, seconds: f32, period: f32) -> f32 {
     use crate::audio::car::scripted::SCENE_PERIOD;
     if period >= SCENE_PERIOD {
         seconds + frames.frame_limited(SCENE_PERIOD, SCENE_PERIOD).0
@@ -118,7 +118,7 @@ impl Run {
     /// A run whose frame limiter starts with `carry` (the world's 0x865144
     /// when the scene starts: it is one global in the original).
     pub fn with_carry(carry: f32) -> Run {
-        Run { frames: crate::frame_clock::FrameClock { carry }, ..Default::default() }
+        Run { frames: ob_core::frame_clock::FrameClock { carry }, ..Default::default() }
     }
 
     /// Advance by `dt` of scene time with native audio updates every
@@ -317,7 +317,7 @@ mod tests {
     #[test]
     #[cfg_attr(not(ob_private), ignore = "needs OB_PRIVATE (private captures and saves)")]
     fn native_event_clocks_follow_the_frame_ticks() {
-        use crate::frame_clock::FrameClock;
+        use ob_core::frame_clock::FrameClock;
         // `n` model updates of `period` from `clock` with the limiter's `carry`.
         let model = |clock: f32, carry: f32, period: f32, n: usize| {
             let (mut frames, mut clock) = (FrameClock { carry }, clock);

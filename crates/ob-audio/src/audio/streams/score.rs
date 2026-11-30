@@ -130,19 +130,23 @@ impl Streams {
             return;
         }
         let (Some(viv), Some(mpf)) = (self.viv.clone(), self.mpf.clone()) else {
+            super::music_log::not_started("the score", "no music files (see the music line at the start)");
             return self.backoff.fail(self.line_now());
         };
         let Some(event) = music::score_event(zone) else {
             return;
         };
         let Some(sample) = mpf.event_sample(event) else {
+            super::music_log::not_started(&format!("score event {event}"), "pfdata/MusicSFx.mpf has no stream for it");
             return self.backoff.fail(self.line_now());
         };
         let buf = new_buf();
         let b = buf.clone();
         let pace = (!mixer.is_offline()).then_some(music::Pace::LIVE);
         let started = spawn_decoder(false, move || {
-            if music::decode_sample_paced(&viv, &mpf, sample, &b, pace).is_none()
+            let end = music::decode_sample_checked(&viv, &mpf, sample, &b, pace);
+            super::music_log::decode_ended(&format!("score stream {sample}"), end);
+            if end.is_err()
                 && let Ok(mut t) = b.lock()
             {
                 t.done = true;
@@ -152,7 +156,7 @@ impl Streams {
             buf.lock().unwrap_or_else(std::sync::PoisonError::into_inner).done = true;
         }
         let id = mixer.play_track(buf.clone(), gain, 3);
-        if crate::env_set!("NFSU2_AUDIO_DEBUG") {
+        if ob_core::env_set!("NFSU2_AUDIO_DEBUG") {
             eprintln!("audio: score context {zone:#x} event {event} stream {sample} gain {gain:.3}");
         }
         self.score = Some((zone, event, id, buf));

@@ -21,7 +21,7 @@ Reading the game through the format is a change of plumbing, never of behaviour.
 Every encoder is also tested on its own with generated items, both ways: `decode(encode(x)) == x` and, on the
 reference install, `encode(decode(b)) == b` — the two laws of a well-behaved lens (Foster et al., "Combinators for
 bidirectional tree transformations", TOPLAS 2007), with the residual as the complement that makes the second law
-hold where no encoder exists yet. Round-trip properties are among the most valuable property tests in practice
+hold where no encoder exists. Round-trip properties are among the most valuable property tests in practice
 (Goldstein et al., ICSE 2024).
 
 Eq1 is what makes the engine's inputs identical; Eq3 is what proves nothing else changed (load order, timing, a

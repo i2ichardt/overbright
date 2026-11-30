@@ -10,7 +10,7 @@
 #[cfg(test)]
 use super::{ScreenState, widgets::rating::{VR_PARTS, shop_rating}};
 #[cfg(test)]
-use crate::formats::hash::fe_hash;
+use ob_formats::formats::hash::fe_hash;
 
 pub use super::career::stats::*;
 pub use super::screens::status::*;

@@ -223,7 +223,7 @@ fn post_effects(
     {
         let (va, vb) = (cars[a].state.velocity, cars[b].state.velocity);
         let faster = if va.length() >= vb.length() { va } else { vb };
-        crate::particles::post_contact(crate::particles::CAR_SURFACE, point, slide, j.length(), faster, normal);
+        ob_assets::particles::post_contact(ob_assets::particles::CAR_SURFACE, point, slide, j.length(), faster, normal);
     }
     // The record's sound (0x5A9630 → 0x4797B0) on its first push.
     if !std::mem::replace(&mut pair.sounded, true) {
@@ -247,7 +247,7 @@ fn post_effects(
 #[allow(clippy::too_many_arguments)]
 fn crash_pushes(
     cars: &mut [Racer],
-    rng: &mut crate::opponents::GameRng,
+    rng: &mut ob_core::game_rng::GameRng,
     a: usize,
     b: usize,
     j: Vec3,

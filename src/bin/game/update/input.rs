@@ -7,6 +7,7 @@ impl Game {
     /// and this frame's driving controls (with the look-back and rumble).
     pub(super) fn tick_input(&mut self, dt: f32) -> Result<TickControls> {
         self.pad_frame();
+        self.fe_repeat();
         static INPUT_LOG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
         let log = *INPUT_LOG.get_or_init(|| debug_env().input_log.clone().is_some());
         let (m, before) = (self.platform.mouse, if log { self.input_tag() } else { String::new() });
@@ -30,12 +31,20 @@ impl Game {
         }
         self.track_undim();
         self.dyno_zoom(dt);
-        // The script's input mode 0xA (0x5EA6F2): no driving input.
-        let controls = if self.career_world.dday.holds_input() && matches!(self.mode, Mode::Explore) {
+        // The script's input mode 0xA (0x5EA6F2): no driving input. A recorded run's inputs while they drive
+        // (`--replay`, `enh::replay`: its presses done first).
+        let controls = if let Some((c, _)) = self.feed_controls() {
+            c
+        } else if self.career_world.dday.holds_input() && matches!(self.mode, Mode::Explore) {
             Controls::default()
         } else {
             self.controls()
         };
+        // The run file's inputs channel (`--run-channels inputs`): what this tick took, read only.
+        if self.recorder.as_ref().is_some_and(|r| r.out.channels.inputs) {
+            let held = self.feed_held().unwrap_or_else(|| self.held_actions());
+            self.note_input(&controls, held);
+        }
         let controls = if matches!(self.mode, Mode::Explore | Mode::Race(_)) {
             self.hydraulics_controls(controls, dt)
         } else {
@@ -52,7 +61,7 @@ impl Game {
                 _ => false,
             }
             && (self.platform.keys.iter().any(|&k| self.is_action(k, LOOK_BACK_ROW))
-                || self.platform.pads.held() & (1 << nfsu2::pad::act::LOOK_BACK) != 0);
+                || self.platform.pads.held() & (1 << ob_sim::pad::act::LOOK_BACK) != 0);
         if let Some(d) = self.sim.drive.as_mut() {
             d.chase.set_look_back(look_back);
         }

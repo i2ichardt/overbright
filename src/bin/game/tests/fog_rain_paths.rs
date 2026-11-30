@@ -63,7 +63,7 @@ fn frames_custom(switch: fn(bool), plain: bool, extra: &[(&str, &str)], custom: 
         game.draw().unwrap();
         let w = game.platform.window.as_mut().unwrap();
         w.settle();
-        out.push(nfsu2::render::read_back(&w.gpu, w.offscreen.as_ref().unwrap(), SIZE.0, SIZE.1));
+        out.push(ob_render::render::read_back(&w.gpu, w.offscreen.as_ref().unwrap(), SIZE.0, SIZE.1));
     }
     switch(false);
     out
@@ -97,9 +97,9 @@ fn in_the_rain(test: impl FnOnce()) {
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn lens_drops_in_place_draw_the_plain_frames() {
     in_the_rain(|| {
-        let before = nfsu2::render::rain::in_place_frames();
-        same_frames("the lens drops in place", nfsu2::render::rain::set_plain_copy);
-        let drawn = nfsu2::render::rain::in_place_frames() - before;
+        let before = ob_render::render::rain::in_place_frames();
+        same_frames("the lens drops in place", ob_render::render::rain::set_plain_copy);
+        let drawn = ob_render::render::rain::in_place_frames() - before;
         assert!(drawn as usize >= FRAMES / 2, "the drops drawn in place in {drawn} of {FRAMES} frames");
     });
 }
@@ -110,9 +110,9 @@ fn lens_drops_in_place_draw_the_plain_frames() {
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn rain_haze_left_out_under_the_fog_draws_the_plain_frames() {
     in_the_rain(|| {
-        let before = nfsu2::render::weather_fx::haze_left_out();
-        same_frames("the haze left out", nfsu2::render::weather_fx::set_plain_haze);
-        let left_out = nfsu2::render::weather_fx::haze_left_out() - before;
+        let before = ob_render::render::weather_fx::haze_left_out();
+        same_frames("the haze left out", ob_render::render::weather_fx::set_plain_haze);
+        let left_out = ob_render::render::weather_fx::haze_left_out() - before;
         assert!(left_out as usize >= FRAMES / 2, "the haze left out in {left_out} of {FRAMES} frames");
     });
 }
@@ -123,8 +123,8 @@ fn rain_haze_left_out_under_the_fog_draws_the_plain_frames() {
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn fog_light_cull_draws_the_plain_frames() {
     in_the_rain(|| {
-        let fast = same_frames("the fog's light cull", nfsu2::render::atmosphere::set_plain_inject);
-        let off = frames(nfsu2::render::atmosphere::set_plain_inject, false, &[("enh.volumetric_fog", "0")]);
+        let fast = same_frames("the fog's light cull", ob_render::render::atmosphere::set_plain_inject);
+        let off = frames(ob_render::render::atmosphere::set_plain_inject, false, &[("enh.volumetric_fog", "0")]);
         assert!(fast.iter().zip(&off).any(|(a, b)| a != b), "the fog draws into the frames");
     });
 }
@@ -136,7 +136,7 @@ fn fog_light_cull_draws_the_plain_frames() {
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn volume_resolve_per_workgroup_draws_the_plain_frames() {
     in_the_rain(|| {
-        same_frames("the resolve per workgroup", nfsu2::render::volume_fx::set_plain_resolve);
+        same_frames("the resolve per workgroup", ob_render::render::volume_fx::set_plain_resolve);
     });
 }
 
@@ -148,7 +148,7 @@ fn volume_resolve_per_workgroup_draws_the_plain_frames() {
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn volume_march_specialised_keeps_the_frames() {
     in_the_rain(|| {
-        let switch: fn(bool) = nfsu2::render::volume_fx::set_plain_march;
+        let switch: fn(bool) = ob_render::render::volume_fx::set_plain_march;
         let plain = frames(switch, true, &[]);
         let fast = frames(switch, false, &[]);
         assert!(plain.first() != plain.last(), "the drive's frames change");
@@ -180,11 +180,11 @@ fn rain_tint_folded_into_the_fog_keeps_the_frames() {
             ("enh.hdr_post", "1"),
             ("enh.wet_interaction", "0"),
         ];
-        let switch: fn(bool) = nfsu2::render::postfx::PostFx::set_plain_tint;
+        let switch: fn(bool) = ob_render::render::postfx::PostFx::set_plain_tint;
         let plain = frames_with(switch, true, &medium, false);
-        let before = nfsu2::render::postfx::PostFx::tint_folds();
+        let before = ob_render::render::postfx::PostFx::tint_folds();
         let folded = frames_with(switch, false, &medium, false);
-        let folds = nfsu2::render::postfx::PostFx::tint_folds() - before;
+        let folds = ob_render::render::postfx::PostFx::tint_folds() - before;
         assert!(folds as usize >= FRAMES / 2, "the tint folded in {folds} of {FRAMES} frames");
         let (mut worst, mut sum, mut n) = (0u8, 0u64, 0u64);
         for (a, b) in plain.iter().zip(&folded) {
@@ -209,14 +209,14 @@ fn ssr_mask_from_the_main_view_draws_the_plain_frames() {
     in_the_rain(|| {
         // (One sample: the native Full Screen Anti-Aliasing, custom 14, off.)
         let ssr = [("enh.ssr", "1"), ("enh.road_reflection", "2")];
-        let switch: fn(bool) = nfsu2::render::native::world::plan::set_plain_ssr_mask;
+        let switch: fn(bool) = ob_render::render::native::world::plan::set_plain_ssr_mask;
         let plain = frames_custom(switch, true, &ssr, &[(14, 0)]);
-        let before = nfsu2::render::native::world::plan::ssr_mask_from_main();
+        let before = ob_render::render::native::world::plan::ssr_mask_from_main();
         let fast = frames_custom(switch, false, &ssr, &[(14, 0)]);
-        let from_main = nfsu2::render::native::world::plan::ssr_mask_from_main() - before;
+        let from_main = ob_render::render::native::world::plan::ssr_mask_from_main() - before;
         // (A device that takes it: a discrete GPU.)
         let device =
-            nfsu2::render::native::world::plan::MASK_FROM_MAIN_DEVICE.load(std::sync::atomic::Ordering::Relaxed);
+            ob_render::render::native::world::plan::MASK_FROM_MAIN_DEVICE.load(std::sync::atomic::Ordering::Relaxed);
         assert!(
             device != 1 || from_main as usize >= FRAMES / 2,
             "the mask from the main view in {from_main} of {FRAMES} frames"

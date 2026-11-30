@@ -43,19 +43,39 @@ pub(super) const EDGE_SPEED: f32 = 25.0;
 pub(super) const FACING: f32 = 0.9;
 
 /// A point in the car's frame of travel (0x591FD0 with the frame
-/// 0x591DF0): the velocity's direction, reversed when the forward speed
-/// (+0x42C) is negative, or the heading when |v|² ≤ 1; the point's
-/// distance right of it and along it from the car's position.
+/// 0x591DF0). The frame's rows are the travel direction u turned right
+/// (u.y, −u.x), u and up, orthonormalised by 0x5BB0E0, with u the
+/// velocity's direction (|v|² ≤ 1, z included: the heading +0x40C),
+/// reversed when the forward speed (+0x42C) is negative. 0x591FD0 then
+/// transposes that matrix twice (0x43C9D0, into a copy and in place) and
+/// multiplies the point less the car's position as a row vector
+/// (0x441000: out_j = Σ_i r_i·M[i][j]), so its two outputs are
+/// (r.x·u.y + r.y·u.x, r.y·u.y − r.x·u.x), not the point's distance right
+/// of and along the travel: in the car's own terms (a ahead, l left, θ the
+/// travel's angle) a·sin 2θ + l·cos 2θ and l·sin 2θ − a·cos 2θ. Both
+/// **verified** (the disassembly and the decompile of 0x591FD0, 0x591DF0,
+/// 0x43C9D0, 0x441000 and 0x5BB0E0) and **observed** under Wine: two
+/// Street X rivals side by side at θ ≈ −155° both steer into each other
+/// once their record is 0.6 s old (the pinned branch of 0x421030, which
+/// turns towards the sign of the first output).
 pub fn travel_frame(car: &CarState, p: Vec3) -> (f32, f32) {
-    let v = car.velocity.truncate();
+    let v = car.velocity;
     let d = if v.length_squared() > 1.0 {
-        let d = v.normalize();
+        let d = v.truncate().normalize_or_zero();
         if car.speed() < 0.0 { -d } else { d }
     } else {
         car.forward().truncate().normalize_or_zero()
     };
-    let r = (p - car.position).truncate();
-    (r.dot(Vec2::new(d.y, -d.x)), r.dot(d))
+    travel_outputs(d, (p - car.position).truncate())
+}
+
+/// 0x591FD0's two outputs for an offset `r` from the car with its frame's
+/// travel direction `d` (unit): the transposed-twice product
+/// (r.x·d.y + r.y·d.x, r.y·d.y − r.x·d.x) of [`travel_frame`]. Shared by
+/// every caller of 0x591FD0 (0x421030, 0x402A40 and the traffic's look
+/// ahead 0x402CC0).
+pub fn travel_outputs(d: Vec2, r: Vec2) -> (f32, f32) {
+    (r.x * d.y + r.y * d.x, r.y * d.y - r.x * d.x)
 }
 
 /// Where a contact touches the car (0x402A40, its record's point +0x30 in
@@ -186,10 +206,12 @@ pub struct Unstuck {
 pub const UNSTUCK_LANE_RATE: f32 = 0.25;
 
 /// The class of a contact record's point (0x402A40).
+/// It reads 0x591FD0's two outputs as across and along ([`travel_frame`]:
+/// on most headings they are not).
 pub fn contact_side(car: &CarState, handling: &Handling, p: Vec3) -> ContactSide {
-    let (right, along) = travel_frame(car, p);
-    if right.abs() < 0.95 * handling.dimensions[1] * 0.5 {
-        if along > 0.0 { ContactSide::Front } else { ContactSide::Rear }
+    let (x, y) = travel_frame(car, p);
+    if x.abs() < 0.95 * handling.dimensions[1] * 0.5 {
+        if y > 0.0 { ContactSide::Front } else { ContactSide::Rear }
     } else {
         ContactSide::Side
     }

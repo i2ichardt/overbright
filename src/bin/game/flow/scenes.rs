@@ -58,18 +58,18 @@ impl Game {
         }
     }
 
-    /// Start a shop's drive-in or drive-out scene (`nfsu2::shop_scene`):
+    /// Start a shop's drive-in or drive-out scene (`ob_sim::shop_scene`):
     /// at the free-roam marker named by the shop's hash (0x431930 /
     /// 0x42FC60 with 0x86501C), on the ground there (0x5E7E80), turned by
     /// its heading; the door messages go to the world animations keyed by
     /// the shop's world trigger (0x827ED4). False when there is no scene,
     /// marker or car.
-    pub(crate) fn start_shop_scene(&mut self, kind: nfsu2::shop_scene::SceneKind, index: usize) -> bool {
-        use nfsu2::shop_scene::{Scene, origin};
+    pub(crate) fn start_shop_scene(&mut self, kind: ob_sim::shop_scene::SceneKind, index: usize) -> bool {
+        use ob_sim::shop_scene::{Scene, origin};
         let shop = &self.game_data.career.shops[index];
         let Some(d) = self.sim.drive.as_mut().filter(|d| d.region == EXPLORE_REGION) else { return false };
         let markers =
-            career::load_markers(&nfsu2::game_fs::path(&self.game_data.root, &format!("TRACKS/ROUTES{EXPLORE_REGION}/TrackPosMarkersFreeRoam.bin")))
+            career::load_markers(&ob_core::game_fs::path(&self.game_data.root, &format!("TRACKS/ROUTES{EXPLORE_REGION}/TrackPosMarkersFreeRoam.bin")))
                 .unwrap_or_default();
         let Some(marker) = markers.iter().find(|m| m.name == shop.hash) else { return false };
         let scene = match Scene::load(&self.game_data.root, kind) {
@@ -81,17 +81,17 @@ impl Game {
         };
         let at = marker.position;
         let ground = Vec3::new(at.x, at.y, d.world.grid_height(at));
-        let camera = scene.camera_track(&nfsu2::shop_scene::load_cameras(&self.game_data.root)).cloned();
+        let camera = scene.camera_track(&ob_sim::shop_scene::load_cameras(&self.game_data.root)).cloned();
         let name = scene.kind.name();
         // The drive-in's pick (0x436840 at 0x4370E3): Rand_Int(count) on the
         // shared generator even with one scene to pick from (**measured**:
         // one draw on "Enter Shop", s2). The drive-out's pick is
         // not measured (open).
-        if matches!(kind, nfsu2::shop_scene::SceneKind::Enter) {
+        if matches!(kind, ob_sim::shop_scene::SceneKind::Enter) {
             self.rng.below(1);
         }
         let run = ShopRun {
-            audio: nfsu2::shop_scene::audio::Run::with_carry(self.pacing.cadence.clock.carry),
+            audio: ob_sim::shop_scene::audio::Run::with_carry(self.pacing.cadence.clock.carry),
             companion: None,
             car_slot: 1,
             scene,
@@ -141,13 +141,13 @@ impl Game {
         // DDAY_EVENT_B's goal while that is the intro's event (0x532E20 →
         // 0x532D90).
         match (run.scene.kind, run.shop) {
-            (nfsu2::shop_scene::SceneKind::Enter, Some(shop)) => self.mode = self.open_shop(shop),
+            (ob_sim::shop_scene::SceneKind::Enter, Some(shop)) => self.mode = self.open_shop(shop),
             // The car stays on the rollers under the dyno camera and the
             // tuning session's first menu comes up (0x60B52C). It stays
             // where its mover left it (0x437A00 places nothing; under Wine
             // the body did not move at the switch to mode 1), held
             // there for the session.
-            (nfsu2::shop_scene::SceneKind::DynoEnter, _) => {
+            (ob_sim::shop_scene::SceneKind::DynoEnter, _) => {
                 if let Some(d) = self.sim.drive.as_mut() {
                     d.state.velocity = Vec3::ZERO;
                     d.state.spin = Vec3::ZERO;
@@ -160,7 +160,7 @@ impl Game {
             }
             // DynoExit's end: the test run's track loads (0x5F41F0's
             // ending flow, then the Test Run's race, race type 1).
-            (nfsu2::shop_scene::SceneKind::DynoExit, _) => {
+            (ob_sim::shop_scene::SceneKind::DynoExit, _) => {
                 if let Err(e) = self.start_test_run() {
                     eprintln!("test run: {e:#}");
                     self.mode = self.icon_menu(MenuKind::Dyno);
@@ -192,12 +192,12 @@ impl Game {
     /// 0x346D604C, "Track 0", world-space points). The script begins only
     /// after it (`career_roam` needs no scene).
     pub(crate) fn start_career_scene(&mut self) -> bool {
-        use nfsu2::shop_scene::{Scene, SceneKind, origin};
+        use ob_sim::shop_scene::{Scene, SceneKind, origin};
         let Some(d) = self.sim.drive.as_ref().filter(|d| d.region == EXPLORE_REGION) else { return false };
         let markers =
-            career::load_markers(&nfsu2::game_fs::path(&self.game_data.root, &format!("TRACKS/ROUTES{EXPLORE_REGION}/TrackPosMarkersFreeRoam.bin")))
+            career::load_markers(&ob_core::game_fs::path(&self.game_data.root, &format!("TRACKS/ROUTES{EXPLORE_REGION}/TrackPosMarkersFreeRoam.bin")))
                 .unwrap_or_default();
-        let Some(marker) = markers.iter().find(|m| m.name == nfsu2::formats::hash::bin_hash("ForwardStartLine")) else {
+        let Some(marker) = markers.iter().find(|m| m.name == ob_formats::formats::hash::bin_hash("ForwardStartLine")) else {
             return false;
         };
         let scene = match Scene::load(&self.game_data.root, SceneKind::Career) {
@@ -209,9 +209,9 @@ impl Game {
         };
         let at = marker.position;
         let ground = Vec3::new(at.x, at.y, d.world.grid_height(at));
-        let camera = scene.camera_track(&nfsu2::shop_scene::load_cameras(&self.game_data.root)).cloned();
+        let camera = scene.camera_track(&ob_sim::shop_scene::load_cameras(&self.game_data.root)).cloned();
         self.scenes.shop = Some(ShopRun {
-            audio: nfsu2::shop_scene::audio::Run::with_carry(self.pacing.cadence.clock.carry),
+            audio: ob_sim::shop_scene::audio::Run::with_carry(self.pacing.cadence.clock.carry),
             companion: None,
             car_slot: 1,
             scene,
@@ -236,7 +236,7 @@ impl Game {
             // 0x484B45: then 0x5258C0 on Rachel's hints, the Career line
             // (0x8000, 0x20) on the speech stream (its own object, +4;
             // the NIS line is on +8, so both play).
-            a.streams.say(&a.mixer, &nfsu2::audio::speech::lines::career(0x8000, 0x20));
+            a.streams.say(&a.mixer, &ob_audio::audio::speech::lines::career(0x8000, 0x20));
         }
         true
     }
@@ -260,7 +260,7 @@ impl Game {
     /// **Open**: the complete NISMover pose/force solver and remaining
     /// event track (engine torque, nitrous, audio, hydraulics).
     pub(crate) fn race_start_scene(&mut self, track: &career::Track, race: &mut Race) -> Option<ShopRun> {
-        use nfsu2::shop_scene::{IntroTable, Scene, SceneKind, origin};
+        use ob_sim::shop_scene::{IntroTable, Scene, SceneKind, origin};
         self.scenes.crowd = None;
         // A new scene's slots start at count 0 (0x4391B0 / 0x43B172).
         if let Some(d) = self.sim.drive.as_mut() {
@@ -300,13 +300,16 @@ impl Game {
         // copy xored with the track before, which never moved the stream).
         let rng = &mut self.rng;
         let forced = debug_env().intro_nis.clone().and_then(|v| v.parse::<u8>().ok());
+        // A forced scene (a developer aid) still takes the draw, so the
+        // stream after it is the same as unforced.
+        let drawn = picks.get(rng.below(picks.len().max(1) as u32) as usize).copied();
         let pick = match forced {
             Some(n) => picks
                 .iter()
                 .copied()
                 .find(|&k| IntroTable::scene_number(table.race_list[k].hash) == Some(n))
                 .or_else(|| table.race_list.iter().position(|e| IntroTable::scene_number(e.hash) == Some(n)))?,
-            None => *picks.get(rng.below(picks.len().max(1) as u32) as usize)?,
+            None => drawn?,
         };
         let entry = table.race_list[pick];
         let n = IntroTable::scene_number(entry.hash)?;
@@ -319,7 +322,7 @@ impl Game {
         // The camera track: the entry's variant (+0x04, handed out with the
         // hash by case 0; "Track %d" of the scene's group).
         let name = format!("Track {}", entry.variant);
-        let camera = nfsu2::shop_scene::load_cameras(&self.game_data.root)
+        let camera = ob_sim::shop_scene::load_cameras(&self.game_data.root)
             .into_iter()
             .find(|g| g.key == scene.hash)?
             .tracks
@@ -329,10 +332,10 @@ impl Game {
         let origin = origin(ground, heading);
         // The scene's characters (0x4377F0's 0x37040 records, set up by
         // 0x437BE0): the starter and the crowd.
-        self.scenes.crowd = nfsu2::game_fs::read(&self.game_data.root, &format!("NIS/Scene_{}_BundleB.bun", scene.kind.name()))
+        self.scenes.crowd = ob_core::game_fs::read(&self.game_data.root, &format!("NIS/Scene_{}_BundleB.bun", scene.kind.name()))
             .ok()
             .and_then(|b| {
-                nfsu2::character::SceneCharacters::parse(&b).map_err(|e| eprintln!("scene characters: {e:#}")).ok()
+                ob_assets::character::SceneCharacters::parse(&b).map_err(|e| eprintln!("scene characters: {e:#}")).ok()
             })
             .filter(|c| !c.instances.is_empty())
             .map(|set| SceneCrowd::new(std::sync::Arc::new(set), origin, scene.length, &d.world));
@@ -341,22 +344,22 @@ impl Game {
         // entry's variant; the player car's engine sound index picks the
         // +4 tracks (`d.car` as 0x4690B0(0)'s context +0x8C).
         let car_type = self.game_data.car_types.iter().position(|t| t.name == d.car.car_type.name).unwrap_or(0);
-        let tuple = nfsu2::audio::speech::nis::race_start(
+        let tuple = ob_audio::audio::speech::nis::race_start(
             n,
             entry.variant,
             self.race_flow.game_mode,
-            nfsu2::audio::engine::sound_index(car_type),
+            ob_audio::audio::engine::sound_index(car_type),
             false,
         );
         if let Some(a) = self.audio.as_mut() {
-            a.streams.play_nis(&a.mixer, nfsu2::audio::speech::nis::EVENT_START, &tuple, 2);
+            a.streams.play_nis(&a.mixer, ob_audio::audio::speech::nis::EVENT_START, &tuple, 2);
             // 0x475330 → 0x46CD20 as the line starts: the backup line
             // (scene, track, 4) armed (docs/native-fixes/N-AUD2.tsv; cleaned up by
             // `backup_update` in `stream_sounds`).
             a.streams.race_start_line_started();
         }
         Some(ShopRun {
-            audio: nfsu2::shop_scene::audio::Run::with_carry(self.pacing.cadence.clock.carry),
+            audio: ob_sim::shop_scene::audio::Run::with_carry(self.pacing.cadence.clock.carry),
             companion: None,
             car_slot: 1,
             scene,
@@ -398,11 +401,11 @@ impl Game {
         track: u16,
         at: Vec3,
         heading: f32,
-        winner: &nfsu2::handling::Handling,
+        winner: &ob_assets::handling::Handling,
         player_won: bool,
         companion: Option<SceneCar>,
     ) {
-        use nfsu2::shop_scene::{IntroTable, Scene, SceneKind, origin};
+        use ob_sim::shop_scene::{IntroTable, Scene, SceneKind, origin};
         self.scenes.shop = None;
         self.scenes.crowd = None;
         if self.sim.drive.is_none() || track == 0x1262 {
@@ -450,7 +453,7 @@ impl Game {
             let camera = ahead
                 .cameras
                 .take()
-                .unwrap_or_else(|| nfsu2::shop_scene::load_cameras(&self.game_data.root))
+                .unwrap_or_else(|| ob_sim::shop_scene::load_cameras(&self.game_data.root))
                 .into_iter()
                 .find(|g| g.key == scene.hash)
                 .and_then(|g| g.tracks.into_iter().find(|t| t.name == name));
@@ -468,7 +471,7 @@ impl Game {
         if let (Some((scene, _, variant, _, _)), Some(d)) = (picked.as_ref(), self.sim.drive.as_ref()) {
             let car_type = self.game_data.car_types.iter().position(|t| t.name == d.car.car_type.name).unwrap_or(0);
             let track =
-                nfsu2::audio::speech::nis::track(*variant, self.race_flow.game_mode, nfsu2::audio::engine::sound_index(car_type));
+                ob_audio::audio::speech::nis::track(*variant, self.race_flow.game_mode, ob_audio::audio::engine::sound_index(car_type));
             let name = scene.kind.name();
             self.scene_line(&name, track);
         }
@@ -479,7 +482,7 @@ impl Game {
             self.scenes.crowd = crowd
                 .map(|set| SceneCrowd::new(set, origin, scene.length, &d.world));
             self.scenes.shop = Some(ShopRun {
-                audio: nfsu2::shop_scene::audio::Run::with_carry(self.pacing.cadence.clock.carry),
+                audio: ob_sim::shop_scene::audio::Run::with_carry(self.pacing.cadence.clock.carry),
                 companion,
                 car_slot,
                 scene,
@@ -500,14 +503,14 @@ impl Game {
 /// starts empty (`Default`).
 #[derive(Default)]
 pub(crate) struct Scenes {
-    /// The shop drive-in or drive-out scene playing (`nfsu2::shop_scene`).
+    /// The shop drive-in or drive-out scene playing (`ob_sim::shop_scene`).
     pub(crate) shop: Option<ShopRun>,
     /// A shop / dyno scene that ended in this frame's update: its audio
     /// update of that frame still runs (`engine_sound`; under Wine
     /// ShopExit1's last scripted update ran in the frame whose clock passed
     /// the scene's length).
     pub(crate) audio_tail: Option<ShopRun>,
-    /// The race start scene's characters (`nfsu2::character`): the
+    /// The race start scene's characters (`ob_assets::character`): the
     /// starter and the crowd, played on to the scene's end (header +0x28)
     /// after the green light ends the scene's camera.
     pub(crate) crowd: Option<SceneCrowd>,

@@ -32,7 +32,7 @@ Each step ticks by itself when the mod shows it done. Ctrl+Z takes back any edit
 ## 3. Make a race
 
 Back on Home, pick **Make your first race**. It walks you through a base track, a start, checkpoints and a finish,
-then tests the race with F5. Races need the game's own roads, so they need your game folder. The race tools are
+then tests the race (Test race, and F5 to test it again). Races need the game's own roads, so they need your game folder. The race tools are
 on [Map editor and map mods](map-editor.md).
 
 You can also start from a template: **Sprint race** or **Circuit race** under **Start something new**, or open the

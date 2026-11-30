@@ -12,16 +12,28 @@ pub enum Workspace {
     Home,
     World,
     Races,
+    /// The mod's textures, painted in the modder's own program: before and after, and where each is used.
+    Looks,
     /// The game's assets by name: models and textures, where each is used.
     Browser,
     /// The mod's recorded runs: play one back, its telemetry, compare two.
     Runs,
+    /// The in-game HUD on every screen shape, with the mod's HUD layout.
+    Hud,
     Mod,
     Settings,
     /// The Changes page (Ctrl+D): not on the rail; it opens over World and goes back to where it was opened.
     Changes,
     /// The Data page (Ctrl+G): not on the rail either; it opens over World and goes back to where it was opened.
     Data,
+    /// The Agents page (Ctrl+J): connect an agent, what it did, its suggestions; not on the rail either.
+    Agents,
+    /// The Conflicts page (Ctrl+M): what a git merge left to decide; not on the rail either.
+    Conflicts,
+    /// The Extensions page (Ctrl+E): install, turn off and remove; not on the rail either.
+    Extensions,
+    /// The Automation page (Ctrl+U): tools, templates, forms, check rules and script lines; not on the rail either.
+    Automation,
 }
 
 /// Where a workspace sits on the rail.
@@ -48,12 +60,14 @@ pub enum Kind {
 
 impl Workspace {
     /// Every workspace in rail order (top to bottom).
-    pub const ALL: [Workspace; 7] = [
+    pub const ALL: [Workspace; 9] = [
         Workspace::Home,
         Workspace::World,
         Workspace::Races,
+        Workspace::Looks,
         Workspace::Browser,
         Workspace::Runs,
+        Workspace::Hud,
         Workspace::Mod,
         Workspace::Settings,
     ];
@@ -61,15 +75,21 @@ impl Workspace {
     /// Its name on the rail, in the address bar and in Find.
     pub fn name(self) -> &'static str {
         match self {
-            Workspace::Home => words::HOME,
-            Workspace::World => words::WORLD_2,
-            Workspace::Races => words::RACES,
-            Workspace::Browser => words::BROWSER,
-            Workspace::Runs => words::RUNS,
-            Workspace::Mod => words::MOD,
-            Workspace::Settings => words::SETTINGS,
-            Workspace::Changes => words::CHANGES,
-            Workspace::Data => words::DATA,
+            Workspace::Home => words::t(words::HOME),
+            Workspace::World => words::t(words::WORLD_2),
+            Workspace::Looks => words::t(words::LOOKS),
+            Workspace::Races => words::t(words::RACES),
+            Workspace::Browser => words::t(words::BROWSER),
+            Workspace::Runs => words::t(words::RUNS),
+            Workspace::Hud => words::t(words::HUD),
+            Workspace::Mod => words::t(words::MOD),
+            Workspace::Settings => words::t(words::SETTINGS),
+            Workspace::Changes => words::t(words::CHANGES),
+            Workspace::Data => words::t(words::DATA),
+            Workspace::Agents => words::t(words::AGENTS),
+            Workspace::Conflicts => words::t(words::CONFLICTS),
+            Workspace::Extensions => words::t(words::EXTENSIONS),
+            Workspace::Automation => words::t(words::AUTOMATION),
         }
     }
 
@@ -81,25 +101,37 @@ impl Workspace {
             Workspace::Races => "3",
             Workspace::Browser => "4",
             Workspace::Runs => "5",
+            Workspace::Looks => "6",
+            Workspace::Hud => "7",
             Workspace::Mod => "0",
             Workspace::Settings => ",",
             Workspace::Changes => "D",
             Workspace::Data => "G",
+            Workspace::Agents => "J",
+            Workspace::Conflicts => "M",
+            Workspace::Extensions => "H",
+            Workspace::Automation => "U",
         }
     }
 
     /// What it is for, in one line (Home's "what each place does").
     pub fn what(self) -> &'static str {
         match self {
-            Workspace::Home => words::YOUR_MODS_AND_WHERE_TO_START,
-            Workspace::World => words::MOVE_ADD_AND_HIDE_PROPS_IN,
-            Workspace::Races => words::MAKE_A_RACE_START_CHECKPOINTS_FINISH,
-            Workspace::Browser => words::FIND_THE_GAME_S_MODELS_AND,
-            Workspace::Runs => words::PLAY_A_RECORDED_RUN_BACK_READ,
-            Workspace::Changes => words::EVERYTHING_YOUR_MOD_CHANGES_AND_WHICH,
-            Workspace::Data => words::YOUR_PROPS_AND_RACES_AS_A,
-            Workspace::Mod => words::ITS_DETAILS_WHETHER_IT_IS_READY,
-            Workspace::Settings => words::STUDIO_S_OWN_SETTINGS,
+            Workspace::Home => words::t(words::YOUR_MODS_AND_WHERE_TO_START),
+            Workspace::World => words::t(words::MOVE_ADD_AND_HIDE_PROPS_IN),
+            Workspace::Races => words::t(words::MAKE_A_RACE_START_CHECKPOINTS_FINISH),
+            Workspace::Looks => words::t(words::PAINT_THE_GAME_S_TEXTURES_IN_YOUR),
+            Workspace::Browser => words::t(words::FIND_THE_GAME_S_MODELS_AND),
+            Workspace::Runs => words::t(words::PLAY_A_RECORDED_RUN_BACK_READ),
+            Workspace::Hud => words::t(words::SEE_THE_HUD_ON_EVERY_SCREEN_SHAPE),
+            Workspace::Changes => words::t(words::EVERYTHING_YOUR_MOD_CHANGES_AND_WHICH),
+            Workspace::Data => words::t(words::YOUR_PROPS_AND_RACES_AS_A),
+            Workspace::Agents => words::t(words::CONNECT_AN_AGENT_SEE_WHAT),
+            Workspace::Conflicts => words::t(words::CONFLICTS_WHAT),
+            Workspace::Extensions => words::t(words::EXTENSIONS_WHAT),
+            Workspace::Automation => words::t(words::AUTOMATION_WHAT),
+            Workspace::Mod => words::t(words::ITS_DETAILS_WHETHER_IT_IS_READY),
+            Workspace::Settings => words::t(words::STUDIO_S_OWN_SETTINGS),
         }
     }
 
@@ -107,12 +139,15 @@ impl Workspace {
         match self {
             Workspace::Home => Section::Top,
             Workspace::World
+            | Workspace::Looks
             | Workspace::Races
             | Workspace::Browser
             | Workspace::Runs
+            | Workspace::Hud
             | Workspace::Changes
             | Workspace::Data => Section::Make,
-            Workspace::Mod => Section::Share,
+            Workspace::Mod | Workspace::Agents | Workspace::Conflicts | Workspace::Extensions => Section::Share,
+            Workspace::Mod | Workspace::Agents | Workspace::Automation => Section::Share,
             Workspace::Settings => Section::Bottom,
         }
     }
@@ -132,10 +167,16 @@ impl Workspace {
             Workspace::Races => "@races",
             Workspace::Browser => "@browser",
             Workspace::Runs => "@runs",
+            Workspace::Looks => "@looks",
+            Workspace::Hud => "@hud",
             Workspace::Mod => "@mod",
             Workspace::Settings => "@settings",
             Workspace::Changes => "@changes",
             Workspace::Data => "@data",
+            Workspace::Agents => "@agents",
+            Workspace::Conflicts => "@conflicts",
+            Workspace::Extensions => "@extensions",
+            Workspace::Automation => "@automation",
         }
     }
 
@@ -144,12 +185,21 @@ impl Workspace {
     }
 
     /// The pages that are not on the rail (opened by key, address or a button).
-    pub const PAGES: [Workspace; 2] = [Workspace::Changes, Workspace::Data];
+    pub const PAGES: [Workspace; 6] = [
+        Workspace::Changes,
+        Workspace::Data,
+        Workspace::Agents,
+        Workspace::Automation,
+        Workspace::Conflicts,
+        Workspace::Extensions,
+    ];
 
     /// The rail's entry that shows as current while this is open (Changes: World).
     pub fn on_rail(self) -> Workspace {
         match self {
             Workspace::Changes | Workspace::Data => Workspace::World,
+            Workspace::Agents | Workspace::Conflicts | Workspace::Extensions => Workspace::Mod,
+            Workspace::Agents | Workspace::Automation => Workspace::Mod,
             w => w,
         }
     }
@@ -176,7 +226,17 @@ mod tests {
         let sections: Vec<_> = Workspace::ALL.iter().map(|w| w.section()).collect();
         assert_eq!(
             sections,
-            [Section::Top, Section::Make, Section::Make, Section::Make, Section::Make, Section::Share, Section::Bottom]
+            [
+                Section::Top,
+                Section::Make,
+                Section::Make,
+                Section::Make,
+                Section::Make,
+                Section::Make,
+                Section::Make,
+                Section::Share,
+                Section::Bottom
+            ]
         );
         let keys: Vec<_> = Workspace::ALL.iter().map(|w| w.ctrl_key()).collect();
         for (i, k) in keys.iter().enumerate() {
@@ -188,11 +248,15 @@ mod tests {
         assert_eq!(Workspace::for_ctrl_key("0"), Some(Workspace::Mod));
         assert_eq!(Workspace::for_ctrl_key("4"), Some(Workspace::Browser));
         assert_eq!(Workspace::for_ctrl_key("5"), Some(Workspace::Runs));
+        assert_eq!(Workspace::for_ctrl_key("6"), Some(Workspace::Looks));
+        assert_eq!(Workspace::for_ctrl_key("7"), Some(Workspace::Hud));
     }
 
     #[test]
     fn stepping_wraps() {
         assert_eq!(Workspace::Home.step(1), Workspace::World);
+        assert_eq!(Workspace::Races.step(1), Workspace::Looks);
+        assert_eq!(Workspace::Looks.step(1), Workspace::Browser);
         assert_eq!(Workspace::Home.step(-1), Workspace::Settings);
         assert_eq!(Workspace::Settings.step(1), Workspace::Home);
     }

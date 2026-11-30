@@ -1,5 +1,5 @@
-use crate::formats::reader::{FormatResult, Reader};
-use crate::formats::viv::Viv;
+use ob_formats::formats::reader::{FormatResult, Reader};
+use ob_formats::formats::viv::Viv;
 
 /// Most entries (`.idx`) and events (`.evt`) one bank may declare: the
 /// shipped banks have 14 / 10 (UG2_Speech) and 4 / 4 (nisaudio); the
@@ -12,7 +12,7 @@ const MAX_EVENTS: usize = 1024;
 const MAX_PARTS: usize = 1 << 16;
 
 fn spend(budget: &mut usize, n: usize) -> FormatResult<()> {
-    *budget = budget.checked_sub(n).ok_or(crate::formats::reader::FormatError::LimitExceeded {
+    *budget = budget.checked_sub(n).ok_or(ob_formats::formats::reader::FormatError::LimitExceeded {
         what: "speech event parts",
         got: MAX_PARTS + n,
         max: MAX_PARTS,

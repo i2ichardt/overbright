@@ -1,0 +1,55 @@
+{
+  "command": "browser.animations",
+  "count": 1,
+  "exit": 0,
+  "format": 1,
+  "found": {
+    "models": 1,
+    "textures": 1
+  },
+  "hits": [
+    {
+      "animation": "loop",
+      "facts": [
+        {
+          "label": "Kind",
+          "value": "Plays by itself"
+        },
+        {
+          "label": "Id",
+          "value": "0x1234"
+        },
+        {
+          "label": "Parts",
+          "value": "1"
+        },
+        {
+          "label": "Length",
+          "value": "90 frames · 3.0 s"
+        },
+        {
+          "label": "Stands at",
+          "value": "10, 20, 0"
+        },
+        {
+          "label": "In this track",
+          "value": "yes"
+        }
+      ],
+      "frames": 90.0,
+      "line": "plays by itself · 1 parts · 3.0 s",
+      "name": "XC_CONE_01",
+      "parts": 1,
+      "stands_at": [
+        10.0,
+        20.0,
+        0.0
+      ],
+      "type": "animations"
+    }
+  ],
+  "language": null,
+  "ok": true,
+  "region": "L4RA",
+  "text": ""
+}

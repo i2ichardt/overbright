@@ -12,11 +12,11 @@ use crate::*;
 /// wait is the model's (slept for real, so the pacer sees it as it would
 /// the acquire's).
 pub(crate) fn bench_latency(game: &mut Game, frames: usize) -> Result<()> {
-    use nfsu2::latency::{Display, Pacer, Sample};
+    use ob_sim::latency::{Display, Pacer, Sample};
     let frames = frames.max(120);
     game.pacing.clock = None;
     // NFSU2_LATENCY_GPU=1: only the vsync-off rows on the real GPU.
-    if nfsu2::env_value!("NFSU2_LATENCY_GPU").is_some_and(|v| v != "0") {
+    if ob_core::env_value!("NFSU2_LATENCY_GPU").is_some_and(|v| v != "0") {
         return bench_vsync_off(game, frames);
     }
     for (name, hz, vrr) in [("fifo 60 Hz", 60.0, false), ("fifo 144 Hz", 144.0, false), ("vrr 144 Hz", 144.0, true)] {
@@ -24,7 +24,7 @@ pub(crate) fn bench_latency(game: &mut Game, frames: usize) -> Result<()> {
             let mut display = Display::new(hz, vrr, if low { 1 } else { 2 });
             let mut pacer = Pacer::default();
             pacer.set_period(Some(1.0 / hz));
-            let cap = if low && vrr { nfsu2::latency::vrr_period(Some(hz)) } else { None };
+            let cap = if low && vrr { ob_sim::latency::vrr_period(Some(hz)) } else { None };
             let origin = Instant::now();
             let secs = |t: Instant| (t - origin).as_secs_f64();
             game.pacing.last = Instant::now();
@@ -36,11 +36,11 @@ pub(crate) fn bench_latency(game: &mut Game, frames: usize) -> Result<()> {
                     break;
                 }
                 if let Some(c) = cap {
-                    nfsu2::render::display::wait_until(game.pacing.last + c);
+                    ob_core::frame_clock::wait_until(game.pacing.last + c);
                 }
                 if low {
                     let due = pacer.due(secs(Instant::now()));
-                    nfsu2::render::display::wait_until(origin + std::time::Duration::from_secs_f64(due.max(0.0)));
+                    ob_core::frame_clock::wait_until(origin + std::time::Duration::from_secs_f64(due.max(0.0)));
                 }
                 let input = Instant::now();
                 let interval = (input - game.pacing.last).as_secs_f32();
@@ -54,7 +54,7 @@ pub(crate) fn bench_latency(game: &mut Game, frames: usize) -> Result<()> {
                 parts[1] += (ready - advanced).as_secs_f64();
                 let got = display.acquire(secs(ready));
                 let got_at = origin + std::time::Duration::from_secs_f64(got.max(0.0));
-                nfsu2::render::display::wait_until(got_at);
+                ob_core::frame_clock::wait_until(got_at);
                 // The frame submitted, presented and done on the GPU.
                 let w = game.platform.window.as_mut().unwrap();
                 w.settle();
@@ -66,7 +66,7 @@ pub(crate) fn bench_latency(game: &mut Game, frames: usize) -> Result<()> {
                 photons.push(photon);
                 let blocked = (got - secs(ready)).max(0.0) as f32;
                 if low {
-                    pacer.record(nfsu2::latency::FrameTimes {
+                    pacer.record(ob_sim::latency::FrameTimes {
                         input: secs(input),
                         ready: secs(ready),
                         got: got.max(secs(ready)),
@@ -91,10 +91,10 @@ pub(crate) fn bench_latency(game: &mut Game, frames: usize) -> Result<()> {
             println!(
                 "latency {name:12} low latency {:3}: input->present {:6.2} ms, input->photon {:6.2} ms (p95 {:6.2}), blocked {:5.2} ms, {:6.1} frames/s shown, {missed} gaps > 1.5 refresh, {} updates sampled",
                 if low { "on" } else { "off" },
-                nfsu2::latency::mean(&samples, skip, |s| s.to_present) * 1000.0,
-                nfsu2::latency::mean(&samples, skip, |s| s.to_photon) * 1000.0,
+                ob_sim::latency::mean(&samples, skip, |s| s.to_present) * 1000.0,
+                ob_sim::latency::mean(&samples, skip, |s| s.to_photon) * 1000.0,
                 p95 * 1000.0,
-                nfsu2::latency::mean(&samples, skip, |s| s.blocked) * 1000.0,
+                ob_sim::latency::mean(&samples, skip, |s| s.blocked) * 1000.0,
                 if span > 0.0 { shown / span } else { 0.0 },
                 samples.len()
             );
@@ -123,7 +123,7 @@ pub(crate) fn bench_latency(game: &mut Game, frames: usize) -> Result<()> {
 /// the device has them) and input → the frame done on the GPU (seen when a
 /// later wait for it returns).
 fn bench_vsync_off(game: &mut Game, frames: usize) -> Result<()> {
-    use nfsu2::latency::Pacer;
+    use ob_sim::latency::Pacer;
     #[derive(Clone, Copy, PartialEq)]
     enum M {
         Off,
@@ -135,7 +135,7 @@ fn bench_vsync_off(game: &mut Game, frames: usize) -> Result<()> {
     for (name, mode) in
         [("off", M::Off), ("0.7.0 on, immediate", M::Old), ("0.7.0 on, mailbox", M::OldMailbox), ("now on", M::New)]
     {
-        let _ = nfsu2::prof::gpu::take_frames();
+        let _ = ob_render::prof::gpu::take_frames();
         let mut pacer = Pacer::default();
         pacer.set_period(if matches!(mode, M::Old | M::OldMailbox) {
             Some(refresh)
@@ -168,7 +168,7 @@ fn bench_vsync_off(game: &mut Game, frames: usize) -> Result<()> {
             }
             if mode != M::Off {
                 let due = pacer.due(secs(Instant::now()));
-                nfsu2::render::display::wait_until(origin + std::time::Duration::from_secs_f64(due.max(0.0)));
+                ob_core::frame_clock::wait_until(origin + std::time::Duration::from_secs_f64(due.max(0.0)));
             }
             let input = Instant::now();
             let interval = (input - game.pacing.last).as_secs_f32();
@@ -188,7 +188,7 @@ fn bench_vsync_off(game: &mut Game, frames: usize) -> Result<()> {
                     let d = wait(w, 1, &mut done);
                     let now = secs(Instant::now());
                     let vblank = (now / refresh).ceil() * refresh;
-                    nfsu2::render::display::wait_until(origin + std::time::Duration::from_secs_f64(vblank));
+                    ob_core::frame_clock::wait_until(origin + std::time::Duration::from_secs_f64(vblank));
                     d + std::time::Duration::from_secs_f64(vblank - now)
                 }
             };
@@ -202,7 +202,7 @@ fn bench_vsync_off(game: &mut Game, frames: usize) -> Result<()> {
             }
             if mode != M::Off {
                 let blocked = if mode == M::New { gpu_wait + acquired } else { acquired };
-                if mode == M::New && nfsu2::env_value!("NFSU2_LATENCY_TRACE").is_some() && i % 20 == 0 {
+                if mode == M::New && ob_core::env_value!("NFSU2_LATENCY_TRACE").is_some() && i % 20 == 0 {
                     eprintln!(
                         "frame {i}: gpu wait {:.2} ms, acquire {:.2} ms, delay {:.2} ms, work {:.2} ms",
                         gpu_wait.as_secs_f64() * 1e3,
@@ -211,7 +211,7 @@ fn bench_vsync_off(game: &mut Game, frames: usize) -> Result<()> {
                         (end - input).as_secs_f64() * 1e3
                     );
                 }
-                pacer.record(nfsu2::latency::FrameTimes {
+                pacer.record(ob_sim::latency::FrameTimes {
                     input: secs(input),
                     ready: secs(a0),
                     got: secs(a0 + blocked),
@@ -228,7 +228,7 @@ fn bench_vsync_off(game: &mut Game, frames: usize) -> Result<()> {
             done.iter().filter_map(|(k, &t)| inputs.get(k).map(|&inp| t - inp)).filter(|&d| d > 0.0).collect();
         let span = first.map_or(0.0, |f| (last - f).as_secs_f64());
         let fps = if span > 0.0 { (n.saturating_sub(1)) as f64 / span } else { 0.0 };
-        let g = nfsu2::prof::gpu::take_frames();
+        let g = ob_render::prof::gpu::take_frames();
         let gpu = (!g.is_empty()).then(|| g.iter().sum::<f64>() / g.len() as f64);
         println!(
             "latency vsync off {name:20}: {fps:6.1} frames/s, main thread {:5.2} ms per frame, GPU {} ms per frame, input -> done on the GPU {:6.2} ms ({} frames seen)",

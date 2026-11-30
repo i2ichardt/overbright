@@ -4,17 +4,17 @@ use super::*;
 /// The EA Trax table (0x7ECD80, 16 bytes a track: title, artist, album and
 /// where it plays, "FE" or "IG"); the 27 well-formed entries before the
 /// French variant strings.
-pub static EA_TRAX: crate::exe_tables::Table<[(&str, &str, &str); 27]> = crate::exe_tables::Table::new(|t| &t.ea_trax);
+pub static EA_TRAX: ob_formats::exe_tables::Table<[(&str, &str, &str); 27]> = ob_formats::exe_tables::Table::new(|t| &t.ea_trax);
 
 /// The chyron's caption (`audio::music::Chyron`) as quads: the front end lays out the caption screen it names.
 /// Its quads at `now` (ms, the screens' clock).
 pub fn chyron_quads(
-    assets: &crate::frontend::assets::Assets,
-    c: &crate::audio::music::Chyron,
+    assets: &ob_assets::frontend::assets::Assets,
+    c: &ob_audio::audio::music::Chyron,
     now: f32,
     front_end: bool,
-) -> Vec<crate::draw::quad::Quad> {
-    use crate::audio::music::chyron;
+) -> Vec<ob_core::draw::quad::Quad> {
+    use ob_audio::audio::music::chyron;
     let Some(&(title, artist, album)) = EA_TRAX.get(c.song) else {
         return Vec::new();
     };
@@ -24,7 +24,7 @@ pub fn chyron_quads(
     let Some(package) = assets.package(name) else {
         return Vec::new();
     };
-    let mut state = crate::frontend::feng::state::ScreenState::default();
+    let mut state = ob_assets::frontend::feng::state::ScreenState::default();
     state.text.insert(chyron::TITLE, title.to_string());
     state.text.insert(chyron::ARTIST, artist.to_string());
     state.text.insert(chyron::ALBUM, album.to_string());
@@ -146,7 +146,7 @@ impl Jukebox {
             for o in [NUMBER, TITLE, ARTIST, ALBUM, STATE, GROUPS[0]].map(|o| o + r) {
                 if package
                     .object(o)
-                    .is_some_and(|x| x.scripts.iter().any(|sc| sc.name == crate::formats::hash::fe_hash(script)))
+                    .is_some_and(|x| x.scripts.iter().any(|sc| sc.name == ob_formats::formats::hash::fe_hash(script)))
                 {
                     state.run(o, script, self.moved - self.opened);
                 }

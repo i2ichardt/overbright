@@ -80,7 +80,7 @@
 
 use crate::audio::abk::Bank;
 use crate::audio::fe::Sample;
-use crate::formats::bundle::{chunks, read_i16, read_u16, read_u32, walk};
+use ob_formats::formats::bundle::{chunks, read_i16, read_u16, read_u32, walk};
 use glam::Vec3;
 
 pub use super::impacts::*;
@@ -90,10 +90,10 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 
 /// The level curve (0x7ECB78).
-static LEVELS: crate::exe_tables::Table<[f32; 20]> = crate::exe_tables::Table::new(|t| &t.collision_levels);
+static LEVELS: ob_formats::exe_tables::Table<[f32; 20]> = ob_formats::exe_tables::Table::new(|t| &t.collision_levels);
 
 /// The per-record gain of list 0 (0x7F34A0, by the record's +6).
-pub(crate) static GAIN: crate::exe_tables::Table<[u16; 289]> = crate::exe_tables::Table::new(|t| &t.collision_gain);
+pub(crate) static GAIN: ob_formats::exe_tables::Table<[u16; 289]> = ob_formats::exe_tables::Table::new(|t| &t.collision_gain);
 
 /// The round-robin counters per kind (0x82CBD8, 0x82CBDC, 0x82CBE8,
 /// 0x82CBEC, 0x82CBE0, 0x82CBE4).
@@ -175,8 +175,8 @@ pub(crate) fn stereo_roll() -> u32 {
 
 /// A draw site that takes a `GameRng` (EA Trax's pick, 0x46B6F0) on the
 /// audio's current generator ([`enter_game_rng`]).
-pub(crate) fn with_rng<R>(f: impl FnOnce(&mut crate::opponents::GameRng) -> R) -> R {
-    let mut g = crate::opponents::GameRng(SEED.with(|s| s.get()));
+pub(crate) fn with_rng<R>(f: impl FnOnce(&mut ob_core::game_rng::GameRng) -> R) -> R {
+    let mut g = ob_core::game_rng::GameRng(SEED.with(|s| s.get()));
     let r = f(&mut g);
     SEED.with(|s| s.set(g.0));
     r

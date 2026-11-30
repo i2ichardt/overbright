@@ -14,7 +14,8 @@
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 
-use nfsu2::studio_api::media::{Bank, Strings};
+use ob_audio::audio::banks::abk::Bank;
+use ob_menus::frontend::strings::Strings;
 use ob_formats::formats::hash::bin_hash;
 
 /// One sound of a bank.
@@ -58,6 +59,14 @@ pub struct Line {
     pub text: String,
 }
 
+/// A picture: width, height and RGBA bytes.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Picture {
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Vec<u8>,
+}
+
 /// What the viewers read of the game.
 pub trait Media {
     /// Every sound of every bank, by bank then event.
@@ -68,6 +77,19 @@ pub trait Media {
     fn languages(&self) -> Vec<String>;
     /// The lines of a language file, by hash (None: no such language or an unreadable file).
     fn strings(&self, language: &str) -> Option<Vec<Line>>;
+    /// What a viewer lists (menus, fonts, magazine covers, movies, speech lines; the animations come with the
+    /// world). Nothing for a game folder without them.
+    fn items(&self, _kind: super::Kind) -> Vec<super::views::Item> {
+        Vec::new()
+    }
+    /// A front-end or magazine texture by its hash, for the menus' previews, the font sheets and the covers.
+    fn picture(&self, _hash: u32) -> Option<Picture> {
+        None
+    }
+    /// The decoded record `record` of speech entry `entry` of `bank`.
+    fn speech_pcm(&self, _bank: &str, _entry: u32, _record: usize) -> Option<Pcm> {
+        None
+    }
 }
 
 /// The language the strings are shown in unless another is asked for.
@@ -176,6 +198,11 @@ pub fn load(ix: &mut super::Index, media: &dyn Media, kind: super::Kind, languag
                 ix.set_lines(&name, languages, lines);
             }
         }
+        k if super::views::is_view(k) && k != super::Kind::Animations => {
+            if !ix.items.contains_key(&k) {
+                ix.items.insert(k, media.items(k));
+            }
+        }
         _ => {}
     }
     Ok(())
@@ -204,11 +231,68 @@ pub fn write_wav(dir: &Path, game_root: Option<&Path>, media: &dyn Media, sound:
 pub struct GameMedia {
     root: PathBuf,
     last: RefCell<Option<(String, Option<Bank>)>>,
+    /// The front end's assets (screens, fonts, textures), read when a viewer first asks.
+    frontend: RefCell<Option<Option<ob_assets::frontend::assets::Assets>>>,
+    /// The magazine covers' textures (`MAGAZINES_STREAMING_*.bin`), read when a cover's picture is first asked for.
+    streaming: RefCell<Option<std::collections::HashMap<u32, ob_formats::formats::texture::Texture>>>,
+    /// The speech archive and the banks read from it.
+    speech: RefCell<Option<Option<(ob_formats::formats::viv::Viv, Vec<(String, ob_audio::audio::speech::Bank)>)>>>,
 }
+
+/// The time into a menu's scripts its preview is laid out at (ms): past the fades that start a screen.
+pub const MENU_PREVIEW_MS: f32 = 1500.0;
 
 impl GameMedia {
     pub fn new(root: &Path) -> GameMedia {
-        GameMedia { root: root.to_path_buf(), last: RefCell::new(None) }
+        GameMedia {
+            root: root.to_path_buf(),
+            last: RefCell::new(None),
+            frontend: RefCell::new(None),
+            streaming: RefCell::new(None),
+            speech: RefCell::new(None),
+        }
+    }
+
+    fn with_frontend<R>(&self, f: impl FnOnce(&ob_assets::frontend::assets::Assets) -> R) -> Option<R> {
+        let mut c = self.frontend.borrow_mut();
+        let assets = c.get_or_insert_with(|| {
+            ob_assets::frontend::assets::Assets::load_for(&self.root, ob_assets::game_assets::text_language()).ok()
+        });
+        assets.as_ref().map(f)
+    }
+
+    fn with_streaming<R>(&self, f: impl FnOnce(&std::collections::HashMap<u32, ob_formats::formats::texture::Texture>) -> R) -> R {
+        let mut c = self.streaming.borrow_mut();
+        let t = c.get_or_insert_with(|| {
+            let mut all = std::collections::HashMap::new();
+            for file in ["FRONTEND/MAGAZINES_STREAMING_HIGH.bin", "FRONTEND/MAGAZINES_STREAMING_LOW.bin"] {
+                let Ok(data) = ob_core::game_fs::read(&self.root, file) else { continue };
+                ob_formats::formats::bundle::walk(ob_formats::formats::bundle::chunks(&data, 0), &mut |c| {
+                    if c.id == 0xB330_0000
+                        && let Ok(ts) = ob_formats::formats::texture::parse_texture_pack(c)
+                    {
+                        for t in ts {
+                            all.entry(t.hash).or_insert(t);
+                        }
+                    }
+                });
+            }
+            all
+        });
+        f(t)
+    }
+
+    fn with_speech<R>(&self, f: impl FnOnce(&ob_formats::formats::viv::Viv, &[(String, ob_audio::audio::speech::Bank)]) -> R) -> Option<R> {
+        let mut c = self.speech.borrow_mut();
+        let s = c.get_or_insert_with(|| {
+            let viv = ob_formats::formats::viv::Viv::mount_game(&self.root)?;
+            let banks: Vec<_> = ["UG2_Speech", "nisaudio"]
+                .iter()
+                .filter_map(|n| Some((n.to_string(), ob_audio::audio::speech::Bank::load(&viv, n)?)))
+                .collect();
+            Some((viv, banks))
+        });
+        s.as_ref().map(|(v, b)| f(v, b))
     }
 
     /// The files under the game folder's `dir` (found by name in any case) that end in `ext`, as paths
@@ -243,7 +327,7 @@ impl GameMedia {
     fn with_bank<R>(&self, file: &str, f: impl FnOnce(&Bank) -> R) -> Option<R> {
         let mut last = self.last.borrow_mut();
         if last.as_ref().is_none_or(|l| l.0 != file) {
-            let bank = nfsu2::studio_api::media::read(&self.root, file).ok().and_then(Bank::parse);
+            let bank = ob_core::game_fs::read(&self.root, file).ok().and_then(Bank::parse);
             *last = Some((file.to_string(), bank));
         }
         last.as_ref().and_then(|l| l.1.as_ref()).map(f)
@@ -304,11 +388,40 @@ impl Media for GameMedia {
             .collect()
     }
 
+    fn items(&self, kind: super::Kind) -> Vec<super::views::Item> {
+        use super::{Kind, views};
+        match kind {
+            Kind::Menus => self.with_frontend(|a| views::menus(a, MENU_PREVIEW_MS)).unwrap_or_default(),
+            Kind::Fonts => self.with_frontend(views::fonts).unwrap_or_default(),
+            Kind::Magazines => {
+                let Some(mags) = ob_formats::formats::magazines::Magazines::load(&self.root) else { return Vec::new() };
+                let names: Vec<(u32, String)> = self.with_streaming(|t| views::cover_names(t.values().map(|x| x.name.as_str())));
+                self.with_streaming(|t| views::covers(&mags, &names, &|h| t.get(&h).map(|x| x.name.clone())))
+            }
+            Kind::Movies => views::movies(&self.root, ob_assets::game_assets::text_language()),
+            Kind::Speech => self
+                .with_speech(|_, banks| banks.iter().flat_map(|(n, b)| views::speech(n, b)).collect())
+                .unwrap_or_default(),
+            _ => Vec::new(),
+        }
+    }
+
+    fn picture(&self, hash: u32) -> Option<Picture> {
+        let pic = |t: &ob_formats::formats::texture::Texture| Picture { width: t.width, height: t.height, rgba: t.decode_rgba() };
+        self.with_frontend(|a| a.textures.get(&hash).map(pic)).flatten().or_else(|| self.with_streaming(|t| t.get(&hash).map(pic)))
+    }
+
+    fn speech_pcm(&self, bank: &str, entry: u32, record: usize) -> Option<Pcm> {
+        let pcm = self.with_speech(|viv, banks| banks.iter().find(|b| b.0 == bank)?.1.decode(viv, entry, record))??;
+        let step = pcm.channels.max(1) as usize;
+        Some(Pcm { rate: pcm.rate, samples: pcm.samples.iter().step_by(step).map(|s| s * 32768.0).collect() })
+    }
+
     fn strings(&self, language: &str) -> Option<Vec<Line>> {
         let file = self.files("LANGUAGES", ".bin").into_iter().find(|f| {
             f.rsplit('/').next().is_some_and(|n| n.eq_ignore_ascii_case(&format!("{language}.bin")))
         })?;
-        let table = Strings::parse(&nfsu2::studio_api::media::read(&self.root, &file).ok()?).ok()?;
+        let table = Strings::parse(&ob_core::game_fs::read(&self.root, &file).ok()?).ok()?;
         let mut lines: Vec<Line> = table.map.into_iter().map(|(hash, text)| Line { hash, text }).collect();
         lines.sort_by_key(|l| l.hash);
         Some(lines)
@@ -321,6 +434,10 @@ pub struct GivenMedia {
     pub sounds: Vec<Sound>,
     pub pcm: Vec<(String, u32, Pcm)>,
     pub languages: Vec<(String, Vec<Line>)>,
+    /// What `items` gives, by kind.
+    pub items: Vec<(super::Kind, Vec<super::views::Item>)>,
+    pub pictures: Vec<(u32, Picture)>,
+    pub speech: Vec<(String, u32, usize, Pcm)>,
 }
 
 impl Media for GivenMedia {
@@ -338,6 +455,18 @@ impl Media for GivenMedia {
 
     fn strings(&self, language: &str) -> Option<Vec<Line>> {
         self.languages.iter().find(|l| l.0.eq_ignore_ascii_case(language)).map(|l| l.1.clone())
+    }
+
+    fn items(&self, kind: super::Kind) -> Vec<super::views::Item> {
+        self.items.iter().find(|i| i.0 == kind).map(|i| i.1.clone()).unwrap_or_default()
+    }
+
+    fn picture(&self, hash: u32) -> Option<Picture> {
+        self.pictures.iter().find(|p| p.0 == hash).map(|p| p.1.clone())
+    }
+
+    fn speech_pcm(&self, bank: &str, entry: u32, record: usize) -> Option<Pcm> {
+        self.speech.iter().find(|s| s.0 == bank && s.1 == entry && s.2 == record).map(|s| s.3.clone())
     }
 }
 

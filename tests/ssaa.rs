@@ -1,6 +1,7 @@
 //! The AA preset must actually raise scene resolution, survive saving,
 //! and restore the independent render scale when switched off.
-use nfsu2::qol::{self, Enhancements};
+use ob_settings::qol;
+use ob_settings::qol::Enhancements;
 
 #[test]
 fn ssaa_presets_render_more_pixels_and_restore_settings() {
@@ -43,7 +44,8 @@ fn ssaa_presets_render_more_pixels_and_restore_settings() {
     assert_eq!(qol::msaa_override(), None);
     // Borderless fallback/resizing must use the actual output, not the
     // requested resolution retained in the options file.
-    use nfsu2::frontend::options::{self, Category, RowId, Settings, Value};
+    use ob_menus::frontend::options;
+    use ob_menus::frontend::options::{Category, RowId, Settings, Value};
     let mut settings = Settings::default();
     settings.resolution = (1920, 1080);
     settings.enh.post_aa = 7;
@@ -53,7 +55,7 @@ fn ssaa_presets_render_more_pixels_and_restore_settings() {
     settings.enh.post_aa = 5;
     options::change(RowId::PostAa, &mut settings, 0, true, false);
     // TAA (11) follows SSAA 16x on the row.
-    assert_eq!(settings.enh.post_aa, nfsu2::qol::TAA, "unavailable supersampling is skipped at actual 8K output");
+    assert_eq!(settings.enh.post_aa, ob_settings::qol::TAA, "unavailable supersampling is skipped at actual 8K output");
     qol::set_output_size((1920, 1080));
     settings.enh.post_aa = 5;
     options::change(RowId::PostAa, &mut settings, 0, true, false);

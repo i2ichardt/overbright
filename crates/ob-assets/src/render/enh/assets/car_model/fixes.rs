@@ -10,12 +10,12 @@
 //! The errors were found by the private developer probe `model_scan` and confirmed in
 //! close-ups of the clone and of SPEED2.EXE under Wine (main-menu
 //! Customize); see docs/notes/graphics/model-fixes.md for the evidence.
-use crate::formats::hash::bin_hash;
-use crate::formats::solid::Solid;
+use ob_formats::formats::hash::bin_hash;
+use ob_formats::formats::solid::Solid;
 
 /// Whether the fixes are in force (the Enhancements row).
 pub fn enabled() -> bool {
-    crate::qol::fix_models()
+    ob_settings::qol::fix_models()
 }
 
 /// IS300 FRENZY rear bumper (`IS300_KIT11_REAR_BUMPER_A`): its marker list
@@ -211,14 +211,15 @@ fn fix_uvs(s: &mut Solid, f: &UvFix, light_names: &dyn Fn(u32) -> Option<String>
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::formats::bundle::{self, id};
+    use ob_formats::formats::bundle;
+    use ob_formats::formats::bundle::id;
 
     fn solids(car: &str) -> Option<Vec<Solid>> {
         let root = std::env::var_os("NFSU2_ROOT")?;
         let data = std::fs::read(std::path::Path::new(&root).join("CARS").join(car).join("GEOMETRY.BIN")).ok()?;
         let mut out = Vec::new();
         for l in bundle::chunks(&data, 0).filter(|c| c.id == id::SOLID_LIST) {
-            out.extend(crate::formats::solid::parse_solid_list(l).ok()?);
+            out.extend(ob_formats::formats::solid::parse_solid_list(l).ok()?);
         }
         Some(out)
     }

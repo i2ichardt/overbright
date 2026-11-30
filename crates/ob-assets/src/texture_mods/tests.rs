@@ -6,7 +6,7 @@ use std::path::Path;
 
 use super::fixtures::*;
 use super::*;
-use crate::formats::tpf;
+use ob_formats::formats::tpf;
 use crate::tpf_import::{Domain, Source};
 
 /// The game's textures for the tests: two world textures and a car one.
@@ -169,7 +169,7 @@ fn removing_deletes_only_the_package_folder() {
 #[test]
 fn the_kept_list_reaches_the_game() {
     let home = scratch("kept");
-    crate::platform::dirs::set_thread_data_home(home.clone());
+    ob_core::platform::dirs::set_thread_data_home(home.clone());
     assert_eq!(list_file().parent(), crate::qol::setup::saved_root_file().parent());
     assert!(load().is_empty() && enabled_roots(false).is_empty(), "a fresh install: no mods");
     std::fs::create_dir_all(packages_dir().join("roads/world")).unwrap();
@@ -221,7 +221,7 @@ fn a_texwizard_pack_installs() {
     assert_eq!((std::fs::read(pack.join("meta.json")).unwrap(), std::fs::read(pack.join("textures.bin")).unwrap()), (meta.clone(), bin.clone()));
     // The same pack in a ZIP, and two packs in one ZIP.
     let z = dir.join("pack.zip");
-    std::fs::write(&z, crate::formats::zip::build(&[("Roads/meta.json", &meta, 8), ("Roads/textures.bin", &bin, 8), ("readme.txt", b"x", 0)])).unwrap();
+    std::fs::write(&z, ob_formats::formats::zip::build(&[("Roads/meta.json", &meta, 8), ("Roads/textures.bin", &bin, 8), ("readme.txt", b"x", 0)])).unwrap();
     assert!(zip_has_texwizard_pack(&z));
     let v = read_sources(&z).unwrap();
     assert_eq!(v.len(), 1);
@@ -230,13 +230,13 @@ fn a_texwizard_pack_installs() {
     let info = info.unwrap();
     assert_eq!((info.id.as_str(), info.source.as_str()), ("roads", "pack.zip"));
     let two = dir.join("two.zip");
-    std::fs::write(&two, crate::formats::zip::build(&[("A/meta.json", &meta, 8), ("A/textures.bin", &bin, 8), ("B/meta.json", &meta, 0), ("B/textures.bin", &bin, 0)])).unwrap();
+    std::fs::write(&two, ob_formats::formats::zip::build(&[("A/meta.json", &meta, 8), ("A/textures.bin", &bin, 8), ("B/meta.json", &meta, 0), ("B/textures.bin", &bin, 0)])).unwrap();
     let names: Vec<String> = read_sources(&two).unwrap().into_iter().map(|(n, _)| n).collect();
     assert_eq!(names, ["two.zip: A", "two.zip: B"]);
     assert!(read_source(&two).is_err(), "one package asked, two in the archive");
     // A ZIP without a pack is no package (it may be the HUD mod).
     let other = dir.join("other.zip");
-    std::fs::write(&other, crate::formats::zip::build(&[("Binary/script.end", b"x", 0)])).unwrap();
+    std::fs::write(&other, ob_formats::formats::zip::build(&[("Binary/script.end", b"x", 0)])).unwrap();
     assert!(!zip_has_texwizard_pack(&other) && read_sources(&other).is_err());
     // A pack whose textures.bin is no chunk file installs nothing.
     let broken = dir.join("Broken");

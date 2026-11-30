@@ -1,0 +1,26 @@
+{
+  "command": "strings.languages",
+  "exit": 0,
+  "format": 1,
+  "languages": [
+    {
+      "game_file": true,
+      "in_use": true,
+      "key": "english",
+      "language": "English",
+      "mod_strings": 3,
+      "source": "the game's file",
+      "supported": true
+    },
+    {
+      "game_file": false,
+      "in_use": false,
+      "key": "klingon",
+      "language": "klingon",
+      "mod_strings": 0,
+      "source": "added by a mod (English strings under it)",
+      "supported": true
+    }
+  ],
+  "ok": true
+}

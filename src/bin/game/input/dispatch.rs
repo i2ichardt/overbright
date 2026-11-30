@@ -1,4 +1,5 @@
 use crate::*;
+use ob_map::tools::map::sim::format::{ACT_CAMERA, ACT_RESET, ACT_SHIFT_DOWN, ACT_SHIFT_UP};
 
 impl Game {
     /// A key pressed (`exit` ends the game: Back on the main menu).
@@ -40,6 +41,11 @@ impl Game {
                 .cycle(self.platform.keys.contains(&KeyCode::ShiftLeft) || self.platform.keys.contains(&KeyCode::ShiftRight));
             return Ok(());
         }
+        // A test run that is recorded: the problem mark key drops a mark into the run (`enh::replay::MARK_KEY`;
+        // the run file's `mark` event: where the car is now). Nothing outside a recorded test run.
+        if code == crate::enh::replay::MARK_KEY && self.drop_mark() {
+            return Ok(());
+        }
         // The Enhancements page's Mark Spot Key writes a report of this
         // spot (off by default; docs/playing/mark-spot.md).
         if self.settings.enh.extras.mark_spot != 0 && mark::key_index(code) == self.settings.enh.extras.mark_spot {
@@ -49,10 +55,10 @@ impl Game {
         // Ctrl+R reloads every texture pack, with Reload Packs When
         // Changed on (docs/modding/pack-hot-reload.md).
         if code == KeyCode::KeyR
-            && nfsu2::qol::reload_packs()
+            && ob_settings::qol::reload_packs()
             && (self.platform.keys.contains(&KeyCode::ControlLeft) || self.platform.keys.contains(&KeyCode::ControlRight))
         {
-            nfsu2::render::pack_reload::request_full();
+            ob_render::render::pack_reload::request_full();
             return Ok(());
         }
         // The free camera (`--editor`): F8 in free roam opens it, and it
@@ -65,7 +71,7 @@ impl Game {
             }
             return self.free_camera_key(code);
         }
-        if code == KeyCode::F8 && !ctrl && nfsu2::tools::map::editor_enabled() {
+        if code == KeyCode::F8 && !ctrl && ob_assets::tools::map::editor_enabled() {
             self.free_camera_open();
             if self.free_camera.is_some() {
                 return Ok(());
@@ -114,7 +120,7 @@ impl Game {
         acts: [bool; 18],
         _exit: &mut dyn FnMut(),
     ) -> Result<()> {
-        use nfsu2::frontend::options::action;
+        use ob_menus::frontend::options::action;
         let act = |row: usize| acts[row];
         let (pause, camera, reset, up, down) = (
             act(action::PAUSE),
@@ -284,6 +290,7 @@ impl Game {
             }
         } else if camera {
             self.cycle_camera();
+            self.note_act(ACT_CAMERA);
         } else if (up || down) && self.scenes.shop.is_none() {
             // The human input's shift handlers (0x407FC0 / 0x4080B0) are
             // registered by its constructor (0x41E19F…0x41E1F2) on the
@@ -295,6 +302,7 @@ impl Game {
             if let Some(d) = self.sim.drive.as_mut() {
                 d.state.shift(&d.car, up);
             }
+            self.note_act(if up { ACT_SHIFT_UP } else { ACT_SHIFT_DOWN });
         } else if reset && let Some(d) = self.sim.drive.as_mut() {
             // 0x602BE0 case 0xA1 takes no race type: free roam resets as a
             // race does (0x6009B0), behind the same gate.
@@ -305,7 +313,19 @@ impl Game {
                 let routes = encounter_routes(&self.game_data.caches, &self.game_data.root, stage, None, None).ok();
                 let zones = free_roam_reset_zones(&self.game_data.caches, &self.game_data.root);
                 reset_in_free_roam(d, routes.as_deref(), zones);
+                self.note_act(ACT_RESET);
             }
+        }
+    }
+
+    /// A recorded run's presses of one tick (`enh::replay`): the camera, the reset and the gear shift done as the
+    /// keys did them, in free roam or in a race.
+    pub(crate) fn replay_acts(&mut self, camera: bool, reset: bool, up: bool, down: bool) {
+        let acts = Acts { pause: false, camera, reset, up, down, engage: false, world_map: false, read_sms: false, career_stats: false };
+        match &self.mode {
+            Mode::Explore => self.explore_key(acts),
+            Mode::Race(r) if r.replay.playback.is_none() => self.race_key(acts),
+            _ => {}
         }
     }
 
@@ -320,11 +340,13 @@ impl Game {
             self.mode = self.icon_menu(MenuKind::RacePause);
         } else if camera {
             self.cycle_camera();
+            self.note_act(ACT_CAMERA);
         } else if up || down {
             // Shift up / down with a manual gearbox.
             if let Some(d) = self.sim.drive.as_mut() {
                 d.state.shift(&d.car, up);
             }
+            self.note_act(if up { ACT_SHIFT_UP } else { ACT_SHIFT_DOWN });
             if let Mode::Race(r) = &mut self.mode
                 && let Some(rec) = r.replay.recording.as_mut()
             {
@@ -338,6 +360,7 @@ impl Game {
             if let Some(rec) = r.replay.recording.as_mut() {
                 rec.reset = true;
             }
+            self.note_act(ACT_RESET);
         }
     }
 
@@ -380,25 +403,25 @@ struct Acts {
 /// (race type 7: `outrun`); not within the 2 s hold of the last stamped
 /// placement ([`Drive::stamp_placement`]).
 fn reset_key_allowed(d: &Drive, race: Option<&Race>, outrun: bool, event_kind: u8) -> bool {
-    let check = nfsu2::racer_reset::ResetCheck {
+    let check = ob_sim::racer_reset::ResetCheck {
         // Player +0x58, free roam's director included.
         event_camera: Some(u32::from(event_kind)).filter(|k| (3..=7).contains(k)),
         speed: d.state.velocity.length(),
         racing_clock: race.map(|r| r.timing.clock).filter(|&c| c >= 0.0),
         outrun,
         since_placed: d.placed_stamp.map(|t| {
-            (d.world_clock.tick.wrapping_sub(t) as i32 as f32 * 0.00025, nfsu2::racer_reset::PLACE_HOLD)
+            (d.world_clock.tick.wrapping_sub(t) as i32 as f32 * 0.00025, ob_sim::racer_reset::PLACE_HOLD)
         }),
     };
-    nfsu2::racer_reset::reset_key(true, false, d.state.held, &check)
+    ob_sim::racer_reset::reset_key(true, false, d.state.held, &check)
 }
 
 /// PathsFreeRoam.bin's kind-4 reset zones (0x5D9C00(point, 4, 0) in free
 /// roam, read once a run).
-fn free_roam_reset_zones<'a>(caches: &'a Caches, root: &std::path::Path) -> &'a [nfsu2::ai::route::ResetZone] {
+fn free_roam_reset_zones<'a>(caches: &'a Caches, root: &std::path::Path) -> &'a [ob_sim::ai::route::ResetZone] {
     caches.reset_zones.get_or_init(|| {
         let path = root.join(format!("TRACKS/ROUTES{EXPLORE_REGION}/PathsFreeRoam.bin"));
-        nfsu2::game_fs::read_file(&path).map(|d| nfsu2::ai::route::ResetZone::parse(&d)).unwrap_or_default()
+        ob_core::game_fs::read_file(&path).map(|d| ob_sim::ai::route::ResetZone::parse(&d)).unwrap_or_default()
     })
 }
 
@@ -414,8 +437,8 @@ fn free_roam_reset_zones<'a>(caches: &'a Caches, root: &std::path::Path) -> &'a 
 /// **inferred**); a car on the road drops from 5 m as there.
 pub(crate) fn reset_in_free_roam(
     d: &mut Drive,
-    routes: Option<&nfsu2::ai::route::AiRoutes>,
-    zones: &[nfsu2::ai::route::ResetZone],
+    routes: Option<&ob_sim::ai::route::AiRoutes>,
+    zones: &[ob_sim::ai::route::ResetZone],
 ) {
     let st = &d.state;
     let at = st.position;
@@ -426,7 +449,7 @@ pub(crate) fn reset_in_free_roam(
     } else if let Some(routes) = routes {
         let h = st.heading();
         let f = &routes.file;
-        if let Some((record, cp, backward)) = nfsu2::ai::route::RacerRoute::find_flagged(
+        if let Some((record, cp, backward)) = ob_sim::ai::route::RacerRoute::find_flagged(
             routes,
             at,
             Vec2::new(h.cos(), h.sin()),

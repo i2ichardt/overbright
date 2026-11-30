@@ -4,7 +4,7 @@
 use glam::{Mat3, Vec2, Vec3};
 
 use super::*;
-use nfsu2::studio_api::world::Placement;
+use ob_assets::world::Placement;
 use ob_map::tools::map::format::{PropRef, RaceKind};
 use ob_map::tools::map::ops::{Change, CollisionKey};
 
@@ -67,6 +67,9 @@ fn tag(op: &Op) -> &'static str {
         Op::Add { .. } => "add",
         Op::Duplicate { .. } => "duplicate",
         Op::DropToGround { .. } => "drop_to_ground",
+        Op::SwapTexture { .. } => "swap_texture",
+        Op::TintProp { .. } => "tint_prop",
+        Op::RevertLook { .. } => "revert_look",
         Op::RemoveCollision { .. } => "remove_collision",
         Op::DrawWall { .. } => "draw_wall",
         Op::DrawGround { .. } => "draw_ground",
@@ -88,7 +91,7 @@ fn tag(op: &Op) -> &'static str {
         Op::Group { .. } => "group",
     }
 }
-const VARIANTS: usize = 25;
+const VARIANTS: usize = 28;
 
 fn odd_rotation() -> Mat3 {
     Mat3::from_euler(glam::EulerRot::ZYX, 0.3, -0.1, 1.0e-7)
@@ -137,6 +140,7 @@ fn every_op() -> Vec<Op> {
         ],
         races: vec![race.clone()],
         collision: vec![],
+        looks: vec![],
     };
     let pt = |part, index| RacePoint { part, index };
     vec![
@@ -153,6 +157,10 @@ fn every_op() -> Vec<Op> {
         },
         Op::Duplicate { key: first.clone(), position: Vec3::new(f32::MIN_POSITIVE, -0.0, 99_999.99) },
         Op::DropToGround { key: added.clone() },
+        Op::SwapTexture { key: first.clone(), from: "CONE_01".into(), to: "CONE_02".into() },
+        Op::TintProp { key: added.clone(), tint: Some([0.1, 0.25, 2.0]) },
+        Op::TintProp { key: added.clone(), tint: None },
+        Op::RevertLook { key: first.clone() },
         Op::RemoveCollision { target: CollisionKey::Original(vec![Vec3::new(0.125, -3.5, 2.0e-3); 3]) },
         Op::RemoveCollision { target: CollisionKey::Drawn("wall-1".into()) },
         Op::DrawWall { from: Vec3::ZERO, to: Vec3::new(10.1, 0.3, -0.2), height: 2.5, surface: 16, id: None },
@@ -557,4 +565,129 @@ fn race_points_get_their_height_from_the_road() {
     to.grid = vec![Spot { position: Vec3::new(1.0, 1.0, -9.0), heading: 0.0 }];
     s.run(Op::PutRace { race: r(), to }).unwrap();
     assert_eq!(s.map.races[0].grid[0].position.z, 0.0);
+}
+
+// ---- texture swaps and tints -------------------------------------------------------------------------------------------
+
+/// The test world with textures: the cone draws with WALL_A and EDGE_A (a cut-out), the region also has WALL_B (plain),
+/// EDGE_B (a cut-out) and GLOW_B (blended); the cone's model has three coloured vertices.
+fn look_world() -> World {
+    use ob_formats::formats::solid::{Material, Vertex};
+    use ob_formats::formats::texture::{Blend, PixelFormat, Scroll, Texture};
+    let hash = ob_formats::formats::hash::bin_hash;
+    let mut w = world();
+    w.solids[0].textures = vec![hash("WALL_A"), hash("EDGE_A")];
+    w.solids[0].vertices =
+        (0..3).map(|k| Vertex { position: [k as f32, 0.0, 0.0], color: [100, 200, 50, 255], uv: [0.5 * k as f32, 0.25] }).collect();
+    w.solids[0].indices = vec![0, 1, 2];
+    w.solids[0].materials = vec![Material { texture_slot: 0, light_material: 0xFF, first_index: 0, index_count: 3, flags: 0 }];
+    for (name, alpha_test, blend) in [
+        ("WALL_A", false, Blend::None),
+        ("WALL_B", false, Blend::None),
+        ("EDGE_A", true, Blend::None),
+        ("EDGE_B", true, Blend::None),
+        ("GLOW_B", false, Blend::Additive),
+    ] {
+        w.textures.insert(
+            hash(name),
+            Texture {
+                name: name.into(),
+                hash: hash(name),
+                width: 4,
+                height: 4,
+                format: PixelFormat::Rgba8,
+                mip_count: 1,
+                data: vec![200u8; 64].into(),
+                palette: vec![],
+                alpha_test,
+                blend,
+                rendering_order: 0,
+                late_buckets: false,
+                scroll: Scroll::default(),
+            },
+        );
+    }
+    w
+}
+
+/// What a frame would draw for each placement: its models' textures and colours, and its place.
+fn drawn(w: &World) -> Vec<(String, Vec<u32>, Vec<[u8; 4]>, [u32; 16])> {
+    w.placements
+        .iter()
+        .map(|p| {
+            let s = &w.solids[p.solid];
+            (s.name.clone(), s.textures.clone(), s.vertices.iter().map(|v| v.color).collect(), p.transform.to_cols_array().map(f32::to_bits))
+        })
+        .collect()
+}
+
+#[test]
+fn a_swap_and_a_tint_are_one_undo_step_each_round_trip_and_match_a_fresh_load() {
+    let mut s = MapSession::new(REGION, "my-map", MapMod::default(), look_world());
+    let plain = s.map.write();
+    let first = cone(&s, 0);
+    let c = s.run(Op::SwapTexture { key: first.clone(), from: "WALL_A".into(), to: "WALL_B".into() }).unwrap();
+    assert!(c.changed && s.undo_label() == Some("Swap texture XC_CONE_01"), "{c:?}");
+    assert!(s.adds_changed, "a viewer builds its renderer again for another model");
+    let c = s.run(Op::TintProp { key: first.clone(), tint: Some([1.0, 0.5, 0.25]) }).unwrap();
+    assert!(c.changed && s.undo_label() == Some("Tint XC_CONE_01"), "{c:?}");
+    // A second texture of the same prop is another swap on the same look (the same prop, one look).
+    s.run(Op::SwapTexture { key: first.clone(), from: "EDGE_A".into(), to: "EDGE_B".into() }).unwrap();
+    assert_eq!(s.map.looks.len(), 1);
+    // Stored as data: names and numbers, and it reads back as it was written, byte for byte.
+    let text = s.map.write();
+    assert!(text.contains("swap = WALL_A WALL_B\nswap = EDGE_A EDGE_B\ntint = 1 0.5 0.25\n"), "{text}");
+    let back = MapMod::parse(&text).unwrap();
+    assert_eq!(back, s.map);
+    assert_eq!(back.write(), text);
+    // The running world is the world a fresh load of the saved mod makes.
+    let fresh = MapSession::new(REGION, "my-map", back, look_world());
+    assert_eq!(drawn(&s.world), drawn(&fresh.world));
+    let d = drawn(&s.world);
+    assert_eq!(d[0].1, vec![ob_formats::formats::hash::bin_hash("WALL_B"), ob_formats::formats::hash::bin_hash("EDGE_B")]);
+    assert_eq!(d[0].2[0], [25, 100, 50, 255], "B x 0.25, G x 0.5, R x 1 as the colour bytes");
+    assert_eq!(d[1].1, drawn(&look_world())[1].1, "the other cone is as it was");
+    // Revert: one step, and the mod file is what it was before the first swap.
+    let c = s.run(Op::RevertLook { key: first.clone() }).unwrap();
+    assert!(c.changed && s.undo_label() == Some("Revert look XC_CONE_01"));
+    assert_eq!(s.map.write(), plain, "a mod without looks is byte-identical to the one before");
+    assert_eq!(drawn(&s.world), drawn(&look_world()));
+    assert_eq!(s.run(Op::RevertLook { key: first.clone() }), Err(Refused::NoLook));
+    // Undo and redo walk the looks.
+    for _ in 0..4 {
+        assert!(s.undo().is_some());
+    }
+    assert_eq!(s.map.write(), plain);
+    assert_eq!(drawn(&s.world), drawn(&look_world()));
+    for _ in 0..4 {
+        assert!(s.redo().is_some());
+    }
+    assert_eq!(s.map.write(), plain);
+}
+
+#[test]
+fn a_swap_that_would_change_the_edges_is_refused_and_a_copy_keeps_the_look() {
+    let mut s = MapSession::new(REGION, "my-map", MapMod::default(), look_world());
+    let first = cone(&s, 0);
+    let before = s.map.clone();
+    assert_eq!(s.run(Op::SwapTexture { key: first.clone(), from: "EDGE_A".into(), to: "GLOW_B".into() }), Err(Refused::BadValue));
+    assert!(s.refused_why.as_deref().is_some_and(|w| w.contains("edges")), "{:?}", s.refused_why);
+    assert_eq!(s.run(Op::SwapTexture { key: first.clone(), from: "NO_SUCH".into(), to: "WALL_B".into() }), Err(Refused::BadValue));
+    assert_eq!(s.run(Op::SwapTexture { key: first.clone(), from: "WALL_A".into(), to: "NO_SUCH".into() }), Err(Refused::BadValue));
+    assert_eq!(s.run(Op::TintProp { key: first.clone(), tint: Some([3.0, 1.0, 1.0]) }), Err(Refused::BadValue));
+    assert_eq!(s.map, before);
+    assert!(s.undo.undo_label().is_none(), "no step");
+    // A tint of 1 is no tint; swapping a texture to itself takes the swap back.
+    assert!(!s.run(Op::TintProp { key: first.clone(), tint: Some([1.0; 3]) }).unwrap().changed);
+    s.run(Op::SwapTexture { key: first.clone(), from: "WALL_A".into(), to: "WALL_B".into() }).unwrap();
+    assert!(s.run(Op::SwapTexture { key: first.clone(), from: "WALL_A".into(), to: "WALL_A".into() }).unwrap().changed);
+    assert!(s.map.looks.is_empty());
+    // A duplicate looks like what it was copied from; taking the copy out takes its look.
+    s.run(Op::TintProp { key: first.clone(), tint: Some([0.5, 0.5, 0.5]) }).unwrap();
+    let c = s.run(Op::Duplicate { key: first.clone(), position: Vec3::new(10.0, 5.0, 0.0) }).unwrap();
+    assert_eq!(s.map.looks.len(), 2, "the copy has the look too");
+    s.run(Op::Delete { key: c.added[0].clone() }).unwrap();
+    assert_eq!(s.map.looks.len(), 1, "an added prop taken out takes its look");
+    let d = drawn(&s.world);
+    assert_eq!(d[0].2[0], [50, 100, 25, 255], "B, G, R halved");
 }

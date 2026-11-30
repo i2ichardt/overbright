@@ -3,8 +3,8 @@
 //! collision packs. The window draws it; `collision show` on the command line counts what each mode shows.
 
 use glam::Vec3;
-use nfsu2::studio_api::world::{CollisionOrigin, HIDDEN_FLAG, Placement, World, face_key};
-use ob_map::tools::map::collision::{self, Counts, Layer, Mine};
+use ob_assets::world::{CollisionOrigin, HIDDEN_FLAG, Placement, World, face_key};
+pub use ob_map::tools::map::collision::{self, Counts, Layer, Mine};
 
 /// What the layer shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]

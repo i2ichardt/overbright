@@ -10,7 +10,7 @@ use super::*;
 /// restarted only after 600 real ms though drawn over at 500, a dark gap
 /// every cycle, and ShiftMessage / Out_Run_Message stayed up 20 % long).
 pub(super) fn script_length(package: &super::super::feng::Package, object: u32, script: &str) -> f32 {
-    let name = crate::formats::hash::fe_hash(script);
+    let name = ob_formats::formats::hash::fe_hash(script);
     package
         .objects
         .iter()

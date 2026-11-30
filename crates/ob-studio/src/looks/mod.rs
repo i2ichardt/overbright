@@ -19,6 +19,8 @@
 //! carries its uses, and [`Entry::origin`] says whether its pixels came from the game.
 
 pub mod guide;
+pub mod pick;
+pub mod window;
 pub mod work;
 
 use std::collections::BTreeMap;
@@ -249,7 +251,7 @@ pub trait Textures {
 }
 
 /// A region's world (as Studio loads it): its world textures.
-impl Textures for crate::studio_api::world::World {
+impl Textures for ob_assets::world::World {
     fn original(&self, id: TextureId) -> Option<Original> {
         if id.domain != Domain::World {
             return None;

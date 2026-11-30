@@ -12,7 +12,7 @@ use glam::Vec2;
 
 use super::screens::Key;
 use super::{Assets, Quad, ScreenState, layout};
-use crate::formats::hash::fe_hash;
+use ob_formats::formats::hash::fe_hash;
 
 mod category;
 mod change;
@@ -51,7 +51,7 @@ mod tests {
     /// Output reads "Not Supported" and nothing steps.
     #[test]
     fn hdr_rows_are_greyed_without_an_hdr_signal() {
-        assert!(crate::qol::hdr_output_signal().is_none(), "no test sets a signal");
+        assert!(ob_settings::qol::hdr_output_signal().is_none(), "no test sets a signal");
         let mut s = Settings::default();
         let list = rows(Category::GraphicsGroup(GraphicsGroup::Display), &s, 0, false);
         assert_eq!(
@@ -70,9 +70,9 @@ mod tests {
         );
         s.enh.hdr_output = true;
         s.enh.hdr_peak = 1400;
-        crate::qol::Preset::Ultra.apply(&mut s.enh);
+        ob_settings::qol::Preset::Ultra.apply(&mut s.enh);
         assert!(s.enh.hdr_output && s.enh.hdr_peak == 1400);
-        crate::qol::Preset::Original.apply(&mut s.enh);
+        ob_settings::qol::Preset::Original.apply(&mut s.enh);
         assert!(s.enh.hdr_output);
     }
 
@@ -505,8 +505,8 @@ mod tests {
         // Tests run without a generated pack (no data home pack) and
         // without NFSU2_WORLD_TEXTURE_PACK in the options' process view.
         if std::env::var_os("NFSU2_WORLD_TEXTURE_PACK").is_some()
-            || crate::upscale_pack::generated()
-            || crate::upscale_pack::imported()
+            || ob_assets::upscale_pack::generated()
+            || ob_assets::upscale_pack::imported()
         {
             return;
         }
@@ -524,20 +524,20 @@ mod tests {
         );
         assert_eq!(clone_label(TEXTURE_PACK), Some("World Texture Pack"));
         // Off is native: nothing written, presets keep the player's choice.
-        let mut e = crate::qol::Enhancements::default();
+        let mut e = ob_settings::qol::Enhancements::default();
         let mut text = String::new();
         e.write(&mut text);
         assert!(!text.contains("texture_pack"));
         e.texture_pack = 1;
-        crate::qol::Preset::Ultra.apply(&mut e);
+        ob_settings::qol::Preset::Ultra.apply(&mut e);
         assert_eq!(e.texture_pack, 1);
-        crate::qol::Preset::Original.apply(&mut e);
+        ob_settings::qol::Preset::Original.apply(&mut e);
         assert_eq!(e.texture_pack, 1);
     }
 
     #[test]
     fn restore_native_and_the_original_preset_keep_the_controller_layout() {
-        use crate::pad::extras::{LAYOUT_AUTO, LAYOUT_MODERN, LAYOUT_ORIGINAL};
+        use ob_settings::pad::extras::{LAYOUT_AUTO, LAYOUT_MODERN, LAYOUT_ORIGINAL};
         for layout in [LAYOUT_AUTO, LAYOUT_MODERN, LAYOUT_ORIGINAL] {
             let mut s = Settings::default();
             s.enh.pad.layout = layout;
@@ -549,7 +549,7 @@ mod tests {
                 "Restore Native: the layout stays, the feel options go native"
             );
             s.enh.ssao = 50;
-            crate::qol::Preset::Original.apply(&mut s.enh);
+            ob_settings::qol::Preset::Original.apply(&mut s.enh);
             assert_eq!(s.enh.pad.layout, layout, "the Original preset leaves the layout");
         }
         assert_eq!(Settings::default().enh.pad.layout, LAYOUT_AUTO);
@@ -557,7 +557,7 @@ mod tests {
 
     #[test]
     fn restore_native_sets_the_detail_levels_native_display() {
-        use crate::qol::Preset;
+        use ob_settings::qol::Preset;
         // Review 2026-11-06: Restore Native / the Original preset give the
         // original's Customize Display values for the World Detail level.
         for d in 1..=5u8 {
@@ -596,7 +596,7 @@ mod tests {
     /// leaves the QoL values alone.
     #[test]
     fn graphics_presets_cycle_and_round_trip() {
-        use crate::qol::{Enhancements, PRESETS, Preset};
+        use ob_settings::qol::{Enhancements, PRESETS, Preset};
         let mut s = Settings::default();
         s.enh.fov_offset = 10;
         s.enh.hd_ui = true;
@@ -779,7 +779,7 @@ mod tests {
         assert_eq!((s.enh.traffic_density, value(&s)), (1, Some(Value::Owned("More".into()))));
         change(RowId::TrafficDensity, &mut s, 0, true, false);
         assert_eq!(s.enh.traffic_density, 2);
-        crate::qol::Preset::Ultra.apply(&mut s.enh);
+        ob_settings::qol::Preset::Ultra.apply(&mut s.enh);
         assert_eq!(s.enh.traffic_density, 2, "a graphics preset keeps it");
         change(RowId::TrafficDensity, &mut s, 0, true, false);
         assert_eq!(s.enh.traffic_density, 0);
@@ -956,7 +956,7 @@ mod input_tests {
 
     #[test]
     fn the_detail_presets_give_the_detail_switches() {
-        use crate::render::postfx::Switches;
+        use ob_render::render::postfx::Switches;
         for d in 0..=5 {
             assert_eq!(Switches::from_custom(&custom_presets(d)), Switches::from_detail(d), "detail {d}");
         }

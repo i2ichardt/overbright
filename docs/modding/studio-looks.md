@@ -1,10 +1,10 @@
 # Studio Looks
 
-> **Preview.** This is Looks' first part: the work files, the history and the live test game, on the command line
-> (`overbright-studio-cli looks …`, [Studio command-line tool](studio-cli.md)). In Studio's window, Changes lists
-> and resets the painted textures and the Mod page warns before sharing derived ones
-> ([Studio](studio.md#changes)); picking a texture in the 3D view, the before/after slider and where a texture is
-> used come later. `looks find` and the blank guide are described below.
+> Looks is on the command line (`overbright-studio-cli looks …`, [Studio command-line tool](studio-cli.md))
+> and in Studio's window (Ctrl+6, [Studio](studio.md#looks)): the painted textures and the region's search, Open in
+> paint program with its watcher, the before / after view, picking a texture by clicking it in World's 3D view,
+> Repaint from blank and the warning for textures made from the game's pixels. Changes also lists and resets the
+> painted textures ([Studio](studio.md#changes)).
 
 Looks lets you paint the game's textures in your own paint program. Overbright ships no texture art: the textures
 you start from are your own game's, read from your game files, and what you paint stays in your mod's folder.
@@ -55,6 +55,15 @@ Each changed texture keeps where its pixels started: `game` (from the game's own
 fine in your game, and Studio will warn before you share them. You are responsible for what you share; Overbright
 never hosts or shares mods.
 
+## In Studio's window
+
+The Looks workspace does what the commands do, with the same code: **Open in paint program** is `looks open` followed
+by the system's default image program and `looks watch` (each save is one step; the window says Watching, the last
+save taken in and any error), **Repaint from blank** is `looks open --blank`, and the search is `looks find`. The
+program is the system's (`xdg-open`, `open`, `start`); Studio never starts one by itself, only on that button. The viewer
+shows the original and your picture as one picture with a divider you drag (or move with the arrow keys, Home / End
+or the pad); [Studio](studio.md#looks) lists the keys.
+
 ## Live in the test game
 
 A test run started with `--looks-live <mod>/textures` shows each step in the running game within a second: the
@@ -65,6 +74,13 @@ nothing is written to your options.
 
 Studio's and the map editor's **Test race** and **Drive here** start the game this way: the mod's `textures/`
 folder is that run's live folder, so what you painted shows in the test, and a save during it shows within a second.
+
+## One prop's surface: swap or tint
+
+Painting a texture changes every place the game uses it. To change one placed prop only, give it another of the
+game's own textures or a tint in the map editor (the **Look** section of the Properties panel, [map-editor.md](map-editor.md) "Texture swap
+and tint"; `props swap` and `props tint` on the command line). The mod stores the texture's name and the tint's
+three numbers in `map.obmap`, no picture; the live test game shows the change as it shows a moved prop.
 
 ## In the player's game
 

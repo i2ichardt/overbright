@@ -5,10 +5,11 @@ use glam::{Mat3, Vec3};
 use ob_asset_format::modpack::{self, BaseId};
 
 use super::*;
-use crate::tools::map::{MapMod, PropEdit, PropRef};
+use crate::tools::map::{PropLook, TextureSwap};
+use ob_map::tools::map::format::{MapMod, PropEdit, PropRef};
 
 /// The mounted base, the mounted packs and the cache folder are process-wide: the tests that set them take turns.
-fn serial() -> std::sync::MutexGuard<'static, ()> {
+fn serial() -> TestLock {
     test_lock()
 }
 
@@ -48,9 +49,9 @@ fn make(maps: &Path, folder: &str, m: &MapMod, texture: bool) {
 fn a_map_mod_becomes_a_pack_the_game_mounts() {
     let _serial = serial();
     let home = scratch("home");
-    crate::platform::dirs::set_thread_data_home(home.clone());
+    ob_core::platform::dirs::set_thread_data_home(home.clone());
     let cache = scratch("cache");
-    let _c = crate::cache::override_dir(cache.clone());
+    let _c = ob_core::cache::override_dir(cache.clone());
     set_base(None);
     let maps = scratch("maps");
     make(&maps, "docks", &mov("Docks", 1.0), true);
@@ -116,7 +117,7 @@ fn a_map_mod_becomes_a_pack_the_game_mounts() {
 #[test]
 fn derived_textures_need_a_yes_and_keep_the_pack_local() {
     let _serial = serial();
-    let _c = crate::cache::override_dir(scratch("derived_-cache"));
+    let _c = ob_core::cache::override_dir(scratch("derived_-cache"));
     let maps = scratch("derived");
     make(&maps, "m", &mov("M", 1.0), false);
     let out = scratch("derived-out");
@@ -136,9 +137,9 @@ fn derived_textures_need_a_yes_and_keep_the_pack_local() {
 fn look_inside_reads_a_pack_and_its_clashes_without_switching_anything_on() {
     let _serial = serial();
     let home = scratch("in-home");
-    crate::platform::dirs::set_thread_data_home(home.clone());
+    ob_core::platform::dirs::set_thread_data_home(home.clone());
     let cache = scratch("in-cache");
-    let _c = crate::cache::override_dir(cache.clone());
+    let _c = ob_core::cache::override_dir(cache.clone());
     let maps = scratch("in-maps");
     make(&maps, "docks", &mov("Docks", 1.0), true);
     make(&maps, "cones", &mov("Cones", 2.0), false);
@@ -204,6 +205,20 @@ fn full_mod() -> MapMod {
             region: "L4RA".into(),
             corners: vec![Vec3::ZERO, Vec3::X, Vec3::Y],
         }],
+        looks: vec![
+            PropLook {
+                region: "L4RA".into(),
+                key: ob_map::tools::map::ops::PropKey::Original(target()),
+                swaps: vec![TextureSwap { from: "CONE_01".into(), to: "CONE_02".into() }],
+                tint: Some([1.0, 0.5, 0.25]),
+            },
+            PropLook {
+                region: "L4RA".into(),
+                key: ob_map::tools::map::ops::PropKey::Added("a1".into()),
+                swaps: Vec::new(),
+                tint: Some([0.5, 0.5, 2.0]),
+            },
+        ],
     }
 }
 
@@ -220,7 +235,7 @@ fn unpack(file: &Path, into: &Path) {
 #[test]
 fn a_pack_holds_each_kind_as_its_own_file_and_reads_back_whole() {
     let _serial = serial();
-    let _c = crate::cache::override_dir(scratch("a_pack_h-cache"));
+    let _c = ob_core::cache::override_dir(scratch("a_pack_h-cache"));
     let maps = scratch("kinds");
     let m = full_mod();
     make(&maps, "full", &m, true);
@@ -246,13 +261,16 @@ fn a_pack_holds_each_kind_as_its_own_file_and_reads_back_whole() {
     // The collision edits have no kind file yet: the map file holds them and nothing else.
     let only = store::read_file(&root.join("map.obmap")).unwrap();
     assert!(only.props.is_empty() && only.races.is_empty() && only.collision.len() == 1);
+    assert_eq!(only.looks, m.looks, "the looks ride in the map file beside the collision, nothing else does");
     let back = content::read(&root).unwrap().unwrap();
     assert_eq!(back.props, m.props, "placements read back bit for bit");
     assert_eq!(back.races, m.races);
     assert_eq!(back.collision, m.collision);
-    // Without collision edits there is no map file at all.
+    assert_eq!(back.looks, m.looks, "texture swaps and tints read back bit for bit");
+    // Without collision edits and looks there is no map file at all.
     let mut plain = full_mod();
     plain.collision.clear();
+    plain.looks.clear();
     make(&maps, "plain", &plain, false);
     let e = export_map_mod(&maps, "plain", &out, None, &opts()).unwrap();
     let r2 = scratch("kinds-root2");
@@ -268,9 +286,9 @@ fn a_pack_holds_each_kind_as_its_own_file_and_reads_back_whole() {
 fn an_older_pack_with_a_map_file_still_mounts_and_an_index_key_is_refused() {
     let _serial = serial();
     let home = scratch("old-home");
-    crate::platform::dirs::set_thread_data_home(home.clone());
+    ob_core::platform::dirs::set_thread_data_home(home.clone());
     let cache = scratch("old-cache");
-    let _c = crate::cache::override_dir(cache.clone());
+    let _c = ob_core::cache::override_dir(cache.clone());
     set_base(None);
     let old = mods_dir().join("old");
     store::save(&mods_dir(), "old", &mov("Old", 4.0)).unwrap();
@@ -310,7 +328,7 @@ fn png(dir: &Path, rel: &str) {
 #[test]
 fn a_legacy_map_mod_folder_and_zip_convert_with_provenance() {
     let _serial = serial();
-    let _c = crate::cache::override_dir(scratch("a_legacy-cache"));
+    let _c = ob_core::cache::override_dir(scratch("a_legacy-cache"));
     let maps = scratch("conv-maps");
     // A folder name that is not an id, as the old editor allowed.
     let src = scratch("conv-src");
@@ -330,7 +348,7 @@ fn a_legacy_map_mod_folder_and_zip_convert_with_provenance() {
     // The same mod as the editor's .zip.
     store::save(&maps, "docks", &mov("Docks", 1.0)).unwrap();
     let zip = src.join("docks.zip");
-    crate::tools::map::share::export(&maps, "docks", &zip, true, "test").unwrap();
+    ob_map::tools::map::share::export(&maps, "docks", &zip, true, "test").unwrap();
     let z = convert_legacy(&zip, &out, Some("from-zip"), None, &opts()).unwrap();
     assert_eq!(z.exported.id, "from-zip");
     assert!(z.exported.to.is_file());
@@ -349,9 +367,9 @@ fn a_legacy_map_mod_folder_and_zip_convert_with_provenance() {
 fn a_legacy_texture_pack_converts_to_overrides_the_game_reads() {
     let _serial = serial();
     let home = scratch("tex-home");
-    crate::platform::dirs::set_thread_data_home(home.clone());
+    ob_core::platform::dirs::set_thread_data_home(home.clone());
     let cache = scratch("tex-cache");
-    let _c = crate::cache::override_dir(cache.clone());
+    let _c = ob_core::cache::override_dir(cache.clone());
     set_base(None);
     let src = scratch("tex-src");
     let dir = src.join("Pretty Roads");
@@ -403,9 +421,9 @@ fn a_legacy_texture_pack_converts_to_overrides_the_game_reads() {
 fn look_inside_shows_converted_provenance_and_an_old_map_obmap_pack() {
     let _serial = serial();
     let home = scratch("inc-home");
-    crate::platform::dirs::set_thread_data_home(home.clone());
+    ob_core::platform::dirs::set_thread_data_home(home.clone());
     let cache = scratch("inc-cache");
-    let _c = crate::cache::override_dir(cache.clone());
+    let _c = ob_core::cache::override_dir(cache.clone());
     let src = scratch("inc-src");
     let dir = src.join("Docks Old");
     std::fs::create_dir_all(&dir).unwrap();
@@ -447,9 +465,9 @@ fn layer_ids(car: bool) -> Vec<(String, LayerKind)> {
 fn every_mod_kind_mounts_through_the_one_stack() {
     let _serial = serial();
     let home = scratch("stack-home");
-    crate::platform::dirs::set_thread_data_home(home.clone());
+    ob_core::platform::dirs::set_thread_data_home(home.clone());
     let cache = scratch("stack-cache");
-    let _c = crate::cache::override_dir(cache.clone());
+    let _c = ob_core::cache::override_dir(cache.clone());
     set_base(None);
     assert!(layer_ids(false).is_empty() && layer_ids(true).is_empty(), "no mod: native");
     assert!(mount_all(&store::maps_dir()).is_empty());
@@ -521,9 +539,9 @@ fn credits_are_read_and_written_again_and_unfit_entries_are_left_out() {
 fn credits_are_kept_on_export_and_convert_and_shown() {
     let _serial = serial();
     let home = scratch("cr-home");
-    crate::platform::dirs::set_thread_data_home(home.clone());
+    ob_core::platform::dirs::set_thread_data_home(home.clone());
     let cache = scratch("cr-cache");
-    let _c = crate::cache::override_dir(cache.clone());
+    let _c = ob_core::cache::override_dir(cache.clone());
     set_base(None);
     let maps = scratch("cr-maps");
     let mut m = mov("Docks", 1.0);
@@ -593,9 +611,9 @@ fn a_save_sidecar_records_the_packs_and_a_pack_that_is_off_later_is_reported() {
     use super::sidecar::{self, Notice};
     let _serial = serial();
     let home = scratch("sc-home");
-    crate::platform::dirs::set_thread_data_home(home.clone());
+    ob_core::platform::dirs::set_thread_data_home(home.clone());
     let cache = scratch("sc-cache");
-    let _c = crate::cache::override_dir(cache.clone());
+    let _c = ob_core::cache::override_dir(cache.clone());
     let maps = scratch("sc-maps");
     make(&maps, "docks", &mov("Docks", 1.0), false);
     // A looks-only pack: a texture and no map data.
@@ -623,7 +641,7 @@ fn a_save_sidecar_records_the_packs_and_a_pack_that_is_off_later_is_reported() {
     sidecar::record("ANN");
     let file = sidecar::root().join("ann.toml");
     assert!(file.is_file(), "the sidecar is its own file beside the profiles' folder");
-    assert!(!sidecar::root().starts_with(home.join(crate::platform::dirs::PROFILES_FOLDER)), "never inside the profiles' folder");
+    assert!(!sidecar::root().starts_with(home.join(ob_core::platform::dirs::PROFILES_FOLDER)), "never inside the profiles' folder");
     let text = std::fs::read_to_string(&file).unwrap();
     assert!(text.contains("id = \"docks\"") && text.contains("affects_play = true"), "{text}");
     assert_eq!(sidecar::parse(&text), active(), "reads back as written");
@@ -664,4 +682,29 @@ fn the_sidecar_compares_versions_and_digests() {
     let now = vec![p("a", "1.0.0", true, Some("sha256:2")), p("we\"ird", "2.0.0", true, None)];
     assert_eq!(compare(&saved, &now).len(), 1);
     assert!(compare(&saved, &saved).is_empty());
+}
+
+#[test]
+fn a_mount_with_no_order_file_leaves_no_pack_in_force() {
+    let _serial = serial();
+    let home = scratch("gone-home");
+    ob_core::platform::dirs::set_thread_data_home(home.clone());
+    let cache = scratch("gone-cache");
+    let _c = ob_core::cache::override_dir(cache.clone());
+    let maps = scratch("gone-maps");
+    make(&maps, "docks", &mov("Docks", 1.0), false);
+    let out = scratch("gone-out");
+    export_map_mod(&maps, "docks", &out, None, &ExportOpts { derived_ok: true, ..opts() }).unwrap();
+    modpack::import(&mods_dir(), &out.join("docks-1.0.0.obpk"), &engine()).unwrap();
+    modpack::set_enabled(&mods_dir(), "docks", true).unwrap();
+    assert_eq!(mount(&[]).packs.len(), 1);
+    assert_eq!((active().len(), roots().len()), (1, 1));
+    // The order file goes (by hand): the next mount reports exactly the packs in force, none.
+    std::fs::remove_file(mods_dir().join(modpack::ORDER_FILE)).unwrap();
+    assert!(mount(&[]).packs.is_empty());
+    assert!(active().is_empty(), "the save sidecar and the load check see no pack");
+    assert!(roots().is_empty(), "no pack folder is read any more");
+    for d in [home, cache, maps, out] {
+        let _ = std::fs::remove_dir_all(d);
+    }
 }

@@ -29,28 +29,28 @@ impl Drive {
         // way flag 1: 0x40F630).
         self.human_road = Default::default();
         self.time_of_day = start.map_or_else(TimeOfDay::default, |c| TimeOfDay::default().after(c - 1.0));
-        nfsu2::weather::set_clock(&self.world, self.clock);
+        ob_sim::weather::set_clock(&self.world, self.clock);
     }
 
     /// `rng`: the shared generator (0x7EA624) the rain's gusts and lens
     /// drops draw from (0x6136C0, 0x614100), stepped here on the
     /// fixed update.
-    pub(crate) fn tick_clock(&mut self, dt: f32, rng: &mut nfsu2::opponents::GameRng) {
+    pub(crate) fn tick_clock(&mut self, dt: f32, rng: &mut ob_core::game_rng::GameRng) {
         self.world_clock.finish_update(dt);
         // 0x5728D0 (0x5814C2): the shake steps once a world frame, after
         // the cameras.
         self.impact.shake.step(dt);
         self.clock += dt;
         self.time_of_day.update(self.clock, dt);
-        nfsu2::weather::set_clock(&self.world, self.clock);
+        ob_sim::weather::set_clock(&self.world, self.clock);
         let frame = self.weather_frame();
         self.weather.update(&self.world, &frame, dt, rng);
     }
 
     /// The camera and car as the weather object reads them (the camera's
     /// velocity, camera +0x1E0, taken as the car's: **inferred**).
-    pub(crate) fn weather_frame(&self) -> nfsu2::weather::Frame {
-        nfsu2::weather::Frame {
+    pub(crate) fn weather_frame(&self) -> ob_sim::weather::Frame {
+        ob_sim::weather::Frame {
             camera: self.camera.position,
             camera_forward: self.camera.forward(),
             camera_velocity: self.state.velocity,
@@ -70,10 +70,10 @@ impl Drive {
         &self,
         camera: &Camera,
         car: &CarState,
-        rain: Option<&nfsu2::weather::RainSnapshot>,
-    ) -> Vec<nfsu2::particles::Quad> {
-        let texture = nfsu2::formats::hash::bin_hash("RAINDROP");
-        let frame = nfsu2::weather::Frame {
+        rain: Option<&ob_sim::weather::RainSnapshot>,
+    ) -> Vec<ob_assets::particles::Quad> {
+        let texture = ob_formats::formats::hash::bin_hash("RAINDROP");
+        let frame = ob_sim::weather::Frame {
             camera: camera.position,
             camera_forward: camera.forward(),
             camera_velocity: car.velocity,
@@ -83,7 +83,7 @@ impl Drive {
         };
         rain.map_or_else(|| self.weather.streaks(&frame), |r| r.streaks(&frame))
             .into_iter()
-            .map(|q| nfsu2::particles::Quad {
+            .map(|q| ob_assets::particles::Quad {
                 texture,
                 corners: q.corners,
                 uv: [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]],
@@ -99,9 +99,9 @@ impl Drive {
     pub(crate) fn rain_frame(
         &self,
         rain_color: [f32; 3],
-        rain: Option<&nfsu2::weather::RainSnapshot>,
+        rain: Option<&ob_sim::weather::RainSnapshot>,
         lens_drops: bool,
-    ) -> nfsu2::render::postfx::RainFrame {
+    ) -> ob_render::render::postfx::RainFrame {
         if debug_env().fog_debug {
             eprintln!(
                 "fog debug: clock {:.1} fog weight {:.3} rain {:.3} rain colour {:?}",
@@ -115,15 +115,15 @@ impl Drive {
         let tint = self
             .screen_flash
             .multiplier()
-            .or_else(|| nfsu2::weather::tint_multiplier(rain_color, self.weather.amount));
-        nfsu2::render::postfx::RainFrame {
+            .or_else(|| ob_sim::weather::tint_multiplier(rain_color, self.weather.amount));
+        ob_render::render::postfx::RainFrame {
             tint,
             drops: rain
                 .map_or_else(|| self.weather.lens_drops().collect::<Vec<_>>(), |r| r.lens_drops().collect())
                 .into_iter()
                 // Lens Drops' extra drops as the last tick left them
                 // (stepped on the tick, `WorldRenderer::enh_tick`).
-                .chain(nfsu2::render::weather_fx::lens_frame(lens_drops))
+                .chain(ob_render::render::weather_fx::lens_frame(lens_drops))
                 .collect(),
         }
     }

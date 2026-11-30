@@ -2,7 +2,7 @@
 //! tiers) and depth of field (its "Depth Of Field" Cinematic tier): see
 //! docs/notes/graphics/motionblur-dof.md. **Clone deviations**, opt-in; nothing here is
 //! in SPEED2.EXE. The original's own speed blur (0x5CC470,
-//! `crate::motion_blur`, the "On" tier) and its depth of field switch
+//! `ob_assets::motion_blur`, the "On" tier) and its depth of field switch
 //! (0x870CF0, whose pass 0x5CCCE0 never runs behind the chase camera and
 //! is not ported) are untouched.
 //!
@@ -149,7 +149,7 @@ pub fn photo_band(band: (f32, f32)) -> (f32, f32) {
     match photo_dof() {
         Some((focus, n)) if n > 0.0 => {
             let at = if focus > 0.0 { focus } else { (band.0 + band.1) * 0.5 };
-            let b = crate::photo::focus_band(at, n);
+            let b = ob_sim::photo::focus_band(at, n);
             if focus > 0.0 { b } else { (b.0.min(band.0), b.1.max(band.1)) }
         }
         _ => band,
@@ -952,7 +952,7 @@ impl BlurDof {
         let proj = frame.camera.projection_depth(frame.aspect, frame.reversed);
         let rel_to_clip = proj * rot;
         self.frame = self.frame.wrapping_add(1);
-        let max_coc = (MAX_COC * size.1 as f32 * photo_dof().map_or(1.0, |(_, n)| crate::photo::coc_scale(n))).max(2.0);
+        let max_coc = (MAX_COC * size.1 as f32 * photo_dof().map_or(1.0, |(_, n)| ob_sim::photo::coc_scale(n))).max(2.0);
         // The glow sprites drawn after this pass take the same blur (`defocus_quads`).
         set_sprite_dof(Some(SpriteDof {
             eye: frame.camera.position,
@@ -1049,7 +1049,7 @@ pub const SPRITE_TAPS: usize = 12;
 /// light, so their sum is the sprite convolved with the disc: a soft disc of the same energy
 /// (bokeh) instead of a sharp, hard-edged one. In-focus sprites (and circles under a pixel) stay
 /// as they are, in order; the taps are shared out so the list stays within `cap` quads.
-pub fn defocus_quads(quads: &[crate::particles::Quad], d: &SpriteDof, cap: usize) -> Vec<crate::particles::Quad> {
+pub fn defocus_quads(quads: &[ob_assets::particles::Quad], d: &SpriteDof, cap: usize) -> Vec<ob_assets::particles::Quad> {
     let quads = &quads[..quads.len().min(cap)];
     // Each quad's circle (in the quad's plane, m) or none.
     let circles: Vec<Option<f32>> = quads
@@ -1188,7 +1188,7 @@ mod tests {
         // The gather's bright-tap weight: up to 1.3 within the display range, falling over white (Karis).
         assert!(src.contains("let b = w * (1.0 + 2.0 * clamp(l - 0.85, 0.0, 0.15)) / (1.0 + max(l - 1.0, 0.0));"));
         let d = SpriteDof { eye: Vec3::ZERO, focus: (8.0, 12.0), max_coc: 26.0, px_per_m: 1300.0 };
-        let quad = |y: f32| crate::particles::Quad {
+        let quad = |y: f32| ob_assets::particles::Quad {
             texture: 1,
             corners: [
                 Vec3::new(-0.3, y, -0.3),
@@ -1425,7 +1425,7 @@ mod tests {
         assert_eq!(MotionMode::from_tier(1), MotionMode::Camera);
         assert_eq!(MotionMode::from_tier(2), MotionMode::PerObject);
         // Default values are native.
-        let e = crate::qol::Enhancements::default();
+        let e = ob_settings::qol::Enhancements::default();
         assert_eq!((e.motion_blur, e.depth_of_field), (0, 0));
     }
 

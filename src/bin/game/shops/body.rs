@@ -4,7 +4,7 @@ impl Game {
     /// The parts a body slot lists (0x5449D0): in a shop the stock, owned
     /// and unlocked ones; in the garage the stock and owned ones (mode 2,
     /// 0x515500). Carbon fibre and the rim brands are not in yet.
-    pub(crate) fn slot_parts(&self, slot: u8, carbon: bool) -> Vec<&nfsu2::formats::parts::Part> {
+    pub(crate) fn slot_parts(&self, slot: u8, carbon: bool) -> Vec<&ob_formats::formats::parts::Part> {
         let Some(p) = self.profile.as_ref() else { return Vec::new() };
         if slot == 0x5E {
             return Vec::new();
@@ -16,11 +16,11 @@ impl Game {
     }
 
     /// A part as a browser lists it: hash, name, price, owned, installed.
-    pub(crate) fn browser_part(&self, slot: u8, part: &nfsu2::formats::parts::Part) -> screens::BrowserPart {
+    pub(crate) fn browser_part(&self, slot: u8, part: &ob_formats::formats::parts::Part) -> screens::BrowserPart {
         let profile = self.profile.as_ref();
         let name = self
             .game_data.parts
-            .attribute(part, nfsu2::formats::hash::bin_hash("LANGUAGEHASH"))
+            .attribute(part, ob_formats::formats::hash::bin_hash("LANGUAGEHASH"))
             .and_then(|h| self.game_data.assets.strings.get(h))
             .map(str::to_string)
             .or_else(|| self.game_data.parts.string(part.name as u32))
@@ -171,7 +171,7 @@ impl Game {
     }
 
     /// The career car's type.
-    pub(crate) fn career_car_type(&self) -> Option<&nfsu2::car::CarType> {
+    pub(crate) fn career_car_type(&self) -> Option<&ob_assets::car::CarType> {
         let name = self.profile.as_ref()?.car.clone();
         self.game_data.car_types.iter().find(|t| t.name == name)
     }

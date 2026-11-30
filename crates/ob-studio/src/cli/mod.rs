@@ -15,15 +15,21 @@
 //!   fails at once with `--no-inbox`.
 //! - **Checks**: `checks run` runs the map checks ([`crate::validate`]) and exits 3 when one finds an error.
 
+pub mod agents;
+pub mod automation;
 pub mod args;
 pub mod browser;
 pub mod collision;
 pub mod data;
 pub mod diff;
+pub mod dyno;
 pub mod find;
+pub mod hud;
 pub mod looks;
 pub mod ops;
 pub mod runs;
+pub mod strings;
+mod vcs;
 
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -33,15 +39,17 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
+use crate::automation::script;
 use crate::history::{self, History, Outcome, disk, inbox};
+use crate::placement_checks;
 use crate::registry::{self, Command, CommandKind};
 use crate::session::{Level, MapSession};
 use crate::validate;
-use nfsu2::studio_api::map::assets::{GameAssets, MapAssets};
-use nfsu2::studio_api::world::World;
+use ob_assets::world::World;
 use ob_map::tools::map::format::MapMod;
 use ob_map::tools::map::ops::{Op, RacePart};
 use ob_map::tools::map::store;
+use ob_menus::tools::map::assets::{GameAssets, MapAssets};
 
 /// The program's name.
 pub const PROGRAM: &str = "overbright-studio-cli";
@@ -92,17 +100,27 @@ pub struct Env {
     pub world: Box<dyn Fn(&Path, &str) -> Result<World, String>>,
     /// The game's sound banks and language files the Browser's viewers read, from the game folder.
     pub media: Box<dyn Fn(&Path) -> Box<dyn crate::browser::media::Media>>,
+    /// The game's records of a kind (`car`, `part`, `preset`) as its files store them (no mod's overlay), from the
+    /// game folder.
+    pub records: Box<dyn Fn(&Path, &str) -> Result<Vec<Vec<u8>>, String>>,
+    /// The game's strings of a language (no mod's text), from the game folder.
+    pub texts: Box<dyn Fn(&Path, &str) -> Result<Vec<crate::strings::Original>, String>>,
     /// The game data the checks read, from the game folder.
     pub assets: Box<dyn Fn(&Path) -> Box<dyn MapAssets>>,
     /// How often an answer from the inbox is looked for.
     pub poll: Duration,
+    /// The author the steps this run makes carry in the mod's history ([`AUTHOR`] for the command line; the MCP
+    /// adapter names the agent's program).
+    pub author: std::cell::RefCell<String>,
+    /// Studio's own folder: the tools, forms, templates and rules every mod may use ([`crate::automation`]).
+    pub studio: PathBuf,
 }
 
 impl Env {
     /// The game as the player set it up.
     pub fn system() -> Env {
         Env {
-            game: nfsu2::studio_api::qol::setup::game_root(),
+            game: ob_assets::qol::setup::game_root(),
             game_source: if std::env::var_os("NFSU2_ROOT").is_some_and(|v| !v.is_empty()) {
                 "NFSU2_ROOT"
             } else {
@@ -110,8 +128,12 @@ impl Env {
             },
             world: Box::new(|root, region| World::load(root, region).map_err(|e| format!("{e:#}"))),
             media: Box::new(|root| Box::new(crate::browser::media::GameMedia::new(root))),
+            records: Box::new(|root, kind| crate::records::originals(root, kind)),
+            texts: Box::new(|root, language| crate::strings::originals(root, language)),
             assets: Box::new(|root| Box::new(GameAssets::new(root.to_path_buf()))),
             poll: Duration::from_millis(50),
+            author: std::cell::RefCell::new(AUTHOR.to_string()),
+            studio: crate::automation::Roots::own_folder(),
         }
     }
 }
@@ -161,6 +183,23 @@ pub fn run(argv: &[String], env: &Env, out: &mut dyn Write, err: &mut dyn Write)
     d.code
 }
 
+/// What `modpack convert` adds when textures come from the original game's pixels (the window says its own yes).
+pub const CONVERT_DERIVED_HINT: &str = " Give --derived-ok to convert them.";
+
+/// Run one command line for the window's buttons (Repair, Convert, Edit report): the window calls the same code the
+/// command line does and shows its words. The exit code and the lines a person reads (results, then errors).
+pub fn run_for_window(argv: &[&str]) -> (i32, Vec<String>) {
+    let argv: Vec<String> = argv.iter().map(|a| a.to_string()).collect();
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = run(&argv, &Env::system(), &mut out, &mut err);
+    let lines = String::from_utf8_lossy(&out)
+        .lines()
+        .chain(String::from_utf8_lossy(&err).lines())
+        .map(str::to_string)
+        .collect();
+    (code, lines)
+}
+
 fn dispatch(line: &args::Line, env: &Env) -> Done {
     if let Some(words) = &line.help_for {
         return help(args::command_of_words(words), words);
@@ -184,21 +223,48 @@ fn dispatch(line: &args::Line, env: &Env) -> Done {
             Done { code: OK, text: vec![registry::export().pretty()], doc: json!({ "schema": doc }) }
         }
         "pack.create" => create(line),
+        "vcs.init" => with_mod(line, vcs_init),
+        "vcs.status" => with_mod(line, vcs_status),
+        "vcs.merge" => vcs::merge_driver(line),
+        "vcs.conflicts" => with_mod(line, vcs::conflicts),
+        "vcs.resolve" => with_mod(line, |m| vcs::resolve(line, env, m)),
+        "ext.show" | "ext.install" | "ext.list" | "ext.on" | "ext.off" | "ext.remove" => vcs::ext(cmd.name, line),
+        "agents.show" | "agents.stop" | "agents.resume" | "agents.mode" | "suggestions.accept"
+        | "suggestions.reject" => with_mod(line, |m| agents::run(cmd.name, line, env, &m.dir)),
+        "tools.list" | "tools.run" | "forms.list" | "forms.show" | "forms.check" | "templates.list" | "templates.show"
+        | "rules.list" => with_mod(line, |m| automation::run(cmd.name, line, env, m)),
+        "script.run" => with_mod(line, |m| automation::script_run(line, env, m)),
         "checks.run" => with_mod(line, |m| checks(line, env, m)),
-        "history.show" => with_mod(line, history_show),
+        "history.show" => with_mod(line, |m| history_show(line, m)),
         "pack.export" => with_mod(line, |m| export(line, m)),
         "modpack.export" => with_mod(line, |m| export_pack(line, m)),
-        "modpack.convert" => convert_pack(line),
+        "modpack.convert" => convert_pack(line, env),
         "modpack.report" => report_pack(line),
+        "hud.export" => hud_export(line, env),
+        "hud.fonts" => hud_fonts(line, env),
+        "hud.show" | "hud.art" | "hud.start" | "hud.set" => with_mod(line, |m| crate::cli::hud::run(cmd.name, line, env, m)),
         "props.solids" | "race.tracks" | "looks.find" | "game.find" => find::run(cmd.name, line, env),
-        "runs.list" | "runs.show" | "runs.telemetry" | "runs.compare" | "runs.rename" | "runs.delete" => {
-            with_mod(line, |m| runs::run(cmd.name, line, m))
-        }
-        "data.kinds" | "data.show" => with_mod(line, |m| data::run(cmd.name, line, m)),
+        "runs.list" | "runs.show" | "runs.findings" | "runs.telemetry" | "runs.ai" | "runs.perf" | "runs.profile" | "runs.compare" | "runs.check" | "runs.rename" | "runs.delete"
+        | "runs.note" => with_mod(line, |m| runs::run(cmd.name, line, m)),
+        "runs.replay" => with_mod(line, |m| runs::replay_check(line, env, m)),
+        "data.kinds" | "data.show" => with_mod(line, |m| data::run(cmd.name, line, env, m)),
+        "data.set" if strings::is_strings(line) => with_mod(line, |m| strings::set(line, env, m)),
+        "data.import" | "data.export" if strings::is_strings(line) => fail(
+            USAGE,
+            "the strings have their own tables for translators: use `strings export` and `strings import` (CSV or PO)",
+        ),
+        "strings.languages" => with_mod(line, |m| strings::languages(line, env, m)),
+        "strings.addlanguage" => with_mod(line, |m| strings::add_language(line, env, m)),
+        "strings.export" => with_mod(line, |m| strings::export(line, env, m)),
+        "strings.import" => with_mod(line, |m| strings::import(line, env, m)),
+        "data.set" | "data.import" if data::is_record_edit(line) => with_mod(line, |m| data::edit_records(line, env, m)),
+        "dyno.show" => with_mod(line, |m| dyno::show(line, env, m)),
+        "dyno.set" | "dyno.beyond" => with_mod(line, |m| data::edit_records(line, env, m)),
         "data.export" => with_mod(line, |m| data::export(line, env, m)),
         "collision.show" => collision::show(line, env),
         "browser.search" | "browser.used" | "browser.export" | "browser.sounds" | "browser.strings" | "browser.wav"
-        | "browser.mesh" | "browser.area" => browser::run(cmd.name, line, env),
+        | "browser.mesh" | "browser.area" | "browser.menus" | "browser.fonts" | "browser.animations"
+        | "browser.magazines" | "browser.movies" | "browser.speech" => browser::run(cmd.name, line, env),
         "browser.import" => with_mod(line, |m| browser::import(line, env, &m.dir)),
         "looks.open" | "looks.import" | "looks.watch" | "looks.list" => {
             with_mod(line, |m| crate::cli::looks::run(cmd.name, line, env, m))
@@ -206,6 +272,32 @@ fn dispatch(line: &args::Line, env: &Env) -> Done {
         _ if cmd.kind == CommandKind::Edit => with_mod(line, |m| edit(line, cmd, env, m)),
         other => fail(USAGE, format!("`{other}` is not on the command line yet")),
     }
+}
+
+/// `vcs init`: the mod's folder made ready for git ([`crate::vcs`]).
+fn vcs_init(m: &Mod) -> Done {
+    match crate::vcs::init(&m.dir) {
+        Ok(files) => {
+            let text = files.iter().map(|(f, o)| format!("{f}: {}", o.word())).collect();
+            let list: Vec<Value> = files.iter().map(|(f, o)| json!({ "file": f, "outcome": o.word() })).collect();
+            Done { code: OK, doc: json!({ "files": list }), text }
+        }
+        Err(e) => fail(FAILED, e),
+    }
+}
+
+/// `vcs status`: where the mod's folder stands for git.
+fn vcs_status(m: &Mod) -> Done {
+    let st = crate::vcs::status(&m.dir);
+    let files: Vec<Value> = st.files.iter().map(|(f, s)| json!({ "file": f, "state": s.word() })).collect();
+    let mut text: Vec<String> = st.files.iter().map(|(f, s)| format!("{f}: {}", s.word())).collect();
+    text.push(format!("merge driver: {}", st.driver.word()));
+    text.push(match &st.repo {
+        Some(r) => format!("git repository: {}", r.display()),
+        None => "not in a git repository (run `git init` in the folder)".into(),
+    });
+    let doc = json!({ "ready": st.ready(), "files": files, "repo": st.repo.as_ref().map(|r| r.display().to_string()), "driver": st.driver.word() });
+    Done { code: OK, doc, text }
 }
 
 fn words(cmd: &Command) -> String {
@@ -232,7 +324,7 @@ fn with_mod(line: &args::Line, f: impl FnOnce(&Mod) -> Done) -> Done {
 }
 
 fn open_read(m: &Mod) -> Result<(History, MapMod), Done> {
-    let h = History::open_read(&m.dir, &m.edir, crate::MOD_DOCS, Arc::new(disk::Real))
+    let h = History::open_read(&m.dir, &m.edir, &crate::mod_docs(&m.dir), Arc::new(disk::Real))
         .map_err(|e| fail(FAILED, format!("{}: {e}", m.dir.display())))?;
     let map = read_map(&h)?;
     Ok((h, map))
@@ -252,10 +344,8 @@ fn read_map(h: &History) -> Result<MapMod, Done> {
         }
         let mut d = fail(FAILED, message);
         if !fixes.is_empty() {
-            let bugs: Vec<Value> = found
-                .iter()
-                .map(|f| json!({ "id": f.id, "what": f.what, "written_by": f.written_by }))
-                .collect();
+            let bugs: Vec<Value> =
+                found.iter().map(|f| json!({ "id": f.id, "what": f.what, "written_by": f.written_by })).collect();
             d.doc["error"]["repair"] = json!({ "command": "pack repair", "fixes": fixes, "writer_bugs": bugs });
             d.text.extend(fixes.iter().map(|f| format!("  repair: {f}")));
         }
@@ -297,7 +387,10 @@ fn needs_world(op: &Op) -> bool {
         | Op::Reset { .. }
         | Op::Add { .. }
         | Op::Duplicate { .. }
-        | Op::DropToGround { .. } => true,
+        | Op::DropToGround { .. }
+        | Op::SwapTexture { .. }
+        | Op::TintProp { .. }
+        | Op::RevertLook { .. } => true,
         Op::Group { ops, .. } => ops.iter().any(needs_world),
         _ => false,
     }
@@ -339,21 +432,13 @@ fn edit(line: &args::Line, cmd: &Command, env: &Env, m: &Mod) -> Done {
 
 fn try_edit(line: &args::Line, cmd: &Command, env: &Env, m: &Mod) -> Result<Done, Done> {
     let dry = line.switch("dry-run");
-    let wait = match line.flag("wait") {
-        None => WAIT,
-        Some(t) => Duration::from_secs_f64(
-            t.parse::<f64>()
-                .ok()
-                .filter(|s| s.is_finite() && *s >= 0.0)
-                .ok_or_else(|| fail(USAGE, format!("--wait: expected seconds, got `{t}`")))?,
-        ),
-    };
+    wait_of(line)?;
     let region = line.flag("region").unwrap_or(REGION).to_string();
     // A dry run only reads; an edit takes the mod for writing, unless another program has it.
     let mut h = if dry {
-        History::open_read(&m.dir, &m.edir, crate::MOD_DOCS, Arc::new(disk::Real))
+        History::open_read(&m.dir, &m.edir, &crate::mod_docs(&m.dir), Arc::new(disk::Real))
     } else {
-        History::open(&m.dir, &m.edir, crate::MOD_DOCS, AUTHOR, Arc::new(disk::Real))
+        History::open(&m.dir, &m.edir, &crate::mod_docs(&m.dir), &env.author.borrow(), Arc::new(disk::Real))
     }
     .map_err(|e| fail(FAILED, format!("{}: {e}", m.dir.display())))?;
     let before = h.doc(store::FILE).unwrap_or_default().to_string();
@@ -376,8 +461,14 @@ fn try_edit(line: &args::Line, cmd: &Command, env: &Env, m: &Mod) -> Result<Done
         (MapMod::default(), request)
     } else {
         let map = read_map(&h)?;
-        let request = if cmd.name == "data.set" || cmd.name == "data.import" {
+        let request = if cmd.name == "runs.race" {
+            runs::race_request(line, env, m, &map)?
+        } else if cmd.name == "data.set" || cmd.name == "data.import" {
             data::request(line, &map, &m.folder)?
+        } else if cmd.name == "templates.apply" {
+            automation::template_request(line, env, m)?
+        } else if cmd.name == "forms.apply" {
+            automation::form_request(line, env, m, &map)?
         } else {
             ops::request(cmd.name, &line.args, &map, Path::new("")).map_err(|e| fail(USAGE, e))?
         };
@@ -399,8 +490,8 @@ fn try_edit(line: &args::Line, cmd: &Command, env: &Env, m: &Mod) -> Result<Done
         (Op::Place { key, position, rotation }, Some(h)) if cmd.name == "props.move" => {
             let rotation = session
                 .placement_of(&key)
-                .and_then(|i| nfsu2::studio_api::map::edit::placement_parts(&session.world, i))
-                .map_or(rotation, |(_, r)| nfsu2::studio_api::map::edit::with_heading(r, h as f32));
+                .and_then(|i| ob_assets::tools::map::edit::placement_parts(&session.world, i))
+                .map_or(rotation, |(_, r)| ob_assets::tools::map::edit::with_heading(r, h as f32));
             Op::Place { key, position, rotation }
         }
         (op, _) => op,
@@ -455,8 +546,45 @@ fn try_edit(line: &args::Line, cmd: &Command, env: &Env, m: &Mod) -> Result<Done
         return Ok(Done { code: OK, doc, text });
     }
     let docs = BTreeMap::from([(store::FILE.to_string(), Some(after))]);
+    let words = script::words_of(cmd, &line.args);
+    make_step(line, env, m, &mut h, &change.label, docs, doc, summary, &words)
+}
+
+/// How long to wait for the program that has the mod open (`--wait`).
+fn wait_of(line: &args::Line) -> Result<Duration, Done> {
+    match line.flag("wait") {
+        None => Ok(WAIT),
+        Some(t) => Ok(Duration::from_secs_f64(
+            t.parse::<f64>()
+                .ok()
+                .filter(|s| s.is_finite() && *s >= 0.0)
+                .ok_or_else(|| fail(USAGE, format!("--wait: expected seconds, got `{t}`")))?,
+        )),
+    }
+}
+
+/// Make `docs` as one step of the mod's history named `label`: written by this program when it holds the mod, else
+/// asked of the program that has it open (Studio's inbox). `doc` and `summary` are what the command says of the
+/// edit; the step is recorded with `words`, the command that makes the same edit ([`script`]).
+#[allow(clippy::too_many_arguments)]
+fn make_step(
+    line: &args::Line,
+    env: &Env,
+    m: &Mod,
+    h: &mut History,
+    label: &str,
+    docs: BTreeMap<String, Option<String>>,
+    mut doc: Value,
+    summary: Vec<String>,
+    words: &[String],
+) -> Result<Done, Done> {
+    let wait = wait_of(line)?;
+    let mut text = Vec::new();
+    let keep = |seq: u64| {
+        let _ = script::record(&m.edir, seq, words);
+    };
     if h.writable() {
-        let seq = match h.transact(AUTHOR, &change.label, None, &docs, None) {
+        let seq = match h.transact(&env.author.borrow(), label, None, &docs, None) {
             Ok(Outcome::Made(seq)) => seq,
             Ok(Outcome::Unchanged) => h.seq(),
             Ok(Outcome::Refused(why)) => return Err(fail(FAILED, format!("refused: {why}"))),
@@ -467,7 +595,8 @@ fn try_edit(line: &args::Line, cmd: &Command, env: &Env, m: &Mod) -> Result<Done
         doc["outcome"] = json!("made");
         doc["via"] = json!("file");
         doc["step"] = json!(seq);
-        text.push(format!("Made step {seq}: {}", change.label));
+        keep(seq);
+        text.push(format!("Made step {seq}: {label}"));
         text.extend(summary);
         return Ok(Done { code: OK, doc, text });
     }
@@ -483,8 +612,8 @@ fn try_edit(line: &args::Line, cmd: &Command, env: &Env, m: &Mod) -> Result<Done
     }
     let req = inbox::Request {
         id: inbox::new_id(),
-        author: AUTHOR.into(),
-        label: change.label.clone(),
+        author: env.author.borrow().clone(),
+        label: label.to_string(),
         base: Some(h.seq()),
         docs,
     };
@@ -515,7 +644,8 @@ fn try_edit(line: &args::Line, cmd: &Command, env: &Env, m: &Mod) -> Result<Done
         inbox::Reply::Ok { seq } => {
             doc["outcome"] = json!("made");
             doc["step"] = json!(seq);
-            text.push(format!("Made step {seq} through {owner}: {}", change.label));
+            keep(seq);
+            text.push(format!("Made step {seq} through {owner}: {label}"));
             text.extend(summary);
             Ok(Done { code: OK, doc, text })
         }
@@ -590,8 +720,8 @@ fn export(line: &args::Line, m: &Mod) -> Done {
                 "build": crate::share::build(),
             }),
         },
-        Err(crate::share::Refused::Derived(d)) => {
-            let message = format!("{} Give --derived-ok to export them.", crate::share::derived_warning(d.len()));
+        Err(ob_map::tools::map::share::Refused::Derived(d)) => {
+            let message = format!("{} Give --derived-ok to export them.", ob_map::tools::map::share::derived_warning(d.len()));
             let list: Vec<Value> = d.iter().map(|d| json!({ "texture": d.id.to_string(), "name": d.name })).collect();
             let mut done = fail(FAILED, message);
             done.doc["error"]["reason"] = json!("derived");
@@ -615,7 +745,7 @@ fn pack_opts(line: &args::Line) -> Result<crate::share::PackOpts, Done> {
     })
 }
 
-fn pack_done(verb: &str, id: &str, e: &crate::share::PackExported, extra: Value, notes: Vec<String>) -> Done {
+fn pack_done(verb: &str, id: &str, e: &ob_assets::mod_packs::Exported, extra: Value, notes: Vec<String>) -> Done {
     let mut text = vec![format!("{verb} {id} to {} ({} files)", e.to.display(), e.files)];
     text.extend(notes);
     let mut doc = json!({ "to": e.to.to_string_lossy(), "id": e.id, "files": e.files, "bytes": e.bytes, "build": crate::share::build() });
@@ -633,8 +763,8 @@ fn export_pack(line: &args::Line, m: &Mod) -> Done {
     };
     match crate::share::export_pack(&m.dir, &m.folder, &to, &o) {
         Ok(e) => pack_done("Exported", &m.folder, &e, json!({}), Vec::new()),
-        Err(crate::share::Refused::Derived(d)) => {
-            let message = format!("{} Give --derived-ok to export them.", crate::share::derived_warning(d.len()));
+        Err(ob_map::tools::map::share::Refused::Derived(d)) => {
+            let message = format!("{} Give --derived-ok to export them.", ob_map::tools::map::share::derived_warning(d.len()));
             let list: Vec<Value> = d.iter().map(|d| json!({ "texture": d.id.to_string(), "name": d.name })).collect();
             let mut done = fail(FAILED, message);
             done.doc["error"]["reason"] = json!("derived");
@@ -645,8 +775,19 @@ fn export_pack(line: &args::Line, m: &Mod) -> Done {
     }
 }
 
-fn convert_pack(line: &args::Line) -> Done {
+fn convert_pack(line: &args::Line, env: &Env) -> Done {
     let text = |k: &str| line.args.get(k).and_then(Value::as_str).unwrap_or_default();
+    // Never into the game's own folder, and never the game folder itself as the old mod.
+    let game = line.flag("game").filter(|g| !g.is_empty()).map(PathBuf::from).or_else(|| env.game.clone());
+    if let Some(root) = game.as_deref() {
+        if let Err(e) = crate::browser::gltf::check_target(Path::new(text("to")), Some(root)) {
+            return fail(FAILED, e.to_string());
+        }
+        let same = |a: &Path, b: &Path| matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b);
+        if same(Path::new(text("from")), root) {
+            return fail(FAILED, "that is the game's own folder: choose an old map mod or texture pack");
+        }
+    }
     let o = match pack_opts(line) {
         Ok(o) => o,
         Err(d) => return d,
@@ -655,20 +796,30 @@ fn convert_pack(line: &args::Line) -> Done {
     match crate::share::convert_pack(Path::new(text("from")), Path::new(text("to")), id, &o) {
         Ok(c) => {
             let notes: Vec<String> = c.skipped.iter().map(|s| format!("left out: {s}")).collect();
-            pack_done("Converted", &c.exported.id.clone(), &c.exported, json!({ "kind": c.kind, "skipped": c.skipped }), notes)
+            pack_done(
+                "Converted",
+                &c.exported.id.clone(),
+                &c.exported,
+                json!({ "kind": c.kind, "skipped": c.skipped }),
+                notes,
+            )
         }
-        Err(e) if e.contains("original game's pixels") => fail(FAILED, format!("{e} Give --derived-ok to convert them.")),
+        Err(e) if e.contains("original game's pixels") => {
+            fail(FAILED, format!("{e}{CONVERT_DERIVED_HINT}"))
+        }
         Err(e) => fail(FAILED, e),
     }
 }
 
 /// `modpack report`: the edit report of a pack (a file, a folder, or an installed id), as text.
 fn report_pack(line: &args::Line) -> Done {
-    use nfsu2::studio_api::mod_packs as mp;
+    use ob_assets::mod_packs as mp;
     let which = line.args.get("pack").and_then(Value::as_str).unwrap_or_default();
     let base = mp::base_in_use();
     let path = Path::new(which);
-    let report = if path.exists() { mp::report_of_path(path, base.as_ref()) } else {
+    let report = if path.exists() {
+        mp::report_of_path(path, base.as_ref())
+    } else {
         mp::report_of_id(which, base.as_ref())
             .ok_or_else(|| format!("{which} is neither a pack file or folder nor an installed pack"))
     };
@@ -684,6 +835,76 @@ fn report_pack(line: &args::Line) -> Done {
     Done { code: OK, doc: json!({ "pack": which, "report": text }), text: text.lines().map(str::to_string).collect() }
 }
 
+/// `hud export`: the native HUD as a starting `frontend/ui/hud-layout.toml` (docs/modding/hud-layout.md).
+fn hud_export(line: &args::Line, env: &Env) -> Done {
+    use ob_assets::hud_layout;
+    let root = match game_root(line, env) {
+        Ok(r) => r,
+        Err(d) => return d,
+    };
+    let assets = match ob_assets::frontend::assets::Assets::load(&root) {
+        Ok(a) => a,
+        Err(e) => return fail(NO_GAME, format!("the game's HUD does not load: {e}")),
+    };
+    let packages: Vec<_> = hud_layout::HUD_PACKAGES.iter().filter_map(|n| assets.package(n)).collect();
+    if packages.is_empty() {
+        return fail(NO_GAME, "the game has no HUD packages".to_string());
+    }
+    let text = hud_layout::native_template(packages.iter().copied());
+    if let Some(to) = line.args.get("to").and_then(Value::as_str).filter(|t| !t.is_empty()) {
+        let path = Path::new(to);
+        if path.exists() {
+            return fail(FAILED, format!("{to} exists already; the export never writes over a file"));
+        }
+        if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty())
+            && let Err(e) = std::fs::create_dir_all(dir)
+        {
+            return fail(FAILED, format!("{to}: {e}"));
+        }
+        if let Err(e) = std::fs::write(path, &text) {
+            return fail(FAILED, format!("{to}: {e}"));
+        }
+        let n = text.matches("\n[object.").count();
+        return Done {
+            code: OK,
+            doc: json!({ "to": to, "objects": n, "layout": text }),
+            text: vec![format!("{to}: {n} HUD objects in {} packages", packages.len())],
+        };
+    }
+    let n = text.matches("\n[object.").count();
+    Done { code: OK, doc: json!({ "objects": n, "layout": text }), text: text.lines().map(str::to_string).collect() }
+}
+
+fn hud_fonts(line: &args::Line, env: &Env) -> Done {
+    let root = match game_root(line, env) {
+        Ok(r) => r,
+        Err(d) => return d,
+    };
+    let fonts = match ob_assets::mod_packs::ui_art::original_fonts(&root, ob_assets::game_assets::text_language()) {
+        Ok(f) => f,
+        Err(e) => return fail(NO_GAME, format!("the game's fonts do not load: {e:#}")),
+    };
+    let names: Vec<&str> = fonts.iter().map(|f| f.0.as_str()).collect();
+    let Some(to) = line.args.get("to").and_then(Value::as_str).filter(|t| !t.is_empty()) else {
+        return Done { code: OK, doc: json!({ "fonts": names }), text: names.iter().map(|s| s.to_string()).collect() };
+    };
+    if let Err(e) = std::fs::create_dir_all(to) {
+        return fail(FAILED, format!("{to}: {e}"));
+    }
+    let mut written = 0;
+    for (name, bytes) in &fonts {
+        let path = Path::new(to).join(format!("{name}.bin"));
+        if path.exists() {
+            return fail(FAILED, format!("{} exists already; the export never writes over a file", path.display()));
+        }
+        if let Err(e) = std::fs::write(&path, bytes) {
+            return fail(FAILED, format!("{}: {e}", path.display()));
+        }
+        written += 1;
+    }
+    Done { code: OK, doc: json!({ "to": to, "fonts": names }), text: vec![format!("{to}: {written} font files")] }
+}
+
 // ---- reads --------------------------------------------------------------------------------------------------------
 
 fn level_word(l: Level) -> &'static str {
@@ -695,7 +916,7 @@ fn level_word(l: Level) -> &'static str {
 }
 
 fn checks(line: &args::Line, env: &Env, m: &Mod) -> Done {
-    let (_, map) = match open_read(m) {
+    let (history, map) = match open_read(m) {
         Ok(x) => x,
         Err(d) => return d,
     };
@@ -721,20 +942,49 @@ fn checks(line: &args::Line, env: &Env, m: &Mod) -> Done {
     // The floor under the start, finish and grid and the mod's drawn and removed collision, from the region's
     // world with the mod on it (its drawn ground is a floor), read when the game is at hand.
     let spots = map.races.iter().any(|r| r.start.is_some() || r.finish.is_some() || !r.grid.is_empty());
-    if (spots || !map.collision.is_empty())
+    // The placement and collision checks (props against the ground, drawn walls against roads and each other):
+    // run to the end here (a window runs them a few objects a frame and can cancel).
+    let mut placement = json!({ "ran": false });
+    let mut status: Option<String> = None;
+    if (spots || !map.collision.is_empty() || !map.props.is_empty())
         && let Ok(root) = game_root(line, env)
         && let Ok(mut world) = (env.world)(&root, region)
         && world.has_floors()
     {
-        if !map.collision.is_empty() {
+        if !map.collision.is_empty() || !map.props.is_empty() {
             world.apply_map_mods(region, &[(m.folder.clone(), map.clone())]);
         }
         let under = |p| world.road_height_below(p);
         found.extend(validate::floor_checks(&map, &under));
         let c = &world.map_overlay.collision;
         found.extend(validate::collision_checks(&map, &under, &c.unmatched_at, &c.outside_at));
+        // Roads for the drawn walls: every base track of the region, unless the races' own were read above.
+        let mut road_nets = nets.clone();
+        if !placement_checks::walls_of(&map, region).is_empty() {
+            let assets = (env.assets)(&root);
+            for t in assets.tracks(region).iter().map(|t| t.number) {
+                road_nets.entry(t).or_insert_with(|| assets.road_net(t));
+            }
+        }
+        let scene = placement_checks::scene_of(&world, &map, region, &road_nets);
+        let report = placement_checks::run_all(scene, &under);
+        placement = json!({
+            "ran": true,
+            "complete": report.complete,
+            "checked": report.done,
+            "total": report.total,
+            "more": report.more,
+            "status": report.status(),
+        });
+        status = Some(report.status());
+        found.extend(report.findings);
         found.sort_by_key(|c| (std::cmp::Reverse(c.level), c.ok));
     }
+    // The mod's check rules ([`crate::automation::rules`]), beside the built-in ones.
+    let docs = |name: &str| history.doc(name).map(str::to_string);
+    let roots = crate::automation::Roots { mod_dir: Some(m.dir.clone()), studio: Some(env.studio.clone()) };
+    found.extend(crate::automation::rules::checks_of(&roots, &crate::automation::rules::Inputs { map: &map, doc: &docs }));
+    found.sort_by_key(|c| (std::cmp::Reverse(c.level), c.ok));
     let count = |l: Level| found.iter().filter(|c| c.level == l && !c.ok).count();
     let (errors, warnings) = (count(Level::Error), count(Level::Warning));
     let list: Vec<Value> = found
@@ -753,6 +1003,15 @@ fn checks(line: &args::Line, env: &Env, m: &Mod) -> Done {
             if let Some(f) = &c.fix {
                 o["fix"] = json!(f.label());
             }
+            if let Some(w) = &c.wall {
+                o["wall"] = json!(w);
+            }
+            if let Some(p) = c.prop {
+                o["prop"] = json!(p);
+            }
+            if let Some(code) = c.code {
+                o["code"] = json!(code);
+            }
             o
         })
         .collect();
@@ -764,28 +1023,45 @@ fn checks(line: &args::Line, env: &Env, m: &Mod) -> Done {
             format!("{:<7} {race}{}{fix}", if c.ok { "ok" } else { level_word(c.level) }, c.text)
         })
         .collect();
+    text.extend(status);
     text.push(format!("{errors} error(s), {warnings} warning(s)"));
     Done {
         code: if errors > 0 { CHECKS } else { OK },
-        doc: json!({ "errors": errors, "warnings": warnings, "checks": list }),
+        doc: json!({ "errors": errors, "warnings": warnings, "checks": list, "placement": placement }),
         text,
     }
 }
 
-fn history_show(m: &Mod) -> Done {
+fn history_show(line: &args::Line, m: &Mod) -> Done {
     let (h, _) = match open_read(m) {
         Ok(x) => x,
         Err(d) => return d,
+    };
+    let scripts = if line.args.get("script").and_then(Value::as_bool).unwrap_or(false) {
+        Some(script::read(&m.edir))
+    } else {
+        None
     };
     let step = |s: &history::Step| {
         let mut o = json!({ "step": s.seq, "time_ms": s.at, "author": s.author, "label": s.label });
         if let Some(r) = &s.request {
             o["request"] = json!(r);
         }
+        if let Some(all) = &scripts {
+            o["script"] = all.get(&s.seq).map_or(Value::Null, |w| json!(script::display(w, &m.dir)));
+        }
         o
     };
-    let mut text: Vec<String> =
-        h.steps().iter().map(|s| format!("{:>4}  {}  ({})", s.seq, s.label, s.author)).collect();
+    let mut text: Vec<String> = Vec::new();
+    for s in h.steps() {
+        text.push(format!("{:>4}  {}  ({})", s.seq, s.label, s.author));
+        if let Some(all) = &scripts {
+            match all.get(&s.seq) {
+                Some(w) => text.push(format!("        {}", script::display(w, &m.dir))),
+                None => text.push("        (no command line: the edit was made in a panel of the window)".into()),
+            }
+        }
+    }
     if text.is_empty() {
         text.push("No steps kept yet.".into());
     }

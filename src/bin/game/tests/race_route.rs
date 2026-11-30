@@ -277,7 +277,7 @@ fn wrong_way_street_x_on_keys() {
                 let wrong = race.wrong_way;
                 if frame % 30 == 0 {
                     let now = game.now();
-                    let texts = nfsu2::frontend::drawn_texts(|| drop(game.hud(now)));
+                    let texts = ob_menus::frontend::drawn_texts(|| drop(game.hud(now)));
                     if !wrong && texts.iter().any(|(_, s)| s.eq_ignore_ascii_case("wrong way")) {
                         text_frames += 1;
                     }
@@ -536,7 +536,7 @@ fn race_checks_in_a_foreign_profile_probe() {
         ),
     ];
     for (name, bytes) in saves {
-        profiles::set_current("Other", nfsu2::formats::native_save::NativeSave::parse(bytes).unwrap());
+        profiles::set_current("Other", ob_formats::formats::native_save::NativeSave::parse(bytes).unwrap());
         let mut game = Game::new().unwrap();
         println!("{name}: profile {:?}", game.profile.as_ref().map(|p| (&p.name, &p.car, p.stage, p.perf.len())));
         for (kind, track, variant, laps) in [

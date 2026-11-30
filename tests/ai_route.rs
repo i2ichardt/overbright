@@ -3,9 +3,11 @@
 mod common;
 
 use glam::Vec2;
-use nfsu2::ai::route::{AiRoutes, AiTuning, CatchUp, LineSpeed, Presets, RacerRoute, SpeedTarget, catch_up_multiplier, fit_performance, handling_score};
-use nfsu2::frontend::career::{self, CareerData};
-use nfsu2::opponents::{Bounds, GameRng};
+use ob_sim::ai::route::{AiRoutes, AiTuning, CatchUp, LineSpeed, Presets, RacerRoute, SpeedTarget, catch_up_multiplier, fit_performance, handling_score};
+use ob_menus::frontend::career;
+use ob_menus::frontend::career::CareerData;
+use ob_sim::opponents::Bounds;
+use ob_core::game_rng::GameRng;
 
 fn root() -> std::path::PathBuf {
     common::game_root()
@@ -111,11 +113,11 @@ fn presets_fit_opponents() {
     assert!(presets.0[2][0].parts.is_empty() || presets.0[2][0].rating < 145.0);
     let bounds = Bounds::parse(&globalb).unwrap();
     let data = CareerData::load(&root).unwrap();
-    let records = nfsu2::car::car_type_records(&globalb).unwrap();
+    let records = ob_assets::car::car_type_records(&globalb).unwrap();
     let stock = handling_score(&records[3].1, &bounds);
     assert!((0.03..=1.0).contains(&stock));
-    let low = fit_performance(&presets, &bounds, 3, 3, 0.0, &records[3].1, &data.packages, false);
-    let high = fit_performance(&presets, &bounds, 3, 3, 10.0, &records[3].1, &data.packages, false);
+    let low = fit_performance(&presets, &bounds, 3, 3, 0.0, &records[3].1, &data.packages, ob_core::race_mode::RaceMode::FreeRoam);
+    let high = fit_performance(&presets, &bounds, 3, 3, 10.0, &records[3].1, &data.packages, ob_core::race_mode::RaceMode::FreeRoam);
     assert!(high.len() > low.len(), "{low:?} {high:?}");
 }
 
@@ -132,16 +134,16 @@ fn drag_rivals_keep_the_nearest_preset() {
     let presets = Presets::parse(&globalb);
     let bounds = Bounds::parse(&globalb).unwrap();
     let data = CareerData::load(&root).unwrap();
-    let records = nfsu2::car::car_type_records(&globalb).unwrap();
+    let records = ob_assets::car::car_type_records(&globalb).unwrap();
     let index = |name: &str| records.iter().position(|(n, _)| n.eq_ignore_ascii_case(name)).unwrap();
     let skyline = index("SKYLINE");
     for (name, rating) in [("COROLLA", 397.45), ("PEUGOT", 398.39), ("RX7", 402.36)] {
         let car = index(name);
-        let fitted = fit_performance(&presets, &bounds, car, skyline, 4.0, &records[car].1, &data.packages, true);
+        let fitted = fit_performance(&presets, &bounds, car, skyline, 4.0, &records[car].1, &data.packages, ob_core::race_mode::RaceMode::Drag);
         let preset = presets.0[car].iter().find(|p| p.parts == fitted).unwrap();
         assert!((preset.rating - rating).abs() < 0.05, "{name}: {}", preset.rating);
         // Outside a drag race the second fit moves it.
-        let street = fit_performance(&presets, &bounds, car, skyline, 4.0, &records[car].1, &data.packages, false);
+        let street = fit_performance(&presets, &bounds, car, skyline, 4.0, &records[car].1, &data.packages, ob_core::race_mode::RaceMode::FreeRoam);
         assert_ne!(street, fitted, "{name}");
     }
 }
@@ -151,7 +153,7 @@ fn drag_rivals_keep_the_nearest_preset() {
 #[test]
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn reference_laps_walk_the_racing_lines() {
-    use nfsu2::standings::{LapReference, RaceRoad, walk};
+    use ob_sim::standings::{LapReference, RaceRoad, walk};
     let root = root();
     let data = CareerData::load(&root).unwrap();
     for number in [4001u16, 4101, 4213] {
@@ -184,12 +186,12 @@ fn encounter_racing_speeds_match_the_original_for_class_0() {
     let root = root();
     let data = CareerData::load(&root).unwrap();
     let globalb = std::fs::read(root.join("GLOBAL/GLOBALB.BUN")).unwrap();
-    let curves = nfsu2::ai::route::ClassCurves::parse(&globalb).expect("class curves");
+    let curves = ob_sim::ai::route::ClassCurves::parse(&globalb).expect("class curves");
     let track = &data.tracks[&4000];
-    let mode = nfsu2::ai::route::speed_mode(track.flags, track.number);
+    let mode = ob_sim::ai::route::speed_mode(track.flags, track.number);
     let native: [(usize, [u8; 2]); 7] = [(10, [56, 63]), (14, [60, 72]), (18, [64, 74]), (21, [67, 74]), (22, [68, 74]), (24, [70, 73]), (26, [72, 71])];
     for stage in [5, 6] {
-        let mut file = nfsu2::formats::ai_routes::RouteFile::parse(&std::fs::read(root.join("TRACKS/ROUTESL4RA/RoutesFreeRoam.bin")).unwrap());
+        let mut file = ob_formats::formats::ai_routes::RouteFile::parse(&std::fs::read(root.join("TRACKS/ROUTESL4RA/RoutesFreeRoam.bin")).unwrap());
         file.finalize_free_roam_paths(&std::fs::read(root.join("TRACKS/ROUTESL4RA/PathsFreeRoam.bin")).unwrap(), 4000, stage);
         let bytes = |class: usize| {
             let mut routes = AiRoutes { file: file.clone(), track: 4000, backward: false, race_coords: false, resets: Vec::new(), blocks: Vec::new() };
@@ -216,7 +218,7 @@ fn encounter_racing_speeds_match_the_original_for_class_0() {
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn chase_search_at_a_record_start_fails_the_update_and_recovers() {
     let root = root();
-    let mut file = nfsu2::formats::ai_routes::RouteFile::parse(&std::fs::read(root.join("TRACKS/ROUTESL4RA/RoutesFreeRoam.bin")).unwrap());
+    let mut file = ob_formats::formats::ai_routes::RouteFile::parse(&std::fs::read(root.join("TRACKS/ROUTESL4RA/RoutesFreeRoam.bin")).unwrap());
     file.finalize_free_roam_paths(&std::fs::read(root.join("TRACKS/ROUTESL4RA/PathsFreeRoam.bin")).unwrap(), 4000, STAGE);
     let routes = AiRoutes { file, track: 4000, backward: false, race_coords: false, resets: Vec::new(), blocks: Vec::new() };
     let position = glam::Vec3::new(-220.79, -1577.06, 13.61);
@@ -224,14 +226,14 @@ fn chase_search_at_a_record_start_fails_the_update_and_recovers() {
     // The target is the player's road point (0x5EC0C0: the nearest
     // control point, `PointGrid`, as game.rs `player_node`).
     let player = glam::Vec3::new(-197.13, -1579.65, 13.61);
-    let (pr, pc) = nfsu2::formats::ai_routes::PointGrid::new(&routes.file).nearest(&routes.file, player).unwrap();
+    let (pr, pc) = ob_formats::formats::ai_routes::PointGrid::new(&routes.file).nearest(&routes.file, player).unwrap();
     let target = routes.file.records[pr].points[pc].position;
     let mut route = RacerRoute::start(&routes, position, direction).expect("a route");
     route.set_outrun_chaser(true);
     assert!(route.search_outrun_chaser(&routes, position, direction, target));
     let (record, cp, backward) = route.node().unwrap();
     assert_eq!((record, cp, backward), (720, 0, true), "record index 720 (id {})", routes.file.records[record].id);
-    assert!(nfsu2::ai::route::node_holds(&routes.file, record, cp, position));
+    assert!(ob_sim::ai::route::node_holds(&routes.file, record, cp, position));
     route.update(&routes, position, 33.0, glam::Vec2::X, 0, false, &|_| 1.0);
     assert!(route.node().is_some() && route.past_end(), "full think: 0x428720 returns false");
     route.update(&routes, position, 33.0, glam::Vec2::X, 0, false, &|_| 1.0);

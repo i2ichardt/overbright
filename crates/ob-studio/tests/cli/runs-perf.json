@@ -1,0 +1,70 @@
+{
+  "command": "runs.perf",
+  "exit": 0,
+  "format": 1,
+  "frame_ms": {
+    "mean": 16.368,
+    "median": 16.0,
+    "p95": 16.0,
+    "p99": 16.0,
+    "slow": 1,
+    "worst": 96.0
+  },
+  "frames": 200,
+  "length_ms": 3273.6,
+  "ok": true,
+  "run": "seed1",
+  "spans": [
+    {
+      "count": 1,
+      "name": "kept world ahead",
+      "total_ms": 76.8,
+      "worst_ms": 76.8
+    },
+    {
+      "count": 1,
+      "name": "drive_in",
+      "total_ms": 1.5,
+      "worst_ms": 1.5
+    }
+  ],
+  "threads": {
+    "1": "main",
+    "2": "world loader"
+  },
+  "worst": [
+    {
+      "at_ms": 1920.0,
+      "frame": 120,
+      "ms": 96.0,
+      "spans": [
+        {
+          "ms": 76.8,
+          "name": "kept world ahead",
+          "thread": "world loader"
+        }
+      ],
+      "work_ms": 57.6
+    },
+    {
+      "at_ms": 0.0,
+      "frame": 0,
+      "ms": 16.0,
+      "spans": [
+        {
+          "ms": 1.5,
+          "name": "drive_in",
+          "thread": "main"
+        }
+      ],
+      "work_ms": 9.6
+    },
+    {
+      "at_ms": 16.0,
+      "frame": 1,
+      "ms": 16.0,
+      "spans": [],
+      "work_ms": 9.6
+    }
+  ]
+}

@@ -59,6 +59,9 @@ More about starting:
 - To skip the launcher every time, choose Settings › "When Overbright starts: Start the game directly". To see
   the launcher again, hold Shift or Ctrl (or View on a controller) while Overbright starts, or start it with
   `--launcher` (on a Steam Deck: add `--launcher` to the launch options).
+- The launcher can check for a newer release when it starts. It asks once, sends nothing until you say yes, and you can
+  switch it off again in Settings › Advanced. An installed update keeps the old version until the new one has run once, and
+  the launcher offers to go back ([docs/playing/updates.md](docs/playing/updates.md)).
 - If a start did not finish, the launcher opens by itself next time and offers safe settings.
 - `overbright --support-file` saves a support file for a bug report.
 - Your saves from the original game: the launcher's **Saves** page finds them (on Windows, and on Linux inside
@@ -71,7 +74,7 @@ More about starting:
 
 | | Linux | Windows |
 |---|---|---|
-| System | 64-bit x86 (x86-64), glibc 2.28 or newer, X11 or Wayland | Windows 10 or 11, 64-bit. Experimental: tested under Wine, not yet on real hardware |
+| System | 64-bit x86 (x86-64), glibc 2.28 or newer, X11 or Wayland | Windows 10 or 11, 64-bit. Experimental: tested under Wine, not yet on real hardware (#419) |
 | Graphics | The Vulkan loader and a Vulkan driver: Mesa 22 or newer for AMD and Intel graphics, or NVIDIA's own driver | A Vulkan driver (Direct3D 12 is a fallback, untested) |
 | Sound | PipeWire, PulseAudio or ALSA | Built in |
 
@@ -156,7 +159,7 @@ original, with its switch, is in [docs/playing/native-deviations.md](docs/playin
 - **The first start opens a 1280×960 window**, not a full screen at the desktop's resolution. Pick the size and
   full screen in the launcher's Settings or in the game's Display options.
 - **Enter skips every movie and in-game scene.** The original has its own skip rule for each; there is no switch
-  back to those rules yet.
+  back to those rules.
 
 **Differences from the original that are still open**
 
@@ -185,23 +188,23 @@ original, with its switch, is in [docs/playing/native-deviations.md](docs/playin
 - Integrated GPUs run the original look well; the heavier upgrades want a dedicated GPU (each option shows
   its cost on the settings page).
 
-**Studio (preview)**
+**Studio (preview, open work in #98, #414 and #419)**
 
-- **Not there yet:** the Mod page with export and sharing, and the tutorial for a first mod. Until then, export
-  a map mod as a `.zip` on the launcher's **Mods** page.
-- **Looks works only on the command line** (`overbright-studio-cli`,
-  [docs/modding/studio-looks.md](docs/modding/studio-looks.md)). Picking a texture in the 3D view, the
-  before/after slider, where a texture is used and the warning before sharing textures made from the game's own
-  come to Studio's window later.
+- **Not there yet:** sharing a mod through a shared mod index (#98). Export is on the Mod page
+  ([Studio](docs/modding/studio.md#the-mod-page)).
+- **Looks** is in Studio's window (Ctrl+6) and on the command line (`overbright-studio-cli`,
+  [docs/modding/studio-looks.md](docs/modding/studio-looks.md)). Its before / after view is one picture with a divider you drag (or move with the arrow keys or the pad).
+- **Automation** is in Studio's window (Ctrl+U) and on the command line: external tools, forms, templates and check rules a mod declares as files, and any history step as a command line you can copy and run
+  ([docs/modding/studio-automation.md](docs/modding/studio-automation.md)). Extensions and the per-field merge with its Conflicts page are in the window too.
 - Tested on Linux; on Windows only under Wine.
 
-**Map editor (preview)**
+**Map editor** (in preview)
 
 - A custom race can only use the roads of its base track's area (one of the game's races in the region), not
   the whole city; the editor's validation names the checkpoints and legs that leave it.
-- Moved or deleted buildings and street furniture keep their original collision, and copied props have none;
-  knock-over props behave normally.
-- Copy and paste in the editor's text fields work only inside the editor; screen readers are not supported yet.
+- Moved or deleted scenery takes its collision and floors with it; an added solid gets the collision the original
+  gives the same solid; knock-over props behave normally.
+- Studio's window is read by screen readers (Orca, NVDA) and has UI size, high contrast and reduced motion in Settings; the stand-alone map editor window is not connected to screen readers. Copy and paste in text fields use the system's clipboard tools (`wl-copy`, `xclip`, `xsel`, `clip`) and work inside the window without them.
 - Tested on Linux; on Windows only under Wine.
 
 A difference from the original that is not listed here or in docs/playing/native-deviations.md is a bug: please
@@ -299,7 +302,7 @@ Building from source: [BUILDING.md](BUILDING.md). How the code is laid out: [ARC
 All the documentation, by reader: [docs/README.md](docs/README.md). How to write it: [docs/STYLE.md](docs/STYLE.md).
 What is known about the original's files and code, with addresses: [docs/formats.md](docs/formats.md).
 The asset format for base sets and mod packs (draft 1; its core library exists, no program reads game data
-through it yet): [docs/modding/asset-format/](docs/modding/asset-format/README.md).
+through it): [docs/modding/asset-format/](docs/modding/asset-format/README.md).
 
 ## How it was made
 

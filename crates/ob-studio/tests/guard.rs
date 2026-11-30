@@ -6,12 +6,13 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use glam::Vec3;
-use nfsu2::studio_api::world::{World, parts_of};
+use ob_assets::world::{World, parts_of};
 use ob_asset_format::Rule;
 use ob_formats::formats::bundle::{self, id};
 use ob_formats::formats::scenery::{ScenerySection, parse_scenery_section};
 use ob_map::tools::map::format::{MapMod, PropEdit};
 use ob_studio::keys::{Guard, PlacementKey, base_placement, guard_holds};
+
 
 mod testkit {
     #![allow(dead_code)]

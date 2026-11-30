@@ -8,7 +8,7 @@ use ob_asset_format::manifest::{Container, Manifest};
 use ob_asset_format::modpack::{self, BaseId};
 
 use super::content;
-use crate::tools::map::{share, store};
+use ob_map::tools::map::{share, store};
 
 /// What the author chose for an export.
 pub struct ExportOpts<'a> {
@@ -105,7 +105,7 @@ pub fn write_pack(b: Build, to: &Path, base: Option<&BaseId>, o: &ExportOpts) ->
     if let Some(p) = out.parent() {
         std::fs::create_dir_all(p).map_err(|e| format!("{}: {e}", p.display()))?;
     }
-    crate::platform::fs::write_atomic(&out, &bytes, true).map_err(|e| format!("{}: {e}", out.display()))?;
+    ob_core::platform::fs::write_atomic(&out, &bytes, true).map_err(|e| format!("{}: {e}", out.display()))?;
     Ok(Exported { to: out, id: b.id.to_string(), files: files.len(), bytes: bytes.len() as u64 })
 }
 
@@ -195,6 +195,14 @@ pub fn export_dir(
     let name = if map.name.trim().is_empty() { folder } else { map.name.trim() };
     let mut files = content::write(&map);
     files.extend(texture_files(dir)?);
+    // The HUD layout the mod carries (Studio's HUD view): the pack format's own file, kept when it reads.
+    let hud = match std::fs::read_to_string(dir.join(crate::hud_layout::FILE)) {
+        Ok(t) if crate::hud_layout::parse(&t).is_ok() => Some(t),
+        _ => None,
+    };
+    if let Some(t) = &hud {
+        files.push((crate::hud_layout::FILE.to_string(), t.clone().into_bytes()));
+    }
     let textures = files.iter().filter(|f| f.0.contains("/textures/images/")).count();
     let mut contents = Vec::new();
     if !map.props.is_empty() || !map.collision.is_empty() {
@@ -205,6 +213,9 @@ pub fn export_dir(
     }
     if textures > 0 {
         contents.push("textures");
+    }
+    if hud.is_some() {
+        contents.push("ui");
     }
     let (origin, share_as) = if !derived.is_empty() {
         ("from-game-files", "local-only")

@@ -17,7 +17,7 @@ fn main() -> anyhow::Result<()> {
     let root = std::path::PathBuf::from(std::env::var("NFSU2_ROOT")?);
     let factors: Vec<f32> = std::env::args().skip(1).filter_map(|a| a.parse().ok()).collect();
     let factors = if factors.is_empty() { vec![2.25, 4.5] } else { factors };
-    let assets = nfsu2::frontend::Assets::load(&root)?;
+    let assets = ob_menus::frontend::Assets::load(&root)?;
     let mut textures: Vec<_> = assets.textures.values().filter(|t| t.width >= 2 && t.height >= 2 && t.width.max(t.height) <= 1024).collect();
     textures.sort_by_key(|t| t.name.clone());
     let mut failures = 0usize;

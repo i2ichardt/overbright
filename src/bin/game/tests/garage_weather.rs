@@ -48,10 +48,10 @@ fn garage_draws_no_rain_left_by_a_drive() {
     // Every weather row at its highest: Rain Detail Next-Gen (the drops, the
     // splashes, the haze), the spray, Wet Road Interaction, the wet roads and
     // the wet cars.
-    let settings = nfsu2::render::FrameSettings::new(&game.settings.custom, nfsu2::render::RenderOptions::in_force());
-    let opts = nfsu2::render::RenderOptions {
+    let settings = ob_render::render::FrameSettings::new(&game.settings.custom, ob_render::render::RenderOptions::in_force());
+    let opts = ob_render::render::RenderOptions {
         weather_fx: true,
-        rain_detail: nfsu2::render::RenderOptions::RAIN_NEXT_GEN,
+        rain_detail: ob_render::render::RenderOptions::RAIN_NEXT_GEN,
         spray: true,
         wet_interaction: 2,
         wet_roads: true,
@@ -60,8 +60,8 @@ fn garage_draws_no_rain_left_by_a_drive() {
         ..settings.opts
     };
     let t = game.draw_clocks(1.0).seconds;
-    let mut draw = |scene: Option<nfsu2::render::wet_car::Scene>| -> Vec<u8> {
-        nfsu2::render::wet_car::publish(scene);
+    let mut draw = |scene: Option<ob_render::render::wet_car::Scene>| -> Vec<u8> {
+        ob_render::render::wet_car::publish(scene);
         assert!(render_garage(
             game.garage_fe.request.clone(),
             &game.game_data.root,
@@ -79,13 +79,13 @@ fn garage_draws_no_rain_left_by_a_drive() {
             None,
             None,
         ));
-        nfsu2::render::read_back(&gpu, &target, w, h)
+        ob_render::render::read_back(&gpu, &target, w, h)
     };
     let dry = draw(None);
-    let shower = nfsu2::render::wet_car::Scene { rain: 1.0, road_wet: 1.0, car_wet: 1.0, covered: false, clock: 150.0 };
+    let shower = ob_render::render::wet_car::Scene { rain: 1.0, road_wet: 1.0, car_wet: 1.0, covered: false, clock: 150.0 };
     let rain = draw(Some(shower));
     let dry_again = draw(None);
-    nfsu2::render::wet_car::publish(None);
+    ob_render::render::wet_car::publish(None);
     assert!(dry == dry_again, "the garage's dry picture is not repeatable");
     assert!(rain == dry, "the garage drew the weather a drive left behind");
 }

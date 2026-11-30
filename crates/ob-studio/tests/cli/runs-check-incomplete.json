@@ -1,0 +1,14 @@
+{
+  "command": "runs.check",
+  "error": {
+    "kind": "failed",
+    "message": "cut is not complete: no end line: the run is still being written, or the game stopped before it closed the file",
+    "reason": "incomplete",
+    "refusals": [
+      "no end line: the run is still being written, or the game stopped before it closed the file"
+    ]
+  },
+  "exit": 1,
+  "format": 1,
+  "ok": false
+}

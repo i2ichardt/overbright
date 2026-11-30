@@ -74,6 +74,2400 @@
       ],
       "kind": "race",
       "rows": 2
+    },
+    {
+      "columns": [
+        {
+          "editable": true,
+          "field": "mass",
+          "label": "Mass",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "size.length",
+          "label": "Body length",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "size.width",
+          "label": "Body width",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "size.height",
+          "label": "Body height",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "inertia.roll",
+          "label": "Inertia roll",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "inertia.pitch",
+          "label": "Inertia pitch",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "inertia.yaw",
+          "label": "Inertia yaw",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "com.x",
+          "label": "Centre of mass x",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "com.y",
+          "label": "Centre of mass y",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "com.z",
+          "label": "Centre of mass z",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "unknown_270",
+          "label": "Ground yaw inertia factor",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "wheel.fl.x",
+          "label": "Wheel fl x",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "wheel.fl.y",
+          "label": "Wheel fl y",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "wheel.fl.z",
+          "label": "Wheel fl z",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "wheel.fl.radius",
+          "label": "Wheel fl radius",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "wheel.fl.width",
+          "label": "Wheel fl width",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "wheel.fl.face",
+          "label": "Wheel fl outer face",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "wheel.fl.face_wide",
+          "label": "Wheel fl outer face, wide body",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "wheel.fr.x",
+          "label": "Wheel fr x",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "wheel.fr.y",
+          "label": "Wheel fr y",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "wheel.fr.z",
+          "label": "Wheel fr z",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "wheel.fr.radius",
+          "label": "Wheel fr radius",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "wheel.fr.width",
+          "label": "Wheel fr width",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "wheel.fr.face",
+          "label": "Wheel fr outer face",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "wheel.fr.face_wide",
+          "label": "Wheel fr outer face, wide body",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "wheel.rr.x",
+          "label": "Wheel rr x",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "wheel.rr.y",
+          "label": "Wheel rr y",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "wheel.rr.z",
+          "label": "Wheel rr z",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "wheel.rr.radius",
+          "label": "Wheel rr radius",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "wheel.rr.width",
+          "label": "Wheel rr width",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "wheel.rr.face",
+          "label": "Wheel rr outer face",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "wheel.rr.face_wide",
+          "label": "Wheel rr outer face, wide body",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "wheel.rl.x",
+          "label": "Wheel rl x",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "wheel.rl.y",
+          "label": "Wheel rl y",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "wheel.rl.z",
+          "label": "Wheel rl z",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "wheel.rl.radius",
+          "label": "Wheel rl radius",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "wheel.rl.width",
+          "label": "Wheel rl width",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "wheel.rl.face",
+          "label": "Wheel rl outer face",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "wheel.rl.face_wide",
+          "label": "Wheel rl outer face, wide body",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "rim.size",
+          "label": "Rim size",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "rim.min",
+          "label": "Smallest rim",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "rim.max",
+          "label": "Largest rim",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "tyre.front.slip_angle_scale",
+          "label": "Tyre front slip angle scale",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "tyre.front.load_scale",
+          "label": "Tyre front load scale",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "tyre.front.lateral_scale",
+          "label": "Tyre front lateral scale",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "tyre.front.grip",
+          "label": "Tyre front grip",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "tyre.front.sliding",
+          "label": "Tyre front sliding",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "tyre.rear.slip_angle_scale",
+          "label": "Tyre rear slip angle scale",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "tyre.rear.load_scale",
+          "label": "Tyre rear load scale",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "tyre.rear.lateral_scale",
+          "label": "Tyre rear lateral scale",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "tyre.rear.grip",
+          "label": "Tyre rear grip",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "tyre.rear.sliding",
+          "label": "Tyre rear sliding",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "suspension.front.progression",
+          "label": "Suspension front progression",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "suspension.front.spring",
+          "label": "Suspension front spring",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "suspension.front.bump",
+          "label": "Suspension front bump",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "suspension.front.rebound",
+          "label": "Suspension front rebound",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "suspension.front.anti_roll",
+          "label": "Suspension front anti roll",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "suspension.front.max_compression",
+          "label": "Suspension front max compression",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "suspension.front.max_extension",
+          "label": "Suspension front max extension",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "suspension.front.unknown_1c",
+          "label": "Suspension front unknown 1c",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "suspension.rear.progression",
+          "label": "Suspension rear progression",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "suspension.rear.spring",
+          "label": "Suspension rear spring",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "suspension.rear.bump",
+          "label": "Suspension rear bump",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "suspension.rear.rebound",
+          "label": "Suspension rear rebound",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "suspension.rear.anti_roll",
+          "label": "Suspension rear anti roll",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "suspension.rear.max_compression",
+          "label": "Suspension rear max compression",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "suspension.rear.max_extension",
+          "label": "Suspension rear max extension",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "suspension.rear.unknown_1c",
+          "label": "Suspension rear unknown 1c",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "gearbox.neutral_shift",
+          "label": "Shift out of neutral",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "gearbox.final_drive_front",
+          "label": "Final drive front",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "gearbox.final_drive_rear",
+          "label": "Final drive rear",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "gearbox.rear_split",
+          "label": "Torque to the rear",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "gearbox.clutch_stiffness",
+          "label": "Clutch stiffness",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "gearbox.gears",
+          "label": "Forward gears",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "gearbox.clutch_rate",
+          "label": "Clutch rate",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "gearbox.ratio.reverse",
+          "label": "Gear ratio reverse",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "gearbox.ratio.neutral",
+          "label": "Gear ratio neutral",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "gearbox.ratio.1",
+          "label": "Gear ratio 1",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "gearbox.ratio.2",
+          "label": "Gear ratio 2",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "gearbox.ratio.3",
+          "label": "Gear ratio 3",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "gearbox.ratio.4",
+          "label": "Gear ratio 4",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "gearbox.ratio.5",
+          "label": "Gear ratio 5",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "gearbox.ratio.6",
+          "label": "Gear ratio 6",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "engine.idle_rpm",
+          "label": "Idle rpm",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "engine.redline_rpm",
+          "label": "Redline rpm",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "engine.max_rpm",
+          "label": "Maximum rpm",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "engine.inertia",
+          "label": "Crank inertia",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "engine.torque.0",
+          "label": "Torque point 0",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "engine.torque.1",
+          "label": "Torque point 1",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "engine.torque.2",
+          "label": "Torque point 2",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "engine.torque.3",
+          "label": "Torque point 3",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "engine.torque.4",
+          "label": "Torque point 4",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "engine.torque.5",
+          "label": "Torque point 5",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "engine.torque.6",
+          "label": "Torque point 6",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "engine.torque.7",
+          "label": "Torque point 7",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "engine.torque.8",
+          "label": "Torque point 8",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "engine.curve_334.0",
+          "label": "Turbo curve point 0",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "engine.curve_334.1",
+          "label": "Turbo curve point 1",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "engine.curve_334.2",
+          "label": "Turbo curve point 2",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "engine.curve_334.3",
+          "label": "Turbo curve point 3",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "engine.curve_334.4",
+          "label": "Turbo curve point 4",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "engine.curve_334.5",
+          "label": "Turbo curve point 5",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "engine.curve_334.6",
+          "label": "Turbo curve point 6",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "engine.curve_334.7",
+          "label": "Turbo curve point 7",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "engine.curve_334.8",
+          "label": "Turbo curve point 8",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "engine.braking.0",
+          "label": "Engine braking point 0",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "engine.braking.1",
+          "label": "Engine braking point 1",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "engine.braking.2",
+          "label": "Engine braking point 2",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "aero.drag",
+          "label": "Drag",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "aero.downforce_front",
+          "label": "Downforce front",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "aero.downforce_rear",
+          "label": "Downforce rear",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "aero.preload_downforce",
+          "label": "Downforce in the preload",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "steering.ratio",
+          "label": "Steering ratio",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "brake.foot",
+          "label": "Brake torque",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "brake.hand",
+          "label": "Handbrake torque",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "brake.balance",
+          "label": "Brake balance",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "drift.grip_a",
+          "label": "Drift grip A",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "drift.grip_b",
+          "label": "Drift grip B",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "yaw.limit_on",
+          "label": "Yaw limit, stability control on",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "yaw.limit_off",
+          "label": "Yaw limit, stability control off",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "top_speed",
+          "label": "Top speed",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "nitrous.capacity",
+          "label": "Nitrous tank",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "nitrous.shots",
+          "label": "Nitrous shots",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "nitrous.power",
+          "label": "Nitrous power",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "class.fixed",
+          "label": "Class fixed (non-zero)",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "traffic.cap.0",
+          "label": "Traffic cars in zone 0",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "traffic.cap.1",
+          "label": "Traffic cars in zone 1",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "traffic.cap.2",
+          "label": "Traffic cars in zone 2",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "traffic.cap.3",
+          "label": "Traffic cars in zone 3",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "traffic.cap.4",
+          "label": "Traffic cars in zone 4",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "suv",
+          "label": "SUV",
+          "type": "bool"
+        },
+        {
+          "editable": true,
+          "field": "skin.composited",
+          "label": "Composited skin",
+          "type": "bool"
+        },
+        {
+          "editable": true,
+          "field": "drag.needle_min",
+          "label": "Drag tachometer, at 0 rpm",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "drag.needle_max",
+          "label": "Drag tachometer, at maximum rpm",
+          "type": "float"
+        }
+      ],
+      "kind": "car",
+      "rows": 0
+    },
+    {
+      "columns": [
+        {
+          "editable": true,
+          "field": "part.0.price",
+          "label": "Part 1 price",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "part.0.gain.0",
+          "label": "Part 1 gain 1",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "part.0.gain.1",
+          "label": "Part 1 gain 2",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "part.0.gain.2",
+          "label": "Part 1 gain 3",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "part.0.gain.3",
+          "label": "Part 1 gain 4",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "part.1.price",
+          "label": "Part 2 price",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "part.1.gain.0",
+          "label": "Part 2 gain 1",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "part.1.gain.1",
+          "label": "Part 2 gain 2",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "part.1.gain.2",
+          "label": "Part 2 gain 3",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "part.1.gain.3",
+          "label": "Part 2 gain 4",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "part.2.price",
+          "label": "Part 3 price",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "part.2.gain.0",
+          "label": "Part 3 gain 1",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "part.2.gain.1",
+          "label": "Part 3 gain 2",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "part.2.gain.2",
+          "label": "Part 3 gain 3",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "part.2.gain.3",
+          "label": "Part 3 gain 4",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "part.3.price",
+          "label": "Part 4 price",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "part.3.gain.0",
+          "label": "Part 4 gain 1",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "part.3.gain.1",
+          "label": "Part 4 gain 2",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "part.3.gain.2",
+          "label": "Part 4 gain 3",
+          "type": "float"
+        },
+        {
+          "editable": true,
+          "field": "part.3.gain.3",
+          "label": "Part 4 gain 4",
+          "type": "float"
+        }
+      ],
+      "kind": "part",
+      "rows": 0
+    },
+    {
+      "columns": [
+        {
+          "editable": true,
+          "field": "perf_level",
+          "label": "Performance level",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.0",
+          "label": "Part in slot 0",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.1",
+          "label": "Part in slot 1",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.2",
+          "label": "Part in slot 2",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.3",
+          "label": "Part in slot 3",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.4",
+          "label": "Part in slot 4",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.5",
+          "label": "Part in slot 5",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.6",
+          "label": "Part in slot 6",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.7",
+          "label": "Part in slot 7",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.8",
+          "label": "Part in slot 8",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.9",
+          "label": "Part in slot 9",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.10",
+          "label": "Part in slot 10",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.11",
+          "label": "Part in slot 11",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.12",
+          "label": "Part in slot 12",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.13",
+          "label": "Part in slot 13",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.14",
+          "label": "Part in slot 14",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.15",
+          "label": "Part in slot 15",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.16",
+          "label": "Part in slot 16",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.17",
+          "label": "Part in slot 17",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.18",
+          "label": "Part in slot 18",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.19",
+          "label": "Part in slot 19",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.20",
+          "label": "Part in slot 20",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.21",
+          "label": "Part in slot 21",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.22",
+          "label": "Part in slot 22",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.23",
+          "label": "Part in slot 23",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.24",
+          "label": "Part in slot 24",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.25",
+          "label": "Part in slot 25",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.26",
+          "label": "Part in slot 26",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.27",
+          "label": "Part in slot 27",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.28",
+          "label": "Part in slot 28",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.29",
+          "label": "Part in slot 29",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.30",
+          "label": "Part in slot 30",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.31",
+          "label": "Part in slot 31",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.32",
+          "label": "Part in slot 32",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.33",
+          "label": "Part in slot 33",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.34",
+          "label": "Part in slot 34",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.35",
+          "label": "Part in slot 35",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.36",
+          "label": "Part in slot 36",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.37",
+          "label": "Part in slot 37",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.38",
+          "label": "Part in slot 38",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.39",
+          "label": "Part in slot 39",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.40",
+          "label": "Part in slot 40",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.41",
+          "label": "Part in slot 41",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.42",
+          "label": "Part in slot 42",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.43",
+          "label": "Part in slot 43",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.44",
+          "label": "Part in slot 44",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.45",
+          "label": "Part in slot 45",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.46",
+          "label": "Part in slot 46",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.47",
+          "label": "Part in slot 47",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.48",
+          "label": "Part in slot 48",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.49",
+          "label": "Part in slot 49",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.50",
+          "label": "Part in slot 50",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.51",
+          "label": "Part in slot 51",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.52",
+          "label": "Part in slot 52",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.53",
+          "label": "Part in slot 53",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.54",
+          "label": "Part in slot 54",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.55",
+          "label": "Part in slot 55",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.56",
+          "label": "Part in slot 56",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.57",
+          "label": "Part in slot 57",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.58",
+          "label": "Part in slot 58",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.59",
+          "label": "Part in slot 59",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.60",
+          "label": "Part in slot 60",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.61",
+          "label": "Part in slot 61",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.62",
+          "label": "Part in slot 62",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.63",
+          "label": "Part in slot 63",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.64",
+          "label": "Part in slot 64",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.65",
+          "label": "Part in slot 65",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.66",
+          "label": "Part in slot 66",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.67",
+          "label": "Part in slot 67",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.68",
+          "label": "Part in slot 68",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.69",
+          "label": "Part in slot 69",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.70",
+          "label": "Part in slot 70",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.71",
+          "label": "Part in slot 71",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.72",
+          "label": "Part in slot 72",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.73",
+          "label": "Part in slot 73",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.74",
+          "label": "Part in slot 74",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.75",
+          "label": "Part in slot 75",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.76",
+          "label": "Part in slot 76",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.77",
+          "label": "Part in slot 77",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.78",
+          "label": "Part in slot 78",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.79",
+          "label": "Part in slot 79",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.80",
+          "label": "Part in slot 80",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.81",
+          "label": "Part in slot 81",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.82",
+          "label": "Part in slot 82",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.83",
+          "label": "Part in slot 83",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.84",
+          "label": "Part in slot 84",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.85",
+          "label": "Part in slot 85",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.86",
+          "label": "Part in slot 86",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.87",
+          "label": "Part in slot 87",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.88",
+          "label": "Part in slot 88",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.89",
+          "label": "Part in slot 89",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.90",
+          "label": "Part in slot 90",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.91",
+          "label": "Part in slot 91",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.92",
+          "label": "Part in slot 92",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.93",
+          "label": "Part in slot 93",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.94",
+          "label": "Part in slot 94",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.95",
+          "label": "Part in slot 95",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.96",
+          "label": "Part in slot 96",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.97",
+          "label": "Part in slot 97",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.98",
+          "label": "Part in slot 98",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.99",
+          "label": "Part in slot 99",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.100",
+          "label": "Part in slot 100",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.101",
+          "label": "Part in slot 101",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.102",
+          "label": "Part in slot 102",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.103",
+          "label": "Part in slot 103",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.104",
+          "label": "Part in slot 104",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.105",
+          "label": "Part in slot 105",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.106",
+          "label": "Part in slot 106",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.107",
+          "label": "Part in slot 107",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.108",
+          "label": "Part in slot 108",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.109",
+          "label": "Part in slot 109",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.110",
+          "label": "Part in slot 110",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.111",
+          "label": "Part in slot 111",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.112",
+          "label": "Part in slot 112",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.113",
+          "label": "Part in slot 113",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.114",
+          "label": "Part in slot 114",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.115",
+          "label": "Part in slot 115",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.116",
+          "label": "Part in slot 116",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.117",
+          "label": "Part in slot 117",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.118",
+          "label": "Part in slot 118",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.119",
+          "label": "Part in slot 119",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.120",
+          "label": "Part in slot 120",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.121",
+          "label": "Part in slot 121",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.122",
+          "label": "Part in slot 122",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.123",
+          "label": "Part in slot 123",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.124",
+          "label": "Part in slot 124",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.125",
+          "label": "Part in slot 125",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.126",
+          "label": "Part in slot 126",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.127",
+          "label": "Part in slot 127",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.128",
+          "label": "Part in slot 128",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.129",
+          "label": "Part in slot 129",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.130",
+          "label": "Part in slot 130",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.131",
+          "label": "Part in slot 131",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.132",
+          "label": "Part in slot 132",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.133",
+          "label": "Part in slot 133",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.134",
+          "label": "Part in slot 134",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.135",
+          "label": "Part in slot 135",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.136",
+          "label": "Part in slot 136",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.137",
+          "label": "Part in slot 137",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.138",
+          "label": "Part in slot 138",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.139",
+          "label": "Part in slot 139",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.140",
+          "label": "Part in slot 140",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.141",
+          "label": "Part in slot 141",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.142",
+          "label": "Part in slot 142",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.143",
+          "label": "Part in slot 143",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.144",
+          "label": "Part in slot 144",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.145",
+          "label": "Part in slot 145",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.146",
+          "label": "Part in slot 146",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.147",
+          "label": "Part in slot 147",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.148",
+          "label": "Part in slot 148",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.149",
+          "label": "Part in slot 149",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.150",
+          "label": "Part in slot 150",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.151",
+          "label": "Part in slot 151",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.152",
+          "label": "Part in slot 152",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.153",
+          "label": "Part in slot 153",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.154",
+          "label": "Part in slot 154",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.155",
+          "label": "Part in slot 155",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.156",
+          "label": "Part in slot 156",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.157",
+          "label": "Part in slot 157",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.158",
+          "label": "Part in slot 158",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.159",
+          "label": "Part in slot 159",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.160",
+          "label": "Part in slot 160",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.161",
+          "label": "Part in slot 161",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.162",
+          "label": "Part in slot 162",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.163",
+          "label": "Part in slot 163",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.164",
+          "label": "Part in slot 164",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.165",
+          "label": "Part in slot 165",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.166",
+          "label": "Part in slot 166",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.167",
+          "label": "Part in slot 167",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.168",
+          "label": "Part in slot 168",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "slot.169",
+          "label": "Part in slot 169",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.0",
+          "label": "Performance part 0",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.1",
+          "label": "Performance part 1",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.2",
+          "label": "Performance part 2",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.3",
+          "label": "Performance part 3",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.4",
+          "label": "Performance part 4",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.5",
+          "label": "Performance part 5",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.6",
+          "label": "Performance part 6",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.7",
+          "label": "Performance part 7",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.8",
+          "label": "Performance part 8",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.9",
+          "label": "Performance part 9",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.10",
+          "label": "Performance part 10",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.11",
+          "label": "Performance part 11",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.12",
+          "label": "Performance part 12",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.13",
+          "label": "Performance part 13",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.14",
+          "label": "Performance part 14",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.15",
+          "label": "Performance part 15",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.16",
+          "label": "Performance part 16",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.17",
+          "label": "Performance part 17",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.18",
+          "label": "Performance part 18",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.19",
+          "label": "Performance part 19",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.20",
+          "label": "Performance part 20",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.21",
+          "label": "Performance part 21",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.22",
+          "label": "Performance part 22",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.23",
+          "label": "Performance part 23",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.24",
+          "label": "Performance part 24",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.25",
+          "label": "Performance part 25",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.26",
+          "label": "Performance part 26",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.27",
+          "label": "Performance part 27",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.28",
+          "label": "Performance part 28",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.29",
+          "label": "Performance part 29",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.30",
+          "label": "Performance part 30",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.31",
+          "label": "Performance part 31",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.32",
+          "label": "Performance part 32",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.33",
+          "label": "Performance part 33",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.34",
+          "label": "Performance part 34",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.35",
+          "label": "Performance part 35",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.36",
+          "label": "Performance part 36",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.37",
+          "label": "Performance part 37",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.38",
+          "label": "Performance part 38",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.39",
+          "label": "Performance part 39",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.40",
+          "label": "Performance part 40",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.41",
+          "label": "Performance part 41",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.42",
+          "label": "Performance part 42",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.43",
+          "label": "Performance part 43",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.44",
+          "label": "Performance part 44",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.45",
+          "label": "Performance part 45",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.46",
+          "label": "Performance part 46",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.47",
+          "label": "Performance part 47",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.48",
+          "label": "Performance part 48",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.49",
+          "label": "Performance part 49",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.50",
+          "label": "Performance part 50",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.51",
+          "label": "Performance part 51",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.52",
+          "label": "Performance part 52",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.53",
+          "label": "Performance part 53",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.54",
+          "label": "Performance part 54",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.55",
+          "label": "Performance part 55",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.56",
+          "label": "Performance part 56",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.57",
+          "label": "Performance part 57",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.58",
+          "label": "Performance part 58",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.59",
+          "label": "Performance part 59",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.60",
+          "label": "Performance part 60",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.61",
+          "label": "Performance part 61",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.62",
+          "label": "Performance part 62",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.63",
+          "label": "Performance part 63",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.64",
+          "label": "Performance part 64",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.65",
+          "label": "Performance part 65",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.66",
+          "label": "Performance part 66",
+          "type": "int"
+        },
+        {
+          "editable": true,
+          "field": "perf.67",
+          "label": "Performance part 67",
+          "type": "int"
+        }
+      ],
+      "kind": "preset",
+      "rows": 0
+    },
+    {
+      "columns": [
+        {
+          "editable": false,
+          "field": "label",
+          "label": "Label",
+          "type": "text"
+        },
+        {
+          "editable": true,
+          "field": "text",
+          "label": "Text",
+          "type": "text"
+        }
+      ],
+      "kind": "strings",
+      "rows": 0
     }
   ],
   "ok": true

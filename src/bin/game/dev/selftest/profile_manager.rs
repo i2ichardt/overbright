@@ -39,9 +39,9 @@ pub(crate) fn selftest_profiles(game: &mut Game) -> Result<()> {
     anyhow::ensure!(mc_text(game).contains("overwrite"), "overwrite? {:?}", mc_text(game));
     accept_yes(game)?;
     anyhow::ensure!(mc_text(game) == "Save complete.", "saved");
-    let saved = nfsu2::formats::native_save::NativeSave::parse(&std::fs::read(profiles::file("NAMEAB"))?)?;
+    let saved = ob_formats::formats::native_save::NativeSave::parse(&std::fs::read(profiles::file("NAMEAB"))?)?;
     anyhow::ensure!(
-        saved.u32(nfsu2::formats::native_save::CASH) == 4321 && saved.name() == "NAMEAB",
+        saved.u32(ob_formats::formats::native_save::CASH) == 4321 && saved.name() == "NAMEAB",
         "the file holds the bank"
     );
     game.menu_key(Key::Accept)?;
@@ -73,7 +73,7 @@ pub(crate) fn selftest_profiles(game: &mut Game) -> Result<()> {
     profiles::load("NAMEAB")?;
     game.profile = Profile::load();
     let cash_on_disk =
-        |_: &Game| profiles::read("NAMEAB").map(|s| s.u32(nfsu2::formats::native_save::CASH)).unwrap_or(0);
+        |_: &Game| profiles::read("NAMEAB").map(|s| s.u32(ob_formats::formats::native_save::CASH)).unwrap_or(0);
     // A commit keeps the payload in memory only.
     if let Some(p) = game.profile.as_mut() {
         p.cash = 555;
@@ -240,7 +240,7 @@ pub(crate) fn selftest_profiles(game: &mut Game) -> Result<()> {
     lower.save()?;
     anyhow::ensure!(profiles::list() == ["NAMEAB"], "no second folder: {:?}", profiles::list());
     let s = profiles::read("NAMEAB")?;
-    anyhow::ensure!(s.u32(nfsu2::formats::native_save::CASH) == 99 && s.name() == "nameab", "saved into NAMEAB");
+    anyhow::ensure!(s.u32(ob_formats::formats::native_save::CASH) == 99 && s.name() == "nameab", "saved into NAMEAB");
     // Folders differing only in case need a case-sensitive file system
     // (Linux): on Windows (and Wine) "nameAB" is the NAMEAB folder.
     if cfg!(target_os = "linux") {

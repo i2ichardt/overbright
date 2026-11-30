@@ -18,7 +18,7 @@ fn the_hud_texture_list_covers_the_first_hud_frame() {
     game.explore(None).unwrap();
     let list = game.hud_textures(RaceMode::FreeRoam, 4000);
     assert!(list.windows(2).all(|w| w[0] < w[1]), "sorted, once each");
-    assert!(list.contains(&nfsu2::formats::hash::bin_hash("TRACKMAP4000")), "the free-roam map");
+    assert!(list.contains(&ob_formats::formats::hash::bin_hash("TRACKMAP4000")), "the free-roam map");
     let now = game.now();
     let drawn: std::collections::BTreeSet<u32> = game.hud(now).iter().filter_map(|q| q.texture).collect();
     assert!(!drawn.is_empty());

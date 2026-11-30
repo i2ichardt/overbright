@@ -20,10 +20,12 @@ use std::sync::mpsc;
 use glam::{Mat4, Vec3};
 
 use super::format::{CarLook, CarSample, LIGHT_BRAKE, LIGHT_HEAD, Wheels};
-use crate::render::car::{CarLighting, CarRenderer};
-use crate::render::{Gpu, HeadlightPool, RenderOptions};
-use nfsu2::studio_api::car::{Car, WheelPose};
-use nfsu2::studio_api::glow::{self, Quad};
+use ob_render::render::car::CarRenderer;
+use ob_render::render::car::lighting::{CameraAxes, CarLighting};
+use ob_render::render::{Gpu, HeadlightPool, RenderOptions};
+use ob_assets::car::{Car, WheelPose};
+use ob_assets::glow;
+use ob_assets::particles::Quad;
 
 /// Cars built at once on their own threads.
 const LOADING_AT_ONCE: usize = 4;
@@ -238,15 +240,15 @@ impl CarDraw {
     /// `camera`: the game's own sprites (`glow::car_sprites`, the glow
     /// pass's call for a car at full presence), the brake lights as the
     /// stream has them (a stream without lights: headlights only).
-    pub fn flares(&self, cars: &[ReplayCar], camera: &crate::draw::camera::Camera, aspect: f32) -> Vec<Quad> {
-        let axes = crate::render::car::CameraAxes::look(camera.forward(), camera.up);
+    pub fn flares(&self, cars: &[ReplayCar], camera: &ob_core::draw::camera::Camera, aspect: f32) -> Vec<Quad> {
+        let axes = CameraAxes::look(camera.forward(), camera.up);
         let view = glow::View {
             eye: camera.position,
             right: axes.right,
             down: axes.down,
             forward: axes.forward,
             view_projection: camera.view_projection(aspect),
-            scale: crate::render::cull_scale(camera.game_fov.unwrap_or(camera.fov_y)),
+            scale: ob_render::render::cull_scale(camera.game_fov.unwrap_or(camera.fov_y)),
             front_end: false,
         };
         let mut quads = Vec::new();
@@ -270,8 +272,8 @@ impl CarDraw {
         color: &wgpu::TextureView,
         depth: &wgpu::TextureView,
         format: wgpu::TextureFormat,
-        world: &crate::world::World,
-        camera: &crate::draw::camera::Camera,
+        world: &ob_assets::world::World,
+        camera: &ob_core::draw::camera::Camera,
         aspect: f32,
         cars: &[ReplayCar],
         opts: &RenderOptions,
@@ -396,7 +398,7 @@ mod tests {
         // Their light flares as the game builds them: the headlights seen
         // from the front, the brake lights from behind brighter when the
         // stream says braking, none with the lights off.
-        let cam = |x: f32| crate::draw::camera::Camera::look_at(Vec3::new(x, 0.0, 1.0), Vec3::ZERO, Vec3::Z, 0.8);
+        let cam = |x: f32| ob_core::draw::camera::Camera::look_at(Vec3::new(x, 0.0, 1.0), Vec3::ZERO, Vec3::Z, 0.8);
         let lit = |lights: u8| -> Vec<ReplayCar> {
             let w = Wheels { lights, ..Default::default() };
             cars.iter().map(|c| ReplayCar { wheels: Some(w), ..c.clone() }).collect()

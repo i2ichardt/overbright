@@ -39,10 +39,15 @@ impl Streams {
     /// Start song `i` (0x47AF90); its caption.
     pub fn play_song(&mut self, mixer: &Mixer, i: usize) -> Option<Caption> {
         let (Some(viv), Some(mpf)) = (self.viv.clone(), self.mpf.clone()) else {
+            super::music_log::not_started(
+                &format!("EA Trax song {i}"),
+                "no music files (see the music line at the start)",
+            );
             self.backoff.fail(self.line_now());
             return None;
         };
         if mpf.song_sample(i).is_none() {
+            super::music_log::not_started(&format!("EA Trax song {i}"), "pfdata/MusicSFx.mpf has no stream for it");
             self.backoff.fail(self.line_now());
             return None;
         }
@@ -58,7 +63,11 @@ impl Streams {
         // over the song's playing time (`music::Pace`).
         let pace = (!mixer.is_offline()).then_some(music::Pace::LIVE);
         spawn_decoder(false, move || {
-            music::decode_song_paced(&viv, &mpf, i, &b.0, pace);
+            let end = match mpf.song_sample(i) {
+                Some(s) => music::decode_sample_checked(&viv, &mpf, s, &b.0, pace),
+                None => Err(music::DecodeEnd::NoStream),
+            };
+            super::music_log::decode_ended(&format!("EA Trax song {i}"), end);
         });
         let id = mixer.play_track(buf.clone(), 1.0, 3);
         self.song = Some((i, id, buf));
@@ -218,7 +227,7 @@ impl Streams {
             .as_mut()
             .filter(|p| context != MusicContext::Dyno || p.has_songs(true))
             .and_then(|p| crate::audio::collision::with_rng(|rng| p.next(context == MusicContext::Game, rng)));
-        if crate::env_set!("NFSU2_AUDIO_DEBUG") {
+        if ob_core::env_set!("NFSU2_AUDIO_DEBUG") {
             eprintln!(
                 "audio: trax pick {next:?} ({}, {})",
                 match context {
@@ -239,6 +248,7 @@ impl Streams {
         let c = self.play_song(mixer, next);
         if let Some((_, id, _)) = &self.song {
             mixer.set_track_gain(*id, song_gain);
+            super::music_log::song_started(next, if side { "game" } else { "front end" }, song_gain);
         }
         c
     }

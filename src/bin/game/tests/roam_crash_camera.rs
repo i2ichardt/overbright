@@ -50,7 +50,7 @@ fn the_free_roam_crash_camera_is_placed_as_the_originals() {
     let routes = game.sim.encounters.as_ref().map(|e| &e.routes);
     let (nodes, far) = crash_route(d, routes).expect("the free-roam route places the camera");
     let centre = Vec3::from(CAR);
-    let shot = nfsu2::event_camera::plan_shot(
+    let shot = ob_sim::event_camera::plan_shot(
         &nodes,
         far,
         centre,

@@ -48,9 +48,14 @@ pub(super) fn room(f: &RouteFile, s: Step) -> (f32, f32) {
 }
 
 /// 0x41D530's margin to the lane room: 1 m (0x420D40 with a rate other
-/// than 999; 5 m in some race modes) plus the walk's +0x10 + 0x30·(+0x308)
-// prov: open ai.traffic.LANE_MARGIN
-/// float (**open**, taken as 0).
+/// than 999; 5 m in some race modes) plus the planner's +0x10 + 0x30·(own
+/// index +0x308) float (verified, asm 0x41D5EB–0x41D60F): the car's own
+/// road entry's +0x08, its half extent across (cos²Δ·half y + sin²Δ·half
+/// x of its own hull, Δ its node's forward less its heading: the car's
+/// half width; see [`TrafficLane::plan`]'s `across`). **Observed** under
+/// Wine (#304, the drag road's split): the first path point of cars re-placed
+/// on lane 2 or 3 lies 1.0–1.2 m inside lane 4's left room bound (−3.09 m),
+/// i.e. at 1 m plus the car's half width.
 pub(super) const LANE_MARGIN: f32 = 1.0;
 
 /// A walk point's slot +0x24 (forward class 0x784A48 → 0x40D0B0, backward
@@ -143,7 +148,19 @@ impl TrafficLane {
     /// 55 mph (controller slot +0x7C) with +0x1FC clear. Before that the
     /// 55 mph cap goes through [`crest_cap`] (0x41C45F).
     pub fn update(&mut self, f: &RouteFile, position: Vec3, speed: f32) -> Option<(Vec<Vec3>, f32)> {
-        self.plan(f, position, speed, false)
+        self.plan(f, position, speed, false, 0.0)
+    }
+
+    /// Plan afresh on the next think: the path built here at the placement
+    /// is not kept. **Observed** under Wine (#304, 2026-11-28, drag road's
+    /// split, `TRAFH_NAT_PLAN`): the first path the original's re-placed
+    /// cars show (≤ 0.12 s after placement) is a fresh plan on the lane the
+    /// first think's lane check chose (planner +0x30C), starting at the
+    /// car's offset off that lane; 0x42C950 builds no path itself (its
+    /// callees: 0x5E2DB0, vt+0x18, vt+0x20, 0x42AA20, 0x5FBEE0, 0x5ECF30,
+    /// 0x5F46B0), and 0x41BFE0 plans afresh on an empty path.
+    pub fn drop_kept(&mut self) {
+        self.kept.clear();
     }
 
     /// 0x428720's lane check after the walk's update (verified, the
@@ -189,7 +206,17 @@ impl TrafficLane {
 
     /// [`TrafficLane::update`]; `think`: a think's planner update (0x428720,
     /// which also runs the lane check), not a path rebuild.
-    pub(super) fn plan(&mut self, f: &RouteFile, position: Vec3, speed: f32, think: bool) -> Option<(Vec<Vec3>, f32)> {
+    /// `across`: the car's own half extent across, which 0x41D530 adds to
+    /// the room margin (its own road entry's +0x08; only a think has the
+    /// entries, so the placement's build passes 0).
+    pub(super) fn plan(
+        &mut self,
+        f: &RouteFile,
+        position: Vec3,
+        speed: f32,
+        think: bool,
+        across: f32,
+    ) -> Option<(Vec<Vec3>, f32)> {
         let p = position.truncate();
         // The car's walk point (the road entry's +0x28, 0x419C10 →
         // 0x419B20 → 0x4198C0 with flags 0; verified, 2026-11-01): the walk
@@ -351,8 +378,18 @@ impl TrafficLane {
             }
             let (pw, w) = (&walk[k - 1], &walk[k]);
             let (prev, s) = (self.steps[pw.step], self.steps[w.step]);
-            if s.lane != prev.lane {
-                lateral += centre(Step { lane: prev.lane, ..s }) - centre(s);
+            if s.lane != prev.lane
+                && let Some(last) = path.last()
+            {
+                // 0x415B70 (verified, asm 0x415CDD–0x415D3E): where the
+                // walk point's record lacks the lane, the lane moves and,
+                // with points in the path, the offset becomes the path's
+                // last point's lateral off the new lane at this walk point
+                // (0x4123C0: vt+0x34 less the lane's offset and the point's
+                // own offset for it) plus the old offset; with none (the
+                // path's first point) the offset stays as it is, still
+                // measured off the planner's lane.
+                lateral += f.lateral(s.record, s.cp, s.backward, last.truncate()) - centre(s) - lane_x(w);
             }
             // The step to this point: the walk's s (0x422220's gaps, the
             // 8 m points' +0x58).
@@ -362,7 +399,8 @@ impl TrafficLane {
             // the bounds never past 0 (outside the race modes that average
             // crossed bounds instead).
             let (lo, hi) = if w.step < self.roomed { room(f, s) } else { (0.0, 0.0) };
-            lateral = lateral.clamp((lo + LANE_MARGIN).min(0.0), (hi - LANE_MARGIN).max(0.0));
+            let margin = LANE_MARGIN + across;
+            lateral = lateral.clamp((lo + margin).min(0.0), (hi - margin).max(0.0));
             let cp = &f.records[s.record].points[s.cp];
             let q = f.point(
                 s.record,

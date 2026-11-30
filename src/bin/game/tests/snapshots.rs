@@ -2,7 +2,7 @@
 //! come from the two tick snapshots and α; the draw writes no simulation
 //! state. On a real free roam (the player's game files).
 use super::*;
-use nfsu2::interpolate::CarPose;
+use ob_sim::interpolate::CarPose;
 // The test kit (tests/common/mod.rs, docs/developing/testing.md).
 #[path = "../../../../tests/common/mod.rs"]
 mod testkit;
@@ -115,7 +115,7 @@ fn carried_particles_follow_the_drawn_car_in_a_copy() {
     let mut game = moving_explore();
     let d = game.sim.drive.as_mut().unwrap();
     let at = d.state.position + Vec3::Z;
-    let mut p = d.effects.system.particles.first().copied().unwrap_or(nfsu2::particles::Particle {
+    let mut p = d.effects.system.particles.first().copied().unwrap_or(ob_assets::particles::Particle {
         description: 0,
         palette: 0,
         key: 0,
@@ -263,7 +263,7 @@ fn drawn_objects(game: &Game, f: &crate::render::snapshot::FramePoses) -> u64 {
     for s in f.particle_scale() {
         s.to_bits().hash(&mut h);
     }
-    let view = nfsu2::weather::Frame {
+    let view = ob_sim::weather::Frame {
         camera: Vec3::new(0.0, 0.0, 1.2),
         camera_forward: Vec3::X,
         camera_velocity: Vec3::ZERO,
@@ -307,7 +307,7 @@ fn drawn_objects_are_the_ticks_at_the_ends_and_between_inside() {
     testkit::game();
     let mut game = moving_explore();
     let (mut seen_particles, mut seen_rain, mut seen_posed) = (0, 0, 0);
-    let view = nfsu2::weather::Frame {
+    let view = ob_sim::weather::Frame {
         camera: Vec3::new(0.0, 0.0, 1.2),
         camera_forward: Vec3::X,
         camera_velocity: Vec3::ZERO,
@@ -315,7 +315,7 @@ fn drawn_objects_are_the_ticks_at_the_ends_and_between_inside() {
         forward: Vec3::X,
         clock: 0.0,
     };
-    let streak_bits = |s: Vec<nfsu2::weather::Streak>| s.iter().map(|q| q.corners.map(bits)).collect::<Vec<_>>();
+    let streak_bits = |s: Vec<ob_sim::weather::Streak>| s.iter().map(|q| q.corners.map(bits)).collect::<Vec<_>>();
     for _ in 0..240 {
         keep_moving_in_rain(&mut game);
         game.advance(1.0 / 60.0).unwrap();
@@ -349,7 +349,7 @@ fn drawn_objects_are_the_ticks_at_the_ends_and_between_inside() {
         assert_eq!(drawn.len(), live.len());
         for (i, (p, c)) in drawn.iter().zip(live).enumerate() {
             match prev.particles.iter().find(|q| q.id == c.id) {
-                Some(a) if a.position.distance(c.position) <= nfsu2::particles::BETWEEN_JUMP && c.key < FLAME_KEY => {
+                Some(a) if a.position.distance(c.position) <= ob_assets::particles::BETWEEN_JUMP && c.key < FLAME_KEY => {
                     seen_particles += 1;
                     for k in 0..3 {
                         let (lo, hi) = (a.position[k].min(c.position[k]), a.position[k].max(c.position[k]));

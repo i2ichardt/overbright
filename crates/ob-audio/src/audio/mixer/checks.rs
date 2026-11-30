@@ -1,5 +1,4 @@
 use super::*;
-#[cfg(any(test, feature = "dev-harness"))]
 use std::sync::{Arc, Mutex};
 
 impl Mix {
@@ -75,9 +74,10 @@ impl Mixer {
         ))
     }
 
-    /// A check aid: a mixer with no device, rendered by [`Mixer::pump`]
-    /// (stereo at `rate`), so a headless run can record what it plays.
-    #[cfg(any(test, feature = "dev-harness"))]
+    /// A mixer with no device, rendered by [`Mixer::pump`] (stereo at
+    /// `rate`): a headless run can record what it plays, and a headless
+    /// replay of a run recorded with sound runs the sounds' part of the
+    /// tick as the window did (nothing is heard).
     pub fn offline(rate: u32) -> Mixer {
         Mixer { mix: Arc::new(Mutex::new(Mix::new(rate))), device: None }
     }

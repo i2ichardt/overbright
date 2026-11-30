@@ -1,12 +1,12 @@
 //! EA's movie files (MOVIES/*.vp6) and their playback as SPEED2.EXE does
 //! it: the chunked container the AV library walks (0x700AFF), the VP6
-//! video ([`crate::formats::vp6`]) and the EA-XA audio of the SCHl/SCDl
+//! video ([`ob_formats::formats::vp6`]) and the EA-XA audio of the SCHl/SCDl
 //! stream (0x72250B, 0x7228AF, 0x734AFF). See docs/formats.md, "Movies".
 
 use anyhow::{Context as _, Result, bail};
 use std::path::{Path, PathBuf};
 
-use crate::formats::vp6;
+use ob_formats::formats::vp6;
 
 /// MVhd (0x700AFF reads +0xC width, +0xE height, +0x18 rate, +0x1C the
 /// rate's divisor as a u16).
@@ -119,6 +119,37 @@ pub fn parse_audio_header(p: &[u8]) -> Option<AudioHeader> {
     } else {
         None
     }
+}
+
+/// The video and sound headers of a movie from its first bytes (the chunks that fit in `head`; a chunk cut off at
+/// the end is not read): what a listing needs without reading the file whole.
+pub fn read_headers(head: &[u8]) -> Option<(Header, Option<AudioHeader>)> {
+    let (mut header, mut audio) = (None, None);
+    let mut at = 0;
+    while at + 8 <= head.len() {
+        let size = le(head, at + 4) as usize;
+        if size < 8 || at + size > head.len() {
+            break;
+        }
+        let p = &head[at + 8..at + size];
+        match &head[at..at + 4] {
+            b"MVhd" if p.len() >= 24 => {
+                header = Some(Header {
+                    width: u16::from_le_bytes([p[4], p[5]]),
+                    height: u16::from_le_bytes([p[6], p[7]]),
+                    frames: le(p, 8),
+                    largest: le(p, 12),
+                    rate: le(p, 16),
+                    scale: u16::from_le_bytes([p[20], p[21]]),
+                });
+            }
+            b"SCHl" => audio = parse_audio_header(p),
+            b"MV0K" | b"MV0F" | b"SCDl" => break,
+            _ => {}
+        }
+        at += size;
+    }
+    Some((header?, audio))
 }
 
 impl Movie {
@@ -244,7 +275,7 @@ pub fn decode_block(audio: &AudioHeader, state: &mut [XaChannel], p: &[u8]) -> V
     let word = |i: usize| if audio.big_endian { be(p, i) } else { le(p, i) };
     // The sample count is a file field: no block holds more than
     // `Limits::max_count` samples (shipped blocks hold about 0.5 s).
-    let samples = ((word(0) & 0x7FFF_FFFF) as usize).min(crate::formats::reader::Limits::DEFAULT.max_count);
+    let samples = ((word(0) & 0x7FFF_FFFF) as usize).min(ob_formats::formats::reader::Limits::DEFAULT.max_count);
     let base = 4 + 4 * ch;
     let mut planes = Vec::with_capacity(ch);
     for (c, st) in state.iter_mut().enumerate().take(ch) {
@@ -306,11 +337,11 @@ pub fn path(root: &Path, name: &str) -> Option<PathBuf> {
 /// the scenes and the tutorials 127, the neighbourhood flybys 104).
 pub fn volume_table(globalb: &[u8]) -> Vec<(String, u8)> {
     let mut out = Vec::new();
-    crate::formats::bundle::walk(crate::formats::bundle::chunks(globalb, 0), &mut |c| {
+    ob_formats::formats::bundle::walk(ob_formats::formats::bundle::chunks(globalb, 0), &mut |c| {
         if c.id == 0x0003_9020 {
             let p = c.payload();
             if p.len() >= 0x20 {
-                out.push((crate::formats::bundle::read_cstr(p, 0, 0x1F), p[0x1F]));
+                out.push((ob_formats::formats::bundle::read_cstr(p, 0, 0x1F), p[0x1F]));
             }
         }
     });
@@ -321,7 +352,7 @@ pub fn volume_table(globalb: &[u8]) -> Vec<(String, u8)> {
 /// when it is not in the table), the table read once per run.
 pub fn volume_byte(root: &Path, name: &str) -> Option<u8> {
     static TABLE: std::sync::OnceLock<Vec<(String, u8)>> = std::sync::OnceLock::new();
-    let t = TABLE.get_or_init(|| crate::game_fs::read(root, "GLOBAL/GLOBALB.BUN").map(|d| volume_table(&d)).unwrap_or_default());
+    let t = TABLE.get_or_init(|| ob_core::game_fs::read(root, "GLOBAL/GLOBALB.BUN").map(|d| volume_table(&d)).unwrap_or_default());
     t.iter().find(|e| e.0.eq_ignore_ascii_case(name)).map(|e| e.1)
 }
 
@@ -347,7 +378,7 @@ pub struct Player {
 
 impl Player {
     pub fn open(path: &Path) -> Result<Player> {
-        let movie = Movie::parse(crate::game_fs::read_file(path).with_context(|| format!("reading {}", path.display()))?)?;
+        let movie = Movie::parse(ob_core::game_fs::read_file(path).with_context(|| format!("reading {}", path.display()))?)?;
         let ch = movie.audio.map_or(0, |a| a.channels as usize);
         Ok(Player { movie, decoder: vp6::Decoder::new(), next: 0, next_block: 0, audio_done: 0, xa: vec![XaChannel::default(); ch], clock: 0.0, rgba: Vec::new(), fresh: false, failed: false })
     }

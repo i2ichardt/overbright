@@ -5,9 +5,9 @@
 //! `frontend --tracks [-v|-q|-i]` counts the script tracks' kinds.
 
 use anyhow::{Context, Result};
-use nfsu2::frontend::{Assets, ScreenState, layout};
-use nfsu2::render::Gpu;
-use nfsu2::render::ui::UiRenderer;
+use ob_menus::frontend::{Assets, ScreenState, layout};
+use ob_render::render::Gpu;
+use ob_render::render::ui::UiRenderer;
 
 fn shot(assets: &Assets, package: &str, out: &str, time: f32) -> Result<()> {
     let p = assets.package(package).with_context(|| format!("no package {package}"))?;
@@ -29,7 +29,7 @@ fn shot(assets: &Assets, package: &str, out: &str, time: f32) -> Result<()> {
     let state = ScreenState::default();
     let quads = layout(assets, p, &state, time);
     ui.render(&gpu, assets, &view, (width, height), &quads, true);
-    let rgba = nfsu2::render::read_back(&gpu, &target, width, height);
+    let rgba = ob_render::render::read_back(&gpu, &target, width, height);
     image::save_buffer(out, &rgba, width, height, image::ColorType::Rgba8)?;
     println!("wrote {out}: {} quads", quads.len());
     Ok(())
@@ -37,10 +37,10 @@ fn shot(assets: &Assets, package: &str, out: &str, time: f32) -> Result<()> {
 
 fn main() -> Result<()> {
     // A developer tool: the developer cache, never the player's (docs/developing/asset-cache.md).
-    nfsu2::platform::dirs::developer_program();
+    ob_core::platform::dirs::developer_program();
     env_logger::init();
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let assets = Assets::load(&nfsu2::game_root())?;
+    let assets = Assets::load(&ob_core::game_root())?;
     if args.first().map(String::as_str) == Some("--list") {
         let mut names: Vec<_> = assets.packages.keys().collect();
         names.sort();
@@ -98,9 +98,9 @@ fn main() -> Result<()> {
         // Dump a career sub-chunk (GlobalB 0x80034A10) as hex rows.
         let id = u32::from_str_radix(args[1].trim_start_matches("0x"), 16)?;
         let size: usize = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(0x40);
-        let file = nfsu2::game_fs::read(&nfsu2::game_root(), "GLOBAL/GlobalB.lzc")?;
-        let data = nfsu2::formats::jdlz::decompress(&file)?;
-        let career = nfsu2::formats::bundle::chunks(&data, 0).find(|c| c.id == 0x8003_4A10).context("career")?;
+        let file = ob_core::game_fs::read(&ob_core::game_root(), "GLOBAL/GlobalB.lzc")?;
+        let data = ob_formats::formats::jdlz::decompress(&file)?;
+        let career = ob_formats::formats::bundle::chunks(&data, 0).find(|c| c.id == 0x8003_4A10).context("career")?;
         let c = career.child(id).context("no such chunk")?;
         for (i, r) in c.body.chunks(size).enumerate() {
             let hex: Vec<String> = r.iter().map(|b| format!("{b:02x}")).collect();
@@ -157,8 +157,8 @@ fn main() -> Result<()> {
         return Ok(());
     }
     if args.first().map(String::as_str) == Some("--career") {
-        let root = nfsu2::game_root();
-        let data = nfsu2::frontend::career::CareerData::load(&root)?;
+        let root = ob_core::game_root();
+        let data = ob_menus::frontend::career::CareerData::load(&root)?;
         println!("{} events, {} tracks", data.events.len(), data.tracks.len());
         let mut numbers: Vec<_> = data.tracks.keys().copied().collect();
         numbers.sort();
@@ -180,7 +180,7 @@ fn main() -> Result<()> {
             println!("stage {stage}: {} events", events.len());
             for e in events.iter().take(40) {
                 let t = &data.tracks[&e.track];
-                let route = nfsu2::frontend::career::load_route(&root, t, e.variant == 1).map(|r| (r.checkpoints.len(), r.loops, r.length() as u32, r.grid.len(), r.grid.first().map(|g| (g.0, g.1.to_degrees() as i32)))).map_err(|e| e.to_string());
+                let route = ob_menus::frontend::career::load_route(&root, t, e.variant == 1).map(|r| (r.checkpoints.len(), r.loops, r.length() as u32, r.grid.len(), r.grid.first().map(|g| (g.0, g.1.to_degrees() as i32)))).map_err(|e| e.to_string());
                 println!("  {:3} {:22} {:?} {:?} laps {} ${} {} route {:?}", e.index, e.name, e.kind, e.category, e.laps, e.reward, t.title(), route);
             }
         }
@@ -189,7 +189,7 @@ fn main() -> Result<()> {
     if args.first().map(String::as_str) == Some("--trackmap") {
         let mut assets = assets;
         let n: u16 = args[1].parse()?;
-        let h = assets.track_map(&nfsu2::game_root(), n);
+        let h = assets.track_map(&ob_core::game_root(), n);
         let t = h.and_then(|h| assets.textures.get(&h));
         println!("{h:X?} {:?}", t.map(|t| (&t.name, t.width, t.height, t.format, t.blend, t.alpha_test, t.mip_count)));
         if let Some(t) = t {
@@ -225,9 +225,9 @@ fn main() -> Result<()> {
         // Objects whose own colour is not transparent at 5 s, with their
         // parents and text.
         let p = assets.package(&args[1]).context("no such package")?;
-        let state = nfsu2::frontend::ScreenState::default();
+        let state = ob_menus::frontend::ScreenState::default();
         for o in &p.objects {
-            let a = nfsu2::frontend::animate(o, &state, 5000.0);
+            let a = ob_menus::frontend::animate(o, &state, 5000.0);
             if a.color()[3] > 0.0 {
                 let text = o.label.and_then(|h| assets.strings.get(h)).map_or(o.text.clone(), str::to_string);
                 let res = p.resources.get(o.resource as usize).map_or(String::new(), |r| r.name.clone());
@@ -239,7 +239,7 @@ fn main() -> Result<()> {
     if args.first().map(String::as_str) == Some("--find") {
         let p = assets.package(&args[1]).context("no such package")?;
         for name in &args[2..] {
-            let h = u32::from_str_radix(name.trim_start_matches("0x"), 16).ok().filter(|_| name.starts_with("0x")).unwrap_or_else(|| nfsu2::formats::hash::fe_hash(name));
+            let h = u32::from_str_radix(name.trim_start_matches("0x"), 16).ok().filter(|_| name.starts_with("0x")).unwrap_or_else(|| ob_formats::formats::hash::fe_hash(name));
             match p.objects.iter().find(|o| o.hash == h) {
                 Some(o) => {
                     println!("{name:28} {h:08X} {:?} parent {:X?} flags {:08X} pos {:?} size {:?} color {:?}", o.kind, o.parent, o.flags, o.attributes.position(), o.attributes.size(), o.attributes.color());

@@ -1,7 +1,7 @@
 # Asset format: the importer
 
 Status: **draft 1 — stage 0 implemented** (`crates/ob-asset-format/src/import.rs`, the console program
-`overbright-import`; §13), decoding units not yet. The game reads through a finished, verified base set by default (§13, "Reading through the asset layer"). Part of the [Overbright asset format](README.md); rules from [conventions.md](conventions.md)
+`overbright-import`; §13), decoding units not yet (#97). The game reads through a finished, verified base set by default (§13, "Reading through the asset layer"). Part of the [Overbright asset format](README.md); rules from [conventions.md](conventions.md)
 apply. Schema of the import record: [`schemas/import.schema.json`](schemas/import.schema.json).
 
 The importer turns the player's own installed copy of the game into a base set, once. It is the only part of
@@ -30,7 +30,8 @@ The game folder the launcher already knows (found by `qol::setup::candidates` or
 `game-root.txt`, docs/playing/platform-dirs.md). Names are found without regard to case, as today (`crates/ob-core/src/game_fs.rs`).
 
 The importer reads the **content folders** (`CARS`, `FRONTEND`, `GLOBAL`, `LANGUAGES`, `MOVIES`, `NIS`, `SDATA`,
-`SOUND`, `TRACKS`, `CREDITS`, `SUBTITLES`, `memcard`) and skips everything else ([residual.md](residual.md) §5).
+`SOUND`, `TRACKS`, `CREDITS`, `SUBTITLES`, `memcard`, and `pfdata` / `speech`: the streamed-audio archive's
+folders when an install has them unpacked at its top instead of `SDATA/sdat.viv`) and skips everything else ([residual.md](residual.md) §5).
 `SPEED2.EXE` is fingerprinted for the record only, as `crates/ob-core/src/fingerprint.rs` does today, and never read for content.
 
 ## 3. Editions
@@ -327,7 +328,7 @@ It prints the progress lines of §9 and ends with `ok=1`, or `error=<one line>` 
   version; each finished bundle (written to a temporary name, flushed, renamed) appends `unit <name> <size>
   <digest>`. A rerun keeps the units whose bundles are still there at their size and writes the rest; a staging
   folder of another identity or version is discarded (`IMP.6`).
-- **Checks.** Before writing: free space for the units still to do (`IMP.2`). After: every bundle re-read, its size
+- **Checks.** Before writing: free space for the units left to write (`IMP.2`). After: every bundle re-read, its size
   and digest against the journal, every CRC, every kept file's SHA-256 against the original's (the stage-0
   rebuild check, `IMP.4`). `pack.toml` is checked by the manifest reader; `import.toml` is written last, then the
   staging folder is renamed into place and `active.txt` written if there is none.
@@ -336,13 +337,13 @@ It prints the progress lines of §9 and ends with `ok=1`, or `error=<one line>` 
   rebuilt bundle equals the recorded one).
 - **Read only.** The game folder is opened for reading only; `SPEED2.EXE` is hashed for the record only. The
   reference install imports in about 50 s from and to an NVMe SSD (1.80 GB).
-- Not yet: the launcher screen, the cook step (§5 step 7), decoding units (§4.1), linked sets (§4.2), pausing
+- Not yet (#97): the launcher screen, the cook step (§5 step 7), decoding units (§4.1), linked sets (§4.2), pausing
   for the game.
 
 ### Reading through the asset layer
 
 - **On by default when an import exists.** At start the game mounts the active base set (`<app>/base/active.txt`,
-  else the only set there; `src/asset_layer.rs`, `crates/ob-asset-format/src/mount.rs`) and from then on takes the
+  else the only set there; `crates/ob-assets/src/asset_layer.rs`, `crates/ob-asset-format/src/mount.rs`) and from then on takes the
   game's files from it: one read path (`crates/ob-core/src/game_fs/layer.rs`) behind `game_fs::read`,
   `game_fs::read_file`, `game_fs::open_file` / `open_reader` and the cache's `SourceBytes`, answered with a slice
   of the mapped bundle (stored, aligned: no copy). A name in a content folder (§2) that the set does not hold,
@@ -359,9 +360,15 @@ It prints the progress lines of §9 and ends with `ok=1`, or `error=<one line>` 
   (`base-verified-<id>.txt` in the cache folder); every kept file a stored, aligned entry of its recorded size
   (`LAY.3` otherwise). About 0.1 s for the reference install with the bundles in the page cache; a stamped
   mount ~20 ms. A refused set is logged (`asset layer: …; reading the game folder`) and the game folder used.
-- **Files changed in the folder after the import** (a mod that replaces a file, such as an HD sky's
-  `TRACKS/LOC4DYNTEX.BIN`): the set keeps serving its own copy; the mount compares every file's size with the
-  folder's and logs the changed ones (`asset layer: … changed in the game folder since your own copy was made`).
+- **Files changed in the folder after the import** (a mod installed into the game folder, such as a sound pack's
+  engine banks and GINs or an HD sky's `TRACKS/LOC4DYNTEX.BIN`): the folder wins, as the original reads the folder
+  (`BaseSet::follow_folder`). At mount the game folder's content files are listed once (`import::scan`, one
+  `stat` each): a file the set holds whose folder copy has another size, or the same size and other bytes, and a
+  content file the set does not hold are read from the folder from then on (no "absent" answer, their folders
+  listed from the folder, their cache keys the folder's). A same-size file is hashed only when its size or
+  modification time differs from the last mount's stamp (`base-sources-<id>.txt` in the cache folder); without a
+  stamp (the first mount after an update, or no cache folder) it is taken as the set's. The log names them
+  (`asset layer: … changed in the game folder since your own copy was made, read from the folder: …`).
 - **`NFSU2_BASE`**: unset or `active` = the default above; `off` (or `0`) = the game folder always; a set id under
   `<app>/base` or a set's folder = that set. At exit a log line counts the reads from the set, the names the
   install does not have, and the game files read from the folder (each such name listed after it,
@@ -381,7 +388,7 @@ It prints the progress lines of §9 and ends with `ok=1`, or `error=<one line>` 
 - **Stray opens**: `scripts/checks/stray_opens.sh` fails when production code gains a direct `std::fs` open of a
   path beyond the counts of `scripts/checks/stray-opens.txt` (each file's count with its reason; the list only goes
   down). A game file goes through `game_fs`.
-- **Not yet**: the game folder is still the namespace: directory listings (the lint's list names them) and existence
+- **Not yet** (#97): the game folder is still the namespace: directory listings (the lint's list names them) and existence
   checks look at it, so it must still be there, and `SPEED2.EXE` is read from it; the background re-digest; the
   launcher's switch.
 - **The gate**: `ASSET_LAYER=1 scripts/checks/gate.sh …` imports `NFSU2_ROOT` into the gate's folder and runs the

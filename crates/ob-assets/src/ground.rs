@@ -10,8 +10,8 @@ use std::sync::Arc;
 use glam::{Vec2, Vec3};
 
 use crate::collision::BarrierSwitches;
-use crate::formats::collision::{CollisionFace, CollisionGrid};
-use crate::formats::visibility::Visibility;
+use ob_formats::formats::collision::{CollisionFace, CollisionGrid};
+use ob_formats::formats::visibility::Visibility;
 
 /// A face as the game's polygon (0x5D7F20): corners, plane and flags.
 #[derive(Clone, Debug)]
@@ -310,7 +310,7 @@ impl TrackGround {
     pub fn edit_pack(&mut self, pack: usize, cut: &std::collections::HashSet<u16>, add: &[(CollisionFace, Vec<(usize, u16)>)]) -> bool {
         let Some(pk) = self.packs.get_mut(pack) else { return false };
         let g = &pk.grid;
-        let Some((refs, cells)) = crate::formats::collision::edit_cells(&g.cells, &g.refs, pk.polygons.len(), cut, add) else {
+        let Some((refs, cells)) = ob_formats::formats::collision::edit_cells(&g.cells, &g.refs, pk.polygons.len(), cut, add) else {
             return false;
         };
         pk.grid.refs = refs;
@@ -617,7 +617,7 @@ impl TrackGround {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::formats::visibility::DrivableBoundary;
+    use ob_formats::formats::visibility::DrivableBoundary;
 
     /// One 32 m pack (section 101) with two floors over its cell, both
     /// four-cornered and ordinary: face 0 in barrier group 1 at 5 m, face
@@ -686,18 +686,18 @@ mod tests {
     }
 }
 
-crate::persist!(Pack { grid, polygons });
-crate::persist!(Polygon { face, normal, d });
+ob_core::persist!(Pack { grid, polygons });
+ob_core::persist!(Polygon { face, normal, d });
 impl TrackGround {
     /// The packs as the cache stores them (the barrier switches are the
     /// world's, stored with it).
-    pub fn put_packs(&self, w: &mut crate::cache::Writer) {
-        use crate::cache::Persist;
+    pub fn put_packs(&self, w: &mut ob_core::cache::Writer) {
+        use ob_core::cache::Persist;
         self.packs.put(w);
         self.by_section.put(w);
     }
-    pub fn get_packs(r: &mut crate::cache::Reader, barriers: Arc<crate::collision::BarrierSwitches>) -> crate::cache::Got<TrackGround> {
-        use crate::cache::Persist;
+    pub fn get_packs(r: &mut ob_core::cache::Reader, barriers: Arc<crate::collision::BarrierSwitches>) -> ob_core::cache::Got<TrackGround> {
+        use ob_core::cache::Persist;
         Ok(TrackGround { packs: Persist::get(r)?, by_section: Persist::get(r)?, barriers })
     }
 }

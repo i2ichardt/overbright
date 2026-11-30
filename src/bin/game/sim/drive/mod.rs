@@ -29,31 +29,31 @@ pub(crate) struct Drive {
     pub(crate) tint: ScreenTintState,
     /// Effect controller slot 0 as the NIS SCREEN_FLASH drives it
     /// (0x5DBD80(1), drawn by the tint pass 0x5C7870).
-    pub(crate) screen_flash: nfsu2::screen_flash::ScreenFlash,
+    pub(crate) screen_flash: ob_sim::screen_flash::ScreenFlash,
     /// The horizon fog's visibility, smoothed at the camera (0x5DB910).
-    pub(crate) horizon_fog: nfsu2::horizon_fog::HorizonFog,
+    pub(crate) horizon_fog: ob_assets::horizon_fog::HorizonFog,
     /// Motion blur's level (0x870900) and the camera's velocity (+0x1E0).
-    pub(crate) motion: nfsu2::motion_blur::MotionBlur,
+    pub(crate) motion: ob_assets::motion_blur::MotionBlur,
     /// The sky cycle (0x60FAB0) and the world clock it reads (0x7FB718:
     /// 1.0 s at track load).
     pub(crate) time_of_day: TimeOfDay,
     pub(crate) clock: f32,
-    pub(crate) world_clock: nfsu2::ai::encounter_controller::WorldClock,
-    /// The rain (the view's weather object, `nfsu2::weather`).
-    pub(crate) weather: nfsu2::weather::Weather,
+    pub(crate) world_clock: ob_sim::ai::encounter_controller::WorldClock,
+    /// The rain (the view's weather object, `ob_sim::weather`).
+    pub(crate) weather: ob_sim::weather::Weather,
     /// The human controller's road node and walk (0x42CAA0 → 0x42A190,
     /// traced) and its entry counts (0x411490, 0x40F180) since the drive began.
-    pub(crate) human_road: nfsu2::ai::route::HumanRoad,
+    pub(crate) human_road: ob_sim::ai::route::HumanRoad,
     /// Free roam's crash / jump camera mover type when its shot is drawn
     /// (Camera_Factory 0x0F / 0x10; 0 none), set by `event_shot`.
     pub(crate) event_mover: u32,
     pub(crate) node_counts: (u32, u32),
     /// The street lamps' probed mirror heights for the road reflection's
     /// flares (each flare record's +0x1C).
-    pub(crate) flare_mirrors: nfsu2::glow::MirrorHeights,
+    pub(crate) flare_mirrors: ob_assets::glow::MirrorHeights,
     /// The flare pools (0x82CC30) as view 1's scenery cull filled them
     /// this frame, and the world clock they were last emptied at.
-    pub(crate) flare_pools: nfsu2::glow::Pools,
+    pub(crate) flare_pools: ob_assets::glow::Pools,
     pub(crate) flare_pools_clock: f32,
     /// The native visuals' tick output (S_n) and the tint's and
     /// the flare blink's tick state (`render::visuals`).
@@ -70,7 +70,7 @@ pub(crate) struct Drive {
     /// What the track's barriers are set up for (0x578070).
     pub(crate) barriers: BarrierSetup,
     /// The human input's hydraulics (0x407400, 0x4078A0).
-    pub(crate) hydro: nfsu2::hydraulics::Controller,
+    pub(crate) hydro: ob_sim::hydraulics::Controller,
     /// The world tick of the car's last stamped placement (car +0x974;
     /// the hold +0x978 is `racer_reset::PLACE_HOLD`), None when the last
     /// placement was not stamped (0x5FBD70 / 0x5FBEE0 with the flag clear
@@ -141,15 +141,15 @@ impl Drive {
     /// (0x60D500, `racer_reset::PlaceBlink`).
     pub(crate) fn stamp_placement(&mut self) {
         self.placed_stamp = Some(self.world_clock.tick);
-        self.state.ghost_timer = nfsu2::racer_reset::PLACE_HOLD;
+        self.state.ghost_timer = ob_sim::racer_reset::PLACE_HOLD;
     }
 
     pub(crate) fn step(
         &mut self,
         controls: Controls,
         dt: f32,
-        rng: &mut nfsu2::opponents::GameRng,
-        sounds: &mut nfsu2::drive::ContactSounds,
+        rng: &mut ob_core::game_rng::GameRng,
+        sounds: &mut ob_sim::drive::ContactSounds,
     ) {
         let world_sample = self.state.begin_world_update(dt);
         let steps = world_steps(dt);
@@ -170,7 +170,7 @@ impl Drive {
     }
 
     /// The car's footprint for a free view of the car (held still).
-    pub(crate) fn hold(&mut self, dt: f32, rng: &mut nfsu2::opponents::GameRng) {
+    pub(crate) fn hold(&mut self, dt: f32, rng: &mut ob_core::game_rng::GameRng) {
         self.chase_view(dt);
         self.tick_clock(dt, rng);
     }

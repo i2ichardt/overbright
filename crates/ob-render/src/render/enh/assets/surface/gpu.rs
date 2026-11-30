@@ -1,5 +1,5 @@
 //! Surface Detail's GPU side (a clone deviation, opt-in; docs/notes/graphics/surface-maps.md,
-//! `crate::surface_maps`): the generated normal maps as one RG8 snorm
+//! `ob_assets::surface_maps`): the generated normal maps as one RG8 snorm
 //! texture array ([`MAP_SIZE`]², full mips), bound at group 0 bindings 9–10
 //! of the world views (a 1-layer placeholder everywhere else), and per world
 //! texture slot its layer (0 = none) and packed material, which the draws
@@ -7,7 +7,7 @@
 //! module (world.wgsl's LAMPS blocks) reads any of it; the native shaders
 //! never do.
 
-use crate::surface_maps::{Builder, Class, MAP_MIPS, MAP_SIZE, NormalMap};
+use ob_assets::surface_maps::{Builder, Class, MAP_MIPS, MAP_SIZE, NormalMap};
 use std::sync::atomic::{AtomicU32, Ordering};
 
 pub(in crate::render) const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rg8Snorm;
@@ -104,15 +104,15 @@ fn array_view(t: &wgpu::Texture) -> wgpu::TextureView {
 /// (None: no pack, or the pack does not replace it).
 pub(in crate::render) fn pack_source(
     domain: crate::render::texture_pack::Domain,
-    t: &crate::formats::texture::Texture,
-) -> Option<crate::surface_maps::PackSource> {
+    t: &ob_formats::formats::texture::Texture,
+) -> Option<ob_assets::surface_maps::PackSource> {
     if !crate::render::texture_pack::enabled(domain) {
         return None;
     }
     let r = crate::render::texture_pack::replacement(domain, t, 4096)?;
     let key = xxhash_rust::xxh3::xxh3_64(&r.bytes) ^ ((r.width as u64) << 32 | r.height as u64);
     let t = t.clone();
-    Some(crate::surface_maps::PackSource {
+    Some(ob_assets::surface_maps::PackSource {
         key,
         decode: Box::new(move || {
             let (w, h) = (r.width, r.height);
@@ -120,7 +120,7 @@ pub(in crate::render) fn pack_source(
                 None => r.bytes.get(..(w * h * 4) as usize).map(|b| (b.to_vec(), w, h)),
                 Some(format) => {
                     let e =
-                        crate::upscale::Encoded { format, width: w, height: h, mips: r.mips, data: r.bytes.clone() };
+                        ob_assets::upscale::Encoded { format, width: w, height: h, mips: r.mips, data: r.bytes.clone() };
                     Some((e.as_texture(&t).decode_rgba(), w, h))
                 }
             }
@@ -186,7 +186,7 @@ impl SurfaceMaps {
     pub fn new(
         device: &wgpu::Device,
         queue: &wgpu::Queue,
-        jobs: Vec<(usize, crate::formats::texture::Texture, Class, bool)>,
+        jobs: Vec<(usize, ob_formats::formats::texture::Texture, Class, bool)>,
     ) -> SurfaceMaps {
         let max = device.limits().max_texture_array_layers.max(2);
         let jobs: Vec<_> = jobs.into_iter().take(max as usize - 1).collect();
@@ -209,13 +209,13 @@ impl SurfaceMaps {
                 (
                     slot,
                     Box::new(move || {
-                        crate::surface_maps::map_for_source(
+                        ob_assets::surface_maps::map_for_source(
                             &t,
                             class,
                             reflect,
                             pack_source(crate::render::texture_pack::Domain::World, &t),
                         )
-                    }) as crate::surface_maps::Job<NormalMap>,
+                    }) as ob_assets::surface_maps::Job<NormalMap>,
                 )
             })
             .collect();
@@ -285,10 +285,10 @@ pub(in crate::render) fn flat_map(device: &wgpu::Device) -> wgpu::TextureView {
         .create_view(&Default::default())
 }
 
-/// A car texture's map ([`crate::surface_maps::CarMap`]) uploaded.
+/// A car texture's map ([`ob_assets::surface_maps::CarMap`]) uploaded.
 pub(in crate::render) fn car_map_view(
     gpu: &crate::render::Gpu,
-    map: &crate::surface_maps::CarMap,
+    map: &ob_assets::surface_maps::CarMap,
 ) -> wgpu::TextureView {
     use wgpu::util::DeviceExt;
     let bytes: Vec<u8> = map.levels.iter().flat_map(|l| l.iter().flat_map(|p| [p[0] as u8, p[1] as u8])).collect();

@@ -15,9 +15,9 @@ use glam::Vec3;
 use super::props::{colour, ground_under, heading_to_camera, place_new};
 use super::thumbs::Thumbs;
 use super::state::{EditorState, Panel, project};
-use crate::launch::theme::THEME_A;
+use ob_look::theme::THEME_A;
 #[cfg(test)]
-use crate::world::World;
+use ob_assets::world::World;
 
 pub use ob_studio::browse::{Entry, Filter, categories, counts, details, entries, filtered};
 
@@ -357,7 +357,7 @@ mod tests {
     fn props_world(n: usize) -> World {
         let mut w = World::flat(400.0);
         for k in 0..n {
-            w.solids.push(crate::formats::solid::Solid {
+            w.solids.push(ob_formats::formats::solid::Solid {
                 name: format!("XO_UC_PARKRESTAURANTSIGN_{k:02}_1A_00"),
                 hash: k as u32 + 1,
                 bbox_min: [-0.5, -0.5, 0.0],
@@ -372,7 +372,7 @@ mod tests {
                 markers: vec![],
                 light_markers: vec![],
             });
-            w.placements.push(crate::world::Placement {
+            w.placements.push(ob_assets::world::Placement {
                 solid: k,
                 low_solid: None,
                 mid_solid: Some(k),

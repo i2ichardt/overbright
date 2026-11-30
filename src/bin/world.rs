@@ -15,16 +15,16 @@ use std::time::Instant;
 
 use anyhow::{Context, Result};
 use glam::Vec3;
-use nfsu2::car::Car;
-use nfsu2::chase::{ChaseCamera, VIEW_ORDER};
-use nfsu2::drive::{CarState, Controls, STEP};
-use nfsu2::smackable::Props;
-use nfsu2::render::car::CarRenderer;
-use nfsu2::render::lighting::CarLighting;
-use nfsu2::render::{Camera, FrameParams, Gpu, HeadlightPool, WorldRenderer, create_depth, overview_camera};
-use nfsu2::fog::FogState;
-use nfsu2::sky::TimeOfDay;
-use nfsu2::world::World;
+use ob_assets::car::Car;
+use ob_sim::chase::{ChaseCamera, VIEW_ORDER};
+use ob_sim::drive::{CarState, Controls, STEP};
+use ob_sim::smackable::Props;
+use ob_render::render::car::CarRenderer;
+use ob_render::render::lighting::CarLighting;
+use ob_render::render::{Camera, FrameParams, Gpu, HeadlightPool, WorldRenderer, create_depth, overview_camera};
+use ob_assets::fog::FogState;
+use ob_render::sky::TimeOfDay;
+use ob_assets::world::World;
 use winit::application::ApplicationHandler;
 use winit::event::{DeviceEvent, ElementState, MouseButton, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
@@ -99,11 +99,11 @@ fn initial_camera(args: &Args, world: &World) -> Camera {
 
 fn main() -> Result<()> {
     // A developer tool: the developer cache, never the player's (docs/developing/asset-cache.md).
-    nfsu2::platform::dirs::developer_program();
+    ob_core::platform::dirs::developer_program();
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
     let args = parse_args()?;
     let started = Instant::now();
-    let mut world = World::load(&nfsu2::game_root(), &args.track)?;
+    let mut world = World::load(&ob_core::game_root(), &args.track)?;
     debug_filter(&mut world);
     log::info!("loaded {} in {:.2?}", args.track, started.elapsed());
 
@@ -121,10 +121,10 @@ fn main() -> Result<()> {
     let mut start_state = None;
     let driving = match &args.car {
         Some(name) => {
-            let mut car = Car::load(&nfsu2::game_root(), name)?;
+            let mut car = Car::load(&ob_core::game_root(), name)?;
             // NFS_RACE=drag|drift|streetx|url drives with that event's
             // handling (see docs/formats.md, "Race modes").
-            let race = std::env::var("NFS_RACE").ok().map_or(Some(nfsu2::race::RaceMode::FreeRoam), |r| nfsu2::race::RaceMode::parse(&r)).context("NFS_RACE is drag, drift, streetx, url or freeroam")?;
+            let race = std::env::var("NFS_RACE").ok().map_or(Some(ob_core::race_mode::RaceMode::FreeRoam), |r| ob_core::race_mode::RaceMode::parse(&r)).context("NFS_RACE is drag, drift, streetx, url or freeroam")?;
             car.set_race(race);
             // NFS_DIFFICULTY=0..2 (the race difficulty 0x89E7F4; boots at 0).
             if let Some(d) = std::env::var("NFS_DIFFICULTY").ok().and_then(|d| d.parse::<usize>().ok()) {
@@ -220,11 +220,11 @@ fn pick(args: &Args, world: &World, (x, y): (f32, f32)) {
 /// The `--car` for a still shot: with NFS_SPINNERS set, on the first rims
 /// (front and rear) whose part has a second model group, the spinner.
 fn load_shot_car(name: &str) -> Result<Car> {
-    let root = nfsu2::game_root();
+    let root = ob_core::game_root();
     let mut installed = std::collections::BTreeMap::new();
     if std::env::var_os("NFS_SPINNERS").is_some() {
-        let globalb = nfsu2::game_fs::read(&root, "GLOBAL/GLOBALB.BUN")?;
-        let db = nfsu2::formats::parts::PartDb::load(&globalb)?;
+        let globalb = ob_core::game_fs::read(&root, "GLOBAL/GLOBALB.BUN")?;
+        let db = ob_formats::formats::parts::PartDb::load(&globalb)?;
         for slot in [0x1Dusize, 0x1E] {
             let mut after = None;
             while let Some(p) = db.find_after(name, slot, after) {
@@ -268,7 +268,7 @@ fn screenshot(args: &Args, world: &World, path: &str) -> Result<()> {
     let (width, height) = args.size;
     let gpu = pollster::block_on(Gpu::new(None, Gpu::new_instance()))?;
     let format = wgpu::TextureFormat::Rgba8Unorm;
-    let mut renderer = WorldRenderer::new(&gpu, world, format, &nfsu2::render::RenderOptions::in_force());
+    let mut renderer = WorldRenderer::new(&gpu, world, format, &ob_render::render::RenderOptions::in_force());
     let target = gpu.device.create_texture(&wgpu::TextureDescriptor {
         label: Some("shot"),
         size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
@@ -286,7 +286,7 @@ fn screenshot(args: &Args, world: &World, path: &str) -> Result<()> {
     // shoot from the chase camera.
     let mut driven = None;
     if let (Some(name), Some(seconds)) = (&args.car, args.drive_seconds) {
-        let car = Car::load(&nfsu2::game_root(), name)?;
+        let car = Car::load(&ob_core::game_root(), name)?;
         let place = car_placement(world, &camera, &car);
         let mut state = CarState::new(place.w_axis.truncate(), place.x_axis.y.atan2(place.x_axis.x));
         let mut props = Props::new(world);
@@ -306,10 +306,10 @@ fn screenshot(args: &Args, world: &World, path: &str) -> Result<()> {
             };
             moved.extend(state.step_with_props(&car, world, &mut props, controls, STEP, &mut Default::default()));
             if i % frame == 0 {
-                chase.update(&state, frame as f32 * STEP, nfsu2::qol::fov_offset());
+                chase.update(&state, frame as f32 * STEP, ob_settings::qol::fov_offset());
             }
         }
-        camera = chase.update(&state, frame as f32 * STEP, nfsu2::qol::fov_offset());
+        camera = chase.update(&state, frame as f32 * STEP, ob_settings::qol::fov_offset());
         println!(
             "drove {:.1} m, {:.1} km/h, gear {}, {:.0} rpm",
             state.position.distance(place.w_axis.truncate()),
@@ -348,24 +348,24 @@ fn screenshot(args: &Args, world: &World, path: &str) -> Result<()> {
         headlight_pools: &pools,
         reflection_glows: &[],
         display: Default::default(),
-        opts: &nfsu2::render::RenderOptions::in_force(),
+        opts: &ob_render::render::RenderOptions::in_force(),
         rear_view: None,
         occluders: &[],
     };
     renderer.render(&gpu, &mut encoder, &view, &depth, (width, height), &params);
     if let Some((car, state)) = &driven {
-        let car_renderer = CarRenderer::new(&gpu, car, format, &nfsu2::render::RenderOptions::in_force());
+        let car_renderer = CarRenderer::new(&gpu, car, format, &ob_render::render::RenderOptions::in_force());
         let view_proj = camera.view_projection(width as f32 / height as f32);
-        car_renderer.render(&gpu, &mut encoder, &view, &depth, view_proj, camera.view(), &CarLighting::in_world(world, &camera, state.transform(), &nfsu2::render::RenderOptions::in_force()), state.transform(), &state.wheel_poses(car), &nfsu2::render::RenderOptions::in_force());
+        car_renderer.render(&gpu, &mut encoder, &view, &depth, view_proj, camera.view(), &CarLighting::in_world(world, &camera, state.transform(), &ob_render::render::RenderOptions::in_force()), state.transform(), &state.wheel_poses(car), &ob_render::render::RenderOptions::in_force());
     } else if let Some(name) = &args.car {
         let car = load_shot_car(name)?;
-        let car_renderer = CarRenderer::new(&gpu, &car, format, &nfsu2::render::RenderOptions::in_force());
+        let car_renderer = CarRenderer::new(&gpu, &car, format, &ob_render::render::RenderOptions::in_force());
         let place = car_placement(world, &camera, &car);
         let view_proj = camera.view_projection(width as f32 / height as f32);
         // NFS_SPINNER_ANGLE (degrees): the spinners' angle, the rims at rest.
         let spinner = std::env::var("NFS_SPINNER_ANGLE").ok().and_then(|a| a.parse::<f32>().ok()).unwrap_or(0.0).to_radians();
-        let poses = [nfsu2::car::WheelPose { spinner, ..Default::default() }; 4];
-        car_renderer.render(&gpu, &mut encoder, &view, &depth, view_proj, camera.view(), &CarLighting::in_world(world, &camera, place, &nfsu2::render::RenderOptions::in_force()), place, &poses, &nfsu2::render::RenderOptions::in_force());
+        let poses = [ob_assets::car::WheelPose { spinner, ..Default::default() }; 4];
+        car_renderer.render(&gpu, &mut encoder, &view, &depth, view_proj, camera.view(), &CarLighting::in_world(world, &camera, place, &ob_render::render::RenderOptions::in_force()), place, &poses, &ob_render::render::RenderOptions::in_force());
     }
     encoder.copy_texture_to_buffer(
         target.as_image_copy(),
@@ -449,15 +449,15 @@ impl App {
         let caps = surface.get_capabilities(&gpu.adapter);
         // The game does its colour maths in gamma space and writes the result
         // straight to the screen, so present through a non-sRGB format.
-        if let Some((format, space)) = nfsu2::render::display::sdr_surface_format(&caps) {
+        if let Some((format, space)) = ob_render::render::display::sdr_surface_format(&caps) {
             config.format = format;
             config.color_space = space;
         }
         config.present_mode = wgpu::PresentMode::AutoVsync;
         surface.configure(&gpu.device, &config);
         let depth = create_depth(&gpu, config.width, config.height);
-        let renderer = WorldRenderer::new(&gpu, &self.world, config.format, &nfsu2::render::RenderOptions::in_force());
-        let car_renderer = self.driving.as_ref().map(|(car, _)| CarRenderer::new(&gpu, car, config.format, &nfsu2::render::RenderOptions::in_force()));
+        let renderer = WorldRenderer::new(&gpu, &self.world, config.format, &ob_render::render::RenderOptions::in_force());
+        let car_renderer = self.driving.as_ref().map(|(car, _)| CarRenderer::new(&gpu, car, config.format, &ob_render::render::RenderOptions::in_force()));
         Ok(WindowState { window, surface, config, gpu, depth, renderer, car_renderer })
     }
 
@@ -478,7 +478,7 @@ impl App {
             self.moved.extend(state.step_with_props(car, &self.world, &mut self.props, controls, dt / steps as f32, &mut Default::default()));
         }
         if let Some(chase) = self.chase.as_mut() {
-            self.camera = chase.update(state, dt, nfsu2::qol::fov_offset());
+            self.camera = chase.update(state, dt, ob_settings::qol::fov_offset());
         }
     }
 
@@ -623,7 +623,7 @@ impl ApplicationHandler for App {
                     headlight_pools: &pools,
         reflection_glows: &[],
                     display: Default::default(),
-        opts: &nfsu2::render::RenderOptions::in_force(),
+        opts: &ob_render::render::RenderOptions::in_force(),
                     rear_view: None,
         occluders: &[],
                 };
@@ -635,7 +635,7 @@ impl ApplicationHandler for App {
                 if let (Some(car_renderer), Some((car, car_state))) = (&state.car_renderer, &self.driving) {
                     let view_proj = self.camera.view_projection(aspect);
                     let poses = car_state.wheel_poses(car);
-                    car_renderer.render(&state.gpu, &mut encoder, &view, &state.depth, view_proj, self.camera.view(), &CarLighting::in_world(&self.world, &self.camera, car_state.transform(), &nfsu2::render::RenderOptions::in_force()), car_state.transform(), &poses, &nfsu2::render::RenderOptions::in_force());
+                    car_renderer.render(&state.gpu, &mut encoder, &view, &state.depth, view_proj, self.camera.view(), &CarLighting::in_world(&self.world, &self.camera, car_state.transform(), &ob_render::render::RenderOptions::in_force()), car_state.transform(), &poses, &ob_render::render::RenderOptions::in_force());
                 }
                 state.gpu.queue.submit([encoder.finish()]);
                 state.gpu.queue.present(frame);

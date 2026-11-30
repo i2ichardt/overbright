@@ -13,12 +13,13 @@ use std::time::{Duration, Instant};
 use glam::{Vec2, Vec3};
 use serde_json::Value;
 
-use nfsu2::studio_api::map::assets::{GivenAssets, TrackInfo};
-use nfsu2::studio_api::world::World;
+use ob_menus::tools::map::assets::{GivenAssets, TrackInfo};
+use ob_assets::world::World;
 use ob_formats::formats::roads::{RoadNet, Segment};
 use ob_map::tools::map::format::{CustomRace, MapMod, RaceKind, Spot};
 use ob_map::tools::map::store;
 use ob_studio::browser::media::{GivenMedia, Line, Pcm, Sound};
+use ob_studio::browser::views;
 use ob_studio::cli::{self, Env};
 use ob_studio::history::{self, History, disk};
 use ob_studio::registry;
@@ -75,6 +76,8 @@ fn env() -> Env {
         game_source: "NFSU2_ROOT",
         world: Box::new(|_, _| Ok(World::default())),
         media: Box::new(|_| Box::new(GivenMedia::default())),
+        records: Box::new(|_, _| Ok(Vec::new())),
+        texts: Box::new(|_, _| Ok(Vec::new())),
         assets: Box::new(|_| {
             Box::new(GivenAssets {
                 tracks: vec![TrackInfo { number: 4001, name: "Docks".into(), modes: vec!["Circuit".into(), "Sprint".into()], area: "City Core".into() }],
@@ -85,6 +88,8 @@ fn env() -> Env {
             })
         }),
         poll: Duration::from_millis(5),
+        author: std::cell::RefCell::new(cli::AUTHOR.to_string()),
+        studio: PathBuf::from("no-studio-folder"),
     }
 }
 
@@ -179,6 +184,10 @@ fn golden(case: &str, words: &[&str], s: &Scratch, dir: &Path, env: &Env) -> i32
     let kept = std::fs::read_to_string(&path).unwrap_or_default().replace("\r\n", "\n");
     assert!(kept == now, "{case}: differs from tests/cli/{case}.json (OB_STUDIO_BLESS=1 rewrites it):\n{now}");
     code
+}
+
+fn text_of(dir: &Path) -> String {
+    text(dir)
 }
 
 fn text(dir: &Path) -> String {
@@ -339,6 +348,19 @@ fn edits_dry_run_make_steps_and_refuse() {
         ),
         cli::NO_GAME
     );
+    // The look edits read the world too: the swap, the tint and the revert are refused the same way.
+    for (case, words) in [
+        ("props-swap-refused", vec!["props", "swap", "--key", "added:a9", "--from", "WALL_A", "--to", "WALL_B"]),
+        ("props-tint-refused", vec!["props", "tint", "--key", "added:a9", "--tint", "1,0.5,0.25"]),
+        ("props-look-reset-refused", vec!["props", "look", "reset", "--key", "added:a9"]),
+    ] {
+        let mut a = words.clone();
+        a.splice(2..2, ["--mod", "<mod>"]);
+        if words[1] == "look" {
+            a = vec!["props", "look", "reset", "--mod", "<mod>", "--key", "added:a9"];
+        }
+        assert_eq!(golden(case, &a, &s, &dir, &e), cli::FAILED, "{case}");
+    }
     assert_eq!(golden("history-show", &["history", "show", "--mod", "<mod>"], &s, &dir, &e), cli::OK);
     // The steps are the tool's, in the mod's history, and undo takes them back in Studio.
     let mut h =
@@ -384,6 +406,7 @@ fn an_operations_file_is_one_step_and_its_lines_are_the_flags_requests() {
 fn the_checks_run_and_exit_3_on_an_error() {
     let (s, dir) = fixture("cli-checks", false);
     assert_eq!(golden("checks-ok", &["checks", "run", "--mod", "<mod>"], &s, &dir, &env()), cli::OK);
+    assert_eq!(golden("hud-export-no-game", &["hud", "export"], &s, &dir, &no_game()), cli::NO_GAME);
     assert_eq!(golden("checks-no-game", &["checks", "run", "--mod", "<mod>"], &s, &dir, &no_game()), cli::NO_GAME);
     // An empty --game is not a game folder: the lookup goes on (NFSU2_ROOT, the launcher's folder) and says how.
     let (code, _, err) = run(&["checks", "run", "--mod", "<mod>", "--game", ""], &dir, &no_game());
@@ -494,7 +517,7 @@ fn looks_open_import_and_list() {
     assert_eq!(doc["derived"], 1);
     assert_eq!(doc["build"], ob_studio::share::build());
     let fresh = s.path().join("fresh-maps");
-    let f = ob_studio::share::import(&fresh, &zip).unwrap();
+    let f = ob_map::tools::map::share::import(&fresh, &zip).unwrap();
     assert!(fresh.join(&f).join("textures/world/00000ABC.png").is_file());
     assert!(!fresh.join(&f).join("work").exists());
     // `modpack export`: the same yes for the same texture; the pack holds the race and the texture as their own files.
@@ -740,6 +763,47 @@ fn race_points_take_the_road_height_and_the_checks_look_under_them() {
     assert!(!out.contains("start line has no floor"), "{out}");
 }
 
+/// The placement and collision checks on a hand-built mod: a wall across the race's road, two rails with a gap, a
+/// sliver of a wall. `checks run` lists them with their codes, runs to the end and leaves the mod's file as it was.
+#[test]
+fn checks_run_lists_the_placement_findings_and_changes_nothing() {
+    let (_s, dir) = fixture("cli-placement", false);
+    let wall = |id: &str, from: [f32; 3], to: [f32; 3], height: f32| ob_map::tools::map::format::CollisionEdit::Wall {
+        id: id.into(),
+        region: "L4RA".into(),
+        from: from.into(),
+        to: to.into(),
+        height,
+        surface: 0,
+    };
+    let mut map = store::read_file(&dir.join(store::FILE)).unwrap();
+    map.collision = vec![
+        wall("across", [200.0, -8.0, 0.0], [200.0, 8.0, 0.0], 3.0),
+        wall("rail-a", [100.0, 30.0, 0.0], [110.0, 30.0, 0.0], 2.0),
+        wall("rail-b", [111.0, 30.0, 0.0], [120.0, 30.0, 0.0], 2.0),
+        wall("sliver", [150.0, 60.0, 0.0], [160.0, 60.0, 0.0], 0.5),
+    ];
+    std::fs::write(dir.join(store::FILE), map.write()).unwrap();
+    let before = std::fs::read(dir.join(store::FILE)).unwrap();
+    let flat = Env { world: Box::new(|_, _| Ok(World::flat(600.0))), ..env() };
+    let (code, out, err) = run(&["checks", "run", "--mod", "<mod>", "--json"], &dir, &flat);
+    assert_eq!(code, cli::CHECKS, "{out}{err}");
+    let doc: Value = serde_json::from_str(&out).unwrap();
+    let codes: Vec<&str> = doc["checks"].as_array().unwrap().iter().filter_map(|c| c["code"].as_str()).collect();
+    for want in ["wall_across_road", "wall_gap"] {
+        assert!(codes.contains(&want), "{want} in {codes:?}");
+    }
+    let across = doc["checks"].as_array().unwrap().iter().find(|c| c["code"] == "wall_across_road").unwrap();
+    assert_eq!((across["level"].as_str(), across["wall"].as_str()), (Some("error"), Some("across")));
+    assert_eq!(doc["placement"]["complete"], true);
+    assert_eq!(doc["placement"]["total"], 4);
+    assert_eq!(std::fs::read(dir.join(store::FILE)).unwrap(), before, "the checks never change the mod");
+    // Without the game the placement checks do not run, and the document says so.
+    let (_, out, _) = run(&["checks", "run", "--mod", "<mod>", "--json"], &dir, &no_game());
+    let doc: Value = serde_json::from_str(&out).unwrap();
+    assert!(doc.get("placement").is_none_or(|p| p["ran"] == false), "{doc}");
+}
+
 /// The game for the list commands: a region with cones, a barrier and a sign placed, one texture named ROAD.
 fn lists_env() -> Env {
     use ob_formats::formats::solid::Solid;
@@ -768,7 +832,7 @@ fn lists_env() -> Env {
         world: Box::new(move |root, _| {
             let mut w = (looks_env().world)(root, "L4RA")?;
             w.solids = vec![solid("XC_CONE_01"), solid("XB_BARRIER_03"), solid("XS_SIGN_STOP")];
-            let place = |solid| nfsu2::studio_api::world::Placement {
+            let place = |solid| ob_assets::world::Placement {
                 solid,
                 low_solid: None,
                 mid_solid: None,
@@ -847,7 +911,12 @@ fn the_runs_commands_show_the_drive_channels_and_the_tick_two_runs_part_at() {
     let cases: &[(&str, &[&str], i32)] = &[
         ("runs-telemetry-drive", &["runs", "telemetry", "--mod", "<mod>", "--run", "drive1", "--car", "0"], cli::OK),
         ("runs-compare-tick", &["runs", "compare", "--mod", "<mod>", "--run", "drive1", "--with", "drive2"], cli::OK),
+        ("runs-check-drive", &["runs", "check", "--mod", "<mod>", "--run", "drive1"], cli::OK),
+        ("runs-check-other-race", &["runs", "check", "--mod", "<mod>", "--run", "drive1", "--race", "elsewhere"], cli::OK),
+        ("runs-check-incomplete", &["runs", "check", "--mod", "<mod>", "--run", "cut"], cli::FAILED),
     ];
+    let cut: String = text(4, 1000).lines().filter(|l| !l.starts_with("END")).map(|l| format!("{l}\n")).collect();
+    library::save(&runs, "cut", &cut).unwrap();
     for (case, words, code) in cases {
         assert_eq!(golden(case, words, &s, &dir, &e), *code, "{case}");
     }
@@ -863,6 +932,69 @@ fn the_runs_commands_show_the_drive_channels_and_the_tick_two_runs_part_at() {
     assert!(doc["hash_tick"].is_null() && doc["same"] == true);
 }
 
+/// A run recorded with the AI channel (docs/modding/asset-format/runs.md, 3.3): what each racer did, and the same
+/// numbers from a run without it as a refusal that says how to get them.
+#[test]
+fn runs_ai_gives_each_racers_actions_and_refuses_a_run_without_the_channel() {
+    use ob_studio::runs::{fixtures, library};
+    let (s, dir) = fixture("cli-runs-ai", false);
+    let e = env();
+    put_runs(&dir);
+    let runs = dir.join(store::EDITOR_DIR).join("runs");
+    let text: String = fixtures::ai_lines(1).iter().map(|l| l.write() + "\n").collect();
+    library::save(&runs, "ai1", &text).unwrap();
+    let cases: &[(&str, &[&str], i32)] = &[
+        ("runs-ai", &["runs", "ai", "--mod", "<mod>", "--run", "ai1"], cli::OK),
+        ("runs-ai-car", &["runs", "ai", "--mod", "<mod>", "--run", "ai1", "--car", "2"], cli::OK),
+        ("runs-ai-player-has-none", &["runs", "ai", "--mod", "<mod>", "--run", "ai1", "--car", "0"], cli::FAILED),
+        ("runs-ai-none", &["runs", "ai", "--mod", "<mod>", "--run", "seed1"], cli::FAILED),
+    ];
+    for (case, words, code) in cases {
+        assert_eq!(golden(case, words, &s, &dir, &e), *code, "{case}");
+    }
+    let (_, out, _) = run(&["runs", "ai", "--mod", "<mod>", "--run", "ai1", "--json"], &dir, &e);
+    let doc: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(doc["car"], 1);
+    let words: Vec<&str> = doc["actions"].as_array().unwrap().iter().map(|a| a["word"].as_str().unwrap()).collect();
+    assert_eq!(words, ["just-drive", "pass", "block"]);
+}
+
+/// A test run's performance trace (the game's Chrome trace, docs/modding/studio.md, "Runs"): frame times and the
+/// spans, and the same file written out whole for a profiler.
+#[test]
+fn runs_perf_reads_the_trace_beside_a_run_and_exports_it_for_a_profiler() {
+    use ob_studio::runs::{library, perf};
+    let (s, dir) = fixture("cli-runs-perf", false);
+    let e = env();
+    put_runs(&dir);
+    let runs = dir.join(store::EDITOR_DIR).join("runs");
+    // The game never closes the array: the trace here is left open too.
+    std::fs::write(library::trace_path(&runs, "seed1"), perf::sample(200, 16.0, 120)).unwrap();
+    let out_file = dir.join("seed1-profile.json");
+    let to = out_file.to_string_lossy().to_string();
+    let cases: &[(&str, &[&str], i32)] = &[
+        ("runs-perf", &["runs", "perf", "--mod", "<mod>", "--run", "seed1", "--worst", "3"], cli::OK),
+        ("runs-perf-no-trace", &["runs", "perf", "--mod", "<mod>", "--run", "seed2"], cli::FAILED),
+        ("runs-perf-no-run", &["runs", "perf", "--mod", "<mod>", "--run", "nothing"], cli::FAILED),
+    ];
+    for (case, words, code) in cases {
+        assert_eq!(golden(case, words, &s, &dir, &e), *code, "{case}");
+    }
+    let export = ["runs", "profile", "--mod", "<mod>", "--run", "seed1", "--to", to.as_str()];
+    assert_eq!(run(&export, &dir, &e).0, cli::OK);
+    let written = std::fs::read_to_string(&out_file).unwrap();
+    let json: Value = serde_json::from_str(&written).expect("a complete JSON array a profiler opens");
+    assert_eq!(json.as_array().unwrap().iter().filter(|v| v["name"] == "frame").count(), 200);
+    assert_eq!(run(&export, &dir, &e).0, cli::FAILED, "an existing file is not replaced");
+    let again = ["runs", "profile", "--mod", "<mod>", "--run", "seed1", "--to", to.as_str(), "--overwrite"];
+    assert_eq!(run(&again, &dir, &e).0, cli::OK);
+    // A run's trace goes with it when it is renamed or deleted.
+    assert_eq!(run(&["runs", "rename", "--mod", "<mod>", "--run", "seed1", "--to", "moved"], &dir, &e).0, cli::OK);
+    assert!(library::trace_path(&runs, "moved").is_file() && !library::trace_path(&runs, "seed1").exists());
+    assert_eq!(run(&["runs", "delete", "--mod", "<mod>", "--run", "moved"], &dir, &e).0, cli::OK);
+    assert!(!library::trace_path(&runs, "moved").exists());
+}
+
 #[test]
 fn the_runs_commands_read_and_change_the_runs_the_window_lists() {
     let (s, dir) = fixture("cli-runs", false);
@@ -874,6 +1006,8 @@ fn the_runs_commands_read_and_change_the_runs_the_window_lists() {
         ("runs-telemetry", &["runs", "telemetry", "--mod", "<mod>", "--run", "seed1", "--car", "2"], cli::OK),
         ("runs-telemetry-no-car", &["runs", "telemetry", "--mod", "<mod>", "--run", "seed1", "--car", "9"], cli::FAILED),
         ("runs-compare", &["runs", "compare", "--mod", "<mod>", "--run", "seed1", "--with", "seed2"], cli::OK),
+        ("runs-findings", &["runs", "findings", "--mod", "<mod>", "--runs", "seed1,seed2"], cli::OK),
+        ("runs-findings-missing", &["runs", "findings", "--mod", "<mod>", "--runs", "seed1,nothing"], cli::FAILED),
         ("runs-show-missing", &["runs", "show", "--mod", "<mod>", "--run", "nothing"], cli::FAILED),
         ("runs-show-bad-name", &["runs", "show", "--mod", "<mod>", "--run", "../x"], cli::USAGE),
         ("runs-rename", &["runs", "rename", "--mod", "<mod>", "--run", "seed2", "--to", "other"], cli::OK),
@@ -892,6 +1026,54 @@ fn the_runs_commands_read_and_change_the_runs_the_window_lists() {
     assert_eq!(doc["speed"]["max"], 20.0);
     // Deleting left the other run alone.
     assert!(dir.join(store::EDITOR_DIR).join("runs").join("seed1.obrun").is_file());
+    // The replay check of a run without inputs: refused in words, nothing started; a note needs a mark at its tick.
+    let (code, out, _) = run(&["runs", "replay", "--mod", "<mod>", "--run", "seed1", "--game", "/nowhere", "--json"], &dir, &e);
+    assert_eq!(code, cli::FAILED, "{out}");
+    let doc: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(doc["error"]["reason"], "cannot_replay", "{doc}");
+    assert!(doc["check"]["why"].as_str().unwrap().contains("not complete") || doc["check"]["why"].as_str().unwrap().contains("no inputs"), "{doc}");
+    let (code, out, _) = run(&["runs", "note", "--mod", "<mod>", "--run", "seed1", "--tick", "5", "--text", "x", "--json"], &dir, &e);
+    assert_eq!(code, cli::FAILED, "{out}");
+    assert_eq!(serde_json::from_str::<Value>(&out).unwrap()["error"]["reason"], "no_mark");
+}
+
+/// A race from a run's line: one history step, a race that builds on the road and follows the line, the same
+/// for the window (`runs race` is the command the Runs workspace's Make a race stands for).
+#[test]
+fn runs_race_makes_a_race_from_a_driven_line_in_one_step() {
+    use ob_studio::runs::{fixtures, library};
+    let (s, dir) = fixture("cli-runs-race", false);
+    let e = env();
+    let runs = dir.join(store::EDITOR_DIR).join("runs");
+    let text = |length, track| -> String { fixtures::line(length, track).iter().map(|l| l.write() + "\n").collect() };
+    library::save(&runs, "line", &text(390.0, 4001)).unwrap();
+    library::save(&runs, "roam", &text(390.0, 0)).unwrap();
+    library::save(&runs, "short", &text(60.0, 4001)).unwrap();
+    let before = ob_map::tools::map::format::MapMod::parse(&text_of(&dir)).unwrap();
+    let cases: &[(&str, &[&str], i32)] = &[
+        ("runs-race", &["runs", "race", "--mod", "<mod>", "--run", "line", "--every", "100"], cli::OK),
+        ("runs-race-roam-needs-a-track", &["runs", "race", "--mod", "<mod>", "--run", "roam"], cli::FAILED),
+        ("runs-race-short", &["runs", "race", "--mod", "<mod>", "--run", "short"], cli::FAILED),
+        ("runs-race-missing", &["runs", "race", "--mod", "<mod>", "--run", "nothing"], cli::FAILED),
+        ("runs-race-bad-step", &["runs", "race", "--mod", "<mod>", "--run", "line", "--every", "5"], cli::FAILED),
+    ];
+    for (case, words, code) in cases {
+        assert_eq!(golden(case, words, &s, &dir, &e), *code, "{case}");
+    }
+    let after = ob_map::tools::map::format::MapMod::parse(&text_of(&dir)).unwrap();
+    assert_eq!(after.races.len(), before.races.len() + 1, "one race, nothing else");
+    let made = after.races.iter().find(|r| r.id == "from-line").expect("the race");
+    let xs: Vec<f32> = made.checkpoints.iter().map(|c| c.x).collect();
+    assert_eq!(xs, vec![0.0, 100.0, 200.0, 300.0, 390.0]);
+    assert_eq!((made.track, made.kind, made.name.as_str()), (4001, ob_map::tools::map::format::RaceKind::Sprint, "From line"));
+    // Without a step the road's junctions decide (this road has none): the start and the end.
+    let (code, out, _) = run(&["runs", "race", "--mod", "<mod>", "--run", "line", "--id", "plain", "--json"], &dir, &e);
+    assert_eq!(code, cli::OK, "{out}");
+    let after = ob_map::tools::map::format::MapMod::parse(&text_of(&dir)).unwrap();
+    assert_eq!(after.races.iter().find(|r| r.id == "plain").unwrap().checkpoints.len(), 2);
+    // A taken id is refused.
+    let (code, _, _) = run(&["runs", "race", "--mod", "<mod>", "--run", "line", "--id", "plain"], &dir, &e);
+    assert_eq!(code, cli::FAILED);
 }
 
 #[test]
@@ -1020,7 +1202,7 @@ fn model_env() -> Env {
         world: Box::new(move |root, _| {
             let mut w = (looks_env().world)(root, "L4RA")?;
             w.solids = vec![solid.clone()];
-            let place = nfsu2::studio_api::world::Placement {
+            let place = ob_assets::world::Placement {
                 solid: 0,
                 low_solid: None,
                 mid_solid: None,
@@ -1030,6 +1212,15 @@ fn model_env() -> Env {
                 cull_radius: 5.0,
             };
             w.placements = vec![place];
+            // One animation that plays by itself, standing the cone's model on a turn.
+            w.loops = vec![ob_assets::world::WorldLoop {
+                id: 0x1234,
+                transform: glam::Mat4::from_translation(glam::Vec3::new(10.0, 20.0, 0.0)),
+                player: ob_assets::world::LoopPlayer { speed: 1.0, ..Default::default() },
+                pieces: vec![ob_assets::world::LoopPiece { hash: 7, placement: 0, length: 90.0, ..Default::default() }],
+                active: true,
+                ..Default::default()
+            }];
             Ok(w)
         }),
         ..env()
@@ -1100,6 +1291,9 @@ fn media() -> GivenMedia {
             ("English".into(), lines(&[(0x10, "Press START"), (0x20, "Race Again")])),
             ("German".into(), lines(&[(0x10, "START dr\u{fc}cken"), (0x20, "Nochmal")])),
         ],
+        items: { use ob_studio::browser::Kind; [Kind::Menus, Kind::Fonts, Kind::Magazines, Kind::Movies, Kind::Speech] }.into_iter().map(|k| (k, views::sample(k))).collect(),
+        pictures: views::sample_pictures(),
+        ..Default::default()
     }
 }
 
@@ -1131,6 +1325,36 @@ fn the_sound_and_string_commands_list_what_the_viewers_list() {
     assert_eq!(doc["count"], 3);
     assert_eq!(doc["hits"][1]["name"], "FX_TURBO_01");
     for w in [&["browser", "sounds"][..], &["browser", "strings"]] {
+        assert_eq!(run(w, &dir, &no_game()).0, cli::NO_GAME, "{w:?}");
+    }
+}
+
+#[test]
+fn the_menu_font_animation_cover_movie_and_speech_commands_list_what_the_viewers_list() {
+    let (s, dir) = fixture("cli-views", false);
+    let e = media_env();
+    let cases: &[(&str, &[&str], i32)] = &[
+        ("browser-menus", &["browser", "menus"], cli::OK),
+        ("browser-menus-words", &["browser", "menus", "drag"], cli::OK),
+        ("browser-fonts", &["browser", "fonts"], cli::OK),
+        ("browser-animations", &["browser", "animations"], cli::OK),
+        ("browser-animations-none", &["browser", "animations", "zebra"], cli::OK),
+        ("browser-magazines", &["browser", "magazines", "zoom"], cli::OK),
+        ("browser-movies", &["browser", "movies"], cli::OK),
+        ("browser-speech", &["browser", "speech", "keys 01"], cli::OK),
+        ("browser-search-menus", &["browser", "search", "--kind", "menus", "main"], cli::OK),
+    ];
+    for (case, words, code) in cases {
+        assert_eq!(golden(case, words, &s, &dir, &e), *code, "{case}");
+    }
+    // Hits in the order the viewer lists them, each with its facts.
+    let (_, out, _) = run(&["browser", "movies", "--json"], &dir, &e);
+    let doc: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(doc["count"], 2);
+    assert_eq!(doc["hits"][1]["file"], Value::Null, "a movie the folder lacks is listed and says so");
+    assert!(doc["hits"][0]["rules"].as_array().unwrap().iter().any(|r| r["rule"] == "Skip"));
+    // Nothing is read without a game folder (the animations come with a region's world).
+    for w in [&["browser", "menus"][..], &["browser", "fonts"], &["browser", "magazines"], &["browser", "movies"], &["browser", "speech"]] {
         assert_eq!(run(w, &dir, &no_game()).0, cli::NO_GAME, "{w:?}");
     }
 }
@@ -1172,4 +1396,214 @@ fn a_mesh_and_the_area_around_a_point_come_from_the_regions_models() {
     assert_eq!(run(&["browser", "area", "--at", "0,0,0", "--radius", "9000", "--mod", "<mod>"], &dir, &e).0, cli::FAILED);
     assert_eq!(run(&["browser", "area", "--at", "0,0,0", "--to", "game/area"], &dir, &e).0, cli::FAILED);
     assert_eq!(run(&["browser", "area", "--mod", "<mod>"], &dir, &e).0, cli::USAGE);
+}
+
+/// Two car records, as the game's file stores them (a name and a mass; the rest zero).
+fn car_env() -> Env {
+    use ob_asset_format::records as rec;
+    let car = |name: &str, mass: f64| {
+        let mut r = vec![0u8; rec::CAR_SIZE];
+        r[..name.len()].copy_from_slice(name.as_bytes());
+        rec::write(rec::field(rec::CAR, "mass").unwrap(), &mut r, mass);
+        r
+    };
+    let records = vec![car("ALPHA", 1.25), car("BRAVO", 1.5)];
+    Env { records: Box::new(move |_, kind| Ok(if kind == rec::CAR { records.clone() } else { Vec::new() })), ..env() }
+}
+
+fn dyno_env() -> Env {
+    use ob_asset_format::records as rec;
+    let car = |name: &str, k: f64| {
+        let mut r = vec![0u8; rec::CAR_SIZE];
+        r[..name.len()].copy_from_slice(name.as_bytes());
+        let mut set = |key: &str, v: f64| rec::write(rec::field(rec::CAR, key).unwrap(), &mut r, v);
+        set("engine.idle_rpm", 900.0);
+        set("engine.redline_rpm", 7000.0 * k);
+        set("engine.max_rpm", 7600.0 * k);
+        for i in 0..9 {
+            set(&format!("engine.torque.{i}"), (0.125 + 0.0625 * i as f64) * k);
+        }
+        set("gearbox.gears", 3.0);
+        for g in 1..=3 {
+            set(&format!("gearbox.ratio.{g}"), 4.0 - g as f64);
+        }
+        set("gearbox.final_drive_rear", 3.5);
+        set("gearbox.rear_split", 1.0);
+        set("wheel.rr.radius", 0.3125);
+        r
+    };
+    let records = vec![car("ALPHA", 1.0), car("BRAVO", 1.5)];
+    Env { records: Box::new(move |_, kind| Ok(if kind == rec::CAR { records.clone() } else { Vec::new() })), ..env() }
+}
+
+#[test]
+fn the_dyno_reads_a_car_and_holds_edits_to_the_games_range_until_the_mod_opts_in() {
+    let (s, dir) = fixture("cli-dyno", false);
+    let e = dyno_env();
+    let set = |v: &'static str| ["dyno", "set", "--mod", "<mod>", "--car", "ALPHA", "--field", "engine.torque.4", "--value", v];
+    let cases: &[(&str, &[&str], i32)] = &[
+        ("dyno-show", &["dyno", "show", "--mod", "<mod>", "--car", "ALPHA", "--steps", "4"], cli::OK),
+        ("dyno-show-no-car", &["dyno", "show", "--mod", "<mod>", "--car", "NOPE"], cli::USAGE),
+        ("dyno-set-dry-run", &[&set("0.4")[..], &["--dry-run"]].concat(), cli::OK),
+        ("dyno-set", &set("0.4"), cli::OK),
+        ("dyno-set-beyond-the-cars", &set("0.9"), cli::FAILED),
+        ("dyno-set-bad-field", &["dyno", "set", "--mod", "<mod>", "--car", "ALPHA", "--field", "mass", "--value", "1"], cli::USAGE),
+        ("dyno-beyond-on", &["dyno", "beyond", "--mod", "<mod>", "--state", "on"], cli::OK),
+        ("dyno-set-after-opt-in", &set("0.9"), cli::OK),
+        ("dyno-show-beyond", &["dyno", "show", "--mod", "<mod>", "--car", "ALPHA", "--steps", "4"], cli::OK),
+        ("dyno-beyond-off", &["dyno", "beyond", "--mod", "<mod>", "--state", "off"], cli::OK),
+        ("dyno-beyond-bad-state", &["dyno", "beyond", "--mod", "<mod>", "--state", "maybe"], cli::USAGE),
+    ];
+    for (case, words, code) in cases {
+        assert_eq!(golden(case, words, &s, &dir, &e), *code, "{case}");
+    }
+    let file = std::fs::read_to_string(dir.join("records/car.toml")).unwrap();
+    assert!(file.contains("engine.torque.4") && !file.contains("beyond_limits"), "{file}");
+    let (_, out, _) = run(&["history", "show", "--mod", "<mod>", "--json"], &dir, &e);
+    assert!(out.contains("Beyond the original's limits on") && out.contains("ALPHA engine.torque.4 0.4"), "{out}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_car_records_are_data_rows_whose_edits_are_overlay_steps() {
+    let (s, dir) = fixture("cli-cars", false);
+    let e = car_env();
+    let set = |f: &'static str, v: &'static str| ["data", "set", "--mod", "<mod>", "--kind", "car", "--row", "car:ALPHA", "--field", f, "--value", v];
+    let cases: &[(&str, &[&str], i32)] = &[
+        ("data-show-car", &["data", "show", "--mod", "<mod>", "--kind", "car", "--columns", "mass,suv,rim.size"], cli::OK),
+        ("data-set-car-dry-run", &[&set("mass", "1.4")[..], &["--dry-run"]].concat(), cli::OK),
+        ("data-set-car", &set("mass", "1.4"), cli::OK),
+        ("data-set-car-unchanged", &set("mass", "1.4"), cli::OK),
+        ("data-set-car-out-of-range", &set("brake.balance", "1.5"), cli::FAILED),
+        ("data-set-car-bad-column", &set("colour", "1"), cli::USAGE),
+        ("data-show-car-after", &["data", "show", "--mod", "<mod>", "--kind", "car", "--columns", "mass", "--filter", "mass=1.4"], cli::OK),
+    ];
+    for (case, words, code) in cases {
+        assert_eq!(golden(case, words, &s, &dir, &e), *code, "{case}");
+    }
+    let file = std::fs::read_to_string(dir.join("records/car.toml")).unwrap();
+    assert!(file.contains("record = \"ALPHA\"") && file.contains("value = 1.4") && file.contains("guard = 1.25"), "{file}");
+    // One history step; the game's records are untouched by the mod folder.
+    let (_, out, _) = run(&["history", "show", "--mod", "<mod>", "--json"], &dir, &e);
+    assert!(out.contains("ALPHA mass 1.4"), "{out}");
+    // Without a game folder the car kind says so.
+    let (code, _, _) = run(&["data", "show", "--mod", "<mod>", "--kind", "car", "--json"], &dir, &no_game());
+    assert_eq!(code, cli::NO_GAME);
+}
+
+/// Three of the game's strings (a label, its text), as `Labels.bin` and the language file give them.
+fn texts_env() -> Env {
+    use ob_formats::formats::hash::bin_hash;
+    let list = |l: &str, t: &str| ob_studio::strings::Original { hash: bin_hash(l), label: Some(l.into()), text: t.into() };
+    let texts = vec![list("IND_ALPHA", "Press START"), list("IND_BRAVO", "Line one\nLine, \"two\""), list("IND_CHARLIE", "Back")];
+    Env { texts: Box::new(move |_, _| Ok(texts.clone())), ..env() }
+}
+
+#[test]
+fn the_strings_are_data_rows_whose_edits_are_steps_and_whose_tables_round_trip() {
+    let (s, dir) = fixture("cli-strings", false);
+    let e = texts_env();
+    let set = |r: &'static str, v: &'static str| ["data", "set", "--mod", "<mod>", "--kind", "strings", "--language", "English", "--row", r, "--field", "text", "--value", v];
+    let cases: &[(&str, &[&str], i32)] = &[
+        ("strings-show", &["data", "show", "--mod", "<mod>", "--kind", "strings", "--language", "English"], cli::OK),
+        ("strings-set-dry-run", &[&set("strings:IND_ALPHA", "Drueck START")[..], &["--dry-run"]].concat(), cli::OK),
+        ("strings-set", &set("strings:IND_ALPHA", "Drueck START"), cli::OK),
+        ("strings-set-unchanged", &set("strings:IND_ALPHA", "Drueck START"), cli::OK),
+        ("strings-set-add", &set("strings:MY_NEW_LABEL", "Neu"), cli::OK),
+        ("strings-set-unknown-hash", &set("strings:0x00000005", "x"), cli::FAILED),
+        ("strings-set-read-only-column", &["data", "set", "--mod", "<mod>", "--kind", "strings", "--language", "English", "--row", "strings:IND_ALPHA", "--field", "label", "--value", "x"], cli::USAGE),
+        ("strings-bad-language", &["data", "show", "--mod", "<mod>", "--kind", "strings", "--language", "Klingon"], cli::USAGE),
+        ("strings-show-after", &["data", "show", "--mod", "<mod>", "--kind", "strings", "--language", "English", "--search", "neu"], cli::OK),
+    ];
+    for (case, words, code) in cases {
+        assert_eq!(golden(case, words, &s, &dir, &e), *code, "{case}");
+    }
+    let file = std::fs::read_to_string(dir.join("text/english/strings.toml")).unwrap();
+    assert!(file.contains("text = \"Drueck START\"") && file.contains("label = \"MY_NEW_LABEL\""), "{file}");
+    // The translator's tables: CSV and PO read back what they wrote, as steps.
+    let out = s.path().join("tables");
+    std::fs::create_dir_all(&out).unwrap();
+    for ext in ["csv", "po"] {
+        let to = out.join(format!("english.{ext}"));
+        let to_s = to.to_string_lossy().into_owned();
+        let (code, _, err) = run(&["strings", "export", "--mod", "<mod>", "--language", "English", "--to", &to_s, "--json"], &dir, &e);
+        assert_eq!(code, cli::OK, "{ext}: {err}");
+        // Translate in the table: a text of the original's second string.
+        let mut table = std::fs::read_to_string(&to).unwrap();
+        table = if ext == "po" {
+            table.replace("msgid \"Line one\\nLine, \\\"two\\\"\"\nmsgstr \"\"", "msgid \"Line one\\nLine, \\\"two\\\"\"\nmsgstr \"Zeile eins\\nZeile, \\\"zwei\\\"\"")
+        } else {
+            table.replace("\"Line one\nLine, \"\"two\"\"\",\n", "\"Line one\nLine, \"\"two\"\"\",\"Zeile eins\nZeile, \"\"zwei\"\"\"\n")
+        };
+        assert!(table.contains("Zeile eins"), "{ext}: {table}");
+        std::fs::write(&to, table).unwrap();
+        let (code, out_text, err) = run(&["strings", "import", "--mod", "<mod>", "--language", "English", "--from", &to_s, "--json"], &dir, &e);
+        assert_eq!(code, cli::OK, "{ext}: {out_text} {err}");
+        let file = std::fs::read_to_string(dir.join("text/english/strings.toml")).unwrap();
+        assert!(file.contains("text = \"Zeile eins\\nZeile, \\\"zwei\\\"\""), "{ext}: {file}");
+        // Importing the same table again changes nothing.
+        let (code, again, _) = run(&["strings", "import", "--mod", "<mod>", "--language", "English", "--from", &to_s, "--json"], &dir, &e);
+        assert_eq!(code, cli::OK);
+        assert!(again.contains("unchanged"), "{ext}: {again}");
+        // Undo the translation for the next format.
+        let _ = std::fs::remove_file(&to);
+    }
+    let (_, h, _) = run(&["history", "show", "--mod", "<mod>", "--json"], &dir, &e);
+    assert!(h.contains("Import 1 English strings"), "{h}");
+    // The tables are not the grid's CSV.
+    let (code, _, _) = run(&["data", "export", "--mod", "<mod>", "--kind", "strings", "--to", "x.csv", "--json"], &dir, &e);
+    assert_eq!(code, cli::USAGE);
+    // A language a mod adds.
+    let adds = [
+        ("strings-add-language", &["strings", "addlanguage", "--mod", "<mod>", "--name", "Klingon"][..], cli::OK),
+        ("strings-add-language-again", &["strings", "addlanguage", "--mod", "<mod>", "--name", "Klingon"], cli::FAILED),
+        ("strings-add-language-bad-name", &["strings", "addlanguage", "--mod", "<mod>", "--name", "9 lives"], cli::USAGE),
+        ("strings-languages", &["strings", "languages", "--mod", "<mod>"], cli::OK),
+    ];
+    for (case, words, code) in adds {
+        assert_eq!(golden(case, words, &s, &dir, &e), code, "{case}");
+    }
+    assert!(dir.join("text/klingon/language.toml").is_file());
+    let (code, _, _) = run(&["data", "set", "--mod", "<mod>", "--kind", "strings", "--language", "klingon", "--row", "strings:IND_ALPHA", "--field", "text", "--value", "nuq", "--json"], &dir, &e);
+    assert_eq!(code, cli::OK);
+    assert!(std::fs::read_to_string(dir.join("text/klingon/strings.toml")).unwrap().contains("nuq"));
+}
+
+#[test]
+fn the_hud_layout_commands_edit_show_and_ship_with_the_mod() {
+    let (s, dir) = fixture("cli-hud", false);
+    let e = env();
+    assert_eq!(golden("hud-show-none", &["hud", "show", "--mod", "<mod>"], &s, &dir, &e), cli::OK);
+    let set = ["hud", "set", "--mod", "<mod>", "--package", "HUD_Drag", "--object", "0x00000001"];
+    assert_eq!(golden("hud-set-dry-run", &[&set[..], &["--dx", "12", "--anchor", "top-left", "--dry-run"]].concat(), &s, &dir, &e), cli::OK);
+    assert!(!dir.join(ob_studio::hud::FILE).exists(), "a dry run writes nothing");
+    assert_eq!(golden("hud-set", &[&set[..], &["--dx", "12", "--anchor", "top-left"]].concat(), &s, &dir, &e), cli::OK);
+    assert_eq!(golden("hud-set-more", &["hud", "set", "--mod", "<mod>", "--package", "HUD_Drag.fng", "--object", "0x00000002", "--hidden", "--scale", "1.5"], &s, &dir, &e), cli::OK);
+    assert_eq!(golden("hud-show", &["hud", "show", "--mod", "<mod>"], &s, &dir, &e), cli::OK);
+    assert!(std::fs::read_to_string(dir.join(ob_studio::hud::FILE)).unwrap().contains("anchor = \"top-left\""));
+    assert_eq!(
+        golden("hud-set-bad-anchor", &[&set[..], &["--anchor", "upper"]].concat(), &s, &dir, &e),
+        cli::USAGE
+    );
+    assert_eq!(golden("hud-set-bad-scale", &[&set[..], &["--scale", "0"]].concat(), &s, &dir, &e), cli::USAGE);
+    assert_eq!(golden("hud-set-nothing", &set, &s, &dir, &e), cli::USAGE);
+    assert_eq!(golden("hud-start-has-layout", &["hud", "start", "--mod", "<mod>"], &s, &dir, &e), cli::FAILED);
+    // Each change is a step; the layout goes into the mod pack the mod is exported as.
+    let h = History::open_read(&dir, &dir.join(store::EDITOR_DIR), ob_studio::MOD_DOCS, std::sync::Arc::new(disk::Real)).unwrap();
+    assert!(h.steps().iter().filter(|st| st.label.contains("HUD")).count() >= 2);
+    let packs = s.path().join("packs");
+    let pto = packs.to_string_lossy().to_string();
+    let (code, out, _) = run(&["modpack", "export", "--mod", "<mod>", "--to", &pto, "--json"], &dir, &e);
+    assert_eq!(code, cli::OK, "{out}");
+    let file = packs.join("docks-1.0.0.obpk");
+    let b = ob_asset_format::bundle::Bundle::open(&file, ob_asset_format::bundle::Kind::PackFile).unwrap();
+    b.verify().unwrap();
+    assert!(b.get("frontend/ui/hud-layout.toml").is_some());
+    // Reset takes the entry out; the last one takes the file with it.
+    for o in ["0x00000001", "0x00000002"] {
+        let (code, _, _) = run(&["hud", "set", "--mod", "<mod>", "--package", "HUD_Drag", "--object", o, "--reset"], &dir, &e);
+        assert_eq!(code, cli::OK);
+    }
+    assert!(!dir.join(ob_studio::hud::FILE).exists());
+    assert_eq!(golden("hud-start-no-game", &["hud", "start", "--mod", "<mod>"], &s, &dir, &no_game()), cli::NO_GAME);
 }

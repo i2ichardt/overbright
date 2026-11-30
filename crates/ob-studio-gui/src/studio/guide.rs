@@ -28,8 +28,8 @@ impl Tutorial {
     /// Its row on Home (START HERE) and the line under it.
     pub fn row(self) -> (&'static str, &'static str) {
         match self {
-            Tutorial::FirstMod => (words::TUTORIAL_ROW, words::TUTORIAL_ROW_LINE),
-            Tutorial::FirstRace => (words::RACE_TUTORIAL_ROW, words::RACE_TUTORIAL_ROW_LINE),
+            Tutorial::FirstMod => (words::t(words::TUTORIAL_ROW), words::t(words::TUTORIAL_ROW_LINE)),
+            Tutorial::FirstRace => (words::t(words::RACE_TUTORIAL_ROW), words::t(words::RACE_TUTORIAL_ROW_LINE)),
         }
     }
 
@@ -86,17 +86,17 @@ pub enum Act {
 impl Step {
     pub fn title(self, t: Tutorial) -> &'static str {
         match self {
-            Step::MakeMod => words::MAKE_A_MOD,
-            Step::GoToStreet => words::GO_TO_A_STREET,
-            Step::PlaceProp => words::PLACE_A_PROP,
-            Step::DriveIt => words::DRIVE_IT,
-            Step::BaseTrack => words::CHOOSE_A_BASE_TRACK,
-            Step::PlaceStart => words::PLACE_THE_START,
-            Step::RacePoints => words::ADD_RACE_POINTS,
-            Step::TestRace => words::TEST_THE_RACE,
-            Step::ShareIt => words::SHARE_IT,
-            Step::Done if t == Tutorial::FirstRace => words::YOUR_FIRST_RACE_IS_DONE,
-            Step::Done => words::YOUR_FIRST_MOD_IS_DONE,
+            Step::MakeMod => words::t(words::MAKE_A_MOD),
+            Step::GoToStreet => words::t(words::GO_TO_A_STREET),
+            Step::PlaceProp => words::t(words::PLACE_A_PROP),
+            Step::DriveIt => words::t(words::DRIVE_IT),
+            Step::BaseTrack => words::t(words::CHOOSE_A_BASE_TRACK),
+            Step::PlaceStart => words::t(words::PLACE_THE_START),
+            Step::RacePoints => words::t(words::ADD_RACE_POINTS),
+            Step::TestRace => words::t(words::TEST_THE_RACE),
+            Step::ShareIt => words::t(words::SHARE_IT),
+            Step::Done if t == Tutorial::FirstRace => words::t(words::YOUR_FIRST_RACE_IS_DONE),
+            Step::Done => words::t(words::YOUR_FIRST_MOD_IS_DONE),
         }
     }
 
@@ -157,16 +157,16 @@ impl Step {
     /// The step's button.
     pub fn act(self) -> (Act, &'static str) {
         match self {
-            Step::MakeMod => (Act::NewMod, words::NEW_MOD),
-            Step::GoToStreet => (Act::TakeMeThere, words::TAKE_ME_THERE),
-            Step::PlaceProp => (Act::PlaceCone, words::PLACE_A_CONE),
-            Step::DriveIt => (Act::DriveHere, words::DRIVE_HERE),
-            Step::BaseTrack => (Act::NewRace, words::GO_TO_THE_DOCKS),
-            Step::PlaceStart => (Act::PlaceStart, words::PLACE_THE_START),
-            Step::RacePoints => (Act::AddPoints, words::ADD_THEM_AHEAD),
-            Step::TestRace => (Act::TestRace, words::TEST_RACE),
-            Step::ShareIt => (Act::GoToMod, words::GO_TO_MOD),
-            Step::Done => (Act::End, words::CLOSE),
+            Step::MakeMod => (Act::NewMod, words::t(words::NEW_MOD)),
+            Step::GoToStreet => (Act::TakeMeThere, words::t(words::TAKE_ME_THERE)),
+            Step::PlaceProp => (Act::PlaceCone, words::t(words::PLACE_A_CONE)),
+            Step::DriveIt => (Act::DriveHere, words::t(words::DRIVE_HERE)),
+            Step::BaseTrack => (Act::NewRace, words::t(words::GO_TO_THE_DOCKS)),
+            Step::PlaceStart => (Act::PlaceStart, words::t(words::PLACE_THE_START)),
+            Step::RacePoints => (Act::AddPoints, words::t(words::ADD_THEM_AHEAD)),
+            Step::TestRace => (Act::TestRace, words::t(words::TEST_RACE)),
+            Step::ShareIt => (Act::GoToMod, words::t(words::GO_TO_MOD)),
+            Step::Done => (Act::End, words::t(words::CLOSE)),
         }
     }
 }
@@ -293,9 +293,9 @@ impl Guide {
 /// The card's second button: End tutorial (the last card: Go to Races, or Open the sample after the race one).
 pub fn second_word(g: &Guide) -> &'static str {
     match (g.step, g.tutorial) {
-        (Step::Done, Tutorial::FirstMod) => words::GO_TO_RACES,
-        (Step::Done, Tutorial::FirstRace) => words::OPEN_SAMPLE,
-        _ => words::END_TUTORIAL,
+        (Step::Done, Tutorial::FirstMod) => words::t(words::GO_TO_RACES),
+        (Step::Done, Tutorial::FirstRace) => words::t(words::OPEN_SAMPLE),
+        _ => words::t(words::END_TUTORIAL),
     }
 }
 
@@ -305,8 +305,8 @@ use egui::{Rect, pos2, vec2};
 use glam::{Vec2, Vec3};
 
 use crate::editor::theme::{self as etheme, tokens};
-use crate::tools::map::PropEdit;
-use crate::tools::map::edit::ray_ground;
+use ob_map::tools::map::format::PropEdit;
+use ob_assets::tools::map::edit::ray_ground;
 
 use super::Studio;
 use super::draw::{self, Card};
@@ -386,8 +386,8 @@ impl Studio {
                 return (false, false);
             };
             let error =
-                s.session.issues.iter().any(|i| i.race == Some(k) && i.level == crate::editor::state::Level::Error);
-            let finish = r.finish.is_some() || r.kind != crate::tools::map::RaceKind::Sprint;
+                s.session.issues.iter().any(|i| i.race == Some(k) && i.level == ob_studio::session::Level::Error);
+            let finish = r.finish.is_some() || r.kind != ob_map::tools::map::format::RaceKind::Sprint;
             (r.start.is_some(), r.start.is_some() && r.checkpoints.len() >= 2 && finish && !error)
         });
         Facts {
@@ -417,15 +417,15 @@ impl Studio {
                 match a {
                     Act::TakeMeThere => {
                         let spot = Vec3::from(SPOT);
-                        s.camera = crate::draw::camera::Camera::looking_at(spot + Vec3::from(EYE_BACK), spot);
+                        s.camera = ob_core::draw::camera::Camera::looking_at(spot + Vec3::from(EYE_BACK), spot);
                         app.panels.viewport.set_look(s, "street");
-                        s.status = words::HERE_STREET_LEVEL_A_PLACE_TO.into();
+                        s.status = words::t(words::HERE_STREET_LEVEL_A_PLACE_TO).into();
                     }
                     Act::PlaceCone => place_cone(s),
                     Act::NewRace => {
                         let spot = Vec3::from(RACE_SPOT);
                         let look = spot + Vec3::from((Vec2::from(RACE_LOOK) * 30.0, 0.0));
-                        s.camera = crate::draw::camera::Camera::looking_at(spot + Vec3::from(RACE_EYE_BACK), look);
+                        s.camera = ob_core::draw::camera::Camera::looking_at(spot + Vec3::from(RACE_EYE_BACK), look);
                         app.panels.viewport.set_look(s, "street");
                         let mut races = app.panels.races.borrow_mut();
                         if s.session.map.races.is_empty() {
@@ -473,11 +473,12 @@ impl Studio {
             head: g.title(),
             line: g.line(),
             main: if g.step == Step::ShareIt && self.nav.workspace == Workspace::Mod {
-                words::EXPORT
+                words::t(words::EXPORT)
             } else {
                 g.step.act().1
             },
             second: second_word(&g),
+            warn: false,
         };
         let h = draw::card_height(ui.painter(), &c, w);
         // Above the hint line under the editor's view.
@@ -511,14 +512,14 @@ impl Studio {
 /// track's road, facing down it, its height the road's).
 fn place_start(s: &mut crate::editor::state::EditorState, races: &mut crate::editor::races::Races) {
     if s.race.is_none_or(|k| k >= s.session.map.races.len()) {
-        s.status = words::MAKE_A_RACE_FIRST_GO_TO.into();
+        s.status = words::t(words::MAKE_A_RACE_FIRST_GO_TO).into();
         return;
     }
     s.mode = crate::editor::state::Mode::Races;
     races.tool = crate::editor::races::Tool::Start;
     races.click(s, Vec3::from(RACE_SPOT), false);
     if s.race.and_then(|k| s.session.map.races.get(k)).is_some_and(|r| r.start.is_some()) {
-        s.status = words::START_LINE_PLACED_THE_CARS_LINE.into();
+        s.status = words::t(words::START_LINE_PLACED_THE_CARS_LINE).into();
     }
 }
 
@@ -528,11 +529,11 @@ fn add_points(s: &mut crate::editor::state::EditorState, races: &mut crate::edit
     use crate::editor::races::{Tool, ahead};
     use crate::editor::validate::ground;
     let Some((track, start)) = s.race.and_then(|k| s.session.map.races.get(k)).map(|r| (r.track, r.start)) else {
-        s.status = words::MAKE_A_RACE_FIRST_GO_TO.into();
+        s.status = words::t(words::MAKE_A_RACE_FIRST_GO_TO).into();
         return;
     };
     let Some(start) = start else {
-        s.status = words::PLACE_THE_START_LINE_FIRST.into();
+        s.status = words::t(words::PLACE_THE_START_LINE_FIRST).into();
         return;
     };
     let h = start.heading.to_radians();
@@ -564,12 +565,12 @@ fn add_points(s: &mut crate::editor::state::EditorState, races: &mut crate::edit
 fn place_cone(s: &mut crate::editor::state::EditorState) {
     let (eye, f) = (s.camera.position, s.camera.forward());
     let Some(at) = ray_ground(&s.session.world, eye, f, 300.0) else {
-        s.status = words::NO_GROUND_IN_VIEW_PRESS_TAKE.into();
+        s.status = words::t(words::NO_GROUND_IN_VIEW_PRESS_TAKE).into();
         return;
     };
     let Some(solid) = CONES.into_iter().find(|c| s.session.world.solids.iter().any(|x| x.name.eq_ignore_ascii_case(c)))
     else {
-        s.status = words::NO_CONE_IN_THIS_CITY_DRAG.into();
+        s.status = words::t(words::NO_CONE_IN_THIS_CITY_DRAG).into();
         return;
     };
     let heading = f.y.atan2(f.x).to_degrees() + 180.0;
@@ -656,6 +657,6 @@ mod tests {
         assert_eq!(g.step, Step::ShareIt);
         f.exports = 1;
         g.advance(&f);
-        assert_eq!((g.step, second_word(&g)), (Step::Done, words::OPEN_SAMPLE));
+        assert_eq!((g.step, second_word(&g)), (Step::Done, words::t(words::OPEN_SAMPLE)));
     }
 }

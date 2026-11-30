@@ -71,7 +71,7 @@ impl Splash {
     /// when the intro movie comes back.
     pub fn tick(&mut self, assets: &Assets, now: f32, real: u64) -> bool {
         let real = real as i64;
-        if crate::game_clock::real_secs((real - self.opened_real).max(0) as u64) > f64::from(Self::IDLE_S) {
+        if ob_core::game_clock::real_secs((real - self.opened_real).max(0) as u64) > f64::from(Self::IDLE_S) {
             return true;
         }
         // The package's "screen up" message: its INIT sends it at script

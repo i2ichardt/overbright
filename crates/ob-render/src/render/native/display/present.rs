@@ -14,7 +14,7 @@ use super::*;
 /// (not a game option; [`present_mode_for`] falls back to Fifo where the
 /// surface lacks it).
 pub fn present_mode(custom: &[u8; 22]) -> wgpu::PresentMode {
-    match crate::env_value!("NFSU2_PRESENT") {
+    match ob_core::env_value!("NFSU2_PRESENT") {
         Some("fifo") => return wgpu::PresentMode::Fifo,
         Some("mailbox") => return wgpu::PresentMode::Mailbox,
         Some("immediate") => return wgpu::PresentMode::Immediate,
@@ -48,13 +48,13 @@ pub fn present_mode_for(custom: &[u8; 22], supported: &[wgpu::PresentMode]) -> w
 /// what the adapter supports for the scene's targets (the largest power of
 /// two not above, else none); `NFSU2_MSAA=n` asks for n samples outright,
 /// the Graphics page's Anti-Aliasing MSAA 2× / 4× / 8× (clone deviation,
-/// [`crate::qol::msaa_override`]) instead of the option's.
+/// [`ob_settings::qol::msaa_override`]) instead of the option's.
 pub fn msaa_samples(custom: &[u8; 22], gpu: &crate::render::Gpu, opts: &crate::render::RenderOptions) -> u32 {
     // Explicit enhancement controls own AA; diagnostic override applies only
     // when the enhancements leave MSAA to the native setting.
     let wanted = opts
         .msaa_override()
-        .or_else(|| crate::env_parsed!("NFSU2_MSAA", u32))
+        .or_else(|| ob_core::env_parsed!("NFSU2_MSAA", u32))
         .unwrap_or(if custom[14] == 0 { 1 } else { 1 << custom[14].min(4) });
     let _ = gpu; // Support is installed by Gpu::new for this device.
     opts.supported_msaa(wanted)
@@ -85,7 +85,7 @@ pub fn frame_cap() -> Option<std::time::Duration> {
     crate::render::debug_env::once::frame_cap()
         .filter(|&f| f > 0.0)
         .map(|f| std::time::Duration::from_secs_f64(1.0 / f))
-        .or_else(crate::qol::frame_cap)
+        .or_else(ob_settings::qol::frame_cap)
 }
 
 /// The six sizes the game's Resolution row offers (0x5BF620, tables
@@ -156,7 +156,6 @@ pub fn set_vsync_off_mailbox(on: bool) {
 /// not capped outside scenes.
 pub const SCENE_FRAME: std::time::Duration = std::time::Duration::from_nanos(1_000_000_000 / 30);
 
-pub use crate::frame_clock::{sleep_margin, wait_until};
 
 /// The period a frame waits out after the last one's start: the longer of
 /// `NFSU2_FRAME_CAP`'s and, during a scene that holds the cars, the

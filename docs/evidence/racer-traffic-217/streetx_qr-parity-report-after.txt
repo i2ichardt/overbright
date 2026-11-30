@@ -1,0 +1,58 @@
+scenario streetx_qr: 1201 frames compared (native 1201, clone 1201)
+cars (native slot -> clone slot): PEUGOT#0->PEUGOT#0, COROLLA#1->COROLLA#1, COROLLA#2->COROLLA#2, MIATA#3->MIATA#3
+frame 0 race clock: native 0 clone 0 (1/4000 s)
+FIRST DIVERGENCE frame 0 (t = 0.000 s): PEUGOT#0 (player) place (c0.place): native 4 clone 1 tol 0
+first frame out of tolerance per field (frame, native, clone):
+      0    0.00 s  PEUGOT#0 (player)        place                   4            1  tol 0
+      0    0.00 s  MIATA#3                  place                   3            4  tol 0
+      0    0.00 s  COROLLA#2                place                   2            3  tol 0
+      0    0.00 s  COROLLA#1                place                   1            2  tol 0
+     67    1.12 s  COROLLA#1                lap                     0           -1  tol 0
+     76    1.27 s  COROLLA#2                lap                     0           -1  tol 0
+     83    1.38 s  COROLLA#1                ai_target          24.037       22.201  tol 1.0
+    102    1.70 s  COROLLA#1                vel.x             -9.4367      -9.9368  tol 0.5
+    102    1.70 s  COROLLA#1                speed               9.551       10.055  tol 0.5
+    106    1.77 s  COROLLA#1                steer              1.3238       2.8674  tol 1.0
+    110    1.83 s  MIATA#3                  lap                     0           -1  tol 0
+    120    2.00 s  COROLLA#1                pos.x             -347.94      -348.19  tol 0.25
+    130    2.17 s  COROLLA#1                rpm                4007.3       4311.3  tol 300
+    132    2.20 s  COROLLA#2                ai_target           23.54       24.541  tol 1.0
+    139    2.32 s  MIATA#3                  steer              3.0487     -0.63721  tol 1.0
+    143    2.38 s  PEUGOT#0 (player)        lap                     0           -1  tol 0
+    146    2.43 s  COROLLA#2                pos.x             -351.68      -351.93  tol 0.25
+    157    2.62 s  COROLLA#2                vel.x             -12.048      -12.718  tol 0.5
+    157    2.62 s  COROLLA#1                vel.y             -3.9548      -4.7072  tol 0.5
+    157    2.62 s  COROLLA#2                speed              12.906       13.455  tol 0.5
+    158    2.63 s  COROLLA#2                steer              1.8897       3.1696  tol 1.0
+    163    2.72 s  COROLLA#1                pos.y             -187.51      -187.76  tol 0.25
+    181    3.02 s  COROLLA#2                rpm                5152.5       5453.1  tol 300
+    188    3.13 s  COROLLA#2                pos.y             -187.35      -187.61  tol 0.25
+    189    3.15 s  COROLLA#1                ai_catch                1      0.96571  tol 0.02
+    192    3.20 s  MIATA#3                  ai_target          23.014       24.019  tol 1.0
+    202    3.37 s  COROLLA#2                vel.y             -5.9971      -6.5863  tol 0.5
+    202    3.37 s  MIATA#3                  gear                    2            3  tol 0
+    204    3.40 s  COROLLA#1                fwd.y            -0.36496     -0.39863  tol 0.03
+    204    3.40 s  MIATA#3                  rpm                6556.2       6155.6  tol 300
+    210    3.50 s  COROLLA#1                fwd.x            -0.94086     -0.90952  tol 0.03
+    212    3.53 s  MIATA#3                  ai_catch          0.97435            1  tol 0.02
+    226    3.77 s  COROLLA#2                fwd.y            -0.35879     -0.39406  tol 0.03
+    231    3.85 s  COROLLA#2                fwd.x            -0.93911     -0.90893  tol 0.03
+    234    3.90 s  MIATA#3                  pos.y             -192.97      -192.72  tol 0.25
+    236    3.93 s  PEUGOT#0 (player)        gear                    3            2  tol 0
+    239    3.98 s  PEUGOT#0 (player)        rpm                5302.3         5688  tol 300
+    246    4.10 s  COROLLA#2                ai_catch                1      0.96096  tol 0.02
+    249    4.15 s  COROLLA#1                progress         0.088603     0.098809  tol 0.01
+    260    4.33 s  COROLLA#2                progress         0.090866      0.10141  tol 0.01
+context (place and position of PEUGOT#0 (player), frames 0..10):
+      0 c0.place:            4            1  pos n -331.17,-180.51 c -331.17,-180.51
+      1 c0.place:            4            4  pos n -331.17,-180.51 c -331.17,-180.51
+      2 c0.place:            4            4  pos n -331.17,-180.51 c -331.17,-180.51
+      3 c0.place:            4            4  pos n -331.17,-180.51 c -331.17,-180.51
+      4 c0.place:            4            4  pos n -331.17,-180.51 c -331.17,-180.51
+      5 c0.place:            4            4  pos n -331.17,-180.51 c -331.17,-180.51
+      6 c0.place:            4            4  pos n -331.17,-180.51 c -331.17,-180.51
+      7 c0.place:            4            4  pos n -331.17,-180.51 c -331.17,-180.51
+      8 c0.place:            4            4  pos n -331.17,-180.51 c -331.17,-180.51
+      9 c0.place:            4            4  pos n -331.17,-180.51 c -331.17,-180.51
+     10 c0.place:            4            4  pos n -331.17,-180.51 c -331.17,-180.51
+position error by second (m): 0s:0.0/0.0/0.0/0.0 2s:0.0/0.3/0.1/0.0 4s:0.0/2.5/1.9/0.3 6s:0.1/20.7/19.5/0.3 8s:7.0/56.4/60.7/1.8 10s:25.0/78.7/79.3/5.1 12s:7.7/72.2/56.8/7.8 14s:11.2/58.1/83.2/13.0 16s:33.6/68.7/118.3/17.4 18s:68.9/115.2/126.3/17.6 20s:77.7/162.5/116.0/12.6

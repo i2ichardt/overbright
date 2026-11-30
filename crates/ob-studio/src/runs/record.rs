@@ -6,7 +6,7 @@ use std::collections::HashMap;
 
 use glam::Vec3;
 
-use super::format::{CarInfo, CarKind, CarLook, CarSample, Event, EventKind, Frame, Header, Line, ResultRow};
+use super::format::{AiSample, CarInfo, CarKind, CarLook, CarSample, Event, EventKind, Frame, Header, Line, ResultRow};
 
 /// What the player's slot is called in the results, events and follow list:
 /// in a simulation the AI drives it.
@@ -25,12 +25,17 @@ pub struct Recording {
     pub looks: HashMap<u32, Vec<(f32, CarLook)>>,
     pub frames: Vec<Frame>,
     pub events: Vec<Event>,
+    /// What each AI car did (a run written with the AI channel): the time of the frame it came after, the record,
+    /// per car in time order.
+    pub ai: HashMap<u32, Vec<(f32, AiSample)>>,
     pub results: Vec<ResultRow>,
     /// The state hashes: the last tick each covers, the hash (a second run
     /// of the seed parts from this one at the first that differs).
     pub hashes: Vec<(u64, u64)>,
     /// The end line (`finish`, `quit`, `limit`, `error …`).
     pub end: Option<String>,
+    /// The player's inputs of each tick (`I`, the inputs channel; none in a run written without it).
+    pub inputs: Vec<super::format::Input>,
     /// Lines that did not read (kept for the log, at most a few).
     pub bad: Vec<String>,
 }
@@ -65,6 +70,7 @@ impl Recording {
                 // times stay in order; the looks so far hold from the start.
                 if self.frames.last().is_some_and(|l| f.time < l.time) {
                     self.frames.clear();
+                    self.ai.clear();
                     for list in self.looks.values_mut() {
                         for l in list.iter_mut() {
                             l.0 = f32::NEG_INFINITY;
@@ -74,8 +80,13 @@ impl Recording {
                 self.frames.push(f);
             }
             Line::Event(e) => self.events.push(e),
+            Line::Ai(a) => {
+                let at = self.frames.last().map_or(0.0, |f| f.time);
+                self.ai.entry(a.car).or_default().push((at, a));
+            }
             Line::Result(r) => self.results.push(r),
             Line::Hash { tick, hash } => self.hashes.push((tick, hash.0)),
+            Line::Input(i) => self.inputs.push(i),
             Line::End(why) => self.end = Some(why),
         }
     }
@@ -249,6 +260,24 @@ impl Recording {
             .collect()
     }
 
+    /// The problem marks the player dropped while driving (the test game's mark key), in order: each with where the
+    /// player's car was at its tick.
+    pub fn marks(&self) -> Vec<Mark> {
+        self.events
+            .iter()
+            .filter(|e| e.kind == EventKind::Mark)
+            .map(|e| {
+                let at = self
+                    .frames
+                    .iter()
+                    .find(|f| f.tick >= e.tick)
+                    .and_then(|f| f.cars.iter().find(|c| c.id == e.car))
+                    .map(|c| (c.position, c.heading()));
+                Mark { tick: e.tick, time: e.time, checkpoint: e.checkpoint, at }
+            })
+            .collect()
+    }
+
     /// The problems (stuck, wrong way, crashes) for the race's validation,
     /// one per car and kind at its first checkpoint.
     pub fn problems(&self) -> Vec<Problem> {
@@ -270,6 +299,17 @@ impl Recording {
         }
         out
     }
+}
+
+/// A problem mark of a run ([`Recording::marks`]): "is here".
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Mark {
+    pub tick: u64,
+    pub time: f32,
+    /// The next checkpoint (1-based; 0 none).
+    pub checkpoint: u32,
+    /// The player's car there: position and heading (radians around +z from +x).
+    pub at: Option<(Vec3, f32)>,
 }
 
 /// One row of the results table.
@@ -485,7 +525,7 @@ impl Playback {
 mod tests {
     use glam::Quat;
 
-    use crate::runs::format::{CarInfo, SimMode};
+    use ob_map::tools::map::sim::format::{CarInfo, SimMode};
     use super::*;
 
     fn car(id: u32, kind: CarKind, x: f32, place: u32) -> CarSample {

@@ -7,12 +7,10 @@
 //! performance object). A "RANDOM" car is drawn by 0x4FEAF0 against that
 //! skill; any other is the named car type.
 
-use crate::formats::bundle::{chunks, read_f32, walk};
-use crate::frontend::career::events::Event;
+use ob_formats::formats::bundle::{chunks, read_f32, walk};
+use ob_assets::frontend::career::events::Event;
 
-pub use crate::game_rng::GameRng;
-#[cfg(feature = "dev-harness")]
-pub use crate::game_rng::draw_log;
+use ob_core::game_rng::GameRng;
 
 /// The performance bounds the game copies from GLOBALB chunk 0x34A32 to
 /// 0x86B3D0 (30 floats; the loader 0x599470 takes it from the 0x80034A30
@@ -53,9 +51,9 @@ impl Bounds {
 }
 
 /// The pool of car type indices random opponents come from in the game's
-/// region ([`crate::region`]; see [`car_pool_in`]).
+/// region ([`ob_core::region`]; see [`car_pool_in`]).
 pub fn car_pool(suv_event: bool) -> &'static [u8] {
-    car_pool_in(crate::region::get(), suv_event)
+    car_pool_in(ob_core::region::get(), suv_event)
 }
 
 /// The pool of car type indices random opponents come from (0x4FEAF0) in
@@ -64,11 +62,11 @@ pub fn car_pool(suv_event: bool) -> &'static [u8] {
 /// CIVIC, RSX) for region 0 and 0x7F6DC0 (ending in CORSA, PEUGOT106) for
 /// any other.
 pub fn car_pool_in(region: u32, suv_event: bool) -> &'static [u8] {
-    use crate::frontend::career::events::{OPPONENT_CARS_ALT, OPPONENT_SUVS};
+    use ob_assets::frontend::career::events::{OPPONENT_CARS_ALT, OPPONENT_SUVS};
     if suv_event {
         &OPPONENT_SUVS
     } else if region == 0 {
-        &crate::exe_tables::tables().opponent_cars
+        &ob_formats::exe_tables::tables().opponent_cars
     } else {
         &OPPONENT_CARS_ALT
     }
@@ -161,7 +159,7 @@ pub struct Entrant {
 /// NIKKI_MUSTANGGT, …), `car_by_hash` giving its car type. `ratings` are the car types'
 /// scaled ratings; `player_rating` the player's car's.
 pub fn line_up(event: &Event, rng: &mut GameRng, stage: Option<StageSkill>, player_car: usize, player_rating: f32, ratings: &[f32], car_by_hash: &dyn Fn(u32) -> Option<usize>) -> Vec<Entrant> {
-    let random = crate::formats::hash::bin_hash("RANDOM");
+    let random = ob_formats::formats::hash::bin_hash("RANDOM");
     event
         .opponents
         .iter()
@@ -229,8 +227,8 @@ impl GridOrder {
     /// The career's choice (0x5322F0 at 0x53250F, table 0x5325CC on the
     /// event's +0x0F): circuit, sprint and drag 3, street X and drift 2,
     /// special 1.
-    pub fn career(kind: crate::frontend::career::events::EventKind) -> GridOrder {
-        use crate::frontend::career::events::EventKind as K;
+    pub fn career(kind: ob_assets::frontend::career::events::EventKind) -> GridOrder {
+        use ob_assets::frontend::career::events::EventKind as K;
         match kind {
             K::StreetX | K::Drift => GridOrder::AiFirst,
             K::Special => GridOrder::HumansFirst,
@@ -262,7 +260,7 @@ mod grid_tests {
     #[test]
     fn drift_starts_the_player_behind_the_rivals() {
         let mut rng = GameRng::default();
-        assert_eq!(grid_slots(GridOrder::career(crate::frontend::career::events::EventKind::Drift), 3, &mut rng), vec![3, 0, 1, 2]);
+        assert_eq!(grid_slots(GridOrder::career(ob_assets::frontend::career::events::EventKind::Drift), 3, &mut rng), vec![3, 0, 1, 2]);
         assert_eq!(grid_slots(GridOrder::HumansFirst, 3, &mut rng), vec![0, 1, 2, 3]);
         // Order 3 swaps racer 0 with a drawn racer; the slots stay a
         // permutation and only racer 0 and that racer move.

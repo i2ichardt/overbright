@@ -18,11 +18,15 @@ use crate::{Refusal, Rule};
 /// The kind's name in a schema id, and the major and highest minor version this reader knows.
 pub const KIND: &str = "run";
 pub const MAJOR: u32 = 1;
-pub const MINOR: u32 = 1;
+pub const MINOR: u32 = 3;
 /// The schema id a writer of this version puts in the header (`schema=`).
 pub const SCHEMA: &str = "ob.run/1.0";
 /// The schema id of a run written with the drive channels or a state hash at another interval.
 pub const SCHEMA_DRIVE: &str = "ob.run/1.1";
+/// The schema id of a run written with the AI channel (the `A` records).
+pub const SCHEMA_AI: &str = "ob.run/1.3";
+/// The schema id of a run written with the inputs channel (replayed from them).
+pub const SCHEMA_INPUTS: &str = "ob.run/1.2";
 
 /// One record of the run file.
 #[derive(Clone, Copy, Debug)]
@@ -43,6 +47,16 @@ pub struct Record {
 /// A field added in minor version 1.
 const fn rf1(key: &'static str, ty: Ty, req: Req, doc_type: &'static str, meaning: &'static str) -> Field {
     Field { key, ty, req, doc_type, doc_meaning: meaning, since: 1, ..Field::BLANK }
+}
+
+/// A field added in minor version 2.
+const fn rf2(key: &'static str, ty: Ty, req: Req, doc_type: &'static str, meaning: &'static str) -> Field {
+    Field { key, ty, req, doc_type, doc_meaning: meaning, since: 2, ..Field::BLANK }
+}
+
+/// A field added in minor version 3.
+const fn rf3(key: &'static str, ty: Ty, req: Req, doc_type: &'static str, meaning: &'static str) -> Field {
+    Field { key, ty, req, doc_type, doc_meaning: meaning, since: 3, ..Field::BLANK }
 }
 
 const fn rf(key: &'static str, ty: Ty, req: Req, doc_type: &'static str, meaning: &'static str) -> Field {
@@ -85,8 +99,25 @@ fn is_event_word(s: &str) -> bool {
     word(s, |c| c.is_ascii_lowercase(), |c| c.is_ascii_lowercase() || c == b'-', 1..=32)
 }
 
+fn is_ai_word(s: &str) -> bool {
+    !s.is_empty() && s.len() <= 32 && s.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+}
+
 fn is_hash(s: &str) -> bool {
     s.len() == 16 && s.bytes().all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+fn is_held(s: &str) -> bool {
+    (1..=16).contains(&s.len()) && s.bytes().all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+fn is_car_name(s: &str) -> bool {
+    word(s, |c| c.is_ascii_graphic() && c != b'|', |c| c.is_ascii_graphic() && c != b'|', 1..=64)
+}
+
+fn is_spot(s: &str) -> bool {
+    let v: Vec<&str> = s.split(',').collect();
+    v.len() == 4 && v.iter().all(|n| n.parse::<f32>().is_ok_and(f32::is_finite))
 }
 
 fn one_line(s: &str) -> bool {
@@ -120,6 +151,28 @@ const HEADER: &[Field] = &[
         Req::No,
         "u32",
         "How often `H` is written, in ticks (60 when absent; 1: every tick).",
+    ),
+    rf2(
+        "car",
+        text(pat(r"^[!-{}~]{1,64}$", is_car_name, Rule::Conv8)),
+        Req::No,
+        "name",
+        "The test car the run was asked with (`--map-car`); absent: the save's or the first Quick Race car.",
+    ),
+    rf2("clock", F32, Req::No, "f32 s", "The world clock the run was asked to start at (`--map-clock`)."),
+    rf2(
+        "at",
+        text(pat(r"^[-0-9.eE+]+(,[-0-9.eE+]+){3}$", is_spot, Rule::Conv6)),
+        Req::No,
+        "x,y,z,heading",
+        "Free roam's start: the spot (world m) and heading (degrees around +z from +x).",
+    ),
+    rf2(
+        "sound",
+        Ty::Int { min: 0, max: 1 },
+        Req::No,
+        "u8",
+        "1: the run had sound (the tick's sounds draw on the game's random numbers; a replay runs them too).",
     ),
 ];
 
@@ -222,6 +275,37 @@ pub const RUN: &[Record] = &[
         rest: false,
     },
     Record {
+        tag: "I",
+        meaning: "The player's inputs of the tick after it (the inputs channel, 1.2): before each `F`, every number \
+                  exact (the shortest decimal that reads back to the same bits), so the run is replayed from them.",
+        fields: &[
+            rf2("tick", TICK, Req::Yes, "u64", "The tick its `F` has."),
+            rf2("dt", F32, Req::Yes, "f32 s", "The tick's length as the tick clock gave it."),
+            rf2("throttle", F32, Req::Yes, "f32", "The driving controls the tick handed the car, 0..1."),
+            rf2("brake", F32, Req::Yes, "f32", ""),
+            rf2("handbrake", F32, Req::Yes, "f32", ""),
+            rf2("steer", F32, Req::Yes, "f32", "-1 (left) .. 1 (right)."),
+            rf2("wheel", F32_OR_NONE, Req::Yes, "f32 or `-`", "A driving wheel's range (`-`: keys and pads)."),
+            rf2("nitrous", U8, Req::Yes, "u8", "1 while the nitrous key is held."),
+            rf2(
+                "held",
+                text(pat("^[0-9a-f]{1,16}$", is_held, Rule::Conv8)),
+                Req::Yes,
+                "hex u64",
+                "The actions held (the hydraulics read them).",
+            ),
+            rf2(
+                "acts",
+                Ty::Int { min: 0, max: 15 },
+                Req::Yes,
+                "u8",
+                "What the tick's presses did: 1 shift up, 2 shift down, 4 reset, 8 camera.",
+            ),
+        ],
+        named_from: None,
+        rest: false,
+    },
+    Record {
         tag: "F",
         meaning: "One tick (the game's 60 Hz update) and every car in it.",
         fields: &[
@@ -255,8 +339,8 @@ pub const RUN: &[Record] = &[
                 text(pat("^[a-z][a-z-]{0,31}$", is_event_word, Rule::Conv6)),
                 Req::Yes,
                 "word",
-                "`start`, `checkpoint`, `lap`, `finish`, `crash`, `stuck`, `wrong-way`; a reader skips an event of a \
-                 word it does not know.",
+                "`start`, `checkpoint`, `lap`, `finish`, `crash`, `stuck`, `wrong-way`, `mark` (a problem mark the \
+                 player dropped, 1.2); a reader skips an event of a word it does not know.",
             ),
             rf("car", U32, Req::Yes, "u32", "The car."),
             rf(
@@ -273,6 +357,36 @@ pub const RUN: &[Record] = &[
                 "f32",
                 "A lap's or the finish's time (s), the speed a crash lost (m/s), how long stuck (s).",
             ),
+        ],
+        named_from: None,
+        rest: false,
+    },
+    Record {
+        tag: "A",
+        meaning: "What an AI car did in the tick before it (the AI channel, `--run-channels ai`): written when its \
+                  action or goal changes and every sixth tick.",
+        fields: &[
+            rf3("tick", TICK, Req::Yes, "u64", "The tick."),
+            rf3("car", U32, Req::Yes, "u32", "The car."),
+            rf3(
+                "action",
+                text(pat("^[a-z0-9-]{1,32}$", is_ai_word, Rule::Conv6)),
+                Req::Yes,
+                "word",
+                "The running action: `just-drive`, `pass`, `block`, `got-hit`, `avoid`, `recover`, `pursuit`, \
+                 `drag-lane`, `drag-wall`, `drag-hit`; a reader shows a word it does not know as it is.",
+            ),
+            rf3(
+                "goal",
+                text(pat("^[a-z0-9-]{1,32}$", is_ai_word, Rule::Conv6)),
+                Req::Yes,
+                "word",
+                "The goal the action belongs to: `race`, `pursuit`.",
+            ),
+            rf3("speed", F32, Req::Yes, "f32 m/s", "The target speed."),
+            rf3("ax", F32, Req::No, "f32 m", "The farthest point of the path the car drove (none when the think made no path)."),
+            rf3("ay", F32, Req::No, "f32 m", ""),
+            rf3("az", F32, Req::No, "f32 m", ""),
         ],
         named_from: None,
         rest: false,
@@ -549,7 +663,24 @@ mod tests {
         let s = check_run(&example()).unwrap();
         assert_eq!(s.schema, SCHEMA);
         assert!(s.ended);
-        assert!(s.records.iter().all(|r| r.1 > 0), "the example shows every record: {:?}", s.records);
+        // Every record of the first minor; the inputs (1.2) and the AI channel's `A` (1.3) have their own examples.
+        assert!(
+            s.records.iter().all(|r| r.1 > 0 || matches!(r.0, "I" | "A")),
+            "the example shows every record: {:?}",
+            s.records
+        );
+    }
+
+    #[test]
+    fn the_ai_example_passes_and_an_older_file_refuses_its_records() {
+        let path = format!("{}/../../docs/modding/asset-format/examples/runs/ai.obrun", env!("CARGO_MANIFEST_DIR"));
+        let text = std::fs::read_to_string(path).unwrap();
+        let s = check_run(&text).unwrap();
+        assert_eq!((s.schema.as_str(), s.ended), (SCHEMA_AI, true));
+        assert!(s.records.iter().any(|r| r.0 == "A" && r.1 > 0));
+        // Declared 1.2 the `A` lines are newer than the file says (VER.6); an older reader skips the record.
+        let old = text.replace("ob.run/1.3", "ob.run/1.2");
+        assert_eq!(check_run(&old).unwrap_err().rule, Rule::Ver6);
     }
 
     #[test]

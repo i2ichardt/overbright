@@ -64,9 +64,9 @@ pub(crate) struct WindowState {
     /// The end-of-frame screen passes (render::postfx).
     pub(crate) post: Option<PostFx>,
     /// The last frame's end, still going to the GPU on a render thread
-    /// ([`nfsu2::render::FrameEnd`]): waited for before anything is
+    /// ([`ob_render::render::FrameEnd`]): waited for before anything is
     /// written to the GPU again ([`WindowState::settle`]).
-    pub(crate) frame_end: Option<nfsu2::render::FrameEnd>,
+    pub(crate) frame_end: Option<ob_render::render::FrameEnd>,
     /// The frames ended so far, and the latest ones' last submissions
     /// (number, index), for the bench's frames in flight.
     pub(crate) frames_ended: u64,
@@ -76,7 +76,7 @@ pub(crate) struct WindowState {
     /// with `NFSU2_NO_BELT=1` (each a `queue.write_buffer`).
     pub(crate) belt: Option<wgpu::util::StagingBelt>,
     /// The frame's cars' values, uploaded together.
-    pub(crate) cars: nfsu2::render::car::CarBatch,
+    pub(crate) cars: ob_render::render::car::CarBatch,
     /// The surface's present modes.
     pub(crate) present_modes: Vec<wgpu::PresentMode>,
     /// The Resolution / Screen Mode last applied to the window.
@@ -101,7 +101,7 @@ pub(crate) struct WindowState {
     /// HDR Output (docs/playing/hdr.md; clone deviation): the signal the surface
     /// offers (None: SDR only; headless: `NFSU2_HDR_FAKE`), and while it is
     /// on, the display transform and its frame texture.
-    pub(crate) hdr_offered: Option<nfsu2::render::hdr_output::Signal>,
+    pub(crate) hdr_offered: Option<ob_render::render::hdr_output::Signal>,
     pub(crate) hdr: Option<HdrState>,
 }
 
@@ -110,8 +110,8 @@ pub(crate) struct WindowState {
 /// writes the swap chain) or writes `frame` (headless: the HDR image,
 /// beside the SDR offscreen target).
 pub(crate) struct HdrState {
-    pub(crate) signal: nfsu2::render::hdr_output::Signal,
-    pub(crate) transform: nfsu2::render::hdr_output::DisplayTransform,
+    pub(crate) signal: ob_render::render::hdr_output::Signal,
+    pub(crate) transform: ob_render::render::hdr_output::DisplayTransform,
     pub(crate) frame: Option<((u32, u32), wgpu::Texture)>,
 }
 
@@ -124,7 +124,7 @@ impl WindowState {
         self.settle();
         self.config.width = width;
         self.config.height = height;
-        nfsu2::qol::set_output_size((width, height));
+        ob_settings::qol::set_output_size((width, height));
         if let Some(surface) = &self.surface {
             configure_surface(surface, &self.gpu.device, &self.surface_config());
         }
@@ -140,10 +140,10 @@ impl WindowState {
         depth: wgpu::TextureView,
         ui: UiRenderer,
     ) -> WindowState {
-        nfsu2::qol::set_output_size((config.width, config.height));
+        ob_settings::qol::set_output_size((config.width, config.height));
         let belt = (!debug_env().no_belt)
             .then(|| wgpu::util::StagingBelt::new(gpu.device.clone(), 1 << 20));
-        let cars = nfsu2::render::car::CarBatch::new(&gpu);
+        let cars = ob_render::render::car::CarBatch::new(&gpu);
         WindowState {
             window,
             surface,
@@ -167,7 +167,7 @@ impl WindowState {
             acquired: None,
             settled: None,
             gpu_wait: None,
-            hdr_offered: nfsu2::qol::hdr_output_signal(),
+            hdr_offered: ob_settings::qol::hdr_output_signal(),
             hdr: None,
         }
     }
@@ -187,14 +187,14 @@ impl WindowState {
     /// HDR Output switched on or off (the Display page): the swap chain
     /// configured again.
     pub(crate) fn sync_hdr(&mut self) {
-        let want = if nfsu2::qol::hdr_output_active() { self.hdr_offered } else { None };
+        let want = if ob_settings::qol::hdr_output_active() { self.hdr_offered } else { None };
         if want == self.hdr.as_ref().map(|h| h.signal) {
             return;
         }
         self.settle();
         self.hdr = want.map(|signal| HdrState {
             signal,
-            transform: nfsu2::render::hdr_output::DisplayTransform::new(&self.gpu),
+            transform: ob_render::render::hdr_output::DisplayTransform::new(&self.gpu),
             frame: None,
         });
         log::info!("hdr output: {}", want.map_or("off (SDR)", |s| s.name()));
@@ -244,7 +244,7 @@ impl WindowState {
     /// last one settled just before), and keeps the wait's span for the
     /// pacer (`gpu_wait`). Nothing otherwise.
     pub(crate) fn jit_wait(&mut self) {
-        if !(nfsu2::extras::low_latency()
+        if !(ob_settings::extras::low_latency()
             && !matches!(self.config.present_mode, wgpu::PresentMode::Fifo | wgpu::PresentMode::FifoRelaxed))
             || self.surface.is_none()
         {
@@ -293,7 +293,7 @@ impl WindowState {
             b.recall();
         }
         let _ = self.gpu.device.poll(wgpu::PollType::Poll);
-        nfsu2::prof::gpu::end_frame(&self.gpu.device, &self.gpu.queue);
+        ob_render::prof::gpu::end_frame(&self.gpu.device, &self.gpu.queue);
     }
 }
 
@@ -301,13 +301,13 @@ impl WindowState {
 pub(crate) fn overlay_display(
     window: Option<&WindowState>,
     settings: &options::Settings,
-) -> nfsu2::overlay::DisplayInfo {
+) -> ob_menus::overlay::DisplayInfo {
     let Some(w) = window else { return Default::default() };
     let info = w.gpu.adapter.get_info();
-    nfsu2::overlay::DisplayInfo {
+    ob_menus::overlay::DisplayInfo {
         present: format!("{:?}", w.config.present_mode),
         latency: w.config.desired_maximum_frame_latency,
-        low_latency: nfsu2::extras::low_latency(),
+        low_latency: ob_settings::extras::low_latency(),
         frame_cap: settings.enh.frame_cap.into(),
         size: (w.config.width, w.config.height),
         adapter: format!("{} ({:?})", info.name, info.backend),
@@ -320,17 +320,17 @@ impl Game {
         // HiDPI scale factor leaves it so: `ScaleFactorChanged`), full
         // screen with the Screen Mode row (`apply_display_mode`).
         let (rw, rh) = self.settings.resolution;
-        let made = nfsu2::prof::span("window: made");
+        let made = ob_core::prof::span("window: made");
         let window = Arc::new(
             event_loop.create_window(
                 Window::default_attributes()
                     .with_title("Overbright — Need for Speed Underground 2")
-                    .with_window_icon(nfsu2::platform::icon::window_icon())
+                    .with_window_icon(ob_render::platform::icon::window_icon())
                     .with_inner_size(winit::dpi::PhysicalSize::new(rw, rh))
                     // Never smaller than the original's 640 × 480.
                     .with_min_inner_size(winit::dpi::PhysicalSize::new(
-                        nfsu2::render::display::MIN_WINDOW.0,
-                        nfsu2::render::display::MIN_WINDOW.1,
+                        ob_render::render::display::MIN_WINDOW.0,
+                        ob_render::render::display::MIN_WINDOW.1,
                     )),
             )?,
         );
@@ -341,8 +341,8 @@ impl Game {
         // the game, none at all before the menus and while driving).
         window.set_cursor_visible(false);
         drop(made);
-        nfsu2::diag::events::record(
-            nfsu2::diag::events::Kind::Window,
+        ob_core::diag::events::record(
+            ob_core::diag::events::Kind::Window,
             format!("window made, asked {rw}x{rh}, got {:?}", window.inner_size()),
         );
         let wayland = {
@@ -362,15 +362,15 @@ impl Game {
         // Read through `platform::monitor`: a display driver's odd answer
         // (a mode without its fields) leaves a fact unknown, never a panic.
         if let Some(m) = window.current_monitor().or_else(|| event_loop.primary_monitor()) {
-            let facts = nfsu2::platform::monitor::facts(&m);
+            let facts = ob_render::platform::monitor::facts(&m);
             let (name, size) = (facts.name.clone(), facts.size);
-            nfsu2::render::display::set_monitor(nfsu2::render::display::MonitorInfo::from_facts(facts, wayland));
-            self.settings.resolution = nfsu2::render::display::fit_mode(
-                &nfsu2::render::display::modes_on(self.settings.fullscreen),
+            ob_render::render::display::set_monitor(ob_render::render::display::MonitorInfo::from_facts(facts, wayland));
+            self.settings.resolution = ob_render::render::display::fit_mode(
+                &ob_render::render::display::modes_on(self.settings.fullscreen),
                 self.settings.resolution,
             );
-            nfsu2::diag::events::record(
-                nfsu2::diag::events::Kind::Window,
+            ob_core::diag::events::record(
+                ob_core::diag::events::Kind::Window,
                 format!("monitor {:?}: {}x{}, scale {}, wayland {wayland}", name, size.0, size.1, m.scale_factor()),
             );
             log::info!(
@@ -385,18 +385,18 @@ impl Game {
         // The device opened since the start (`shell::start_ahead`) when it
         // is the one this window's surface would get; else opened here.
         let ahead = self.platform.ahead.as_mut().and_then(|a| a.gpu.take()).and_then(|j| {
-            let _t = nfsu2::prof::span("window: gpu ahead joined");
+            let _t = ob_core::prof::span("window: gpu ahead joined");
             j.join().ok()
         });
-        let t = nfsu2::prof::span("window: instance");
+        let t = ob_core::prof::span("window: instance");
         let instance = ahead.as_ref().map_or_else(Gpu::new_instance, |a| a.instance.clone());
         drop(t);
-        let t = nfsu2::prof::span("window: surface");
+        let t = ob_core::prof::span("window: surface");
         // Without a Vulkan backend (no loader, or no driver) Linux fails
         // here already: the player's line (`platform::vulkan`), wgpu's after.
         let surface = instance.create_surface(window.clone()).map_err(|e| {
             if cfg!(target_os = "linux") {
-                anyhow::anyhow!("{}: {e}", nfsu2::platform::vulkan::no_adapter_line())
+                anyhow::anyhow!("{}: {e}", ob_core::platform::vulkan::no_adapter_line())
             } else {
                 anyhow::Error::new(e)
             }
@@ -404,10 +404,10 @@ impl Game {
         drop(t);
         // The overlay's GPU passes need timestamp queries on the device
         // (asked for only with the overlay's options set).
-        if self.settings.overlay != nfsu2::overlay::Settings::default() || debug_env().overlay {
-            nfsu2::prof::gpu::want(true);
+        if self.settings.overlay != ob_menus::overlay::Settings::default() || debug_env().overlay {
+            ob_render::prof::gpu::want(true);
         }
-        let t = nfsu2::prof::span("window: gpu");
+        let t = ob_core::prof::span("window: gpu");
         let gpu = match ahead.and_then(|a| a.take(&surface)) {
             Some(gpu) => gpu,
             None => pollster::block_on(Gpu::new(Some(&surface), instance))?,
@@ -430,19 +430,19 @@ impl Game {
         let caps = surface.get_capabilities(&gpu.adapter);
         // The SDR frame's format, picked by the game (8-bit first), not the
         // surface's first (`display::sdr_surface_format`).
-        if let Some((format, space)) = nfsu2::render::display::sdr_surface_format(&caps) {
+        if let Some((format, space)) = ob_render::render::display::sdr_surface_format(&caps) {
             config.format = format;
             config.color_space = space;
             // Kept for `game --prepare`, which has no window to ask.
-            nfsu2::render::display::record_window_format(format);
+            ob_render::render::display::record_window_format(format);
         }
         // HDR Output (docs/playing/hdr.md): the HDR signal this surface can carry
         // (the Display page's row is greyed without one) and what the
         // display reports for its calibration's Auto values.
-        let offered = nfsu2::render::hdr_output::choose(&caps);
-        nfsu2::qol::set_hdr_output_support(offered);
+        let offered = ob_render::render::hdr_output::choose(&caps);
+        ob_settings::qol::set_hdr_output_support(offered);
         let info = surface.display_hdr_info(&gpu.adapter);
-        nfsu2::qol::set_hdr_display_info(
+        ob_settings::qol::set_hdr_display_info(
             info.luminance.and_then(|l| l.max_nits),
             info.luminance.and_then(|l| l.sdr_white_nits),
         );
@@ -453,25 +453,25 @@ impl Game {
         );
         // g_VSyncOn (0x5B9B13).
         let present_modes = surface.get_capabilities(&gpu.adapter).present_modes;
-        config.present_mode = nfsu2::render::display::present_mode_for(&self.settings.custom, &present_modes);
+        config.present_mode = ob_render::render::display::present_mode_for(&self.settings.custom, &present_modes);
         // Opaque where the surface offers it (any desktop one does): the
         // frame is opaque anyway, and the UI then needs no pass setting its
         // alpha back to 1 (`ui::Alpha::opaque`).
         if surface.get_capabilities(&gpu.adapter).alpha_modes.contains(&wgpu::CompositeAlphaMode::Opaque) {
             config.alpha_mode = wgpu::CompositeAlphaMode::Opaque;
         }
-        let t = nfsu2::prof::span("window: configure");
+        let t = ob_core::prof::span("window: configure");
         configure_surface(&surface, &gpu.device, &config);
         drop(t);
         let info = gpu.adapter.get_info();
-        nfsu2::diag::events::record(
-            nfsu2::diag::events::Kind::Surface,
+        ob_core::diag::events::record(
+            ob_core::diag::events::Kind::Surface,
             format!(
                 "swap chain on {} ({:?}): {:?} {:?} at {}x{}",
                 info.name, info.backend, config.format, config.present_mode, config.width, config.height
             ),
         );
-        nfsu2::qol::log_file::fact(&format!(
+        ob_core::log_file::fact(&format!(
             "display: {} ({:?}, {} {}); swap chain {:?} {:?} {:?} at {}x{}; surface formats {}",
             info.name,
             info.backend,
@@ -482,22 +482,22 @@ impl Game {
             config.present_mode,
             config.width,
             config.height,
-            nfsu2::render::display::surface_formats_line(&caps, config.format)
+            ob_render::render::display::surface_formats_line(&caps, config.format)
         ));
-        nfsu2::render::display::set_texture_filter(self.settings.custom[20]);
+        ob_render::render::display::set_texture_filter(self.settings.custom[20]);
         let depth = create_depth(&gpu, config.width, config.height);
-        let t = nfsu2::prof::span("window: ui renderer");
+        let t = ob_core::prof::span("window: ui renderer");
         let ui = UiRenderer::new(&gpu, config.format);
         drop(t);
         if let Some(d) = self.sim.drive.as_mut() {
-            self.render.world = Some(WorldRenderer::new(&gpu, &d.world, config.format, &nfsu2::render::RenderOptions::in_force()));
-            self.render.cars.set(&d.car_id, CarRenderer::new(&gpu, &d.car, config.format, &nfsu2::render::RenderOptions::in_force()));
+            self.render.world = Some(WorldRenderer::new(&gpu, &d.world, config.format, &ob_render::render::RenderOptions::in_force()));
+            self.render.cars.set(&d.car_id, CarRenderer::new(&gpu, &d.car, config.format, &ob_render::render::RenderOptions::in_force()));
         }
         let mut w = WindowState::new(Some(window), Some(surface), None, config, gpu, depth, ui);
         w.present_modes = present_modes;
         w.wayland = wayland;
         self.platform.window = Some(w);
-        let _t = nfsu2::prof::span("window: display mode");
+        let _t = ob_core::prof::span("window: display mode");
         self.apply_display_mode();
         Ok(())
     }
@@ -510,9 +510,9 @@ impl Game {
     pub(crate) fn refresh_monitor(&mut self) {
         let Some(w) = self.platform.window.as_ref() else { return };
         let Some(m) = w.window.as_ref().and_then(|w| w.current_monitor()) else { return };
-        if nfsu2::render::display::set_monitor(nfsu2::render::display::MonitorInfo::from_winit(&m, w.wayland)) {
-            self.settings.resolution = nfsu2::render::display::fit_mode(
-                &nfsu2::render::display::modes_on(self.settings.fullscreen),
+        if ob_render::render::display::set_monitor(ob_render::render::display::MonitorInfo::from_winit(&m, w.wayland)) {
+            self.settings.resolution = ob_render::render::display::fit_mode(
+                &ob_render::render::display::modes_on(self.settings.fullscreen),
                 self.settings.resolution,
             );
         }
@@ -538,7 +538,7 @@ impl Game {
         let (size, fullscreen) = want;
         if fullscreen {
             let monitor = window.current_monitor();
-            let facts = monitor.as_ref().map(nfsu2::platform::monitor::facts);
+            let facts = monitor.as_ref().map(ob_render::platform::monitor::facts);
             let desktop = facts.as_ref().map(|f| f.size);
             // Not when the monitor's modes cannot be listed safely
             // (`platform::monitor::exclusive_mode`): borderless then.
@@ -546,7 +546,7 @@ impl Game {
                 .as_ref()
                 .zip(facts.as_ref())
                 .filter(|_| !w.wayland && desktop != Some(size))
-                .and_then(|(m, f)| nfsu2::platform::monitor::exclusive_mode(m, f, size));
+                .and_then(|(m, f)| ob_render::platform::monitor::exclusive_mode(m, f, size));
             match exclusive {
                 Some(mode) => {
                     log::info!(
@@ -555,22 +555,22 @@ impl Game {
                         size.1,
                         mode.refresh_rate_millihertz() as f32 / 1000.0
                     );
-                    nfsu2::diag::events::record(
-                        nfsu2::diag::events::Kind::Window,
+                    ob_core::diag::events::record(
+                        ob_core::diag::events::Kind::Window,
                         format!("exclusive full screen {}x{}", size.0, size.1),
                     );
                     window.set_fullscreen(Some(winit::window::Fullscreen::Exclusive(mode)));
                 }
                 None => {
-                    nfsu2::diag::events::record(
-                        nfsu2::diag::events::Kind::Window,
+                    ob_core::diag::events::record(
+                        ob_core::diag::events::Kind::Window,
                         format!("borderless full screen (asked {}x{}, desktop {desktop:?})", size.0, size.1),
                     );
                     window.set_fullscreen(Some(winit::window::Fullscreen::Borderless(monitor)))
                 }
             }
         } else {
-            nfsu2::diag::events::record(nfsu2::diag::events::Kind::Window, format!("windowed {}x{}", size.0, size.1));
+            ob_core::diag::events::record(ob_core::diag::events::Kind::Window, format!("windowed {}x{}", size.0, size.1));
             window.set_fullscreen(None);
             if let Some(now) = window.request_inner_size(winit::dpi::PhysicalSize::new(size.0, size.1)) {
                 w.resize(now.width, now.height);
@@ -587,15 +587,15 @@ impl ApplicationHandler for Game {
             // The kind first, for the launcher's failure screen
             // (`launch::error::ErrorKind`), then the line it also knows.
             let text = format!("{e:#}");
-            eprintln!("{}", nfsu2::launch::error::ErrorKind::of_window_error(&text).line());
+            eprintln!("{}", ob_menus::launch::error::ErrorKind::of_window_error(&text).line());
             eprintln!("could not open a window: {text}");
             // In the log and, on Windows with no console, in a message box:
             // a start that ends here otherwise leaves no word.
             log::error!("could not open a window: {text}");
-            nfsu2::diag::events::record(nfsu2::diag::events::Kind::Error, format!("could not open a window: {text}"));
-            nfsu2::diag::events::dump_to_log("no window");
-            nfsu2::qol::log_file::flush(std::time::Duration::from_millis(300));
-            nfsu2::console::show_if_unseen(&format!("could not open a window: {text}"));
+            ob_core::diag::events::record(ob_core::diag::events::Kind::Error, format!("could not open a window: {text}"));
+            ob_core::diag::events::dump_to_log("no window");
+            ob_core::log_file::flush(std::time::Duration::from_millis(300));
+            ob_core::console::show_if_unseen(&format!("could not open a window: {text}"));
             event_loop.exit();
         }
         self.loads.waits.start_part("window");
@@ -608,7 +608,7 @@ impl ApplicationHandler for Game {
             present_loading(&mut self.platform.window, &self.game_data.assets, l, now_ms(self.pacing.started));
         }
         if self.audio.is_none() {
-            let _t = nfsu2::prof::span("start: audio device");
+            let _t = ob_core::prof::span("start: audio device");
             // The stream asked for since the start (`shell::start_ahead`).
             let opening = self.platform.ahead.as_mut().and_then(|a| a.audio.take());
             let mixer = match opening {
@@ -627,7 +627,7 @@ impl ApplicationHandler for Game {
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
         match event {
             WindowEvent::CloseRequested => {
-                nfsu2::diag::events::record(nfsu2::diag::events::Kind::Window, "close asked");
+                ob_core::diag::events::record(ob_core::diag::events::Kind::Window, "close asked");
                 event_loop.exit()
             }
             // Power Saving's background test.
@@ -637,17 +637,17 @@ impl ApplicationHandler for Game {
             // In the background's Pause reads them too (`background_pause`).
             WindowEvent::Focused(f) => {
                 self.pacing.focused = f;
-                nfsu2::diag::events::set_shown(f, self.pacing.occluded);
+                ob_core::diag::events::set_shown(f, self.pacing.occluded);
                 crate::shell::support::modifiers(false);
                 self.input_now(InputEvent::Focus(f));
             }
             WindowEvent::Occluded(o) => {
                 self.pacing.occluded = o;
-                nfsu2::diag::events::set_shown(self.pacing.focused, o);
+                ob_core::diag::events::set_shown(self.pacing.focused, o);
             }
             WindowEvent::Resized(size) => {
-                nfsu2::diag::events::record(
-                    nfsu2::diag::events::Kind::Window,
+                ob_core::diag::events::record(
+                    ob_core::diag::events::Kind::Window,
                     format!("resized to {}x{}", size.width, size.height),
                 );
                 if size.width == 0 || size.height == 0 {
@@ -664,7 +664,7 @@ impl ApplicationHandler for Game {
             // window keeps its size in physical pixels, the Resolution's
             // (winit would scale it).
             WindowEvent::ScaleFactorChanged { mut inner_size_writer, scale_factor } => {
-                nfsu2::diag::events::record(nfsu2::diag::events::Kind::Window, format!("scale factor {scale_factor}"));
+                ob_core::diag::events::record(ob_core::diag::events::Kind::Window, format!("scale factor {scale_factor}"));
                 if let Some(w) = self.platform.window.as_ref().filter(|w| !w.applied.is_some_and(|a| a.1)) {
                     let _ = inner_size_writer
                         .request_inner_size(winit::dpi::PhysicalSize::new(w.config.width, w.config.height));
@@ -723,9 +723,14 @@ impl ApplicationHandler for Game {
                 }
             }
             WindowEvent::RedrawRequested => {
+                // With `NFSU2_TRACE` each frame is one `frame` span (the Performance view's frame times).
+                let began = ob_core::prof::trace::on().then(Instant::now);
                 if let Err(e) = self.redraw() {
                     log::error!("frame: {e:#}");
-                    nfsu2::diag::events::record(nfsu2::diag::events::Kind::Error, format!("frame: {e:#}"));
+                    ob_core::diag::events::record(ob_core::diag::events::Kind::Error, format!("frame: {e:#}"));
+                }
+                if let Some(t) = began {
+                    ob_core::prof::trace::complete("frame", t, t.elapsed(), None);
                 }
             }
             _ => {}
@@ -733,7 +738,7 @@ impl ApplicationHandler for Game {
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
-        nfsu2::diag::events::loop_turned();
+        ob_core::diag::events::loop_turned();
         // The quit question's Quit Game (`quit_app`, set on a tick by a
         // key, a click or a controller) and a controller's Back on the
         // main menu end the event loop.
@@ -772,28 +777,31 @@ pub(crate) struct Platform {
     /// The quit question was answered Quit Game: the event loop ends.
     pub(crate) quit_app: bool,
     /// F3: the performance overlay (not a game feature; the clone's own,
-    /// `nfsu2::overlay`, docs/notes/performance/overlay.md).
-    pub(crate) perf_overlay: nfsu2::overlay::Overlay,
+    /// `ob_menus::overlay`, docs/notes/performance/overlay.md).
+    pub(crate) perf_overlay: ob_menus::overlay::Overlay,
     /// The front end's mouse, sampled once a frame (`mouse::fe_mouse`).
-    pub(crate) mouse: nfsu2::frontend::mouse::Mouse,
+    pub(crate) mouse: ob_menus::frontend::mouse::Mouse,
     /// The front end mouse's held, mute, arrow and map-zone state.
     pub(crate) mouse_state: crate::input::mouse::MouseState,
     /// The window's key and mouse events waiting for their tick
     /// (`input::queue`).
     pub(crate) input: crate::input::InputQueue,
+    /// The front end's held-direction repeat (FEngine_ProcessPad 0x54D4C0:
+    /// 320 ms, then every 120 ms of the package clock; `input::fe_repeat`).
+    pub(crate) dir_repeat: ob_menus::frontend::dir_repeat::DirRepeat,
     /// The mirror's image as bound in the UI renderer.
     pub(crate) rear_view_bound: Option<wgpu::TextureView>,
-    /// The controllers (`nfsu2::pad`): gilrs in the window, the synthetic
+    /// The controllers (`ob_sim::pad`): gilrs in the window, the synthetic
     /// script (`NFSU2_PAD_SCRIPT`) everywhere.
-    pub(crate) pads: nfsu2::pad::host::Host,
+    pub(crate) pads: ob_sim::pad::host::Host,
     /// A controller's Back on the main menu asked to quit.
     pub(crate) exit_requested: bool,
     /// Streamed textures for the front end's next draw (the showcase's
     /// masthead and extra).
-    pub(crate) ui_uploads: Vec<nfsu2::formats::texture::Texture>,
+    pub(crate) ui_uploads: Vec<ob_formats::formats::texture::Texture>,
     /// The EA Trax song whose caption is up and when it started
     /// (Chyron_ShowSong 0x4AC9F0; `audio::music::Chyron`).
-    pub(crate) chyron: Option<nfsu2::audio::music::Chyron>,
+    pub(crate) chyron: Option<ob_audio::audio::music::Chyron>,
     /// The window's graphics and sound devices being made since the start
     /// (`shell::start_ahead`), taken when the window is made.
     pub(crate) ahead: Option<crate::shell::start_ahead::StartAhead>,
@@ -802,7 +810,7 @@ pub(crate) struct Platform {
 impl Platform {
     /// The values `Game::new` starts with; opens the controllers
     /// (`Host::new`, which reads `NFSU2_PAD_SCRIPT`).
-    pub(crate) fn new(perf_overlay: nfsu2::overlay::Overlay) -> Platform {
+    pub(crate) fn new(perf_overlay: ob_menus::overlay::Overlay) -> Platform {
         Platform {
             keys: HashSet::new(),
             alt: false,
@@ -812,8 +820,9 @@ impl Platform {
             mouse: Default::default(),
             mouse_state: Default::default(),
             input: Default::default(),
+            dir_repeat: Default::default(),
             rear_view_bound: None,
-            pads: nfsu2::pad::host::Host::new(false),
+            pads: ob_sim::pad::host::Host::new(false),
             exit_requested: false,
             ui_uploads: Vec::new(),
             chyron: None,

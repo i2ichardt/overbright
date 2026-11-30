@@ -1,5 +1,5 @@
 //! "Mark This Spot" (docs/playing/mark-spot.md): the Enhancements page's Mark
-//! Spot Key collects what the player sees into a `nfsu2::mark_spot::Spot`
+//! Spot Key collects what the player sees into a `ob_sim::mark_spot::Spot`
 //! and writes the report. Clone tooling; nothing native changes.
 use crate::*;
 
@@ -16,8 +16,8 @@ pub(crate) fn key_index(code: KeyCode) -> u8 {
 
 impl Game {
     /// What the player sees now.
-    pub(crate) fn mark_spot_now(&self) -> nfsu2::mark_spot::Spot {
-        let mut s = nfsu2::mark_spot::Spot {
+    pub(crate) fn mark_spot_now(&self) -> ob_sim::mark_spot::Spot {
+        let mut s = ob_sim::mark_spot::Spot {
             mode: match &self.mode {
                 Mode::Explore => "explore",
                 Mode::Race(_) => "race",
@@ -25,10 +25,10 @@ impl Game {
             }
             .into(),
             game_time: f64::from(self.now()) / 1000.0,
-            size: nfsu2::qol::output_size_or((1280, 960)),
+            size: ob_settings::qol::output_size_or((1280, 960)),
             options: self.settings.options_text(),
             profile_save: profiles::current_save().map(|n| n.to_bytes()),
-            game_files: nfsu2::fingerprint::current().map(|f| f.summary()),
+            game_files: ob_core::fingerprint::current().map(|f| f.summary()),
             ..Default::default()
         };
         if let Mode::Race(r) = &self.mode {
@@ -43,14 +43,14 @@ impl Game {
             s.heading_deg = fwd.y.atan2(fwd.x).to_degrees();
             s.speed_kmh = d.state.velocity.length() * 3.6;
             let cam = &d.camera;
-            s.camera = Some(nfsu2::mark_spot::Look {
+            s.camera = Some(ob_sim::mark_spot::Look {
                 eye: cam.position.to_array(),
                 target: (cam.position + cam.forward() * 10.0).to_array(),
                 fov_deg: cam.fov_y.to_degrees(),
                 game_fov_deg: cam.game_fov.map(f32::to_degrees),
                 up: cam.up.to_array(),
             });
-            s.section = d.world.drawn_sections_at(p, nfsu2::qol::keep_loaded()).map(|(sec, _)| sec);
+            s.section = d.world.drawn_sections_at(p, ob_settings::qol::keep_loaded()).map(|(sec, _)| sec);
             s.nearest = d
                 .world
                 .placements
@@ -70,7 +70,7 @@ impl Game {
     pub(crate) fn mark_spot(&mut self) {
         let spot = self.mark_spot_now();
         let until = self.now() + 3000.0;
-        match nfsu2::mark_spot::write(&spot) {
+        match ob_sim::mark_spot::write(&spot) {
             Ok(path) => {
                 log::warn!("mark this spot: report written to {}", path.display());
                 let name = path.file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned());
@@ -93,6 +93,6 @@ mod tests {
         assert_eq!(key_index(KeyCode::F9), 1);
         assert_eq!(key_index(KeyCode::F12), 4);
         assert_eq!(key_index(KeyCode::F3), 0);
-        assert_eq!(nfsu2::mark_spot::KEYS[usize::from(key_index(KeyCode::F10))], "F10");
+        assert_eq!(ob_settings::extras::MARK_KEYS[usize::from(key_index(KeyCode::F10))], "F10");
     }
 }

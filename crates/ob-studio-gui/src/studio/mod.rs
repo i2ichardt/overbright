@@ -6,12 +6,18 @@
 //! * [`focus`]: the shell's own controls as the keys and the pad reach them, inside an area.
 //! * [`inside`]: the keys and the pad inside an area, Find's entries, the places behind ←.
 //! * [`nav`]: the areas, the key table, the pad's buttons, Esc / B and the legend row's rule.
+//! * [`access`]: the window's UI size, high contrast and reduced motion; [`settings`]: the Settings page.
+//! * [`agents`]: the Agents page (connect an agent, what it did, its suggestions, Stop).
+//! * [`automation`]: the Automation page (tools, templates, forms, check rules, script lines).
 //! * [`address`]: `ob://` addresses of items and screens, back and forward.
 //! * [`browser`]: the Browser workspace (the game's models and textures by name, and where each is used).
+//! * [`looks`]: the Looks workspace (the mod's painted textures, a search over the region's, before and after, and the
+//!   paint program's hand-off).
 //! * [`runs`]: the Runs workspace's list (the editor's playback, Telemetry tab and compare are the editor's).
 //! * [`changes`]: the Changes page (what the open mod changes, value by value, and who wins).
 //! * [`mod_page`]: the Mod page (details, files, clashes, ready to share, export).
 //! * [`new_mod`]: the New mod dialog.
+//! * [`strings_form`]: the Strings tab's Add language and Add string dialogs.
 //! * [`guide`]: the tutorials, "Your first mod" and "Make your first race".
 //! * [`home`]: the mods as Home and the status bar show them (read through the mod's history).
 //! * [`memory`]: the panels' sizes and folds kept per workspace.
@@ -19,24 +25,40 @@
 //! * [`shot`]: the window drawn off-screen into a PNG.
 //! * [`world`]: the World and Races workspaces: the map editor hosted in the window.
 
+pub mod access;
 pub mod address;
+pub mod agents;
+pub mod automation;
 pub mod browser;
+mod browser_views;
 pub mod changes;
 pub mod data;
+pub mod dyno;
 pub mod draw;
 pub mod focus;
 pub mod guide;
 pub mod home;
+pub mod hud;
 pub mod inside;
+pub mod keymap;
 pub mod jobs;
+pub mod lists;
 pub mod layout;
+pub mod looks;
 pub mod memory;
 pub mod mod_page;
 pub mod nav;
+pub mod perf;
+pub mod popout;
+pub mod preview;
 pub mod new_mod;
 pub mod runs;
+pub mod settings;
 pub mod shell;
 pub mod shot;
+pub mod stack;
+pub mod strings_form;
+pub mod windows;
 pub mod words;
 pub mod workspace;
 pub mod world;
@@ -44,19 +66,40 @@ pub mod world;
 pub use shell::Studio;
 
 #[cfg(test)]
+mod access_tests;
+mod windows_tests;
+#[cfg(test)]
+mod agents_tests;
+#[cfg(test)]
+mod lists_tests;
+#[cfg(test)]
+mod automation_tests;
+#[cfg(test)]
 mod browser_tests;
 #[cfg(test)]
 mod docs_tests;
+#[cfg(test)]
+mod gaps_tests;
 #[cfg(test)]
 mod guide_tests;
 #[cfg(test)]
 mod inside_tests;
 #[cfg(test)]
+mod keys_tests;
+#[cfg(test)]
 mod parity_tests;
+#[cfg(test)]
+mod preview_tests;
+#[cfg(test)]
+mod looks_tests;
+#[cfg(test)]
+mod hud_tests;
 #[cfg(test)]
 mod matrix;
 #[cfg(test)]
 mod runs_tests;
+#[cfg(test)]
+mod sticky_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

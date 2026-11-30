@@ -221,7 +221,7 @@ fn every_table_equals_its_pin() {
     let t = tables();
     let differ: Vec<&str> = PINS
         .iter()
-        .filter(|(name, sha)| crate::fingerprint::sha256_hex(debug_text(t, name).as_bytes()) != *sha)
+        .filter(|(name, sha)| ob_core::fingerprint::sha256_hex(debug_text(t, name).as_bytes()) != *sha)
         .map(|p| p.0)
         .collect();
     assert!(differ.is_empty(), "tables unlike the original's: {differ:?}");
@@ -230,7 +230,7 @@ fn every_table_equals_its_pin() {
     let differ: Vec<&str> = fields
         .iter()
         .filter(|(name, text)| {
-            FIELD_PINS.iter().find(|p| p.0 == *name).is_none_or(|p| crate::fingerprint::sha256_hex(text.as_bytes()) != p.1)
+            FIELD_PINS.iter().find(|p| p.0 == *name).is_none_or(|p| ob_core::fingerprint::sha256_hex(text.as_bytes()) != p.1)
         })
         .map(|(name, _)| *name)
         .collect();

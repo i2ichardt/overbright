@@ -7,6 +7,7 @@ Pages for players: starting the game, the settings, and what differs from the or
 | Page | What it covers |
 |---|---|
 | [Launcher](../launcher.md) | The `overbright` launcher: finding and checking your game, mods, starting. |
+| [Updating Overbright](updates.md) | The update check (asked once, off until you allow it), installing a new version, and going back to the old one. |
 | [Troubleshooting and bug reports](../troubleshooting.md) | What to try when the game does not start or stops; the support file. |
 | [Where Overbright keeps its files](platform-dirs.md) | Saves, settings, the cache, the log file, and how the game folder is found. |
 | [Overbright on Windows](platform-windows.md) | The graphics API, shader compiler and frame pacing on Windows. |
@@ -19,6 +20,7 @@ Pages for players: starting the game, the settings, and what differs from the or
 | [Differences from the original game](native-deviations.md) | Every difference, why it is there, and the switch that turns it off. |
 | [Controller support](controller-support.md) | Gamepads that work, their layouts, hot-plugging, rumble. |
 | [Cheat codes](cheats.md) | The original PC game's cheat codes and how Overbright handles them. |
+| [Extra Options settings](extra-options.md) | Bringing the settings of NFSU2 Extra Options over in the launcher. |
 | [Screen resolutions and aspect ratios](resolutions.md) | Which sizes and aspect ratios work, menus, HUD and movies at each. |
 | [Ultrawide](ultrawide.md) | 21:9 and 32:9 screens with Aspect Ratio **Wide**. |
 | [HDR Output](hdr.md) | HDR on an HDR display, with the original's colour grade and calibration. |

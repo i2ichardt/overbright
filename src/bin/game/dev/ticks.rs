@@ -1,6 +1,6 @@
 //! The harness on the
 //! tick cadence. The world advances only by ticks of the tick clock
-//! (`nfsu2::frame_clock::TickClock`, docs/original/uncapped-fps.md): 1/60 s (the
+//! (`ob_core::frame_clock::TickClock`, docs/original/uncapped-fps.md): 1/60 s (the
 //! native 30, 29, 31 of 1/1800 s) or, while a scene holds the cars, 1/30 s
 //! (60, 60, 60, 60, 61). The harness steps the game the same way:
 //!
@@ -27,7 +27,7 @@
 //! off the cadence again.
 use super::rate;
 use crate::*;
-use nfsu2::frame_clock::{FrameTicks, RACE, Rate, SCENE, SNAP_UNITS};
+use ob_core::frame_clock::{FrameTicks, RACE, Rate, SCENE, SNAP_UNITS};
 
 impl Game {
     /// The rate the next tick runs at, from the state before it
@@ -292,7 +292,7 @@ impl Frames {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nfsu2::frame_clock::TickClock;
+    use ob_core::frame_clock::TickClock;
 
     /// Every dt the tick clock hands out, whatever the rates and frames
     /// (switches between RACE and SCENE at any tick, frames of any

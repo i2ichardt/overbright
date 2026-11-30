@@ -12,13 +12,14 @@ use std::collections::HashMap;
 use egui::{Align2, Color32, Pos2, Rect, Stroke, StrokeKind, pos2, vec2};
 use ob_studio::browse::{Filter, categories};
 use ob_studio::browser::media::{self, GameMedia, Media};
+use ob_studio::browser::views::AnimKind;
 use ob_studio::browser::{Hit, Index, Kind, Query, Signature, TexFilter};
 
 use super::changes::{small_button, thumb_image_at};
 use super::draw;
 use crate::editor::theme::{self, LABEL, TITLE, font, rgb, tokens};
 use crate::editor::thumbs::Thumbs;
-use crate::world::World;
+use ob_assets::world::World;
 use super::words;
 
 /// A result row's height (points).
@@ -67,6 +68,10 @@ pub enum Act {
     ExportSound { bank: String, sample: u32, name: String },
     /// Export the area around the World camera as one glTF reference.
     ExportArea,
+    /// Play a world animation in the World view (only on a click or Enter; Esc or Stop puts the parts back).
+    PlayAnimation { kind: AnimKind, index: usize, name: String },
+    /// Play a speech line through the Browser's player (only on a click or Enter: nothing plays by itself).
+    PlaySpeech { bank: String, entry: u32, record: usize, name: String },
 }
 
 /// What the page drew where (the layout check).
@@ -108,6 +113,14 @@ pub struct Page {
     pub language: String,
     /// How many sounds and lines the words find, kept with the results.
     media_counts: (usize, usize),
+    /// Drawn as a dock tab (the right dock of World, Races and Runs): no title line, the search field at the top.
+    pub compact: bool,
+    /// Front-end and magazine pictures as textures, by hash (menus, font sheets, covers); none: not readable.
+    pub(super) fe_tex: HashMap<u32, Option<egui::TextureHandle>>,
+    /// The speech line last measured: its key and length (s).
+    pub(super) speech_len: Option<((String, u32, usize), Option<f32>)>,
+    /// The animation playing in World, if one is (shown in the viewer; the editor steps it).
+    pub playing: Option<(AnimKind, usize)>,
 }
 
 #[derive(Clone, Debug)]
@@ -145,7 +158,16 @@ impl Page {
             media_error: None,
             language: String::new(),
             media_counts: (0, 0),
+            compact: false,
+            fe_tex: HashMap::new(),
+            speech_len: None,
+            playing: None,
         }
+    }
+
+    /// What the viewers read of the game, once known.
+    pub(super) fn media_ref(&self) -> Option<&dyn Media> {
+        self.media.as_deref()
     }
 
     /// Read the sounds and the language lines from `m` instead of the game folder (tests).
@@ -173,7 +195,7 @@ impl Page {
             }
             Kind::Models => q.textures = TexFilter::Any,
             Kind::Textures => q.models = Filter::All,
-            Kind::Sounds | Kind::Strings => {
+            _ => {
                 q.models = Filter::All;
                 q.textures = TexFilter::Any;
             }
@@ -216,19 +238,21 @@ impl Page {
 
     /// Read what the chosen kind looks at when it is not read yet: the sounds, or the language's lines.
     fn load_media(&mut self, game: Option<&std::path::Path>, kind: Kind) {
-        if !matches!(kind, Kind::Sounds | Kind::Strings) {
+        let from_media = matches!(kind, Kind::Sounds | Kind::Strings)
+            || (ob_studio::browser::views::is_view(kind) && kind != Kind::Animations);
+        if !from_media {
             return;
         }
         if self.media.is_none() {
             self.media = game.map(|g| Box::new(GameMedia::new(g)) as Box<dyn Media>);
         }
         let (Some(m), Some((_, ix))) = (self.media.as_deref(), self.index.as_mut()) else {
-            self.media_error = Some(words::GAME_FOLDER_NOT_SET.into());
+            self.media_error = Some(words::t(words::GAME_FOLDER_NOT_SET).into());
             return;
         };
-        let was = (ix.sounds.is_some(), ix.lines.is_some(), ix.language.clone());
+        let was = (ix.sounds.is_some(), ix.lines.is_some(), ix.language.clone(), ix.items.len());
         self.media_error = media::load(ix, m, kind, &self.language).err();
-        if was != (ix.sounds.is_some(), ix.lines.is_some(), ix.language.clone()) {
+        if was != (ix.sounds.is_some(), ix.lines.is_some(), ix.language.clone(), ix.items.len()) {
             self.hits_for = None;
         }
     }
@@ -265,7 +289,7 @@ impl Page {
                     let i = ix.languages.iter().position(|l| *l == ix.language).unwrap_or(0) as i32;
                     self.language = ix.languages[(i + d).rem_euclid(ix.languages.len() as i32) as usize].clone();
                 }
-                Kind::All | Kind::Sounds => return false,
+                _ => return false,
             },
             _ => return false,
         }
@@ -291,6 +315,10 @@ impl Page {
         self.focused_hit().and_then(|h| self.act_for(h))
     }
 
+    pub(super) fn act_for_hit(&self, h: Hit) -> Option<Act> {
+        self.act_for(h)
+    }
+
     fn act_for(&self, h: Hit) -> Option<Act> {
         let idx = self.index()?;
         match h {
@@ -309,6 +337,17 @@ impl Page {
             }
             // A line is read, not taken anywhere.
             Hit::Line(_) => None,
+            Hit::Item(k, i) => {
+                use ob_studio::browser::views::Data;
+                let it = idx.item(k, i)?;
+                match &it.data {
+                    Data::Animation(a) => Some(Act::PlayAnimation { kind: a.kind, index: a.index, name: it.name.clone() }),
+                    Data::Speech(s) => {
+                        Some(Act::PlaySpeech { bank: s.bank.clone(), entry: s.entry, record: s.record, name: it.name.clone() })
+                    }
+                    _ => None,
+                }
+            }
         }
     }
 
@@ -323,7 +362,7 @@ impl Page {
                 let s = self.index()?.sounds.as_deref()?.get(i)?;
                 Some(Act::ExportSound { bank: s.bank.clone(), sample: *s.samples.first()?, name: s.name.clone() })
             }
-            Hit::Texture(_) | Hit::Line(_) => None,
+            Hit::Texture(_) | Hit::Line(_) | Hit::Item(..) => None,
         }
     }
 
@@ -357,6 +396,7 @@ impl Page {
         self.query.kind = match h {
             Hit::Sound(_) => Kind::Sounds,
             Hit::Line(_) => Kind::Strings,
+            Hit::Item(k, _) => k,
             _ => Kind::All,
         };
         let q = self.effective();
@@ -442,47 +482,57 @@ impl Page {
             }
             _ => String::new(),
         };
-        let tg = clip.layout_no_wrap(words::BROWSER.into(), font(TITLE, 24.0), rgb(t.lime));
-        let tw = tg.size().x;
-        clip.galley(pos2(inner.left(), inner.top() + 14.0 - tg.size().y / 2.0), tg, rgb(t.lime));
-        clip.text(
-            pos2(inner.left() + tw + 16.0, inner.top() + 14.0),
-            Align2::LEFT_CENTER,
-            sub,
-            font("body", 14.0),
-            rgb(t.dim),
-        );
+        if !self.compact {
+            let tg = clip.layout_no_wrap(words::t(words::BROWSER).into(), font(TITLE, 24.0), rgb(t.lime));
+            let tw = tg.size().x;
+            clip.galley(pos2(inner.left(), inner.top() + 14.0 - tg.size().y / 2.0), tg, rgb(t.lime));
+            clip.text(
+                pos2(inner.left() + tw + 16.0, inner.top() + 14.0),
+                Align2::LEFT_CENTER,
+                sub,
+                font("body", 14.0),
+                rgb(t.dim),
+            );
+        }
         // The area around the camera, as one glTF reference (Ctrl+Shift+E; X on the pad's kind line).
-        if src.is_some() {
+        if src.is_some() && !self.compact {
             let w = 110.0;
             let br = Rect::from_min_size(pos2(inner.right() - w, inner.top() + 2.0), vec2(w, 24.0));
-            if ui.put(br, small_button(words::EXPORT_AREA, false)).clicked() {
+            if ui.put(br, small_button(words::t(words::EXPORT_AREA), false)).clicked() {
                 act = Some(Act::ExportArea);
             }
             drawn.area_button = Some(br);
         }
         let Some(mut src) = src.take() else {
-            clip.text(
-                pos2(inner.left(), inner.top() + 60.0),
-                Align2::LEFT_TOP,
-                words::NO_MOD_OPEN_OPEN_ONE_ON,
+            let g = clip.layout(
+                words::t(words::NO_MOD_OPEN_OPEN_ONE_ON).to_string(),
                 font("body", 15.0),
                 rgb(t.dim),
+                inner.width(),
             );
+            clip.galley(pos2(inner.left(), inner.top() + if self.compact { 8.0 } else { 60.0 }), g, rgb(t.dim));
             self.last = drawn;
             return None;
         };
 
         // The search field.
         let narrow = inner.width() < WIDE_FROM;
-        let search = Rect::from_min_size(pos2(inner.left(), inner.top() + 36.0), vec2(inner.width().min(520.0), 28.0));
+        let search_y = if self.compact { 2.0 } else { 36.0 };
+        let search =
+            Rect::from_min_size(pos2(inner.left(), inner.top() + search_y), vec2(inner.width().min(520.0), 28.0));
         let field = ui.put(
             search,
             egui::TextEdit::singleline(&mut self.query.text)
                 .hint_text(match self.query.kind {
-                    Kind::Sounds => words::SEARCH_SOUNDS_BY_BANK_OR_NAME,
-                    Kind::Strings => words::SEARCH_LINES_BY_WORDS,
-                    _ => words::SEARCH_MODELS_AND_TEXTURES_BY_NAME,
+                    Kind::Sounds => words::t(words::SEARCH_SOUNDS_BY_BANK_OR_NAME),
+                    Kind::Strings => words::t(words::SEARCH_LINES_BY_WORDS),
+                    Kind::Menus => words::t(words::SEARCH_MENUS),
+                    Kind::Fonts => words::t(words::SEARCH_FONTS),
+                    Kind::Animations => words::t(words::SEARCH_ANIMATIONS),
+                    Kind::Magazines => words::t(words::SEARCH_MAGAZINES),
+                    Kind::Movies => words::t(words::SEARCH_MOVIES),
+                    Kind::Speech => words::t(words::SEARCH_SPEECH),
+                    _ => words::t(words::SEARCH_MODELS_AND_TEXTURES_BY_NAME),
                 })
                 .font(font("body", 15.0))
                 .desired_width(search.width()),
@@ -507,29 +557,54 @@ impl Page {
                     Kind::Textures => nt,
                     Kind::Sounds => ns,
                     Kind::Strings => nl,
+                    k => self.index().map_or(0, |i| i.item_count(k, &self.query.text)),
                 };
-                // The sounds and lines are counted once they are read (the first look at them reads them).
+                // The sounds, lines and the other viewers' items are counted once they are read (the first look
+                // at them reads them).
                 let counted = match k {
                     Kind::Sounds => sounds_read,
                     Kind::Strings => lines_read,
-                    _ => true,
+                    Kind::All | Kind::Models | Kind::Textures | Kind::Animations => true,
+                    k => self.index().is_some_and(|i| i.items.contains_key(&k)),
                 };
-                let label = if counted { format!("{} {n}", k.name()) } else { k.name().to_string() };
+                let label =
+                    if counted && !self.compact { format!("{} {n}", k.name()) } else { k.name().to_string() };
                 (label, self.query.kind == k, k)
             })
             .collect();
-        let line0 = Rect::from_min_size(pos2(inner.left(), top), vec2(inner.width(), 28.0));
+        // The kind chips run on to a second line when they do not fit one.
+        let mut row = 0.0;
         for (label, cur, k) in kinds {
-            let r = self.chip(ui, &clip, &mut x, line0, &label, cur, focused && self.focus == 0);
+            if x > inner.left() && x + self.chip_width(&clip, &label) > inner.right() {
+                x = inner.left();
+                row += 1.0;
+            }
+            let at = Rect::from_min_size(pos2(inner.left(), top + row * 32.0), vec2(inner.width(), 28.0));
+            let r = self.chip(ui, &clip, &mut x, at, &label, cur, focused && self.focus == 0);
             drawn.chips.push(r.0);
             if r.1 {
                 self.query.kind = k;
             }
         }
+        let line0 = Rect::from_min_size(pos2(inner.left(), top), vec2(inner.width(), 28.0 + row * 32.0));
         if focused && self.focus == 0 {
             drawn.focus = Some(line0);
         }
-        let line1 = Rect::from_min_size(pos2(inner.left(), line0.bottom() + 4.0), vec2(inner.width(), 28.0));
+        // The language chips run on to more lines when they do not fit one, so every language shows.
+        let mut lang_rows = 0.0;
+        if self.query.kind == Kind::Strings {
+            let mut lx = inner.left();
+            for l in self.index().map(|i| i.languages.clone()).unwrap_or_default() {
+                let w = self.chip_width(&clip, &l);
+                if lx > inner.left() && lx + w > inner.right() {
+                    lx = inner.left();
+                    lang_rows += 1.0;
+                }
+                lx += w + if self.compact { 4.0 } else { 6.0 };
+            }
+        }
+        let line1 =
+            Rect::from_min_size(pos2(inner.left(), line0.bottom() + 4.0), vec2(inner.width(), 28.0 + lang_rows * 32.0));
         let mut x = inner.left();
         match self.query.kind {
             Kind::Models => {
@@ -562,8 +637,14 @@ impl Page {
             }
             Kind::Strings => {
                 let languages = self.index().map(|i| (i.languages.clone(), i.language.clone())).unwrap_or_default();
+                let mut row = 0.0;
                 for l in &languages.0 {
-                    let r = self.chip(ui, &clip, &mut x, line1, l, *l == languages.1, focused && self.focus == 1);
+                    if x > inner.left() && x + self.chip_width(&clip, l) > inner.right() {
+                        x = inner.left();
+                        row += 1.0;
+                    }
+                    let at = Rect::from_min_size(pos2(inner.left(), line1.top() + row * 32.0), vec2(inner.width(), 28.0));
+                    let r = self.chip(ui, &clip, &mut x, at, l, *l == languages.1, focused && self.focus == 1);
                     drawn.chips.push(r.0);
                     if r.1 {
                         self.language = l.clone();
@@ -573,17 +654,22 @@ impl Page {
                     clip.text(
                         pos2(inner.left() + 4.0, line1.center().y),
                         Align2::LEFT_CENTER,
-                        words::LANGUAGE_FILES_NEED_GAME,
+                        words::t(words::LANGUAGE_FILES_NEED_GAME),
                         font("body", 13.0),
                         rgb(t.dim),
                     );
                 }
             }
-            Kind::Sounds | Kind::All => {
-                let hint = if self.query.kind == Kind::Sounds {
-                    words::ENTER_PLAYS_A_SOUND
-                } else {
-                    words::CHOOSE_MODELS_OR_TEXTURES_TO_FILTER
+            Kind::Sounds | Kind::All | Kind::Menus | Kind::Fonts | Kind::Animations | Kind::Magazines | Kind::Movies | Kind::Speech => {
+                let hint = match self.query.kind {
+                    Kind::Sounds => words::t(words::ENTER_PLAYS_A_SOUND),
+                    Kind::Menus => words::t(words::HINT_MENUS),
+                    Kind::Fonts => words::t(words::HINT_FONTS),
+                    Kind::Animations => words::t(words::HINT_ANIMATIONS),
+                    Kind::Magazines => words::t(words::HINT_MAGAZINES),
+                    Kind::Movies => words::t(words::HINT_MOVIES),
+                    Kind::Speech => words::t(words::HINT_SPEECH),
+                    _ => words::t(words::CHOOSE_MODELS_OR_TEXTURES_TO_FILTER),
                 };
                 clip.text(
                     pos2(inner.left() + 4.0, line1.center().y),
@@ -619,6 +705,12 @@ impl Page {
         act
     }
 
+    /// The width a chip with `label` takes (its text and padding, as [`Page::chip`] draws it) and the gap after it.
+    fn chip_width(&self, clip: &egui::Painter, label: &str) -> f32 {
+        let (size, pad) = if self.compact { (13.0, 10.0) } else { (15.0, 20.0) };
+        clip.layout_no_wrap(label.to_string(), draw::label_font(size), rgb(tokens().ink)).size().x + pad
+    }
+
     /// One chip at `*x` in `line`; returns its rect and whether it was clicked.
     fn chip(
         &self,
@@ -631,8 +723,10 @@ impl Page {
         ring: bool,
     ) -> (Rect, bool) {
         let t = tokens();
-        let g = clip.layout_no_wrap(label.to_string(), draw::label_font(15.0), rgb(t.ink));
-        let r = Rect::from_min_size(pos2(*x, line.top()), vec2(g.size().x + 20.0, line.height()));
+        // In the dock the chips are snugger, so a line of them fits the dock's width.
+        let (size, pad, gap) = if self.compact { (13.0, 10.0, 4.0) } else { (15.0, 20.0, 6.0) };
+        let g = clip.layout_no_wrap(label.to_string(), draw::label_font(size), rgb(t.ink));
+        let r = Rect::from_min_size(pos2(*x, line.top()), vec2(g.size().x + pad, line.height()));
         if cur {
             clip.rect_filled(r, 4.0, if ring { rgb(t.lime) } else { theme::over(t.pressed, t.slab.over(t.page)) });
         }
@@ -643,10 +737,10 @@ impl Page {
         } else {
             rgb(t.ink)
         };
-        clip.text(r.center(), Align2::CENTER_CENTER, label, draw::label_font(15.0), col);
+        clip.text(r.center(), Align2::CENTER_CENTER, label, draw::label_font(size), col);
         let clicked =
-            ui.interact(r, egui::Id::new(("brw-chip", label, line.top() as i32)), egui::Sense::click()).clicked();
-        *x = r.right() + 6.0;
+            super::draw::named(ui.interact(r, egui::Id::new(("brw-chip", label, line.top() as i32)), egui::Sense::click()), label).clicked();
+        *x = r.right() + gap;
         (r, clicked)
     }
 
@@ -666,12 +760,20 @@ impl Page {
         if self.hits.is_empty() {
             let line: String = match (&self.media_error, self.query.kind) {
                 (Some(e), Kind::Sounds | Kind::Strings) => e.clone(),
-                (_, Kind::Sounds) if self.query.text.trim().is_empty() => words::GAME_HAS_NO_SOUND_BANKS.into(),
-                (_, Kind::Sounds) => words::NO_SOUND_MATCHES.into(),
-                (_, Kind::Strings) if self.query.text.trim().is_empty() => words::NO_LINES_IN_THIS_LANGUAGE.into(),
-                (_, Kind::Strings) => words::NO_LINE_MATCHES.into(),
-                _ if self.query.text.trim().is_empty() => words::NOTHING_IN_THIS_REGION.into(),
-                _ => words::NO_MODEL_OR_TEXTURE_MATCHES.into(),
+                (_, Kind::Sounds) if self.query.text.trim().is_empty() => words::t(words::GAME_HAS_NO_SOUND_BANKS).into(),
+                (_, Kind::Sounds) => words::t(words::NO_SOUND_MATCHES).into(),
+                (_, Kind::Strings) if self.query.text.trim().is_empty() => words::t(words::NO_LINES_IN_THIS_LANGUAGE).into(),
+                (_, Kind::Strings) => words::t(words::NO_LINE_MATCHES).into(),
+                (Some(e), k) if ob_studio::browser::views::is_view(k) && k != Kind::Animations => e.clone(),
+                (_, k) if ob_studio::browser::views::is_view(k) && !self.query.text.trim().is_empty() => words::t(words::NO_VIEW_MATCH).into(),
+                (_, Kind::Menus) => words::t(words::NO_MENUS).into(),
+                (_, Kind::Fonts) => words::t(words::NO_FONTS).into(),
+                (_, Kind::Animations) => words::t(words::NO_ANIMATIONS).into(),
+                (_, Kind::Magazines) => words::t(words::NO_MAGAZINES).into(),
+                (_, Kind::Movies) => words::t(words::NO_MOVIES).into(),
+                (_, Kind::Speech) => words::t(words::NO_SPEECH).into(),
+                _ if self.query.text.trim().is_empty() => words::t(words::NOTHING_IN_THIS_REGION).into(),
+                _ => words::t(words::NO_MODEL_OR_TEXTURE_MATCHES).into(),
             };
             clip.text(
                 pos2(list.left() + 4.0, list.top() + 8.0),
@@ -684,7 +786,7 @@ impl Page {
                 clip.text(
                     pos2(list.left() + 4.0, list.top() + 32.0),
                     Align2::LEFT_TOP,
-                    format!("{} `{m}`?", words::DID_YOU_MEAN),
+                    format!("{} `{m}`?", words::t(words::DID_YOU_MEAN)),
                     font("body", 14.0),
                     rgb(t.dim),
                 );
@@ -716,7 +818,7 @@ impl Page {
                     Hit::Model(i) => {
                         self.index().and_then(|x| x.models.get(*i)).map(|m| m.solid).filter(|&s| drawable(src.world, s))
                     }
-                    Hit::Texture(_) | Hit::Sound(_) | Hit::Line(_) => None,
+                    Hit::Texture(_) | Hit::Sound(_) | Hit::Line(_) | Hit::Item(..) => None,
                 })
                 .collect();
             th.request(src.region, src.world, want);
@@ -730,7 +832,7 @@ impl Page {
             let y = list.top() + k as f32 * ROW_H - self.scroll;
             let row = Rect::from_min_size(pos2(list.left(), y), vec2(list.width(), ROW_H - 2.0));
             let is_focus = self.focus == FIRST_RESULT + k;
-            let resp = ui.interact(row.intersect(*list), egui::Id::new(("brw-row", k)), egui::Sense::click());
+            let resp = super::draw::named(ui.interact(row.intersect(*list), egui::Id::new(("brw-row", k)), egui::Sense::click()), words::t(words::RESULT));
             if resp.hovered() {
                 clip.rect_filled(row, 6.0, theme::over(t.hover, t.slab.over(t.page)));
             }
@@ -763,6 +865,10 @@ impl Page {
                         let l = &idx.lines.as_deref().unwrap_or_default()[i];
                         (l.text.replace('\n', " "), format!("0x{:08X}", l.hash), "string")
                     }
+                    Hit::Item(k, i) => match idx.item(k, i) {
+                        Some(it) => (it.name.clone(), it.line.clone(), k.name()),
+                        None => return,
+                    },
                 }
             };
             let tid = match h {
@@ -776,14 +882,15 @@ impl Page {
                     let hash = self.index().map(|x| x.textures[i].hash).unwrap_or(0);
                     self.tex_thumb(ui.ctx(), src.world, hash, &mut budget)
                 }
-                Hit::Sound(_) | Hit::Line(_) => None,
+                Hit::Sound(_) | Hit::Line(_) | Hit::Item(..) => None,
             };
-            // A sound has a play mark where a picture would be; a line has none (its text starts at the left).
+            // A sound has a play mark where a picture would be; a line and the other viewers' items have none (the
+            // text starts at the left).
             let text_x = match h {
-                Hit::Line(_) => row.left() + 10.0,
+                Hit::Line(_) | Hit::Item(..) => row.left() + 10.0,
                 _ => pic.right() + 10.0,
             };
-            if !matches!(h, Hit::Line(_)) {
+            if !matches!(h, Hit::Line(_) | Hit::Item(..)) {
                 frame_picture(&clip, pic, tid, matches!(h, Hit::Model(_)));
                 // A model that is no picture at all (a helper) wears the detail's "No picture" mark.
                 if let Hit::Model(i) = h
@@ -844,6 +951,7 @@ impl Page {
             // A line's words are the player's text, not names to correct a typo against.
             Kind::Strings => return None,
             Kind::Sounds => idx.sounds.as_deref().unwrap_or_default().iter().map(|s| s.name.as_str()).collect(),
+            k if ob_studio::browser::views::is_view(k) => idx.items.get(&k).map_or(vec![], |v| v.iter().map(|i| i.name.as_str()).collect()),
             _ => idx.models.iter().map(|m| m.name.as_str()).chain(idx.textures.iter().map(|t| t.name.as_str())).collect(),
         };
         let words: Vec<String> = names
@@ -876,7 +984,7 @@ impl Page {
             clip.text(
                 r.left_top() + vec2(14.0, 14.0),
                 Align2::LEFT_TOP,
-                words::CHOOSE_A_RESULT_TO_SEE_IT,
+                words::t(words::CHOOSE_A_RESULT_TO_SEE_IT),
                 font("body", 14.0),
                 rgb(t.dim),
             );
@@ -884,6 +992,9 @@ impl Page {
         };
         if matches!(h, Hit::Sound(_) | Hit::Line(_)) {
             return self.viewer_media(ui, r, &clip, h, drawn, act);
+        }
+        if let Hit::Item(k, i) = h {
+            return self.viewer_item(ui, r, &clip, (k, i), drawn, act);
         }
         let wide = r.width() >= 420.0 || r.height() >= 300.0;
         let pad = 14.0;
@@ -900,7 +1011,7 @@ impl Page {
                     let facts = src.world.solids.get(m.solid).map(|s| ob_studio::browser::mesh::facts(s, &src.world.textures));
                     let mut lines = vec![idx.model_used(i)];
                     match &facts {
-                        Some(f) if f.is_helper() => lines.push(words::NO_MESH_HELPER.to_string()),
+                        Some(f) if f.is_helper() => lines.push(words::t(words::NO_MESH_HELPER).to_string()),
                         Some(f) => {
                             let l = f.lines();
                             lines.extend(l.iter().take(2).cloned());
@@ -936,7 +1047,7 @@ impl Page {
                         format!("Model · {} · {}", categories(&e), if m.knock_over { "knock-over" } else { "static" }),
                         lines,
                         links,
-                        words::SHOW_IN_WORLD,
+                        words::t(words::SHOW_IN_WORLD),
                     )
                 }
                 Hit::Texture(i) => {
@@ -966,11 +1077,11 @@ impl Page {
                         ),
                         lines,
                         links,
-                        words::OPEN_IN_LOOKS,
+                        words::t(words::OPEN_IN_LOOKS),
                     )
                 }
-                // Drawn by `viewer_media`, which returns before this.
-                Hit::Sound(_) | Hit::Line(_) => return,
+                // Drawn by `viewer_media` and `viewer_item`, which return before this.
+                Hit::Sound(_) | Hit::Line(_) | Hit::Item(..) => return,
             }
         };
         // The picture.
@@ -988,7 +1099,7 @@ impl Page {
                 let hash = self.index().map(|x| x.textures[i].hash).unwrap_or(0);
                 self.tex_preview(ui.ctx(), src.world, hash)
             }
-            Hit::Sound(_) | Hit::Line(_) => None,
+            Hit::Sound(_) | Hit::Line(_) | Hit::Item(..) => None,
         };
         frame_picture(&clip, pic, tid, matches!(h, Hit::Model(_)));
         if tid.is_none()
@@ -996,7 +1107,7 @@ impl Page {
         {
             match self.index().map(|x| x.models[i].solid) {
                 Some(s) if drawable(src.world, s) => {
-                    clip.text(pic.center(), Align2::CENTER_CENTER, words::DRAWING, font("body", 13.0), rgb(t.dim));
+                    clip.text(pic.center(), Align2::CENTER_CENTER, words::t(words::DRAWING), font("body", 13.0), rgb(t.dim));
                 }
                 _ => no_picture_mark(&clip, pic, rgb(t.dim)),
             }
@@ -1023,7 +1134,7 @@ impl Page {
             line(&clip, l, 14.0, rgb(t.ink), &mut y);
         }
         if !links.is_empty() && y + 20.0 < r.bottom() {
-            let head = if matches!(h, Hit::Model(_)) { words::TEXTURES } else { words::USED_BY_MODELS };
+            let head = if matches!(h, Hit::Model(_)) { words::t(words::TEXTURES) } else { words::t(words::USED_BY_MODELS) };
             clip.text(pos2(tx, y), Align2::LEFT_TOP, head, font(LABEL, 13.0), rgb(t.dim));
             y += 18.0;
             for (label, to) in links {
@@ -1031,7 +1142,7 @@ impl Page {
                     break;
                 }
                 let lr = Rect::from_min_size(pos2(tx, y), vec2(text_w, 20.0));
-                let resp = ui.interact(lr, egui::Id::new(("brw-link", &label)), egui::Sense::click());
+                let resp = super::draw::named(ui.interact(lr, egui::Id::new(("brw-link", &label)), egui::Sense::click()), label.clone());
                 let col = if resp.hovered() { rgb(t.lime) } else { rgb(t.ink) };
                 let mut c = clip.clone();
                 c.set_clip_rect(lr.intersect(r.shrink(1.0)));
@@ -1052,14 +1163,14 @@ impl Page {
             // A model also goes to an outside 3D program, as a reference marked as from the game files.
             let er = Rect::from_min_size(br.right_top() + vec2(8.0, 0.0), vec2(120.0, 24.0));
             if matches!(h, Hit::Model(_)) && er.right() <= r.right() - 4.0 {
-                if ui.put(er, small_button(words::EXPORT_GLTF, false)).clicked() {
+                if ui.put(er, small_button(words::t(words::EXPORT_GLTF), false)).clicked() {
                     *act = self.export_act();
                 }
                 drawn.buttons.push(er);
                 // And the edited file comes back as a mod model.
                 let ir = Rect::from_min_size(er.right_top() + vec2(8.0, 0.0), vec2(120.0, 24.0));
                 if ir.right() <= r.right() - 4.0 {
-                    if ui.put(ir, small_button(words::BRING_BACK, false)).clicked() {
+                    if ui.put(ir, small_button(words::t(words::BRING_BACK), false)).clicked() {
                         *act = self.import_act();
                     }
                     drawn.buttons.push(ir);
@@ -1090,7 +1201,7 @@ impl Page {
                 if s.samples.len() > 1 {
                     lines.push(format!("Starts one of {} samples: {}", s.samples.len(), list_words(s.samples.iter().map(u32::to_string), s.samples.len())));
                 }
-                (s.name.clone(), words::SOUND.into(), lines, s.playable)
+                (s.name.clone(), words::t(words::SOUND).into(), lines, s.playable)
             }
             Hit::Line(i) => {
                 let Some(l) = idx.lines.as_deref().and_then(|l| l.get(i)) else { return };
@@ -1115,16 +1226,16 @@ impl Page {
             let br = Rect::from_min_size(pos2(r.left() + pad, r.bottom() - 34.0), vec2(150.0, 24.0));
             if br.top() > y - 4.0 {
                 let play_act = self.act_for(h);
-                if play && ui.put(br, small_button(words::PLAY, false)).clicked() {
+                if play && ui.put(br, small_button(words::t(words::PLAY), false)).clicked() {
                     *act = play_act;
                 }
                 if !play {
-                    clip.text(br.left_center(), Align2::LEFT_CENTER, words::NOT_DECODABLE, font("body", 13.0), rgb(t.dim));
+                    clip.text(br.left_center(), Align2::LEFT_CENTER, words::t(words::NOT_DECODABLE), font("body", 13.0), rgb(t.dim));
                 } else {
                     drawn.buttons.push(br);
                     let er = Rect::from_min_size(br.right_top() + vec2(8.0, 0.0), vec2(120.0, 24.0));
                     if er.right() <= r.right() - 4.0 {
-                        if ui.put(er, small_button(words::EXPORT_WAV, false)).clicked() {
+                        if ui.put(er, small_button(words::t(words::EXPORT_WAV), false)).clicked() {
                             *act = self.export_act();
                         }
                         drawn.buttons.push(er);
@@ -1174,14 +1285,14 @@ fn list_words(words: impl Iterator<Item = String>, n: usize) -> String {
 /// (the same mark, small) in a list row's thumbnail where the words would not fit.
 pub(super) fn no_picture_mark(p: &egui::Painter, r: Rect, col: Color32) {
     if r.width() >= NO_PICTURE_WORDS_MIN {
-        p.text(r.center(), Align2::CENTER_CENTER, words::NO_PICTURE, font("body", 13.0), col);
+        p.text(r.center(), Align2::CENTER_CENTER, words::t(words::NO_PICTURE), font("body", 13.0), col);
     } else {
         let m = r.shrink(r.width() * 0.28);
         p.line_segment([m.left_bottom(), m.right_top()], Stroke::new(1.4, col));
     }
 }
 
-fn frame_picture(p: &egui::Painter, r: Rect, t: Option<egui::TextureId>, model: bool) {
+pub(super) fn frame_picture(p: &egui::Painter, r: Rect, t: Option<egui::TextureId>, model: bool) {
     let tk = tokens();
     p.rect_filled(r, 4.0, draw::page_fill());
     if let Some(id) = t {

@@ -20,19 +20,36 @@ use super::focus::{self, Spot, Spots};
 use super::guide::{self, Guide};
 use super::home::{self, ModSummary, Saved};
 use super::inside::{FindItem, PLACES_SHOWN};
+use super::hud;
+use super::looks;
 use super::layout::{self, Dock, Layout, Memory, Want};
 use super::memory::Memories;
 use super::mod_page::{self, Act};
 use super::nav::{self, Area, Command, KEYS, Level, Nav, Pad};
 use super::new_mod;
+use super::settings;
 use super::words;
-use super::workspace::{Kind, Section, Workspace};
+use super::workspace::{Kind, Workspace};
+use super::windows::Dock as Pop;
 use ob_studio::create::Template;
 
 /// The menus, left to right (Test and Mod fold into Go and File on narrow windows).
 const MENUS: [&str; 7] = [words::FILE, words::EDIT, words::VIEW, words::GO, words::TEST, words::MOD, words::HELP];
 /// Home's "what each place does" rows, in rail order.
-const PLACES: [Workspace; 4] = [Workspace::World, Workspace::Races, Workspace::Changes, Workspace::Mod];
+pub(super) const PLACES: [Workspace; 12] = [
+    Workspace::World,
+    Workspace::Races,
+    Workspace::Looks,
+    Workspace::Browser,
+    Workspace::Runs,
+    Workspace::Hud,
+    Workspace::Data,
+    Workspace::Changes,
+    Workspace::Agents,
+    Workspace::Automation,
+    Workspace::Mod,
+    Workspace::Settings,
+];
 /// The height of Home's "N more…" row under the mod rows.
 pub const MORE_H: f32 = 34.0;
 
@@ -51,6 +68,8 @@ pub enum BottomTab {
     Problems,
     Log,
     Jobs,
+    /// The Agents tab, the same page as the right dock's.
+    Agents,
     /// The map editor's tab shown (World and Races: Prop browser, Validation, Simulate).
     Editor,
 }
@@ -63,6 +82,8 @@ enum DataKey {
     All,
     Export,
     Import,
+    AddLanguage,
+    AddString,
 }
 
 pub struct Studio {
@@ -77,6 +98,14 @@ pub struct Studio {
     pub memories: Memories,
     pub right_tab: RightTab,
     pub bottom_tab: BottomTab,
+    /// The windows: the docks popped out and where they stand, the shading mode of each 3D view.
+    pub windows: super::windows::Windows,
+    /// `windows` changed since the program saved it.
+    pub windows_dirty: bool,
+    /// Pad buttons waiting for a pop-out's next frame.
+    pub(super) pop_pad: Vec<Pad>,
+    /// A `--shot` of a pop-out's window.
+    pub shot_popout: Option<super::windows::Dock>,
     /// The address bar's text while it shows the address (Ctrl+L).
     pub address_edit: String,
     pub find_text: String,
@@ -101,16 +130,51 @@ pub struct Studio {
     pub data: data::Page,
     /// The Mod page.
     pub mod_page: mod_page::Page,
+    /// The Settings page.
+    pub settings: settings::Page,
+    /// The performance overlay's figures (filled only while the setting is on).
+    pub(super) perf: super::perf::Meter,
+    /// The Agents page.
+    pub agents: super::agents::Page,
+    /// The Conflicts page and the Extensions page ([`super::lists`]).
+    pub conflicts: super::lists::Page,
+    pub extensions: super::lists::Page,
+    /// The Automation page.
+    pub automation: super::automation::Page,
     /// The Browser workspace.
     pub browser: browser::Page,
+    /// The open mod's kept test target as the status bar says it (full, short), read from its view file once per
+    /// mod while the editor does not have the mod open ([`Studio::target_words`]).
+    pub(super) kept_target: Option<(String, (Option<String>, Option<String>))>,
+    /// Which values of the open mod other enabled mods change too (the Stack chip on the Properties dock), and what
+    /// it was made from ([`Studio::refresh_stack`]).
+    pub(super) stack: std::sync::Arc<super::stack::Index>,
+    pub(super) stack_from: Option<super::world::StackFrom>,
+    /// The item whose change World and Races draw against the original ([`super::preview`]): set by a Changes row's
+    /// Show, cleared by the strip's Hide.
+    pub ghost_pin: Option<(String, String)>,
+    /// The preview of a history step or a version compare, kept as it was shown (those do not follow the mod).
+    pub(super) ghost_fixed: Option<std::sync::Arc<super::preview::Preview>>,
+    /// The pinned item's preview and what it was made from (the pin, the stack's generation).
+    pub(super) ghost: Option<(Option<(String, String)>, u64, Option<std::sync::Arc<super::preview::Preview>>)>,
+    /// The Looks workspace.
+    pub looks: looks::Page,
+    pub hud: hud::Page,
     /// The game folder the Browser's sounds and language files are read from, looked up on first use.
-    game: Option<Option<std::path::PathBuf>>,
+    pub(super) game: Option<Option<std::path::PathBuf>>,
+    /// The game's records of each record kind (the Data page's Cars, Parts and Preset cars), read once per game
+    /// folder.
+    record_originals: Vec<(std::path::PathBuf, &'static str, std::sync::Arc<Vec<Vec<u8>>>)>,
+    /// The game's strings of the language in use (read once per game folder and language).
+    pub(crate) text_originals: Option<(std::path::PathBuf, String, std::sync::Arc<Vec<ob_studio::strings::Original>>)>,
     /// The sound output of the Browser's Play button: opened by the first click, never before.
-    pub(super) player: Option<nfsu2::studio_api::media::Player>,
+    pub(super) player: Option<ob_studio::player::Player>,
     /// The Runs workspace's list.
     pub runs: super::runs::Page,
     /// The New mod dialog, while it is open.
     pub new_mod: Option<new_mod::Dialog>,
+    /// The Strings tab's Add language / Add string dialog, while it is open.
+    pub strings_form: Option<super::strings_form::Dialog>,
     /// Home's focused control (keyboard and pad): an index into [`Studio::home_targets`].
     pub home_focus: usize,
     /// How many of Home's mod rows the last frame had room for.
@@ -131,11 +195,19 @@ pub struct Studio {
     pub find_focus: usize,
     /// The places list under ← (a right-click on it) is open.
     pub places_menu: bool,
+    /// What the last Repair said (Home shows it under the card): the lamp and the report's lines.
+    pub repair_report: Option<(Mark, Vec<String>)>,
+    /// The keys and the pad are in the Browser tab of the right dock (Enter on its tab; Esc / B back to the tabs).
+    pub browser_dock_in: bool,
+    /// The keys and the pad are in the Agents tab of a dock (right or bottom): its rows have them.
+    pub agents_dock_in: bool,
 }
 
 /// What one of Home's controls does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HomeAct {
+    /// Repair the open mod's map file (the command line's `pack repair`).
+    Repair,
     GoToWorld,
     MakeARace,
     OpenAMod,
@@ -173,6 +245,10 @@ impl Studio {
             memories,
             right_tab: RightTab::Inspector,
             bottom_tab: BottomTab::Problems,
+            windows: Default::default(),
+            windows_dirty: false,
+            pop_pad: Vec::new(),
+            shot_popout: None,
             address_edit: String::new(),
             find_text: String::new(),
             verdict: None,
@@ -183,13 +259,30 @@ impl Studio {
             editor: None,
             textures: Default::default(),
             changes: changes::Page::new(maps.clone()),
+            ghost_pin: None,
+            ghost_fixed: None,
+            ghost: None,
             data: data::Page::default(),
             mod_page: mod_page::Page::new(maps.clone()),
+            settings: Default::default(),
+            perf: Default::default(),
+            agents: super::agents::Page::new(maps.clone()),
+            conflicts: super::lists::Page::new(maps.clone(), super::lists::Which::Conflicts),
+            extensions: super::lists::Page::new(maps.clone(), super::lists::Which::Extensions),
+            automation: super::automation::Page::new(maps.clone()),
             browser: browser::Page::new(),
+            kept_target: None,
+            stack: Default::default(),
+            stack_from: None,
+            looks: looks::Page::new(),
+            hud: hud::Page::new(),
             game: None,
+            record_originals: Vec::new(),
+            text_originals: None,
             player: None,
             runs: Default::default(),
             new_mod: None,
+            strings_form: None,
             home_focus: 0,
             home_rows: 6,
             home_more: false,
@@ -200,6 +293,9 @@ impl Studio {
             spots: Spots::default(),
             find_focus: 0,
             places_menu: false,
+            repair_report: None,
+            browser_dock_in: false,
+            agents_dock_in: false,
         };
         let here = s.address();
         s.places.go(here);
@@ -245,7 +341,7 @@ impl Studio {
         if let Some(m) = self.open_mod() {
             v.push(m.name.clone());
         } else {
-            v.push(words::STUDIO.to_string());
+            v.push(words::t(words::STUDIO).to_string());
         }
         v.push(self.nav.workspace.name().to_string());
         v.extend(self.editor_crumbs());
@@ -254,6 +350,16 @@ impl Studio {
         }
         if self.nav.workspace == Workspace::Browser
             && let Some(n) = self.browser.crumb()
+        {
+            v.push(n);
+        }
+        if self.nav.workspace == Workspace::Looks
+            && let Some(n) = self.looks.crumb()
+        {
+            v.push(n);
+        }
+        if self.nav.workspace == Workspace::Hud
+            && let Some(n) = self.hud.crumb()
         {
             v.push(n);
         }
@@ -276,11 +382,20 @@ impl Studio {
                 let w = Workspace::from_view(&format!("@{view}"))
                     .ok_or_else(|| format!("Studio has no screen @{view} yet"))?;
                 if w == Workspace::Data && (self.open.is_none() || a.pack == STUDIO) {
-                    return Err(words::DATA_SHOWS_A_MOD_OPEN_ONE.into());
+                    return Err(words::t(words::DATA_SHOWS_A_MOD_OPEN_ONE).into());
+                }
+                if w == Workspace::Agents && (self.open.is_none() || a.pack == STUDIO) {
+                    return Err(words::t(words::AGENTS_SHOW_A_MOD_OPEN_ONE).into());
+                }
+                if w == Workspace::Conflicts && (self.open.is_none() || a.pack == STUDIO) {
+                    return Err(words::t(words::CONFLICTS_SHOW_A_MOD_OPEN_ONE).into());
+                }
+                if w == Workspace::Automation && (self.open.is_none() || a.pack == STUDIO) {
+                    return Err(words::t(words::AUTOMATION_SHOW_A_MOD_OPEN_ONE).into());
                 }
                 if w == Workspace::Changes {
                     if self.open.is_none() || a.pack == STUDIO {
-                        return Err(words::CHANGES_SHOWS_A_MOD_OPEN_ONE.into());
+                        return Err(words::t(words::CHANGES_SHOWS_A_MOD_OPEN_ONE).into());
                     }
                     let m = changes::Mode::from_query(query).ok_or_else(|| format!("Changes has no view {a}"))?;
                     self.changes.mode = m;
@@ -291,7 +406,7 @@ impl Studio {
             Target::Item { kind, key, .. } if kind == ob_studio::changes::looks::TEXTURE => {
                 // A texture has no view of its own yet: its row on Changes.
                 if self.open.is_none() || a.pack == STUDIO {
-                    return Err(words::CHANGES_SHOWS_A_MOD_OPEN_ONE.into());
+                    return Err(words::t(words::CHANGES_SHOWS_A_MOD_OPEN_ONE).into());
                 }
                 self.workspace(Workspace::Changes);
                 if !self.changes.focus_item(kind, &key.join("/")) {
@@ -313,13 +428,23 @@ impl Studio {
     }
 
     pub(super) fn switch_mod(&mut self, i: usize) {
+        self.ghost_pin = None;
+        self.ghost_fixed = None;
         self.open = Some(i);
+        self.repair_report = None;
         self.memories = Memories::load(&self.mods[i].dir);
         if self.nav.workspace == Workspace::Changes || self.nav.workspace == Workspace::Data {
             self.changes.ensure(Some(&self.mods[i].folder.clone()));
         }
         if self.nav.workspace == Workspace::Data {
             self.data_reload();
+        }
+        if self.nav.workspace == Workspace::Agents {
+            self.agents.load(Some(&self.mods[i].folder.clone()));
+        }
+        self.load_lists(Some(&self.mods[i].folder.clone()));
+        if self.nav.workspace == Workspace::Automation {
+            self.automation.load(Some(&self.mods[i].folder.clone()));
         }
         if self.nav.workspace == Workspace::Mod {
             self.mod_page.load(Some(&self.mods[i].folder.clone()));
@@ -342,6 +467,18 @@ impl Studio {
                     self.data_reload();
                 }
             }
+        }
+        if w == Workspace::Agents {
+            let f = self.open_mod().map(|m| m.folder.clone());
+            self.agents.load(f.as_deref());
+        }
+        if matches!(w, Workspace::Conflicts | Workspace::Extensions) {
+            let f = self.open_mod().map(|m| m.folder.clone());
+            self.load_lists(f.as_deref());
+        }
+        if w == Workspace::Automation {
+            let f = self.open_mod().map(|m| m.folder.clone());
+            self.automation.load(f.as_deref());
         }
         if w == Workspace::Mod || (self.nav.workspace.kind() == Kind::Tool && w.kind() == Kind::Page) {
             let f = self.open_mod().map(|m| m.folder.clone());
@@ -368,6 +505,7 @@ impl Studio {
             memory: self.memories.get(self.nav.workspace),
             drawer_open: self.nav.drawer_open,
             reading: self.nav.workspace == Workspace::Runs,
+            page_dock: self.nav.workspace == Workspace::Mod,
             ..Want::new(self.nav.workspace.kind())
         }
     }
@@ -396,7 +534,35 @@ impl Studio {
                 self.verdict = None;
                 return;
             }
+            // Out of the dock's Browser rows to its tabs.
+            Command::Back if self.in_browser_dock() && !self.nav.find_open && !self.nav.address_text => {
+                self.browser_dock_in = false;
+                self.nav.level = Level::Area;
+                return;
+            }
+            Command::Back if self.in_agents_dock() && !self.nav.find_open && !self.nav.address_text => {
+                self.agents_dock_in = false;
+                self.nav.level = Level::Area;
+                return;
+            }
+            Command::Back if self.pick_armed() => {
+                if let Some(s) = self.editor.as_mut().and_then(|h| h.app.state.as_mut()) {
+                    s.pick_texture.armed = false;
+                    s.status = words::t(words::PICK_CANCELLED).into();
+                }
+                return;
+            }
             Command::CopyAddress => self.ctx.copy_text(self.address().to_string()),
+            Command::Shading => {
+                self.nav.run(c, pad, &l);
+                self.next_shade();
+                return;
+            }
+            Command::PopOut => {
+                self.nav.run(c, pad, &l);
+                self.pop_out_focused();
+                return;
+            }
             Command::NewMod => {
                 self.nav.run(c, pad, &l);
                 self.open_new_mod();
@@ -418,9 +584,15 @@ impl Studio {
                     match c {
                         Command::Undo => app.post_action(crate::editor::menu::Action::Undo),
                         Command::Redo => app.post_action(crate::editor::menu::Action::Redo),
-                        _ => crate::editor::menu::post(&self.ctx, crate::editor::menu::Command::TestRace),
+                        _ => crate::editor::menu::post(&self.ctx, crate::editor::menu::Command::TestAgain),
                     }
                 }
+                return;
+            }
+            // Anywhere else: the same test target, tested again (the editor's part takes it out of sight).
+            Command::Test => {
+                self.nav.run(c, pad, &l);
+                self.test_again();
                 return;
             }
             _ => {}
@@ -452,6 +624,14 @@ impl Studio {
                 let f = self.open_mod().map(|m| m.folder.clone());
                 self.mod_page.load(f.as_deref());
             }
+            if w == Workspace::Agents {
+                let f = self.open_mod().map(|m| m.folder.clone());
+                self.agents.load(f.as_deref());
+            }
+            if w == Workspace::Automation {
+                let f = self.open_mod().map(|m| m.folder.clone());
+                self.automation.load(f.as_deref());
+            }
             self.nav.workspace = w;
             self.nav.area = Area::View;
             self.nav.level = Level::Area;
@@ -460,8 +640,31 @@ impl Studio {
         Err("not a screen".into())
     }
 
+    /// The pad's left stick, `x` in -1..1 (polled): on Looks it moves the before / after divider; elsewhere it does
+    /// nothing. True when something moved (a redraw is wanted).
+    pub fn stick(&mut self, x: f32, kind: InputKind) -> bool {
+        if !self.on_looks_rows() || !self.looks.stick(x) {
+            return false;
+        }
+        self.nav.input = kind;
+        true
+    }
+
     /// A pad button.
     pub fn pad(&mut self, b: Pad, kind: InputKind) {
+        if self.strings_form.is_some() {
+            self.nav.input = kind;
+            match b {
+                Pad::Up => self.strings_form_key(egui::Key::ArrowUp, false),
+                Pad::Down => self.strings_form_key(egui::Key::ArrowDown, false),
+                Pad::Left => self.strings_form_key(egui::Key::ArrowLeft, false),
+                Pad::Right => self.strings_form_key(egui::Key::ArrowRight, false),
+                Pad::A => self.strings_form_key(egui::Key::Enter, false),
+                Pad::B => self.strings_form_key(egui::Key::Escape, false),
+                _ => {}
+            }
+            return;
+        }
         if self.new_mod.is_some() {
             self.nav.input = kind;
             match b {
@@ -586,6 +789,119 @@ impl Studio {
                 return;
             }
         }
+        if self.on_looks_rows() {
+            let handled = match b {
+                Pad::Up => Some(self.looks.step_focus(-1)).map(|_| None),
+                Pad::Down => Some(self.looks.step_focus(1)).map(|_| None),
+                // ◀ ▶ move the before / after divider; X chooses which of the three buttons A presses.
+                Pad::Left => Some(self.looks.nudge(-looks::STEP)).map(|_| None),
+                Pad::Right => Some(self.looks.nudge(looks::STEP)).map(|_| None),
+                Pad::X => Some(self.looks.step_button(1)).map(|_| None),
+                Pad::A => Some(self.looks.activate()),
+                _ => None,
+            };
+            if let Some(act) = handled {
+                self.nav.input = kind;
+                self.nav.level = Level::Row;
+                if let Some(a) = act {
+                    self.looks_act(a);
+                }
+                return;
+            }
+        }
+        if self.on_hud_rows() {
+            let act = match b {
+                Pad::Up => Some(self.hud.step_focus(-1)).map(|_| None),
+                Pad::Down => Some(self.hud.step_focus(1)).map(|_| None),
+                Pad::Left => Some(self.hud.change(-1, false)),
+                Pad::Right => Some(self.hud.change(1, false)),
+                Pad::A => Some(self.hud.activate()),
+                Pad::B if self.hud.back() => Some(None),
+                _ => None,
+            };
+            if let Some(act) = act {
+                self.nav.input = kind;
+                self.nav.level = Level::Row;
+                if let Some(a) = act {
+                    self.hud_act(a);
+                }
+                return;
+            }
+        }
+        if self.on_settings_rows() {
+            let act = match b {
+                Pad::Up => Some(self.settings.step_focus(-1)).map(|_| None),
+                Pad::Down => Some(self.settings.step_focus(1)).map(|_| None),
+                Pad::Left => Some(self.settings.change(-1)),
+                Pad::Right => Some(self.settings.change(1)),
+                Pad::A => Some(self.settings.activate()),
+                _ => None,
+            };
+            if let Some(act) = act {
+                self.nav.input = kind;
+                self.nav.level = Level::Row;
+                if let Some(a) = act {
+                    self.settings_act(a);
+                }
+                return;
+            }
+        }
+        if self.on_agents_rows() {
+            let act = match b {
+                Pad::Up => Some(self.agents.step_focus(-1)).map(|_| None),
+                Pad::Down => Some(self.agents.step_focus(1)).map(|_| None),
+                Pad::Left => Some(self.agents.change(-1)),
+                Pad::Right => Some(self.agents.change(1)),
+                Pad::A => Some(self.agents.activate()),
+                _ => None,
+            };
+            if let Some(act) = act {
+                self.nav.input = kind;
+                self.nav.level = Level::Row;
+                if let Some(a) = act {
+                    self.agents_act(a);
+                }
+                return;
+            }
+        }
+        if self.on_lists_rows() {
+            let mut handled = true;
+            if let Some(page) = self.lists_open() {
+                match b {
+                    Pad::Up => _ = page.step_focus(-1),
+                    Pad::Down => _ = page.step_focus(1),
+                    Pad::Left => page.change(-1),
+                    Pad::Right => page.change(1),
+                    Pad::A => _ = page.activate(),
+                    Pad::B if page.back() => {}
+                    _ => handled = false,
+                }
+            }
+            if handled {
+                self.nav.input = kind;
+                self.nav.level = Level::Row;
+                return;
+            }
+        }
+        if self.on_automation_rows() {
+            let act = match b {
+                Pad::Up => Some(self.automation.step_focus(-1)).map(|_| None),
+                Pad::Down => Some(self.automation.step_focus(1)).map(|_| None),
+                Pad::Left => Some(self.automation.change(-1)),
+                Pad::Right => Some(self.automation.change(1)),
+                Pad::A => Some(self.automation.activate()),
+                Pad::B if self.automation.back() => Some(None),
+                _ => None,
+            };
+            if let Some(act) = act {
+                self.nav.input = kind;
+                self.nav.level = Level::Row;
+                if let Some(a) = act {
+                    self.automation_act(a);
+                }
+                return;
+            }
+        }
         if self.on_mod_rows() {
             let act = match b {
                 Pad::Up => Some(self.mod_page.step_focus(-1)).map(|_| None),
@@ -633,7 +949,7 @@ impl Studio {
     /// to it stay yours).
     pub fn open_sample(&mut self) {
         if !self.mods.iter().any(|m| m.folder == SAMPLE_FOLDER) {
-            if let Err(e) = self.create_mod_from(SAMPLE_FOLDER, words::SAMPLE_RACE_PACK, Template::Sample) {
+            if let Err(e) = self.create_mod_from(SAMPLE_FOLDER, words::t(words::SAMPLE_RACE_PACK), Template::Sample) {
                 log::warn!("studio: the sample: {e}");
                 return;
             }
@@ -725,6 +1041,8 @@ impl Studio {
     pub fn home_targets(&self) -> Vec<HomeAct> {
         let mut v = match self.open_mod() {
             _ if self.guide.is_some() => vec![HomeAct::GuideMain, HomeAct::GuideSecond],
+            Some(m) if m.repairable => vec![HomeAct::Repair, HomeAct::OpenAMod],
+            Some(m) if matches!(m.saved, Saved::Error(_)) => vec![HomeAct::OpenAMod, HomeAct::NewMod],
             Some(_) => vec![HomeAct::GoToWorld, HomeAct::MakeARace],
             None => vec![HomeAct::OpenAMod, HomeAct::NewMod],
         };
@@ -754,6 +1072,7 @@ impl Studio {
 
     pub(super) fn home_act(&mut self, a: HomeAct) {
         match a {
+            HomeAct::Repair => self.repair_open(),
             HomeAct::GoToWorld => self.workspace(Workspace::World),
             HomeAct::MakeARace => self.workspace(Workspace::Races),
             HomeAct::OpenAMod => self.find_mods(),
@@ -784,13 +1103,179 @@ impl Studio {
 
     /// The Browser's lines have the keys (↑ ↓, Enter / A, ← → on its chips), the search field the typed letters.
     pub(super) fn on_browser_rows(&self) -> bool {
-        self.nav.workspace == Workspace::Browser
+        (self.nav.workspace == Workspace::Browser && self.nav.area == Area::View || self.in_browser_dock())
+            && self.nav.level != Level::Menu
+            && !self.nav.find_open
+            && !self.nav.address_text
+            && self.verdict.is_none()
+            && self.new_mod.is_none()
+    }
+
+    /// The keys and the pad are in the right dock's Browser tab.
+    pub(super) fn in_browser_dock(&self) -> bool {
+        self.browser_dock_in
+            && self.nav.area == Area::Right
+            && self.dock_tab() == RightTab::Browser
+            && (self.nav.workspace.kind() == Kind::Tool || self.nav.workspace == Workspace::Mod)
+    }
+
+    /// The keys and the pad are in the Agents tab of the right or the bottom dock.
+    pub(super) fn in_agents_dock(&self) -> bool {
+        self.agents_dock_in
+            && match self.nav.area {
+                Area::Right => self.dock_tab() == RightTab::Agents && self.nav.workspace.kind() == Kind::Tool,
+                Area::Bottom => self.bottom_tab == BottomTab::Agents,
+                _ => false,
+            }
+    }
+
+    /// The right dock's tab now: the Mod page's dock holds the Browser only.
+    pub(super) fn dock_tab(&self) -> RightTab {
+        if self.nav.workspace == Workspace::Mod { RightTab::Browser } else { self.right_tab }
+    }
+
+    /// The Looks rows have the keys (↑ ↓, Enter / A), the search field the typed letters.
+    pub(super) fn on_looks_rows(&self) -> bool {
+        self.nav.workspace == Workspace::Looks
             && self.nav.area == Area::View
             && self.nav.level != Level::Menu
             && !self.nav.find_open
             && !self.nav.address_text
             && self.verdict.is_none()
             && self.new_mod.is_none()
+    }
+
+    /// Do what the Looks page asks: open a texture in the paint program (and watch it), or wait in World for a
+    /// click on a surface.
+    /// The HUD rows have the keys (↑ ↓ ← →, Enter / A, Esc / B).
+    pub(super) fn on_hud_rows(&self) -> bool {
+        self.nav.workspace == Workspace::Hud
+            && self.nav.area == Area::View
+            && self.nav.level != Level::Menu
+            && !self.nav.find_open
+            && !self.nav.address_text
+            && self.verdict.is_none()
+            && self.new_mod.is_none()
+    }
+
+    /// The mod's HUD layout file as its history holds it now (the editor's, when it has the mod open).
+    fn hud_text(&self) -> Option<String> {
+        let folder = self.open_mod()?.folder.clone();
+        let hosted = self
+            .editor
+            .as_ref()
+            .and_then(|h| h.app.state.as_ref())
+            .filter(|s| s.session.folder == folder)
+            .and_then(|s| s.session.history.as_ref());
+        match hosted {
+            Some(h) => h.doc(ob_studio::hud::FILE).map(str::to_string),
+            None => std::fs::read_to_string(self.maps.join(&folder).join(ob_studio::hud::FILE)).ok(),
+        }
+    }
+
+    /// An edit of the HUD layout, or its start from the native layout: one step of the mod's history.
+    pub(super) fn hud_act(&mut self, a: hud::Act) {
+        let Some(folder) = self.open_mod().map(|m| m.folder.clone()) else { return };
+        let mut layout = ob_studio::hud::read(self.hud_text().as_deref()).unwrap_or_default();
+        let (label, result) = match &a {
+            hud::Act::Edit { package, guid, edit } => {
+                let changed = ob_studio::hud::apply(&mut layout, package, *guid, *edit);
+                (edit.label(), changed.then(|| layout.write()))
+            }
+            hud::Act::Start => (
+                words::t(words::HUD_STEP_START).to_string(),
+                match self.hud.native_text() {
+                    Some(t) if self.hud_text().is_none() => Some(t),
+                    _ => None,
+                },
+            ),
+        };
+        let Some(text) = result else { return };
+        let text = if matches!(a, hud::Act::Edit { .. }) && layout.is_empty() { None } else { Some(text) };
+        let docs = std::collections::BTreeMap::from([(ob_studio::hud::FILE.to_string(), text)]);
+        let hosted = self.editor.as_mut().and_then(|h| h.app.state.as_mut()).filter(|s| s.session.folder == folder);
+        let r: anyhow::Result<()> = match hosted {
+            Some(st) => (|| {
+                let h = st.session.history.as_mut().ok_or_else(|| anyhow::anyhow!("the mod's history is not open"))?;
+                h.commit(ob_studio::history::STUDIO, &label, docs)?;
+                h.save()?;
+                st.session.sync();
+                Ok(())
+            })(),
+            None => (|| {
+                let dir = self.maps.join(&folder);
+                let mut h = ob_studio::history::History::open(
+                    &dir,
+                    &ob_map::tools::map::store::editor_dir(&self.maps, &folder),
+                    &ob_studio::mod_docs(&dir),
+                    ob_studio::history::STUDIO,
+                    std::sync::Arc::new(ob_studio::history::disk::Real),
+                )?;
+                if let Some(owner) = h.read_only_by() {
+                    let who = owner.map_or("another program".to_string(), |o| o.program.clone());
+                    anyhow::bail!("{who} has this mod open; changes wait until it closes the mod");
+                }
+                h.commit(ob_studio::history::STUDIO, &label, docs)?;
+                h.save()?;
+                Ok(())
+            })(),
+        };
+        self.hud.note = r.err().map(|e| format!("Not changed: {e:#}"));
+        if let Some(n) = &self.hud.note {
+            self.verdict = Some(n.clone());
+        }
+    }
+
+    pub(super) fn looks_act(&mut self, a: looks::Act) {
+        match a {
+            looks::Act::Pick => {
+                let Some(s) = self.editor.as_mut().and_then(|h| h.app.state.as_mut()) else {
+                    self.verdict = Some(words::t(words::NO_MOD_OPEN_OPEN_ONE_FOR_LOOKS).into());
+                    return;
+                };
+                s.pick_texture.armed = true;
+                s.pick_texture.picked = None;
+                s.status = words::t(words::CLICK_A_SURFACE_TO_OPEN_ITS_TEXTURE).into();
+                self.workspace(Workspace::World);
+            }
+            looks::Act::Open { id, blank } => {
+                let Studio { editor, looks, .. } = self;
+                let Some(s) = editor.as_ref().and_then(|h| h.app.state.as_ref()) else { return };
+                let dir = s.maps.join(&s.session.folder);
+                let edir = s.session.history.as_ref().map(|h| h.editor_dir().to_path_buf()).unwrap_or_else(|| dir.join(".editor"));
+                let text = s.session.history.as_ref().and_then(|h| h.doc(ob_studio::looks::FILE)).map(str::to_string);
+                let src = looks::Source {
+                    region: &s.session.region,
+                    world: &s.session.world,
+                    mod_props: s.session.map.props.len(),
+                    dir: &dir,
+                    edir: &edir,
+                    looks_text: text.as_deref(),
+                };
+                if let Err(e) = looks.open(&src, id, blank) {
+                    self.verdict = Some(e);
+                }
+            }
+        }
+    }
+
+    /// Is the 3D view waiting for a click that picks a texture?
+    pub fn pick_armed(&self) -> bool {
+        self.editor.as_ref().and_then(|h| h.app.state.as_ref()).is_some_and(|s| s.pick_texture.armed)
+    }
+
+    /// After a frame: a click the viewport answered with a surface's texture opens it in Looks.
+    pub(super) fn take_pick(&mut self) {
+        let Some(s) = self.editor.as_mut().and_then(|h| h.app.state.as_mut()) else { return };
+        let Some(picked) = s.pick_texture.picked.take() else { return };
+        match picked {
+            Some(p) => {
+                s.status = p.name.clone();
+                self.looks.select(p.hash);
+                self.workspace(Workspace::Looks);
+            }
+            None => self.verdict = Some(words::t(words::NO_SURFACE_UNDER_THAT_CLICK).into()),
+        }
     }
 
     /// Take a Browser result to where it is worked on: a model to World, a texture to Looks (Changes).
@@ -826,7 +1311,7 @@ impl Studio {
             browser::Act::ExportModel { solid, name } => {
                 let Some(folder) = self.open_mod().map(|m| m.folder.clone()) else { return };
                 let Some(st) = self.editor.as_ref().and_then(|h| h.app.state.as_ref()) else { return };
-                let game = nfsu2::studio_api::qol::setup::game_root();
+                let game = ob_assets::qol::setup::game_root();
                 let dir = ob_studio::browser::gltf::reference_dir(std::path::Path::new(&folder));
                 self.verdict = Some(match st.session.world.solids.get(solid) {
                     None => format!("{name} is not in the loaded region"),
@@ -849,7 +1334,7 @@ impl Studio {
             }
             browser::Act::PlaySound { bank, sample, name } => {
                 let Some(game) = self.game.clone().flatten() else {
-                    self.verdict = Some(words::GAME_FOLDER_NOT_SET.into());
+                    self.verdict = Some(words::t(words::GAME_FOLDER_NOT_SET).into());
                     return;
                 };
                 let m = ob_studio::browser::media::GameMedia::new(&game);
@@ -858,7 +1343,7 @@ impl Studio {
                     None => Some(format!("{name} cannot be decoded: only the banks' own codec plays")),
                     Some(pcm) => self
                         .player
-                        .get_or_insert_with(nfsu2::studio_api::media::Player::new)
+                        .get_or_insert_with(ob_studio::player::Player::new)
                         .play(pcm.rate, pcm.samples)
                         .err(),
                 };
@@ -866,7 +1351,7 @@ impl Studio {
             browser::Act::ExportSound { bank, sample, name } => {
                 let Some(folder) = self.open_mod().map(|m| m.folder.clone()) else { return };
                 let Some(game) = self.game.clone().flatten() else {
-                    self.verdict = Some(words::GAME_FOLDER_NOT_SET.into());
+                    self.verdict = Some(words::t(words::GAME_FOLDER_NOT_SET).into());
                     return;
                 };
                 let m = ob_studio::browser::media::GameMedia::new(&game);
@@ -887,10 +1372,44 @@ impl Studio {
                     Err(e) => format!("{name} was not written: {e}"),
                 });
             }
+            browser::Act::PlayAnimation { kind, index, name } => {
+                let Some(st) = self.editor.as_mut().and_then(|h| h.app.state.as_mut()) else { return };
+                if crate::editor::anim_play::which(st) == Some((kind, index)) {
+                    crate::editor::anim_play::stop(st);
+                    self.browser.playing = None;
+                    return;
+                }
+                match crate::editor::anim_play::start(st, kind, index) {
+                    Err(e) => self.verdict = Some(e),
+                    Ok(()) => {
+                        // The camera looks at it from a little way off.
+                        let at = match kind {
+                            ob_studio::browser::views::AnimKind::Loop => st.session.world.loops.get(index).map(|l| l.transform.w_axis.truncate()),
+                            ob_studio::browser::views::AnimKind::Door => st.session.world.doors.get(index).map(|d| d.transform.w_axis.truncate()),
+                        };
+                        if let Some(c) = at {
+                            crate::editor::camera::frame(&mut st.camera, c, 25.0, 1.6);
+                        }
+                        st.status = format!("{name}: {}", words::t(words::PLAYING_ANIMATION));
+                        self.browser.playing = Some((kind, index));
+                        self.workspace(Workspace::World);
+                    }
+                }
+            }
+            browser::Act::PlaySpeech { bank, entry, record, name } => {
+                self.verdict = match self.browser.media_ref().and_then(|m| m.speech_pcm(&bank, entry, record)) {
+                    None => Some(format!("{name} cannot be decoded")),
+                    Some(pcm) => self
+                        .player
+                        .get_or_insert_with(ob_studio::player::Player::new)
+                        .play(pcm.rate, pcm.samples)
+                        .err(),
+                };
+            }
             browser::Act::ExportArea => {
                 let Some(folder) = self.open_mod().map(|m| m.folder.clone()) else { return };
                 let Some(st) = self.editor.as_ref().and_then(|h| h.app.state.as_ref()) else { return };
-                let game = nfsu2::studio_api::qol::setup::game_root();
+                let game = ob_assets::qol::setup::game_root();
                 let dir = ob_studio::browser::gltf::reference_dir(std::path::Path::new(&folder));
                 let w = &st.session.world;
                 let radius = ob_studio::browser::gltf::AREA_RADIUS;
@@ -952,21 +1471,25 @@ impl Studio {
                     }
                 });
             }
-            browser::Act::OpenTexture { hash, name } => {
-                let id = ob_studio::looks::TextureId::new(ob_studio::looks::Domain::World, hash).to_string();
-                let Some(folder) = self.open_mod().map(|m| m.folder.clone()) else { return };
-                self.changes.ensure(Some(&folder));
-                let painted = self.changes.data().is_some_and(|d| d.textures.contains_key(&id));
-                if painted {
-                    let a = Address::item(&folder, ob_studio::changes::looks::TEXTURE, &[&id]);
-                    self.verdict = self.go(&a).err();
-                } else {
-                    self.verdict = Some(format!(
-                        "{name} is not changed by this mod yet. Start it with: looks open --texture {id}"
-                    ));
+            browser::Act::OpenTexture { hash, name: _ } => {
+                // Looks: the texture is the focused row, with Open in paint program there (painted or not yet).
+                if self.open_mod().is_none() {
+                    return;
                 }
+                self.looks.select(hash);
+                self.workspace(Workspace::Looks);
             }
         }
+    }
+
+    /// The Settings page's rows have the keys (↑ ↓ between rows, ← → the choice, Enter / A the next choice).
+    pub(super) fn on_settings_rows(&self) -> bool {
+        self.nav.workspace == Workspace::Settings
+            && self.nav.area == Area::View
+            && self.nav.level != Level::Menu
+            && !self.nav.find_open
+            && !self.nav.address_text
+            && self.verdict.is_none()
     }
 
     /// The Mod page's rows have the keys (↑ ↓, Enter / A), as the Changes page's do.
@@ -983,6 +1506,29 @@ impl Studio {
     pub fn mod_act(&mut self, a: Act) {
         let Some(folder) = self.open_mod().map(|m| m.folder.clone()) else { return };
         match a {
+            Act::Repair => self.repair_open(),
+            Act::Convert => self.mod_page.convert(),
+            Act::Vcs => {
+                let dir = self.maps.join(&folder).display().to_string();
+                let (code, lines) = ob_studio::cli::run_for_window(&["vcs", "init", "--mod", &dir]);
+                self.mod_page.note = Some(if code == ob_studio::cli::OK {
+                    (ob_look::lamp::Mark::Ok, words::t(words::VERSION_CONTROL_DONE).to_string())
+                } else {
+                    (ob_look::lamp::Mark::Error, lines.first().cloned().unwrap_or_default())
+                });
+                self.mod_page.load(Some(&folder));
+            }
+            Act::Report => {
+                let hosted =
+                    self.editor.as_mut().filter(|h| h.app.state.as_ref().is_some_and(|s| s.session.folder == folder));
+                if let Some(h) = hosted
+                    && let Err(e) = h.app.save()
+                {
+                    self.mod_page.note = Some((ob_look::lamp::Mark::Error, format!("Could not save first: {e:#}")));
+                    return;
+                }
+                self.mod_page.make_report();
+            }
             Act::Go(a) => match Address::parse(&a) {
                 Ok(a) => self.verdict = self.go(&a).err(),
                 Err(e) => self.verdict = Some(e.to_string()),
@@ -999,7 +1545,7 @@ impl Studio {
                             let (name, author, description) = (edited.name, edited.author, edited.description);
                             let _ = crate::editor::undo::run(
                                 st,
-                                crate::tools::map::ops::Op::Details { name, author, description },
+                                ob_map::tools::map::ops::Op::Details { name, author, description },
                             );
                         }
                         let saved = self.editor.as_mut().map_or(Ok(()), |h| h.app.save());
@@ -1032,6 +1578,22 @@ impl Studio {
         }
     }
 
+    /// Repair the open mod's map file: the command line's `pack repair` (the same code, as one step of the mod's
+    /// history, "Repair mod"). What it says is kept for Home's rows; the mod's summary is read again.
+    pub fn repair_open(&mut self) {
+        let Some((folder, dir)) = self.open_mod().filter(|m| m.repairable).map(|m| (m.folder.clone(), m.dir.clone()))
+        else {
+            return;
+        };
+        // The map editor cannot have a file that does not read open, so Studio is not holding the mod's history.
+        let dir_text = dir.to_string_lossy().to_string();
+        let (code, lines) = ob_studio::cli::run_for_window(&["pack", "repair", "--mod", &dir_text]);
+        let ok = code == ob_studio::cli::OK;
+        self.repair_report = Some((if ok { Mark::Ok } else { Mark::Error }, lines));
+        self.mod_page.load(Some(&folder));
+        self.refresh_mod(&folder);
+    }
+
     /// Read the mod's summary again (its name on Home and in the status bar).
     fn refresh_mod(&mut self, folder: &str) {
         let mods = home::all(&self.maps);
@@ -1049,6 +1611,83 @@ impl Studio {
             && !self.nav.find_open
             && !self.nav.address_text
             && self.verdict.is_none()
+    }
+
+    fn typing_in_lists(&self) -> bool {
+        match self.nav.workspace {
+            Workspace::Conflicts => self.conflicts.typing(),
+            Workspace::Extensions => self.extensions.typing(),
+            _ => false,
+        }
+    }
+
+    /// Read the Conflicts and Extensions pages again.
+    pub fn load_lists(&mut self, folder: Option<&str>) {
+        self.conflicts.load(folder);
+        self.extensions.load(folder);
+    }
+
+    /// The Conflicts or Extensions page that is open, when the keys are on its rows.
+    pub(super) fn lists_open(&mut self) -> Option<&mut super::lists::Page> {
+        match self.nav.workspace {
+            Workspace::Conflicts => Some(&mut self.conflicts),
+            Workspace::Extensions => Some(&mut self.extensions),
+            _ => None,
+        }
+    }
+
+    /// The Conflicts or Extensions page has the keys: its view has focus and nothing else is typed.
+    pub(super) fn on_lists_rows(&self) -> bool {
+        matches!(self.nav.workspace, Workspace::Conflicts | Workspace::Extensions)
+            && self.nav.area == Area::View
+            && self.nav.level != Level::Menu
+            && !self.nav.find_open
+            && !self.nav.address_text
+            && self.verdict.is_none()
+    }
+
+    /// The Agents page's rows have the keys (↑ ↓ ← →, Enter / A): its view has focus and nothing else is typed.
+    pub(super) fn on_agents_rows(&self) -> bool {
+        (self.nav.workspace == Workspace::Agents && self.nav.area == Area::View || self.in_agents_dock())
+            && self.nav.level != Level::Menu
+            && !self.nav.find_open
+            && !self.nav.address_text
+            && self.verdict.is_none()
+    }
+
+    /// The Automation page's rows have the keys (↑ ↓ ← →, Enter / A): its view has focus; while a text is typed in, the text has them.
+    fn on_automation_rows(&self) -> bool {
+        self.nav.workspace == Workspace::Automation
+            && self.nav.area == Area::View
+            && self.nav.level != Level::Menu
+            && !self.nav.find_open
+            && !self.nav.address_text
+            && self.verdict.is_none()
+    }
+
+    /// What the Automation page asked for: the clipboard is the window's, the rest is the page's.
+    pub(super) fn automation_act(&mut self, a: super::automation::Act) {
+        if let super::automation::Act::Copy(text) = a {
+            self.ctx.copy_text(text);
+            self.automation.note = Some((ob_look::lamp::Mark::Ok, words::t(words::COPIED).into()));
+        } else {
+            self.automation.act(&a);
+        }
+    }
+
+    /// What the Agents page asked for: the clipboard is the window's, the rest is the page's.
+    pub(super) fn agents_act(&mut self, a: super::agents::Act) {
+        if let super::agents::Act::Copy(text) = a {
+            self.ctx.copy_text(text);
+            self.agents.note = Some((ob_look::lamp::Mark::Ok, words::t(words::COPIED).into()));
+        } else if let super::agents::Act::Go(a) = a {
+            match Address::parse(&a) {
+                Ok(a) => self.verdict = self.go(&a).err(),
+                Err(e) => self.verdict = Some(e.to_string()),
+            }
+        } else {
+            self.agents.act(&a);
+        }
     }
 
     /// The Data page's rows and cells have the keys (↑ ↓ ← →, Enter / A): its view has focus and nothing else is typed.
@@ -1070,13 +1709,158 @@ impl Studio {
 
     /// The Changes page's rows, as the Data page's table has them.
     pub fn data_reload(&mut self) {
-        let rows = self.changes.data().map(|d| d.rows.clone()).unwrap_or_default();
+        let rows = self.data_rows(self.data.kind);
+        self.data.index = self.changes.data().map(|d| d.index.clone()).unwrap_or_default();
         self.data.load(&rows);
+        if self.data.kind == ob_studio::records::CAR {
+            self.dyno_feed();
+        }
+    }
+
+    /// The Dyno view's inputs: the game's car records and this mod's overlay.
+    fn dyno_feed(&mut self) {
+        let kind = ob_studio::records::CAR;
+        let originals = self.records_of(kind);
+        let mine = self
+            .open_mod()
+            .map(|m| m.folder.clone())
+            .and_then(|f| std::fs::read_to_string(self.maps.join(f).join(ob_studio::records::file_of(kind))).ok())
+            .and_then(|t| ob_studio::records::read(kind, &t).ok())
+            .unwrap_or_else(|| ob_asset_format::records::File::new(kind));
+        self.data.dyno.feed(originals, mine);
+    }
+
+    /// The Dyno's edits of one car as one undo step, held to the game's own range unless the mod opted in.
+    fn dyno_edits(&mut self, edits: &[ob_studio::data::CellEdit], label: &str) {
+        let Some(folder) = self.open_mod().map(|m| m.folder.clone()) else { return };
+        let Some(originals) = self.records_of(ob_studio::records::CAR) else {
+            self.data.note = Some(words::t(words::GAME_FOLDER_NOT_SET).into());
+            return;
+        };
+        let session = self.editor.as_mut().and_then(|h| h.app.state.as_mut()).map(|s| &mut s.session);
+        let done = self.changes.edit_dyno(session, &folder, &originals, edits, label);
+        self.data.note = Some(match done {
+            Ok(l) => format!("{l} · {}", words::t(words::TAKES_IT_BACK)),
+            Err(e) => format!("{}: {e}", words::t(words::NOT_CHANGED)),
+        });
+        self.changes.load(&folder);
+        self.data_reload();
+    }
+
+    /// "Beyond the original's limits" turned on or off, as one undo step.
+    fn dyno_beyond(&mut self, on: bool) {
+        let Some(folder) = self.open_mod().map(|m| m.folder.clone()) else { return };
+        let session = self.editor.as_mut().and_then(|h| h.app.state.as_mut()).map(|s| &mut s.session);
+        let done = self.changes.set_beyond_limits(session, &folder, on);
+        self.data.note = Some(match done {
+            Ok(l) => format!("{l} · {}", words::t(words::TAKES_IT_BACK)),
+            Err(e) => format!("{}: {e}", words::t(words::NOT_CHANGED)),
+        });
+        self.changes.load(&folder);
+        self.data_reload();
+    }
+
+    /// The rows of `kind` for the Data page: the Changes page's, or for a kind of the game's own records the
+    /// originals with this mod's overlay (`records/<kind>.toml`) on them.
+    fn data_rows(&mut self, kind: &str) -> Vec<ob_studio::changes::Row> {
+        if kind == ob_studio::strings::KIND {
+            let (Some(folder), Some((language, originals))) = (self.open_mod().map(|m| m.folder.clone()), self.texts_of()) else {
+                return Vec::new();
+            };
+            let path = self.maps.join(&folder).join(ob_studio::strings::file_of(&language));
+            let mine = ob_studio::strings::read(&std::fs::read_to_string(path).unwrap_or_default()).unwrap_or_default();
+            let key = ob_assets::mod_packs::strings::key_of(&language);
+            ob_assets::mod_packs::ensure_mounted();
+            let layers = ob_assets::mod_packs::strings::layers(&key);
+            let above = layers.iter().position(|l| l.0 == folder).map_or(Vec::new(), |i| layers[i + 1..].to_vec());
+            return ob_studio::strings::rows(&originals, &mine, &above);
+        }
+        let Some(kind) = ob_studio::records::kind(kind) else {
+            return self.changes.data().map(|d| d.rows.clone()).unwrap_or_default();
+        };
+        let (Some(folder), Some(originals)) = (self.open_mod().map(|m| m.folder.clone()), self.records_of(kind)) else {
+            return Vec::new();
+        };
+        let path = self.maps.join(&folder).join(ob_studio::records::file_of(kind));
+        let text = std::fs::read_to_string(path).unwrap_or_default();
+        ob_studio::records::rows_from_text(kind, &originals, &text)
+    }
+
+    /// The language the strings tab works in (the one the game is set to) and the game's strings of it.
+    fn texts_of(&mut self) -> Option<(String, std::sync::Arc<Vec<ob_studio::strings::Original>>)> {
+        let root = self.game.get_or_insert_with(ob_assets::qol::setup::game_root).clone()?;
+        let language = ob_assets::qol::setup::language_in_use(&root);
+        if let Some((r, l, v)) = &self.text_originals
+            && *r == root
+            && *l == language
+        {
+            return Some((language, v.clone()));
+        }
+        let v = std::sync::Arc::new(ob_studio::strings::originals(&root, &language).ok()?);
+        self.text_originals = Some((root, language.clone(), v.clone()));
+        Some((language, v))
+    }
+
+    /// Strings cells written in the mod's history as one undo step.
+    fn data_strings(&mut self, edits: &[ob_studio::data::CellEdit], label: &str, refused: &str) {
+        let Some(folder) = self.open_mod().map(|m| m.folder.clone()) else { return };
+        let Some((language, originals)) = self.texts_of() else {
+            self.data.note = Some(format!("{refused}: {}", words::t(words::GAME_FOLDER_NOT_SET)));
+            return;
+        };
+        let session = self.editor.as_mut().and_then(|h| h.app.state.as_mut()).map(|s| &mut s.session);
+        let done = self.changes.edit_strings(session, &folder, &language, &originals, edits, label);
+        self.data.note = Some(match done {
+            Ok(l) => format!("{l} · {}", words::t(words::TAKES_IT_BACK)),
+            Err(e) => format!("{refused}: {e}"),
+        });
+        self.changes.load(&folder);
+        self.data_reload();
+    }
+
+    /// The game's records of `kind` as its files store them (read once per game folder).
+    fn records_of(&mut self, kind: &'static str) -> Option<std::sync::Arc<Vec<Vec<u8>>>> {
+        let root = self.game.get_or_insert_with(ob_assets::qol::setup::game_root).clone()?;
+        if let Some((_, _, v)) = self.record_originals.iter().find(|(r, k, _)| *r == root && *k == kind) {
+            return Some(v.clone());
+        }
+        let v = std::sync::Arc::new(ob_studio::records::originals(&root, kind).ok()?);
+        self.record_originals.retain(|(_, k, _)| *k != kind);
+        self.record_originals.push((root, kind, v.clone()));
+        Some(v)
+    }
+
+    /// Record cells written in the mod's history as one undo step.
+    fn data_records(&mut self, kind: &'static str, edits: &[ob_studio::data::CellEdit], label: &str, refused: &str) {
+        let Some(folder) = self.open_mod().map(|m| m.folder.clone()) else { return };
+        let Some(originals) = self.records_of(kind) else {
+            self.data.note = Some(format!("{refused}: {}", words::t(words::GAME_FOLDER_NOT_SET)));
+            return;
+        };
+        let session = self.editor.as_mut().and_then(|h| h.app.state.as_mut()).map(|s| &mut s.session);
+        let done = self.changes.edit_records(session, &folder, kind, &originals, edits, label);
+        self.data.note = Some(match done {
+            Ok(l) => format!("{l} · {}", words::t(words::TAKES_IT_BACK)),
+            Err(e) => format!("{refused}: {e}"),
+        });
+        self.changes.load(&folder);
+        self.data_reload();
     }
 
     /// Write `text` in a cell of the Data page as one undo step: in the editor session that writes the mod when
     /// World or Races has it open, else (races only; props need World's loaded city) in the mod's history.
     pub fn data_edit(&mut self, kind: &'static str, key: &str, field: &'static str, text: &str) {
+        if kind == ob_studio::strings::KIND {
+            let edits = [ob_studio::data::CellEdit { key: key.to_string(), field, text: text.to_string() }];
+            let language = self.texts_of().map(|t| t.0).unwrap_or_default();
+            let label = ob_studio::strings::label(&language, &edits);
+            return self.data_strings(&edits, &label, words::t(words::NOT_CHANGED));
+        }
+        if let Some(kind) = ob_studio::records::kind(kind) {
+            let edits = [ob_studio::data::CellEdit { key: key.to_string(), field, text: text.to_string() }];
+            let label = ob_studio::records::label(kind, &edits);
+            return self.data_records(kind, &edits, &label, words::t(words::NOT_CHANGED));
+        }
         let Some(folder) = self.open_mod().map(|m| m.folder.clone()) else { return };
         let session = self.editor.as_mut().and_then(|h| h.app.state.as_mut()).map(|s| &mut s.session);
         let done = self.changes.edit_cell(session, &folder, kind, key, field, text);
@@ -1095,7 +1879,7 @@ impl Studio {
     }
 
     /// What the Data page asked of the shell.
-    fn data_ask(&mut self, ask: Option<data::Ask>) {
+    pub(super) fn data_ask(&mut self, ask: Option<data::Ask>) {
         match ask {
             Some(data::Ask::Edit { kind, key, field, text }) => self.data_edit(kind, &key, field, &text),
             Some(data::Ask::Changes { kind, key }) => self.data_show_changes(kind, &key),
@@ -1103,17 +1887,150 @@ impl Studio {
             Some(data::Ask::Copy(text)) => self.ctx.copy_text(text),
             Some(data::Ask::Export) => self.data_export(),
             Some(data::Ask::Import) => self.data_import(),
+            Some(data::Ask::AddLanguage) => self.strings_form_open(super::strings_form::Mode::Language),
+            Some(data::Ask::AddString) => self.strings_form_open(super::strings_form::Mode::String),
+            Some(data::Ask::Dyno { edits, label }) => self.dyno_edits(&edits, &label),
+            Some(data::Ask::Beyond(on)) => self.dyno_beyond(on),
+            Some(data::Ask::TestDrive) => self.command(Command::Test, None),
             Some(data::Ask::Moved) | None => {}
+        }
+    }
+
+    /// Open Add language or Add string on the Strings tab (a key or the X menu; the page's buttons ask the same).
+    pub fn strings_form_open(&mut self, mode: super::strings_form::Mode) {
+        use super::strings_form::{Dialog, Mode};
+        if self.data.kind != ob_studio::strings::KIND {
+            self.data.note = Some(words::t(words::ADD_LANGUAGE_FIRST).into());
+            return;
+        }
+        let (Some(folder), Some(root)) = (
+            self.open_mod().map(|m| m.folder.clone()),
+            self.game.get_or_insert_with(ob_assets::qol::setup::game_root).clone(),
+        ) else {
+            self.data.note = Some(words::t(words::GAME_FOLDER_NOT_SET).into());
+            return;
+        };
+        let dir = self.maps.join(folder);
+        self.nav.find_open = false;
+        self.nav.address_text = false;
+        self.verdict = None;
+        self.strings_form = Some(match mode {
+            Mode::Language => Dialog::language(ob_assets::qol::setup::game_languages(&root), dir),
+            Mode::String => {
+                let first = self.texts_of().map(|t| t.0).unwrap_or_default();
+                Dialog::string(ob_studio::strings::known_languages(&root, &dir), &first)
+            }
+        });
+    }
+
+    /// A key in the Add language / Add string dialog: Tab / arrows move, Enter takes, Esc cancels.
+    fn strings_form_key(&mut self, key: egui::Key, shift: bool) {
+        let Some(d) = self.strings_form.as_mut() else { return };
+        let ask = match key {
+            egui::Key::Tab => {
+                d.step(if shift { -1 } else { 1 });
+                None
+            }
+            egui::Key::ArrowDown => {
+                d.step(1);
+                None
+            }
+            egui::Key::ArrowUp => {
+                d.step(-1);
+                None
+            }
+            egui::Key::ArrowLeft => {
+                d.pick(-1);
+                None
+            }
+            egui::Key::ArrowRight => {
+                d.pick(1);
+                None
+            }
+            egui::Key::Enter => d.activate(),
+            egui::Key::Escape => Some(super::strings_form::Ask::Cancel),
+            _ => None,
+        };
+        if let Some(a) = ask {
+            self.strings_form_ask(a);
+        }
+    }
+
+    /// What the dialog asked: write it as one step, or say why not and keep the dialog.
+    fn strings_form_ask(&mut self, a: super::strings_form::Ask) {
+        use super::strings_form::Ask;
+        let Some(folder) = self.open_mod().map(|m| m.folder.clone()) else { return };
+        let session = self.editor.as_mut().and_then(|h| h.app.state.as_mut()).map(|s| &mut s.session);
+        let done = match a {
+            Ask::Cancel => {
+                self.strings_form = None;
+                return;
+            }
+            Ask::AddLanguage(added) => {
+                let label = format!("{} {}", words::t(words::ADD_LANGUAGE), added.name);
+                self.changes.add_language(session, &folder, &added, &label)
+            }
+            Ask::AddString { label, texts } => {
+                let Some(root) = self.game.clone().flatten() else {
+                    return self.strings_form_failed(words::t(words::GAME_FOLDER_NOT_SET).into());
+                };
+                let mut sets = Vec::new();
+                for (language, text) in texts {
+                    let originals = match ob_studio::strings::originals(&root, &language) {
+                        Ok(o) => o,
+                        // The game's strings, read once for the tab's own language (a test gives them).
+                        Err(_) => match self.text_originals.as_ref().filter(|(r, l, _)| *r == root && *l == language) {
+                            Some((_, _, v)) => v.to_vec(),
+                            None => {
+                                return self.strings_form_failed(format!(
+                                    "{language}: {}",
+                                    words::t(words::GAME_FOLDER_NOT_SET)
+                                ));
+                            }
+                        },
+                    };
+                    let edit = ob_studio::data::CellEdit {
+                        key: format!("{}:{label}", ob_studio::strings::KIND),
+                        field: "text",
+                        text,
+                    };
+                    sets.push((language, originals, vec![edit]));
+                }
+                let step = format!("{} {label}", words::t(words::ADD_STRING));
+                let session = self.editor.as_mut().and_then(|h| h.app.state.as_mut()).map(|s| &mut s.session);
+                self.changes.edit_strings_in(session, &folder, &sets, &step)
+            }
+        };
+        match done {
+            Ok(l) => {
+                self.strings_form = None;
+                self.data.note = Some(format!("{l} · {}", words::t(words::TAKES_IT_BACK)));
+                self.changes.load(&folder);
+                self.data_reload();
+            }
+            Err(e) => self.strings_form_failed(e),
+        }
+    }
+
+    fn strings_form_failed(&mut self, why: String) {
+        if let Some(d) = self.strings_form.as_mut() {
+            d.failed = Some(why);
         }
     }
 
     /// Several cells of the Data page as one undo step (a fill, a paste, an import).
     fn data_cells(&mut self, kind: &'static str, edits: &[ob_studio::data::CellEdit], label: &str, refused: &str) {
+        if kind == ob_studio::strings::KIND {
+            return self.data_strings(edits, label, refused);
+        }
+        if let Some(kind) = ob_studio::records::kind(kind) {
+            return self.data_records(kind, edits, label, refused);
+        }
         let Some(folder) = self.open_mod().map(|m| m.folder.clone()) else { return };
         let session = self.editor.as_mut().and_then(|h| h.app.state.as_mut()).map(|s| &mut s.session);
         let done = self.changes.edit_cells(session, &folder, kind, edits, label);
         self.data.note = Some(match done {
-            Ok(l) => format!("{l} · {}", words::TAKES_IT_BACK),
+            Ok(l) => format!("{l} · {}", words::t(words::TAKES_IT_BACK)),
             Err(e) => format!("{refused}: {e}"),
         });
         self.changes.load(&folder);
@@ -1129,41 +2046,159 @@ impl Studio {
 
     /// Write the shown table as CSV.
     fn data_export(&mut self) {
+        if self.data.kind == ob_studio::strings::KIND {
+            return self.strings_export();
+        }
         let (Some(file), Some(g)) = (self.data_table_file(), self.data.grid.as_ref()) else { return };
         let game = self.game.clone().flatten();
         self.data.note = Some(match ob_studio::data::export_file(g, &file, game.as_deref()) {
-            Ok(()) => format!("{} {}", words::TABLE_WRITTEN_TO, file.display()),
-            Err(e) => format!("{}: {e}", words::NOT_EXPORTED),
+            Ok(()) => format!("{} {}", words::t(words::TABLE_WRITTEN_TO), file.display()),
+            Err(e) => format!("{}: {e}", words::t(words::NOT_EXPORTED)),
         });
     }
 
     /// Bring the table's file back as edits.
     fn data_import(&mut self) {
+        if self.data.kind == ob_studio::strings::KIND {
+            return self.strings_import();
+        }
         let Some(file) = self.data_table_file() else { return };
         if !file.is_file() {
-            self.data.note = Some(words::NO_TABLE_FILE_YET.into());
+            self.data.note = Some(words::t(words::NO_TABLE_FILE_YET).into());
             return;
         }
         let ask = match ob_studio::data::read_file(&file) {
             Ok(text) => self.data.import(&text),
             Err(e) => {
-                self.data.note = Some(format!("{}: {e}", words::NOT_IMPORTED));
+                self.data.note = Some(format!("{}: {e}", words::t(words::NOT_IMPORTED)));
                 None
             }
         };
         self.data_ask(ask);
     }
 
+    /// The translator's tables of the strings tab: `strings-<language>.csv` and `.po` in the mod's reference folder.
+    fn strings_tables(&mut self) -> Option<(String, std::path::PathBuf, std::path::PathBuf)> {
+        let folder = self.open_mod()?.folder.clone();
+        let (language, _) = self.texts_of()?;
+        let dir = ob_studio::browser::gltf::reference_dir(&self.maps.join(folder));
+        let key = ob_assets::mod_packs::strings::key_of(&language);
+        Some((language, dir.join(format!("strings-{key}.csv")), dir.join(format!("strings-{key}.po"))))
+    }
+
+    /// Write the strings as both translators' tables: every string with the original beside this mod's text.
+    fn strings_export(&mut self) {
+        let (Some(folder), Some((language, csv, po)), Some((_, originals))) =
+            (self.open_mod().map(|m| m.folder.clone()), self.strings_tables(), self.texts_of())
+        else {
+            return;
+        };
+        let mine = std::fs::read_to_string(self.maps.join(folder).join(ob_studio::strings::file_of(&language)))
+            .ok()
+            .and_then(|t| ob_studio::strings::read(&t).ok())
+            .unwrap_or_default();
+        let lines = ob_studio::strings::lines(&originals, &mine, false);
+        let key = ob_assets::mod_packs::strings::key_of(&language);
+        let done = (|| -> std::io::Result<()> {
+            if let Some(d) = csv.parent() {
+                std::fs::create_dir_all(d)?;
+            }
+            ob_core::platform::fs::write_atomic(&csv, ob_studio::strings::export(&lines, &key, false).as_bytes(), false)?;
+            ob_core::platform::fs::write_atomic(&po, ob_studio::strings::export(&lines, &key, true).as_bytes(), false)
+        })();
+        self.data.note = Some(match done {
+            Ok(()) => format!("{} {} · {}", words::t(words::TABLE_WRITTEN_TO), csv.display(), po.display()),
+            Err(e) => format!("{}: {e}", words::t(words::NOT_EXPORTED)),
+        });
+    }
+
+    /// Bring a translator's table back (the newer of the two files) as one undo step.
+    fn strings_import(&mut self) {
+        let Some((language, csv, po)) = self.strings_tables() else { return };
+        let newest = [&po, &csv]
+            .into_iter()
+            .filter_map(|p| Some((std::fs::metadata(p).ok()?.modified().ok()?, p)))
+            .max_by_key(|x| x.0)
+            .map(|x| x.1.clone());
+        let Some(file) = newest else {
+            self.data.note = Some(words::t(words::NO_TABLE_FILE_YET).into());
+            return;
+        };
+        let (Some(folder), Some((_, originals))) = (self.open_mod().map(|m| m.folder.clone()), self.texts_of()) else { return };
+        let mine = std::fs::read_to_string(self.maps.join(folder).join(ob_studio::strings::file_of(&language)))
+            .ok()
+            .and_then(|t| ob_studio::strings::read(&t).ok())
+            .unwrap_or_default();
+        let got = std::fs::read(&file)
+            .map_err(|e| e.to_string())
+            .and_then(|b| ob_studio::strings::import(&String::from_utf8_lossy(&b), ob_studio::strings::is_po(&file.to_string_lossy()), false));
+        match got {
+            Ok(got) => {
+                let edits = ob_studio::strings::edits_of(&got, &mine, &originals);
+                if edits.is_empty() {
+                    self.data.note = Some(words::t(words::NOTHING_TO_CHANGE).into());
+                } else {
+                    let label = format!("{} {} ({})", words::t(words::IMPORT_TABLE), words::t(words::LABEL_STRINGS), edits.len());
+                    self.data_strings(&edits, &label, words::t(words::NOT_IMPORTED));
+                }
+            }
+            Err(e) => self.data.note = Some(format!("{}: {e}", words::t(words::NOT_IMPORTED))),
+        }
+    }
+
     /// A Data row's entry on the Changes page.
     pub(super) fn data_show_changes(&mut self, kind: &str, key: &str) {
         self.workspace(Workspace::Changes);
         if !self.changes.focus_item(kind, key) {
-            self.verdict = Some(words::CHANGES_HAS_NO_ENTRY_FOR_THAT.into());
+            self.verdict = Some(words::t(words::CHANGES_HAS_NO_ENTRY_FOR_THAT).into());
         }
     }
 
     /// The keys of this frame's input that are the shell's: taken out of the input, run.
     fn take_keys(&mut self, raw: &mut egui::RawInput) {
+        if self.strings_form.is_some() {
+            // The dialog has the keys: Tab, the arrows up and down (left and right on the language), Enter and Esc
+            // are its own; the rest types.
+            let on_language =
+                self.strings_form.as_ref().is_some_and(|d| d.part() == super::strings_form::Part::Language);
+            let mut keys = vec![];
+            raw.events.retain(|e| match e {
+                egui::Event::Key { key, pressed: true, modifiers, .. }
+                    if !modifiers.command
+                        && !modifiers.alt
+                        && (matches!(
+                            key,
+                            egui::Key::Tab
+                                | egui::Key::ArrowUp
+                                | egui::Key::ArrowDown
+                                | egui::Key::Enter
+                                | egui::Key::Escape
+                        ) || on_language && matches!(key, egui::Key::ArrowLeft | egui::Key::ArrowRight)) =>
+                {
+                    keys.push((*key, modifiers.shift));
+                    false
+                }
+                egui::Event::Key { modifiers, key, .. }
+                    if modifiers.command
+                        && !matches!(
+                            key,
+                            egui::Key::A | egui::Key::C | egui::Key::V | egui::Key::X | egui::Key::Z | egui::Key::Y
+                        ) =>
+                {
+                    false
+                }
+                egui::Event::PointerButton { pressed: true, .. } => {
+                    self.nav.mouse();
+                    true
+                }
+                _ => true,
+            });
+            for (key, shift) in keys {
+                self.nav.input = InputKind::Keyboard;
+                self.strings_form_key(key, shift);
+            }
+            return;
+        }
         if self.new_mod.is_some() {
             // The dialog has the keys: Tab, the arrows up and down, Enter and Esc are its own; the rest types.
             let mut keys = vec![];
@@ -1209,6 +2244,9 @@ impl Studio {
         let typing = self.nav.address_text
             || self.nav.find_open
             || self.mod_page.editing.is_some()
+            || self.conflicts.typing() && self.nav.workspace == Workspace::Conflicts
+            || self.extensions.typing() && self.nav.workspace == Workspace::Extensions
+            || (self.nav.workspace == Workspace::Automation && self.automation.is_typing())
             || (self.nav.workspace == Workspace::Data && self.data.typing());
         // In World and Races the map editor has its own keys: its undo, redo and F5 (its shortcuts read them),
         // and while its view, tree or docks have focus the keys that act inside an area.
@@ -1216,15 +2254,35 @@ impl Studio {
         let inside = editing && matches!(self.nav.area, Area::View | Area::Left | Area::Bottom);
         let rows = self.on_changes_rows()
             || (self.on_mod_rows() && self.mod_page.editing.is_none())
+            || self.on_agents_rows()
+            || (self.on_lists_rows() && !self.typing_in_lists())
+            || (self.on_automation_rows() && !self.automation.is_typing())
             || self.on_home_rows()
-            || self.on_browser_rows();
+            || self.on_browser_rows()
+            || self.on_looks_rows()
+            || self.on_hud_rows()
+            || self.on_settings_rows();
+        let settings_rows = self.on_settings_rows();
         let data_rows = self.on_data_rows() && !self.data.typing();
+        let agents_rows = self.on_agents_rows() || (self.on_automation_rows() && !self.automation.is_typing());
         let browser_rows = self.on_browser_rows();
+        let hud_rows = self.on_hud_rows();
         let browser_chips = browser_rows && self.browser.focus < browser::FIRST_RESULT;
         let mut chip_keys = vec![];
         let mut export_key = false;
         let mut area_key = false;
         let mut import_key = false;
+        let looks_rows = self.on_looks_rows();
+        let pick_armed = self.pick_armed();
+        let mut pick_cancel = false;
+        let mut blank_key = false;
+        let mut pick_key = false;
+        // The before / after divider's keys: arrows and Home / End (while the search field is empty; with Ctrl always,
+        // as the field keeps the plain ones for its cursor), Ctrl+R swaps the sides, Ctrl+T slider or side by side.
+        let divider_free = looks_rows && self.looks.query.is_empty();
+        let mut divider_keys: Vec<(egui::Key, bool)> = vec![];
+        let mut swap_key = false;
+        let mut layout_key = false;
         let runs_rows = self.nav.workspace == Workspace::Runs && self.runs.row_focused(&self.ctx);
         let mut runs_steps: Vec<i32> = vec![];
         let mut runs_key = None;
@@ -1258,6 +2316,16 @@ impl Studio {
                 });
                 false
             }
+            egui::Event::Key { key, pressed: true, modifiers, .. }
+                if data_rows
+                    && modifiers.command
+                    && modifiers.shift
+                    && !modifiers.alt
+                    && matches!(key, egui::Key::L | egui::Key::N) =>
+            {
+                data_acts.push(if *key == egui::Key::L { DataKey::AddLanguage } else { DataKey::AddString });
+                false
+            }
             egui::Event::Key { key, pressed: true, .. } if places_menu && *key == egui::Key::Escape => {
                 find_keys.push(*key);
                 false
@@ -1284,6 +2352,43 @@ impl Studio {
                 } else {
                     true
                 }
+            }
+            egui::Event::Key { key: egui::Key::Escape, pressed: true, .. } if pick_armed => {
+                pick_cancel = true;
+                false
+            }
+            egui::Event::Key { key: egui::Key::B, pressed: true, modifiers, .. }
+                if looks_rows && modifiers.command && !modifiers.alt && !modifiers.shift =>
+            {
+                blank_key = true;
+                false
+            }
+            egui::Event::Key { key, pressed: true, modifiers, .. }
+                if looks_rows
+                    && !modifiers.alt
+                    && matches!(key, egui::Key::ArrowLeft | egui::Key::ArrowRight | egui::Key::Home | egui::Key::End)
+                    && (divider_free || modifiers.command) =>
+            {
+                divider_keys.push((*key, modifiers.shift));
+                false
+            }
+            egui::Event::Key { key: egui::Key::R, pressed: true, modifiers, .. }
+                if looks_rows && modifiers.command && !modifiers.alt && !modifiers.shift =>
+            {
+                swap_key = true;
+                false
+            }
+            egui::Event::Key { key: egui::Key::T, pressed: true, modifiers, .. }
+                if looks_rows && modifiers.command && !modifiers.alt && !modifiers.shift =>
+            {
+                layout_key = true;
+                false
+            }
+            egui::Event::Key { key: egui::Key::P, pressed: true, modifiers, .. }
+                if looks_rows && modifiers.command && !modifiers.alt && !modifiers.shift =>
+            {
+                pick_key = true;
+                false
             }
             egui::Event::Key { key: egui::Key::E, pressed: true, modifiers, .. }
                 if browser_rows && modifiers.command && !modifiers.alt && !modifiers.shift =>
@@ -1317,7 +2422,7 @@ impl Studio {
             egui::Event::Key { key, pressed: true, modifiers, .. }
                 if runs_rows
                     && modifiers.is_none()
-                    && matches!(key, egui::Key::Delete | egui::Key::F2 | egui::Key::C) =>
+                    && matches!(key, egui::Key::Delete | egui::Key::F2 | egui::Key::C | egui::Key::G | egui::Key::M | egui::Key::R | egui::Key::T) =>
             {
                 runs_key = Some(*key);
                 false
@@ -1329,7 +2434,8 @@ impl Studio {
                     && (matches!(
                         key,
                         egui::Key::ArrowUp | egui::Key::ArrowDown | egui::Key::Enter | egui::Key::Tab
-                    ) || (data_rows && matches!(key, egui::Key::ArrowLeft | egui::Key::ArrowRight))) =>
+                    ) || ((data_rows || hud_rows || agents_rows || settings_rows || self.on_lists_rows()) && matches!(key, egui::Key::ArrowLeft | egui::Key::ArrowRight))
+                        || (data_rows && matches!(key, egui::Key::PageUp | egui::Key::PageDown))) =>
             {
                 row_keys.push((*key, modifiers.shift));
                 false
@@ -1410,18 +2516,53 @@ impl Studio {
             self.nav.input = InputKind::Keyboard;
             match self.browser.export_act() {
                 Some(a) => self.browser_act(a),
-                None => self.verdict = Some(words::CHOOSE_A_MODEL_OR_SOUND_TO_EXPORT.into()),
+                None => self.verdict = Some(words::t(words::CHOOSE_A_MODEL_OR_SOUND_TO_EXPORT).into()),
             }
         }
         if area_key {
             self.nav.input = InputKind::Keyboard;
             self.browser_act(browser::Act::ExportArea);
         }
+        if pick_cancel {
+            self.nav.input = InputKind::Keyboard;
+            self.command(Command::Back, None);
+        }
+        for (key, shift) in divider_keys {
+            self.nav.input = InputKind::Keyboard;
+            self.nav.level = Level::Row;
+            let step = if shift { looks::BIG_STEP } else { looks::STEP };
+            match key {
+                egui::Key::ArrowLeft => _ = self.looks.nudge(-step),
+                egui::Key::ArrowRight => _ = self.looks.nudge(step),
+                egui::Key::Home => self.looks.to_end(false),
+                _ => self.looks.to_end(true),
+            }
+        }
+        if swap_key {
+            self.nav.input = InputKind::Keyboard;
+            self.looks.swap_sides();
+        }
+        if layout_key {
+            self.nav.input = InputKind::Keyboard;
+            self.looks.toggle_layout();
+        }
+        if blank_key {
+            self.nav.input = InputKind::Keyboard;
+            if let Some(a) = self.looks.blank_act() {
+                self.looks_act(a);
+            }
+        }
+        if pick_key {
+            self.nav.input = InputKind::Keyboard;
+            if let Some(a) = self.looks.pick_act() {
+                self.looks_act(a);
+            }
+        }
         if import_key {
             self.nav.input = InputKind::Keyboard;
             match self.browser.import_act() {
                 Some(a) => self.browser_act(a),
-                None => self.verdict = Some(words::CHOOSE_A_MODEL_TO_BRING_BACK.into()),
+                None => self.verdict = Some(words::t(words::CHOOSE_A_MODEL_TO_BRING_BACK).into()),
             }
         }
         for act in data_acts {
@@ -1435,6 +2576,8 @@ impl Studio {
                 }
                 DataKey::Export => Some(data::Ask::Export),
                 DataKey::Import => Some(data::Ask::Import),
+                DataKey::AddLanguage => Some(data::Ask::AddLanguage),
+                DataKey::AddString => Some(data::Ask::AddString),
             };
             self.data_ask(ask);
         }
@@ -1456,17 +2599,41 @@ impl Studio {
                 }
                 continue;
             }
+            if self.nav.workspace == Workspace::Settings {
+                let act = match key {
+                    egui::Key::ArrowUp => {
+                        self.settings.step_focus(-1);
+                        None
+                    }
+                    egui::Key::ArrowDown => {
+                        self.settings.step_focus(1);
+                        None
+                    }
+                    egui::Key::ArrowLeft => self.settings.change(-1),
+                    egui::Key::ArrowRight => self.settings.change(1),
+                    _ => self.settings.activate(),
+                };
+                if let Some(a) = act {
+                    self.settings_act(a);
+                }
+                continue;
+            }
             if self.nav.workspace == Workspace::Data {
                 match key {
                     egui::Key::ArrowUp => _ = self.data.step_row(-1, shift),
                     egui::Key::ArrowDown => _ = self.data.step_row(1, shift),
                     egui::Key::ArrowLeft => _ = self.data.step_col(-1, shift),
                     egui::Key::ArrowRight => _ = self.data.step_col(1, shift),
+                    egui::Key::PageUp | egui::Key::PageDown => {
+                        if self.data.on_dyno() {
+                            self.data.dyno.step_car(if key == egui::Key::PageUp { -1 } else { 1 });
+                        }
+                    }
                     _ => self.data_activate(),
                 }
                 continue;
             }
-            if self.nav.workspace == Workspace::Browser {
+            if self.nav.workspace == Workspace::Browser || self.in_browser_dock() {
                 match key {
                     egui::Key::ArrowUp => {
                         self.browser.step_focus(-1);
@@ -1479,6 +2646,89 @@ impl Studio {
                             self.browser_act(a);
                         }
                     }
+                }
+                continue;
+            }
+            if self.nav.workspace == Workspace::Hud {
+                let act = match key {
+                    egui::Key::ArrowUp => {
+                        self.hud.step_focus(-1);
+                        None
+                    }
+                    egui::Key::ArrowDown => {
+                        self.hud.step_focus(1);
+                        None
+                    }
+                    egui::Key::ArrowLeft => self.hud.change(-1, shift),
+                    egui::Key::ArrowRight => self.hud.change(1, shift),
+                    _ => self.hud.activate(),
+                };
+                if let Some(a) = act {
+                    self.hud_act(a);
+                }
+                continue;
+            }
+            if self.nav.workspace == Workspace::Looks {
+                match key {
+                    egui::Key::ArrowUp => {
+                        self.looks.step_focus(-1);
+                    }
+                    egui::Key::ArrowDown => {
+                        self.looks.step_focus(1);
+                    }
+                    _ => {
+                        if let Some(a) = self.looks.activate() {
+                            self.looks_act(a);
+                        }
+                    }
+                }
+                continue;
+            }
+            if let Some(page) = self.lists_open() {
+                match key {
+                    egui::Key::ArrowUp => _ = page.step_focus(-1),
+                    egui::Key::ArrowDown => _ = page.step_focus(1),
+                    egui::Key::ArrowLeft => page.change(-1),
+                    egui::Key::ArrowRight => page.change(1),
+                    _ => _ = page.activate(),
+                }
+                continue;
+            }
+            if self.nav.workspace == Workspace::Automation {
+                let act = match key {
+                    egui::Key::ArrowUp => {
+                        self.automation.step_focus(-1);
+                        None
+                    }
+                    egui::Key::ArrowDown => {
+                        self.automation.step_focus(1);
+                        None
+                    }
+                    egui::Key::ArrowLeft => self.automation.change(-1),
+                    egui::Key::ArrowRight => self.automation.change(1),
+                    _ => self.automation.activate(),
+                };
+                if let Some(a) = act {
+                    self.automation_act(a);
+                }
+                continue;
+            }
+            if self.nav.workspace == Workspace::Agents || self.in_agents_dock() {
+                let act = match key {
+                    egui::Key::ArrowUp => {
+                        self.agents.step_focus(-1);
+                        None
+                    }
+                    egui::Key::ArrowDown => {
+                        self.agents.step_focus(1);
+                        None
+                    }
+                    egui::Key::ArrowLeft => self.agents.change(-1),
+                    egui::Key::ArrowRight => self.agents.change(1),
+                    _ => self.agents.activate(),
+                };
+                if let Some(a) = act {
+                    self.agents_act(a);
                 }
                 continue;
             }
@@ -1501,6 +2751,18 @@ impl Studio {
             }
         }
         for c in cmds {
+            if self.nav.workspace == Workspace::Hud && c == Command::Back && self.on_hud_rows() && self.hud.back() {
+                continue;
+            }
+            if self.nav.workspace == Workspace::Automation && c == Command::Back && self.automation.back() {
+                continue;
+            }
+            if self.nav.workspace == Workspace::Automation && c == Command::Select && self.automation.is_typing() {
+                if let Some(a) = self.automation.activate() {
+                    self.automation_act(a);
+                }
+                continue;
+            }
             if self.nav.workspace == Workspace::Data {
                 if c == Command::Select && self.data.editing.is_some() {
                     self.data_activate();
@@ -1521,6 +2783,15 @@ impl Studio {
                 let session = self.editor.as_mut().and_then(|h| h.app.state.as_mut()).map(|s| &mut s.session);
                 self.changes.undo_with(c == Command::Redo, session);
                 continue;
+            }
+            if let Some(page) = self.lists_open() {
+                if c == Command::Select && page.typing() {
+                    page.activate();
+                    continue;
+                }
+                if c == Command::Back && page.back() {
+                    continue;
+                }
             }
             if self.nav.workspace == Workspace::Mod {
                 // The text field: Enter keeps it (one step), Esc leaves it; the warning: Enter exports, Esc not.
@@ -1565,13 +2836,37 @@ impl Studio {
     /// One frame. Its texture changes are kept for the next paint (the output's `textures_delta` is left empty).
     pub fn frame(&mut self, mut raw: egui::RawInput) -> egui::FullOutput {
         self.sync_editor();
+        self.apply_shade();
+        if self.browser_dock_in && !self.in_browser_dock() {
+            self.browser_dock_in = false;
+        }
+        if self.agents_dock_in && !self.in_agents_dock() {
+            self.agents_dock_in = false;
+        }
         self.guide_frame();
         self.take_mouse_places(&mut raw);
         self.take_keys(&mut raw);
         let ctx = self.ctx.clone();
         self.spots.begin();
-        let mut full = ctx.run_ui(raw, |ui| self.ui(ui));
+        self.refresh_stack();
+        self.refresh_preview();
+        // The performance overlay (Settings; off: not even the clock is read).
+        let timing = super::access::perf_overlay().then(std::time::Instant::now);
+        let mut full = ctx.run_ui(raw, |ui| {
+            self.declare_popouts(ui.ctx());
+            self.ui(ui);
+            if timing.is_some() {
+                self.perf.draw(&ctx, ui.max_rect());
+            }
+        });
+        if let Some(began) = timing {
+            self.perf.frame(began, began.elapsed());
+        }
         self.spots.end();
+        if let Some(o) = super::stack::take_open(&ctx) {
+            self.show_stack(&o.0);
+        }
+        self.take_pick();
         self.textures.0.append(std::mem::take(&mut full.textures_delta));
         full
     }
@@ -1600,7 +2895,7 @@ impl Studio {
         let mw = |s: &str, f: egui::FontId| ui.painter().layout_no_wrap(s.to_string(), f, Color32::WHITE).size().x;
         // Each menu: its word in the button face with the buttons' padding, and the gap between menus.
         let pad = MENU_GAP + 4.0;
-        want.menus_w = MENUS.iter().map(|m| mw(m, egui::TextStyle::Button.resolve(ui.style())) + pad).sum::<f32>();
+        want.menus_w = MENUS.iter().map(|m| mw(words::t(m), egui::TextStyle::Button.resolve(ui.style())) + pad).sum::<f32>();
         want.mod_name_w = mw(&self.open_mod().map_or(String::new(), |m| m.name.clone()), font(SEMI, 15.0)) + 26.0;
         let l = layout::layout(screen.width(), screen.height(), &want);
         ui.painter().rect_filled(screen, 0.0, draw::page_fill());
@@ -1608,7 +2903,7 @@ impl Studio {
             ui.painter().text(
                 screen.center(),
                 Align2::CENTER_CENTER,
-                words::TOO_SMALL,
+                words::t(words::TOO_SMALL),
                 font("body", 15.0),
                 rgb(tokens().ink),
             );
@@ -1622,8 +2917,16 @@ impl Studio {
         self.menu_bar(ui, &l);
         self.rail(ui, &l);
         match self.nav.workspace.kind() {
-            Kind::Page => self.page(ui, &l),
+            Kind::Page => {
+                self.page(ui, &l);
+                if self.nav.workspace == Workspace::Mod {
+                    self.right_area(ui, &l);
+                }
+            }
             Kind::Tool => self.tool(ui, &l),
+        }
+        if !editing {
+            self.background_editor(ui);
         }
         self.guide_rect = None;
         if self.nav.workspace != Workspace::Home && self.new_mod.is_none() {
@@ -1648,6 +2951,13 @@ impl Studio {
         }
         if self.controls {
             self.controls_window(ui);
+        }
+        if self.strings_form.is_some() {
+            let focused = self.nav.legend();
+            let ask = self.strings_form.as_mut().and_then(|d| d.draw(ui, screen, focused));
+            if let Some(a) = ask {
+                self.strings_form_ask(a);
+            }
         }
         if self.new_mod.is_some() {
             let maps = self.maps.clone();
@@ -1679,13 +2989,13 @@ impl Studio {
                 ui.spacing_mut().item_spacing.x = MENU_GAP;
                 ui.style_mut().visuals.button_frame = false;
                 let short = l.menu.short_menus;
-                ui.menu_button(words::FILE, |ui| {
-                    if ui.add(egui::Button::new(words::NEW_MOD).shortcut_text(words::CTRL_N)).clicked() {
+                ui.menu_button(words::t(words::FILE), |ui| {
+                    if ui.add(egui::Button::new(words::t(words::NEW_MOD)).shortcut_text(words::CTRL_N)).clicked() {
                         self.open_new_mod();
                     }
                     ui.separator();
                     if short {
-                        ui.label(RichText::new(words::MOD).color(rgb(t.dim)));
+                        ui.label(RichText::new(words::t(words::MOD)).color(rgb(t.dim)));
                         self.mod_menu(ui);
                         ui.separator();
                     }
@@ -1693,77 +3003,113 @@ impl Studio {
                         app.menu_items(ui, menu::mod_file_items);
                         ui.separator();
                     }
-                    if ui.button(words::QUIT).clicked() && self.close_requested() {
+                    if ui.button(words::t(words::QUIT)).clicked() && self.close_requested() {
                         self.quit = true;
                     }
                 });
-                ui.menu_button(words::EDIT, |ui| {
+                ui.menu_button(words::t(words::EDIT), |ui| {
                     if let Some(app) = self.editor_app() {
                         app.menu_items(ui, menu::edit_items);
                         ui.separator();
                     } else {
-                        let _ = ui.add_enabled(false, egui::Button::new(ob_look::words::UNDO).shortcut_text(words::CTRL_Z));
-                        let _ = ui.add_enabled(false, egui::Button::new(ob_look::words::REDO).shortcut_text(words::CTRL_Y));
+                        let _ = ui.add_enabled(false, egui::Button::new(ob_look::words::t(ob_look::words::UNDO)).shortcut_text(words::CTRL_Z));
+                        let _ = ui.add_enabled(false, egui::Button::new(ob_look::words::t(ob_look::words::REDO)).shortcut_text(words::CTRL_Y));
                     }
-                    if ui.add(egui::Button::new(words::COPY_ADDRESS).shortcut_text(words::CTRL_SHIFT_C)).clicked() {
+                    if self.nav.workspace == Workspace::Data && self.data.kind == ob_studio::strings::KIND {
+                        ui.separator();
+                        if ui
+                            .add(egui::Button::new(words::t(words::ADD_LANGUAGE)).shortcut_text(words::CTRL_SHIFT_L))
+                            .clicked()
+                        {
+                            self.strings_form_open(super::strings_form::Mode::Language);
+                        }
+                        if ui
+                            .add(egui::Button::new(words::t(words::ADD_STRING)).shortcut_text(words::CTRL_SHIFT_N))
+                            .clicked()
+                        {
+                            self.strings_form_open(super::strings_form::Mode::String);
+                        }
+                        ui.separator();
+                    }
+                    if ui.add(egui::Button::new(words::t(words::COPY_ADDRESS)).shortcut_text(words::CTRL_SHIFT_C)).clicked() {
                         self.command(Command::CopyAddress, None);
                     }
                 });
-                ui.menu_button(words::VIEW, |ui| {
+                ui.menu_button(words::t(words::VIEW), |ui| {
                     if let Some(app) = self.editor_app() {
                         app.menu_items(ui, menu::view_items);
                         ui.separator();
                     }
-                    if ui.button(words::RESET_LAYOUT).clicked() {
+                    self.shading_menu(ui);
+                    if let Some(d) = self.focused_dock() {
+                        let (word, pop) = if self.popped(d) { (words::DOCK_BACK, false) } else { (words::POP_OUT, true) };
+                        if ui.add(egui::Button::new(format!("{} · {}", words::t(word), d.name())).shortcut_text(words::CTRL_SHIFT_P)).clicked() {
+                            if pop { self.pop_out(d) } else { self.dock_back(d) }
+                        }
+                    }
+                    if ui.button(words::t(words::RESET_LAYOUT)).clicked() {
                         self.reset_layout();
                     }
                 });
-                ui.menu_button(words::GO, |ui| {
-                    for w in Workspace::ALL {
+                ui.menu_button(words::t(words::GO), |ui| {
+                    // Every place: the rail's, then Changes and Data (the pages that open over World).
+                    for w in Workspace::ALL.into_iter().chain(Workspace::PAGES) {
                         if ui.add(egui::Button::new(w.name()).shortcut_text(format!("Ctrl+{}", w.ctrl_key()))).clicked()
                         {
                             self.workspace(w);
                         }
                     }
                     ui.separator();
-                    if ui.add(egui::Button::new(words::FIND_2).shortcut_text(words::CTRL_K)).clicked() {
+                    if ui.add(egui::Button::new(words::t(words::FIND_2)).shortcut_text(words::CTRL_K)).clicked() {
                         self.command(Command::Find, None);
                     }
-                    if ui.add(egui::Button::new(words::ADDRESS).shortcut_text(words::CTRL_L)).clicked() {
+                    if ui.add(egui::Button::new(words::t(words::ADDRESS)).shortcut_text(words::CTRL_L)).clicked() {
                         self.command(Command::EditAddress, None);
                     }
                     if short {
                         ui.separator();
                         if let Some(app) = self.editor_app() {
                             app.menu_items(ui, menu::race_items);
-                        } else {
-                            let _ = ui.add_enabled(false, egui::Button::new(words::TEST).shortcut_text("F5"));
+                        } else if ui
+                            .add_enabled(
+                                self.open_mod().is_some(),
+                                egui::Button::new(words::t(words::TEST_AGAIN)).shortcut_text("F5"),
+                            )
+                            .clicked()
+                        {
+                            self.command(Command::Test, None);
                         }
                     }
                 });
                 if !short {
-                    ui.menu_button(words::TEST, |ui| {
+                    ui.menu_button(words::t(words::TEST), |ui| {
                         if let Some(app) = self.editor_app() {
                             app.menu_items(ui, menu::race_items);
-                        } else {
-                            let _ = ui.add_enabled(false, egui::Button::new(words::TEST).shortcut_text("F5"));
+                        } else if ui
+                            .add_enabled(
+                                self.open_mod().is_some(),
+                                egui::Button::new(words::t(words::TEST_AGAIN)).shortcut_text("F5"),
+                            )
+                            .clicked()
+                        {
+                            self.command(Command::Test, None);
                         }
                     });
-                    ui.menu_button(words::MOD, |ui| self.mod_menu(ui));
+                    ui.menu_button(words::t(words::MOD), |ui| self.mod_menu(ui));
                 }
-                ui.menu_button(words::HELP, |ui| {
-                    if ui.add(egui::Button::new(words::TUTORIAL).shortcut_text("F1")).clicked() {
+                ui.menu_button(words::t(words::HELP), |ui| {
+                    if ui.add(egui::Button::new(words::t(words::TUTORIAL)).shortcut_text("F1")).clicked() {
                         self.start_tutorial(guide::Tutorial::FirstMod);
                     }
-                    if ui.button(words::RACE_TUTORIAL_ROW).clicked() {
+                    if ui.button(words::t(words::RACE_TUTORIAL_ROW)).clicked() {
                         self.start_tutorial(guide::Tutorial::FirstRace);
                     }
-                    if ui.button(words::CONTROLS).clicked() {
+                    if ui.button(words::t(words::CONTROLS)).clicked() {
                         self.controls = true;
                     }
                     if let Some(app) = self.editor_app() {
                         ui.separator();
-                        ui.label(RichText::new(words::MAP_EDITOR).color(rgb(t.dim)));
+                        ui.label(RichText::new(words::t(words::MAP_EDITOR)).color(rgb(t.dim)));
                         app.menu_items(ui, menu::help_items);
                     }
                 });
@@ -1780,7 +3126,7 @@ impl Studio {
         .enumerate()
         {
             let r = half.translate(vec2(i as f32 * (half.width() + 4.0), 0.0));
-            let resp = ui.interact(r, egui::Id::unique(("backfwd", i)), egui::Sense::click());
+            let resp = super::draw::named(ui.interact(r, egui::Id::unique(("backfwd", i)), egui::Sense::click()), words::t(if i == 0 { words::BACK } else { words::FORWARD }));
             if !self.spot(&p, Area::Address, spot, r, true) {
                 p.rect_filled(r, 4.0, theme::over(t.button_fill, t.page));
             }
@@ -1829,19 +3175,19 @@ impl Studio {
             }
             // The Ctrl+L hint only where the names leave room for it (a long address would run into it).
             let hint_w = p
-                .layout_no_wrap(words::CTRL_L.to_string(), font(SEMI, 11.0), rgb(t.dim))
+                .layout_no_wrap(words::t(words::CTRL_L).to_string(), font(SEMI, 11.0), rgb(t.dim))
                 .size()
                 .x;
             if a.width() > 240.0 && x + 12.0 + hint_w <= a.right() - 10.0 {
                 p.text(
                     pos2(a.right() - 10.0, a.center().y),
                     Align2::RIGHT_CENTER,
-                    words::CTRL_L,
+                    words::t(words::CTRL_L),
                     font(SEMI, 11.0),
                     rgb(t.dim),
                 );
             }
-            if ui.interact(a, egui::Id::unique("address"), egui::Sense::click()).clicked() {
+            if super::draw::named(ui.interact(a, egui::Id::unique("address"), egui::Sense::click()), words::ADDRESS).clicked() {
                 self.command(Command::EditAddress, None);
             }
         }
@@ -1850,10 +3196,10 @@ impl Studio {
         self.spot(&p, Area::Address, Spot::Find, f, false);
         p.rect_filled(f, 4.0, theme::over(t.field, t.page));
         p.rect_stroke(f, 4.0, Stroke::new(1.0, theme::over(t.field_edge, t.page)), StrokeKind::Inside);
-        let cap_w = draw::glyph_width(&p, ob_look::legends::Glyph::Key(words::CTRL_K));
+        let cap_w = draw::glyph_width(&p, ob_look::legends::Glyph::Key(words::t(words::CTRL_K)));
         let show_cap = f.width() > cap_w + 70.0;
         if show_cap {
-            draw::key_cap_right(&p, words::CTRL_K, f.right() - 4.0, f.center().y);
+            draw::key_cap_right(&p, words::t(words::CTRL_K), f.right() - 4.0, f.center().y);
         }
         let text_r = Rect::from_min_max(
             f.min + vec2(8.0, 2.0),
@@ -1869,11 +3215,11 @@ impl Studio {
             clip.text(
                 pos2(text_r.left(), f.center().y),
                 Align2::LEFT_CENTER,
-                words::FIND_HINT,
+                words::t(words::FIND_HINT),
                 font("body", 15.0),
                 rgb(t.placeholder),
             );
-            if ui.interact(f, egui::Id::unique("find"), egui::Sense::click()).clicked() {
+            if super::draw::named(ui.interact(f, egui::Id::unique("find"), egui::Sense::click()), words::FIND).clicked() {
                 self.command(Command::Find, None);
             }
         }
@@ -1908,7 +3254,7 @@ impl Studio {
         );
         draw::lamp(&p, pos2(r.left() + 18.0, r.top() + 10.0 + 9.0), 10.0, Mark::Warn, 0.0);
         p.galley(pos2(r.left() + 32.0, r.top() + 10.0), galley, rgb(t.ink));
-        if ui.interact(r, egui::Id::unique("verdict"), egui::Sense::click()).clicked() {
+        if super::draw::named(ui.interact(r, egui::Id::unique("verdict"), egui::Sense::click()), words::t(words::MARK_WARN)).clicked() {
             self.verdict = None;
         }
     }
@@ -1921,7 +3267,7 @@ impl Studio {
             }
         }
         if self.mods.is_empty() {
-            ui.label(RichText::new(words::NO_MODS_YET).color(rgb(tokens().dim)));
+            ui.label(RichText::new(words::t(words::NO_MODS_YET)).color(rgb(tokens().dim)));
         }
         if let Some(i) = pick {
             self.switch_mod(i);
@@ -1949,40 +3295,13 @@ impl Studio {
             Stroke::new(2.0, rgb(t.rail)),
         );
         let names = l.rail_names;
-        let item_h = if names { 82.0 } else { 42.0 };
-        let mut top = r.top() + 8.0;
-        let mut bottom = r.bottom() - 8.0;
-        let mut slots = vec![];
-        let mut last_section = Section::Top;
-        for w in Workspace::ALL.into_iter().filter(|w| matches!(w.section(), Section::Top | Section::Make)) {
-            if names && w.section() != last_section {
-                p.text(pos2(r.center().x, top + 8.0), Align2::CENTER_CENTER, "MAKE", font("body", 11.0), rgb(t.dim));
-                top += 20.0;
-                last_section = w.section();
-            }
-            slots.push((w, Rect::from_min_size(pos2(r.left() + 6.0, top), vec2(r.width() - 14.0, item_h))));
-            top += item_h + 4.0;
+        let (slots, heads) = layout::rail_slots(r, names);
+        for (word, at) in heads {
+            p.text(at, Align2::CENTER_CENTER, word, font("body", 11.0), rgb(t.dim));
         }
-        for w in Workspace::ALL.into_iter().rev().filter(|w| matches!(w.section(), Section::Share | Section::Bottom)) {
-            bottom -= item_h;
-            slots.push((w, Rect::from_min_size(pos2(r.left() + 6.0, bottom), vec2(r.width() - 14.0, item_h))));
-            if names && w.section() == Section::Share {
-                p.text(
-                    pos2(r.center().x, bottom - 12.0),
-                    Align2::CENTER_CENTER,
-                    "SHARE",
-                    font("body", 11.0),
-                    rgb(t.dim),
-                );
-                bottom -= 20.0;
-            }
-            bottom -= 4.0;
-        }
-        // Reading order: top to bottom.
-        slots.sort_by(|a, b| a.1.top().total_cmp(&b.1.top()));
         for (w, slot) in slots {
             let current = w == self.nav.workspace.on_rail();
-            let resp = ui.interact(slot, egui::Id::unique(("rail", w.name())), egui::Sense::click());
+            let resp = super::draw::named(ui.interact(slot, egui::Id::unique(("rail", w.name())), egui::Sense::click()), w.name());
             let focused = self.spot(&p, Area::Rail, Spot::Rail(w), slot, !current);
             if current {
                 p.rect_filled(slot, 6.0, theme::over(t.slab, t.page));
@@ -2043,9 +3362,14 @@ impl Studio {
                 }
                 let (ask, _) = self.changes.draw(ui, inner, focused, self.time());
                 match ask {
+                    Some(Ask::TakeTheirs(g, v)) => {
+                        let session = self.editor.as_mut().and_then(|h| h.app.state.as_mut()).map(|s| &mut s.session);
+                        self.changes.take_theirs(g, v, session);
+                    }
+                    Some(Ask::KeepYours(g, v)) => self.changes.keep_yours(g, v),
                     Some(Ask::Go(a)) if a == "back" => self.command(Command::LastPlace, None),
                     Some(Ask::Go(a)) => match Address::parse(&a) {
-                        Ok(a) => self.verdict = self.go(&a).err(),
+                        Ok(a) => self.verdict = self.show_change(&a).err(),
                         Err(e) => self.verdict = Some(e.to_string()),
                     },
                     Some(Ask::Moved) => {
@@ -2058,43 +3382,67 @@ impl Studio {
             Workspace::Data => {
                 let inner = slab.shrink2(vec2(20.0, 14.0));
                 let focused = self.nav.area == Area::View && self.nav.legend();
+                self.data.pad_hint = self.nav.input != InputKind::Keyboard && self.nav.input != InputKind::Mouse;
                 let (ask, _) = self.data.draw(ui, inner, focused);
                 if let Some(k) = self.data.kind_pick.take() {
-                    let rows = self.changes.data().map(|d| d.rows.clone()).unwrap_or_default();
+                    let rows = self.data_rows(k);
                     self.data.set_kind(k, &rows);
+                    self.data_reload();
+                }
+                if self.data.kind == ob_studio::records::CAR
+                    && let Some(car) = self.data.dyno_open.take()
+                {
+                    self.data.dyno.open(&car);
                 }
                 self.data_ask(ask);
+                for a in std::mem::take(&mut self.data.queued) {
+                    self.data_ask(Some(a));
+                }
             }
             Workspace::Browser => {
                 let inner = slab.shrink2(vec2(20.0, 14.0));
                 let focused = self.nav.area == Area::View && self.nav.legend();
-                let typing = self.nav.area == Area::View
-                    && self.nav.level != Level::Menu
-                    && !self.nav.find_open
-                    && !self.nav.address_text
-                    && self.verdict.is_none()
-                    && self.new_mod.is_none();
-                let has_mod = self.open_mod().is_some();
+                self.browser_draw(ui, inner, focused, false);
+            }
+            Workspace::Hud => {
+                let inner = slab.shrink2(vec2(20.0, 14.0));
+                let focused = self.nav.area == Area::View && self.nav.legend();
+                let text = self.hud_text();
+                let game = self.game.get_or_insert_with(ob_assets::qol::setup::game_root).clone();
+                let mod_dir = self.open_mod().map(|m| m.dir.clone());
+                let src = mod_dir.as_deref().map(|d| hud::Source { game: game.as_deref(), dir: Some(d), text: text.as_deref() });
+                if let Some(a) = self.hud.draw(ui, inner, focused, src) {
+                    self.hud_act(a);
+                }
+            }
+            Workspace::Looks => {
+                let inner = slab.shrink2(vec2(20.0, 14.0));
+                let focused = self.nav.area == Area::View && self.nav.legend();
+                let typing = self.on_looks_rows();
+                let has_mod_open = self.open_mod().is_some();
                 let a = {
-                    let game = self.game.get_or_insert_with(nfsu2::studio_api::qol::setup::game_root).clone();
-                    let Studio { editor, browser, .. } = self;
-                    match editor.as_ref().and_then(|h| h.app.state.as_ref().map(|s| (h, s))) {
-                        Some((h, s)) if has_mod => {
-                            let mut guard = h.app.panels.browser.borrow_mut();
-                            let src = browser::Source {
+                    let Studio { editor, looks, .. } = self;
+                    match editor.as_ref().and_then(|h| h.app.state.as_ref()) {
+                        Some(s) if has_mod_open => {
+                            let dir = s.maps.join(&s.session.folder);
+                            let edir = s.session.history.as_ref().map(|h| h.editor_dir().to_path_buf());
+                            let text = s.session.history.as_ref().and_then(|h| h.doc(ob_studio::looks::FILE)).map(str::to_string);
+                            let edir = edir.unwrap_or_else(|| dir.join(".editor"));
+                            let src = looks::Source {
                                 region: &s.session.region,
                                 world: &s.session.world,
                                 mod_props: s.session.map.props.len(),
-                                thumbs: Some(&mut guard.thumbs),
-                                game: game.as_deref(),
+                                dir: &dir,
+                                edir: &edir,
+                                looks_text: text.as_deref(),
                             };
-                            browser.draw(ui, inner, focused, typing, Some(src))
+                            looks.draw(ui, inner, focused, typing, Some(src))
                         }
-                        _ => browser.draw(ui, inner, focused, typing, None),
+                        _ => looks.draw(ui, inner, focused, typing, None),
                     }
                 };
                 if let Some(a) = a {
-                    self.browser_act(a);
+                    self.looks_act(a);
                 }
             }
             Workspace::Mod => {
@@ -2103,54 +3451,110 @@ impl Studio {
                     self.mod_act(a);
                 }
             }
-            w => {
-                p.text(inner.left_top(), Align2::LEFT_TOP, w.name(), font(TITLE, 34.0), rgb(t.lime));
-                p.text(
-                    inner.left_top() + vec2(0.0, 58.0),
-                    Align2::LEFT_TOP,
-                    words::SETTINGS_PAGE,
-                    font("body", 16.0),
-                    rgb(t.dim),
-                );
-                self.world_view_setting(ui, inner.min + vec2(0.0, 110.0), inner.width());
+            Workspace::Agents => {
+                let focused = self.nav.area == Area::View && self.nav.legend();
+                if let Some(a) = self.agents.draw(ui, inner, focused, self.time()) {
+                    self.agents_act(a);
+                }
+                if std::mem::take(&mut self.agents.changed)
+                    && let Some(f) = self.open_mod().map(|m| m.folder.clone())
+                {
+                    self.refresh_mod(&f);
+                }
+            }
+            w @ (Workspace::Conflicts | Workspace::Extensions) => {
+                let focused = self.nav.area == Area::View && self.nav.legend();
+                let time = self.time();
+                let page = if w == Workspace::Conflicts { &mut self.conflicts } else { &mut self.extensions };
+                page.draw(ui, inner, focused, time);
+                if std::mem::take(&mut page.changed)
+                    && let Some(f) = self.open_mod().map(|m| m.folder.clone())
+                {
+                    self.refresh_mod(&f);
+                }
+            }
+            Workspace::Automation => {
+                let focused = self.nav.area == Area::View && self.nav.legend();
+                if let Some(a) = self.automation.draw(ui, inner, focused, self.time()) {
+                    self.automation_act(a);
+                }
+                if std::mem::take(&mut self.automation.changed)
+                    && let Some(f) = self.open_mod().map(|m| m.folder.clone())
+                {
+                    self.refresh_mod(&f);
+                }
+            }
+            _ => {
+                let focused = self.nav.area == Area::View && self.nav.legend();
+                if let Some(a) = self.settings.draw(ui, inner, focused) {
+                    self.settings_act(a);
+                }
             }
         }
     }
 
-    /// Settings ▸ World view: Auto, Full or Weak GPU, kept in the settings file.
-    fn world_view_setting(&mut self, ui: &mut egui::Ui, at: egui::Pos2, width: f32) {
-        use crate::editor::weak::{self, Pref};
-        let t = tokens();
-        let p = ui.painter().clone();
-        p.text(at, Align2::LEFT_TOP, words::WORLD_VIEW, font("body", 13.0), rgb(t.dim));
-        let row = Rect::from_min_size(at + vec2(0.0, 26.0), vec2(width.min(560.0), 40.0));
-        let now = weak::pref();
-        let mut chosen = None;
-        ui.scope_builder(egui::UiBuilder::new().max_rect(row), |ui| {
-            ui.horizontal(|ui| {
-                for c in Pref::ALL {
-                    let mut b = draw::pill(c.label());
-                    if c == now {
-                        b = b.stroke(Stroke::new(2.0, rgb(t.lime)));
-                    }
-                    if ui.add(b).clicked() {
-                        chosen = Some(c);
-                    }
+    /// The Browser, drawn into `inner`: the Browser workspace's page and the Browser tab of the right dock draw the
+    /// same page (`compact`: in the dock, without its title line). What it asks for is taken at once.
+    pub(super) fn browser_draw(&mut self, ui: &mut egui::Ui, inner: Rect, focused: bool, compact: bool) {
+        let here = if compact { self.browser_dock_in } else { self.nav.area == Area::View };
+        let typing = here
+            && self.nav.level != Level::Menu
+            && !self.nav.find_open
+            && !self.nav.address_text
+            && self.verdict.is_none()
+            && self.new_mod.is_none();
+        let has_mod = self.open_mod().is_some();
+        let a = {
+            let game = self.game.get_or_insert_with(ob_assets::qol::setup::game_root).clone();
+            let Studio { editor, browser, .. } = self;
+            browser.compact = compact;
+            // The animation playing in World, as the editor has it (Esc there stops it).
+            browser.playing = editor.as_ref().and_then(|h| h.app.state.as_ref()).and_then(crate::editor::anim_play::which);
+            let a = match editor.as_ref().and_then(|h| h.app.state.as_ref().map(|s| (h, s))) {
+                Some((h, s)) if has_mod => {
+                    let mut guard = h.app.panels.browser.borrow_mut();
+                    let src = browser::Source {
+                        region: &s.session.region,
+                        world: &s.session.world,
+                        mod_props: s.session.map.props.len(),
+                        thumbs: Some(&mut guard.thumbs),
+                        game: game.as_deref(),
+                    };
+                    browser.draw(ui, inner, focused, typing, Some(src))
                 }
-            });
-        });
-        if let Some(c) = chosen {
-            weak::set_pref(c);
-            weak::save(c);
+                _ => browser.draw(ui, inner, focused, typing, None),
+            };
+            browser.compact = false;
+            a
+        };
+        if let Some(a) = a {
+            self.browser_act(a);
         }
-        let g = p.layout(words::WORLD_VIEW_LINE.to_string(), font("body", 14.0), rgb(t.dim), width.min(560.0));
-        p.galley(at + vec2(0.0, 80.0), g, rgb(t.dim));
+    }
+
+    /// A choice on the Settings page: put in force, applied to the window and kept in the settings file.
+    pub fn settings_act(&mut self, a: settings::Act) {
+        use super::access::{self, UiSize};
+        use crate::editor::weak::{self, Pref};
+        let settings::Act(row, k) = a;
+        match row {
+            settings::Row::WorldView => weak::set_pref(Pref::ALL[k.min(Pref::ALL.len() - 1)]),
+            settings::Row::UiSize => access::set_ui_size(UiSize::ALL[k.min(UiSize::ALL.len() - 1)]),
+            settings::Row::HighContrast => access::set_high_contrast(k == 1),
+            settings::Row::ReducedMotion => access::set_reduced_motion(k == 1),
+            settings::Row::PerfOverlay => {
+                access::set_perf_overlay(k == 1);
+                self.perf.clear();
+            }
+        }
+        access::apply(&self.ctx);
+        access::save();
     }
 
     fn home(&mut self, ui: &mut egui::Ui, inner: Rect) {
         let t = tokens();
         let p = ui.painter().clone();
-        let title = self.open_mod().map_or(words::STUDIO.to_string(), |m| m.name.clone());
+        let title = self.open_mod().map_or(words::t(words::STUDIO).to_string(), |m| m.name.clone());
         p.text(inner.left_top(), Align2::LEFT_TOP, &title, font(TITLE, 36.0), rgb(t.lime));
         let top = inner.top() + 64.0;
         let wide = inner.width() >= 760.0;
@@ -2161,10 +3565,22 @@ impl Studio {
         // The verdict card (the launcher's Game check): lamp, title, its words, the actions; as high as its words.
         // While the tutorial runs, it is the tutorial's card.
         let guide = self.guide.clone();
+        let damage = self.open_mod().and_then(|m| match &m.saved {
+            Saved::Error(why) => Some((why.clone(), m.repairable)),
+            _ => None,
+        });
         let (head, line, go) = match self.open_mod() {
-            None => (words::NO_MOD_TITLE.to_string(), words::NO_MOD_LINE.to_string(), None),
+            None => (words::t(words::NO_MOD_TITLE).to_string(), words::t(words::NO_MOD_LINE).to_string(), None),
+            Some(_) if damage.is_some() => {
+                let (why, repairable) = damage.clone().unwrap_or_default();
+                if repairable {
+                    (words::t(words::REPAIR_TITLE).to_string(), format!("{why}. {}", words::t(words::REPAIR_LINE)), None)
+                } else {
+                    (words::t(words::CANNOT_READ_TITLE).to_string(), why, None)
+                }
+            }
             Some(m) if m.read_only_by.is_some() => (
-                words::READ_ONLY_TITLE.to_string(),
+                words::t(words::READ_ONLY_TITLE).to_string(),
                 format!(
                     "{} has it open. You can look; changes wait until it closes the mod.",
                     m.read_only_by.clone().unwrap_or_default()
@@ -2172,11 +3588,11 @@ impl Studio {
                 Some(Workspace::World),
             ),
             Some(m) if m.changes() == 0 => {
-                (words::READY_TITLE.to_string(), words::READY_LINE.to_string(), Some(Workspace::World))
+                (words::t(words::READY_TITLE).to_string(), words::t(words::READY_LINE).to_string(), Some(Workspace::World))
             }
             Some(m) => (
                 home::plural(m.changes(), "change", "changes"),
-                words::CHANGED_LINE.to_string(),
+                words::t(words::CHANGED_LINE).to_string(),
                 Some(Workspace::World),
             ),
         };
@@ -2189,14 +3605,24 @@ impl Studio {
                 line: g.line(),
                 main: g.step.act().1,
                 second: guide::second_word(g),
+                warn: false,
             },
             None => Card {
                 step: None,
                 kicker: None,
                 head: &head,
                 line: &line,
-                main: if go.is_some() { words::GO_TO_WORLD } else { words::OPEN_A_MOD },
-                second: if go.is_some() { words::MAKE_A_RACE } else { words::NEW_MOD },
+                main: match (&damage, go.is_some()) {
+                    (Some((_, true)), _) => words::t(words::REPAIR),
+                    (_, true) => words::t(words::GO_TO_WORLD),
+                    _ => words::t(words::OPEN_A_MOD),
+                },
+                second: match (&damage, go.is_some()) {
+                    (Some((_, true)), _) => words::t(words::OPEN_A_MOD),
+                    (_, true) => words::t(words::MAKE_A_RACE),
+                    _ => words::t(words::NEW_MOD),
+                },
+                warn: damage.is_some(),
             },
         };
         // Home's controls (keyboard and pad focus): the ring on the focused one while a key or a pad is used.
@@ -2222,54 +3648,64 @@ impl Studio {
         // The summary rows, then the busy line (the launcher's Game check): what runs now.
         let mut rows: Vec<SummaryRow> = match self.open_mod() {
             Some(m) => vec![
-                SummaryRow::new(Mark::Ok, words::CHANGES, m.changes_text()),
+                SummaryRow::new(Mark::Ok, words::t(words::CHANGES), m.changes_text()),
                 SummaryRow::new(
                     if m.in_game { Mark::Ok } else { Mark::Info },
-                    words::IN_YOUR_GAME,
-                    if m.in_game { words::IN_GAME_ON_SHORT } else { words::OFF_IN_GAME },
+                    words::t(words::IN_YOUR_GAME),
+                    if m.in_game { words::t(words::IN_GAME_ON_SHORT) } else { words::t(words::OFF_IN_GAME) },
                 ),
                 match &m.saved {
-                    Saved::Saved => SummaryRow::new(Mark::Ok, words::ROW_SAVED, words::AUTOMATICALLY),
-                    Saved::Behind => SummaryRow::new(Mark::Warn, words::ROW_SAVED, words::SAVING_BEHIND),
-                    Saved::Saving => SummaryRow::new(Mark::Info, words::ROW_SAVED, words::SAVING),
-                    Saved::Error(e) => SummaryRow::new(Mark::Error, words::ROW_SAVED, e.clone()),
+                    Saved::Saved => SummaryRow::new(Mark::Ok, words::t(words::ROW_SAVED), words::t(words::AUTOMATICALLY)),
+                    Saved::Behind => SummaryRow::new(Mark::Warn, words::t(words::ROW_SAVED), words::t(words::SAVING_BEHIND)),
+                    Saved::Saving => SummaryRow::new(Mark::Info, words::t(words::ROW_SAVED), words::t(words::SAVING)),
+                    Saved::Error(e) => SummaryRow::new(Mark::Error, words::t(words::ROW_SAVED), e.clone()),
                 },
                 SummaryRow::new(
                     if m.read_only_by.is_some() { Mark::Warn } else { Mark::Ok },
-                    words::ROW_OPEN_FOR,
+                    words::t(words::ROW_OPEN_FOR),
                     match &m.read_only_by {
                         Some(o) => words::looking_only_row(o),
-                        None => words::ONLY_THIS_WINDOW.into(),
+                        None => words::t(words::ONLY_THIS_WINDOW).into(),
                     },
                 ),
             ],
-            None => vec![SummaryRow::new(Mark::Info, words::ROW_YOUR_MODS, home::plural(self.mods.len(), "mod", "mods"))],
+            None => vec![SummaryRow::new(Mark::Info, words::t(words::ROW_YOUR_MODS), home::plural(self.mods.len(), "mod", "mods"))],
         };
+        if let Some((mark, lines)) = &self.repair_report {
+            let label = if *mark == Mark::Ok { words::t(words::REPAIRED_TITLE) } else { words::t(words::NOT_REPAIRED) };
+            for (i, l) in lines.iter().take(4).enumerate() {
+                rows.push(SummaryRow::new(*mark, if i == 0 { label } else { "" }, l.clone()));
+            }
+        }
         if let Some(job) = self.jobs().first() {
-            rows.push(SummaryRow::busy(words::JOBS, job.line()));
+            rows.push(SummaryRow::busy(words::t(words::JOBS), job.line()));
         }
         let label_w = (left.width() * 0.35).min(200.0);
         let mut y = draw::summary_rows(&p, left, card.bottom() + 10.0, &rows, label_w, self.time());
 
-        // What each place does: a row per workspace a mod is made in, as many as fit (left column).
+        // What each place does: a row per place, as many as fit (left column). Every place is listed (the rail's and
+        // Changes and Data); when the tall rows do not all fit they take one line each.
         y += 24.0;
         let mut places = 0;
-        if y + 22.0 + 46.0 <= inner.bottom() {
-            p.text(pos2(left.left(), y), Align2::LEFT_TOP, words::PLACES, font("body", 12.0), rgb(t.dim));
+        let tall = y + 22.0 + 42.0 * PLACES.len() as f32 <= inner.bottom();
+        let step = if tall { 42.0 } else { 23.0 };
+        if y + 22.0 + step <= inner.bottom() {
+            p.text(pos2(left.left(), y), Align2::LEFT_TOP, words::t(words::PLACES), font("body", 12.0), rgb(t.dim));
             y += 22.0;
             for w in PLACES {
-                if y + 46.0 > inner.bottom() {
+                if y + step > inner.bottom() {
                     break;
                 }
                 places += 1;
-                let row = Rect::from_min_size(pos2(left.left(), y), vec2(left.width(), 44.0));
-                let resp = ui.interact(row, egui::Id::unique(("home.place", w.name())), egui::Sense::click());
+                let row = Rect::from_min_size(pos2(left.left(), y), vec2(left.width(), step - 2.0));
+                let resp = super::draw::named(ui.interact(row, egui::Id::unique(("home.place", w.name())), egui::Sense::click()), w.name());
                 if resp.hovered() {
                     p.rect_filled(row, 6.0, theme::over(t.hover, t.slab.over(t.page)));
                 }
+                let (name_y, what_y) = if tall { (12.0, 30.0) } else { (row.height() / 2.0, row.height() / 2.0) };
                 draw::rail_icon(&p, w, pos2(row.left() + 16.0, row.center().y), rgb(t.lime));
                 p.text(
-                    pos2(row.left() + 40.0, row.top() + 13.0),
+                    pos2(row.left() + 40.0, row.top() + name_y),
                     Align2::LEFT_CENTER,
                     w.name(),
                     draw::label_font(16.0),
@@ -2277,7 +3713,7 @@ impl Studio {
                 );
                 let key = format!("Ctrl+{}", w.ctrl_key());
                 p.text(
-                    pos2(row.right() - 8.0, row.top() + 13.0),
+                    pos2(row.right() - 8.0, row.top() + name_y),
                     Align2::RIGHT_CENTER,
                     &key,
                     font("body", 12.0),
@@ -2285,15 +3721,18 @@ impl Studio {
                 );
                 let mut clip = p.clone();
                 clip.set_clip_rect(row);
+                let (what_x, what_w) =
+                    if tall { (40.0, row.width() - 48.0) } else { (130.0, row.width() - 130.0 - 76.0) };
+                let what = draw::elide(&p, w.what(), font("body", 13.0), what_w, false);
                 clip.text(
-                    pos2(row.left() + 40.0, row.top() + 32.0),
+                    pos2(row.left() + what_x, row.top() + what_y),
                     Align2::LEFT_CENTER,
-                    w.what(),
+                    what,
                     font("body", 13.0),
                     rgb(t.dim),
                 );
                 take(row, resp.clicked(), &mut target, &mut acted);
-                y += 46.0;
+                y += step;
             }
         }
         self.home_places = places;
@@ -2301,11 +3740,11 @@ impl Studio {
         // Your mods and something new.
         let (col, mut y) = if wide { (right, right.top() + 6.0) } else { (left, y + 24.0) };
         if guide.is_none() {
-            p.text(pos2(col.left(), y), Align2::LEFT_TOP, words::START_HERE, font("body", 12.0), rgb(t.dim));
+            p.text(pos2(col.left(), y), Align2::LEFT_TOP, words::t(words::START_HERE), font("body", 12.0), rgb(t.dim));
             y += 22.0;
             for (n, tut) in guide::Tutorial::ALL.into_iter().enumerate() {
                 let row = Rect::from_min_size(pos2(col.left(), y), vec2(col.width(), 56.0));
-                let resp = ui.interact(row, egui::Id::unique(("home.tutorial", n)), egui::Sense::click());
+                let resp = super::draw::named(ui.interact(row, egui::Id::unique(("home.tutorial", n)), egui::Sense::click()), tut.row().0);
                 p.rect_filled(
                     row,
                     6.0,
@@ -2337,7 +3776,7 @@ impl Studio {
             }
             y += 14.0;
         }
-        p.text(pos2(col.left(), y), Align2::LEFT_TOP, words::FIND_MODS, font("body", 12.0), rgb(t.dim));
+        p.text(pos2(col.left(), y), Align2::LEFT_TOP, words::t(words::FIND_MODS), font("body", 12.0), rgb(t.dim));
         let heading_y = y;
         y += 22.0;
         let mut rows_drawn = 0;
@@ -2387,29 +3826,29 @@ impl Studio {
             let sub = if open { format!("open · {}", m.line()) } else { m.line() };
             let sub = draw::elide(&p, &sub, font("body", 13.0), row.width() - 48.0, false);
             p.text(pos2(row.left() + 40.0, row.top() + 40.0), Align2::LEFT_CENTER, sub, font("body", 13.0), rgb(t.dim));
-            let clicked = ui.interact(row, egui::Id::unique(("mod", i)), egui::Sense::click()).clicked();
+            let clicked = super::draw::named(ui.interact(row, egui::Id::unique(("mod", i)), egui::Sense::click()), m.name.clone()).clicked();
             take(row, clicked, &mut target, &mut acted);
             y += 60.0;
         }
         if more > 0 && !more_row {
-            let text = format!("{more} {}", words::MORE.to_lowercase());
+            let text = format!("{more} {}", words::t(words::MORE).to_lowercase());
             let g = p.layout_no_wrap(text, draw::label_font(13.0), rgb(t.lime));
             let at = pos2(col.right() - g.size().x, heading_y - 2.0);
             let row = Rect::from_min_size(at, g.size()).expand2(vec2(4.0, 2.0));
-            let resp = ui.interact(row, egui::Id::unique("home.more"), egui::Sense::click());
+            let resp = super::draw::named(ui.interact(row, egui::Id::unique("home.more"), egui::Sense::click()), words::MORE);
             p.galley(at, g, rgb(t.lime));
             take(row, resp.clicked(), &mut target, &mut acted);
         }
         if more > 0 && more_row {
             let row = Rect::from_min_size(pos2(col.left(), y), vec2(col.width(), MORE_H - 4.0));
-            let resp = ui.interact(row, egui::Id::unique("home.more"), egui::Sense::click());
+            let resp = super::draw::named(ui.interact(row, egui::Id::unique("home.more"), egui::Sense::click()), words::MORE);
             if resp.hovered() {
                 p.rect_filled(row, 6.0, theme::over(t.hover, t.slab.over(t.page)));
             }
             p.text(
                 pos2(row.left() + 40.0, row.center().y),
                 Align2::LEFT_CENTER,
-                format!("{more} {}", words::MORE.to_lowercase()),
+                format!("{more} {}", words::t(words::MORE).to_lowercase()),
                 draw::label_font(15.0),
                 rgb(t.lime),
             );
@@ -2417,22 +3856,22 @@ impl Studio {
             y += MORE_H;
         }
         if self.mods.is_empty() {
-            p.text(pos2(col.left(), y), Align2::LEFT_TOP, words::NONE_YET, font("body", 15.0), rgb(t.dim));
+            p.text(pos2(col.left(), y), Align2::LEFT_TOP, words::t(words::NONE_YET), font("body", 15.0), rgb(t.dim));
             y += 30.0;
         }
         y += 14.0;
-        p.text(pos2(col.left(), y), Align2::LEFT_TOP, words::START_NEW, font("body", 12.0), rgb(t.dim));
+        p.text(pos2(col.left(), y), Align2::LEFT_TOP, words::t(words::START_NEW), font("body", 12.0), rgb(t.dim));
         y += 22.0;
         // Empty map mod and the templates: rows as your mods are, which open the New mod dialog; the sample under
         // its own heading.
         for (k, tpl) in NEW_ROWS.into_iter().take(new_rows).enumerate() {
             if tpl == Template::Sample {
                 y += 8.0;
-                p.text(pos2(col.left(), y), Align2::LEFT_TOP, words::SAMPLE, font("body", 12.0), rgb(t.dim));
+                p.text(pos2(col.left(), y), Align2::LEFT_TOP, words::t(words::SAMPLE), font("body", 12.0), rgb(t.dim));
                 y += 14.0;
             }
             let row = Rect::from_min_size(pos2(col.left(), y), vec2(col.width(), step - 4.0));
-            let resp = ui.interact(row, egui::Id::unique(("home.new", k)), egui::Sense::click());
+            let resp = super::draw::named(ui.interact(row, egui::Id::unique(("home.new", k)), egui::Sense::click()), new_mod::template_words(tpl).0);
             if resp.hovered() {
                 p.rect_filled(row, 6.0, theme::over(t.hover, t.slab.over(t.page)));
             }
@@ -2498,17 +3937,22 @@ impl Studio {
         } else if let Some(tb) = l.toolbar {
             let pill_r = Rect::from_min_size(pos2(tb.right() - 160.0, tb.top() + 6.0), vec2(150.0, 28.0));
             self.spot(&p, Area::Toolbar, Spot::Test, pill_r.expand(3.0), false);
-            ui.put(pill_r, theme::main_action(words::TEST_F5));
+            if ui.put(pill_r, theme::main_action(words::t(words::TEST_F5))).clicked() {
+                self.command(Command::Test, None);
+            }
             p.text(
                 pos2(tb.left() + 12.0, tb.center().y),
                 Align2::LEFT_CENTER,
-                words::TOOLS_COME,
+                words::t(words::TOOLS_COME),
                 draw::label_font(15.0),
                 rgb(t.dim),
             );
         }
         // The view.
-        if editing {
+        if editing && self.popped(Pop::View) {
+            p.rect_filled(l.view, 0.0, draw::page_fill());
+            self.popped_note(ui, l.view, Pop::View);
+        } else if editing {
             self.editor_view(ui, l);
         } else {
             p.rect_filled(l.view, 0.0, draw::page_fill());
@@ -2516,7 +3960,7 @@ impl Studio {
             p.text(
                 l.view.center() + vec2(0.0, 14.0),
                 Align2::CENTER_CENTER,
-                words::VIEW_PLACEHOLDER,
+                words::t(words::VIEW_PLACEHOLDER),
                 font("body", 15.0),
                 rgb(t.dim),
             );
@@ -2528,9 +3972,11 @@ impl Studio {
             match l.left_dock {
                 Dock::Open(_) => {
                     let runs = editing && self.nav.workspace == Workspace::Runs;
-                    tabs(&p, r, &[if runs { words::RUNS } else { words::MOD }], 0, self.nav.area == Area::Left);
+                    tabs(&p, r, &[if runs { words::t(words::RUNS) } else { words::t(words::MOD) }], 0, self.nav.area == Area::Left);
                     let body = r.shrink2(vec2(12.0, 0.0)).with_min_y(r.top() + 44.0);
-                    if runs {
+                    if runs && self.popped(Pop::Runs) {
+                        self.popped_note(ui, body, Pop::Runs);
+                    } else if runs {
                         self.runs_left(ui, body);
                     } else if editing {
                         self.editor_tree(ui, body);
@@ -2538,10 +3984,10 @@ impl Studio {
                         self.mod_tree(&p, body);
                     }
                 }
-                _ => strip(&p, r, if editing && self.nav.workspace == Workspace::Runs { words::RUNS } else { words::MOD }),
+                _ => strip(&p, r, if editing && self.nav.workspace == Workspace::Runs { words::t(words::RUNS) } else { words::t(words::MOD) }),
             }
             if l.left_dock == Dock::Folded
-                && ui.interact(r, egui::Id::unique("left-strip"), egui::Sense::click()).clicked()
+                && super::draw::named(ui.interact(r, egui::Id::unique("left-strip"), egui::Sense::click()), words::t(words::SHOW_PANEL)).clicked()
             {
                 self.set_memory(|m| m.left_folded = Some(false));
             }
@@ -2552,14 +3998,15 @@ impl Studio {
             p.line_segment([r.left_top(), r.right_top()], Stroke::new(1.0, draw::rule()));
             // Problems · Log · Jobs, then the map editor's own tabs (World, Races).
             let extra = self.editor_tabs();
-            let mut names = vec![words::PROBLEMS, words::LOG, words::JOBS];
+            let mut names = vec![words::t(words::PROBLEMS), words::t(words::LOG), words::t(words::JOBS), words::t(words::AGENTS)];
             names.extend(extra.iter().map(|t| t.1));
             let shown_tab = if self.bottom_tab == BottomTab::Editor { self.editor_tab() } else { None };
             let sel = match self.bottom_tab {
                 BottomTab::Problems => 0,
                 BottomTab::Log => 1,
                 BottomTab::Jobs => 2,
-                BottomTab::Editor => 3 + extra.iter().position(|t| Some(t.0) == shown_tab).unwrap_or(0),
+                BottomTab::Agents => 3,
+                BottomTab::Editor => 4 + extra.iter().position(|t| Some(t.0) == shown_tab).unwrap_or(0),
             };
             let rects = tabs(&p, r, &names, sel, self.nav.area == Area::Bottom);
             if !editing {
@@ -2571,6 +4018,8 @@ impl Studio {
                 let body = r.with_min_y(r.top() + 42.0).shrink2(vec2(12.0, 0.0));
                 use super::world::EditorBody;
                 match self.bottom_tab {
+                    BottomTab::Log if self.popped(Pop::Log) => self.popped_note(ui, body, Pop::Log),
+                    BottomTab::Agents => self.agents_in_dock(ui, body.expand2(vec2(6.0, 0.0)), Area::Bottom),
                     BottomTab::Editor if editing => self.editor_bottom(ui, body, EditorBody::Tab),
                     BottomTab::Log if editing => self.editor_bottom(ui, body, EditorBody::Log),
                     BottomTab::Problems if editing => self.editor_bottom(ui, body, EditorBody::Problems),
@@ -2583,9 +4032,9 @@ impl Studio {
                         };
                         if lines.is_empty() {
                             let line = match tab {
-                                BottomTab::Problems => words::NO_PROBLEMS,
-                                BottomTab::Jobs => words::NO_JOBS,
-                                _ => words::NOTHING_LOGGED,
+                                BottomTab::Problems => words::t(words::NO_PROBLEMS),
+                                BottomTab::Jobs => words::t(words::NO_JOBS),
+                                _ => words::t(words::NOTHING_LOGGED),
                             };
                             lines.push((Mark::Ok, line.to_string()));
                         }
@@ -2616,35 +4065,12 @@ impl Studio {
                 }
             }
             for (i, tr) in rects.into_iter().enumerate() {
-                if ui.interact(tr, egui::Id::unique(("btab", i)), egui::Sense::click()).clicked() {
+                if super::draw::named(ui.interact(tr, egui::Id::unique(("btab", i)), egui::Sense::click()), names.get(i).copied().unwrap_or_default()).clicked() {
                     self.pick_bottom_tab(i);
                 }
             }
         }
-        // Right dock, or its strip and drawer.
-        if let Some(r) = l.right {
-            p.rect_filled(r, 0.0, draw::panel_fill());
-            p.line_segment([r.left_top(), r.left_bottom()], Stroke::new(1.0, draw::rule()));
-            match l.right_dock {
-                Dock::Open(_) => self.right_dock(ui, &p, r),
-                _ => strip(&p, r, words::INSPECTOR),
-            }
-            if !matches!(l.right_dock, Dock::Open(_))
-                && ui.interact(r, egui::Id::unique("right-strip"), egui::Sense::click()).clicked()
-            {
-                if matches!(l.right_dock, Dock::Drawer { .. }) {
-                    self.nav.drawer_open = !self.nav.drawer_open;
-                } else {
-                    self.set_memory(|m| m.right_folded = Some(false));
-                }
-            }
-        }
-        if let Some(d) = l.drawer {
-            p.rect_filled(d.translate(vec2(-6.0, 0.0)), 0.0, Color32::from_black_alpha(90));
-            p.rect_filled(d, 0.0, rgb(t.dialog));
-            p.line_segment([d.left_top(), d.left_bottom()], Stroke::new(1.0, theme::over(t.dialog_edge, t.dialog)));
-            self.right_dock(ui, &p, d);
-        }
+        self.right_area(ui, l);
         let _ = base;
         // The docks' inner edges: drag to size them (kept per workspace, as the folds are).
         let side_max = l.size.x * layout::SIDE_MAX_FRAC;
@@ -2678,7 +4104,7 @@ impl Studio {
         cursor: egui::CursorIcon,
         set: impl Fn(&mut Memory, Pos2),
     ) {
-        let resp = ui.interact(edge, egui::Id::unique(("resize", id)), egui::Sense::drag());
+        let resp = super::draw::named(ui.interact(edge, egui::Id::unique(("resize", id)), egui::Sense::drag()), words::t(words::RESIZE_PANEL));
         if resp.hovered() || resp.dragged() {
             ui.ctx().set_cursor_icon(cursor);
             let mid = edge.center();
@@ -2716,7 +4142,7 @@ impl Studio {
     fn mod_tree(&mut self, p: &egui::Painter, r: Rect) {
         let t = tokens();
         let Some(m) = self.open_mod() else {
-            p.text(r.left_top() + vec2(0.0, 8.0), Align2::LEFT_TOP, words::NO_MOD_TITLE, font("body", 15.0), rgb(t.dim));
+            p.text(r.left_top() + vec2(0.0, 8.0), Align2::LEFT_TOP, words::t(words::NO_MOD_TITLE), font("body", 15.0), rgb(t.dim));
             return;
         };
         let rows = [
@@ -2741,32 +4167,88 @@ impl Studio {
         }
     }
 
+    /// The right dock, or its strip and drawer (a tool workspace's, and the Mod page's Browser).
+    fn right_area(&mut self, ui: &mut egui::Ui, l: &Layout) {
+        let t = tokens();
+        let p = ui.painter().clone();
+        if let Some(r) = l.right {
+            p.rect_filled(r, 0.0, draw::panel_fill());
+            p.line_segment([r.left_top(), r.left_bottom()], Stroke::new(1.0, draw::rule()));
+            match l.right_dock {
+                Dock::Open(_) => self.right_dock(ui, &p, r),
+                _ => strip(&p, r, if self.nav.workspace == Workspace::Mod { words::t(words::BROWSER) } else { words::t(words::INSPECTOR) }),
+            }
+            if !matches!(l.right_dock, Dock::Open(_))
+                && super::draw::named(ui.interact(r, egui::Id::unique("right-strip"), egui::Sense::click()), words::t(words::SHOW_PANEL)).clicked()
+            {
+                if matches!(l.right_dock, Dock::Drawer { .. }) {
+                    self.nav.drawer_open = !self.nav.drawer_open;
+                } else {
+                    self.set_memory(|m| m.right_folded = Some(false));
+                }
+            }
+        }
+        if let Some(d) = l.drawer {
+            p.rect_filled(d.translate(vec2(-6.0, 0.0)), 0.0, Color32::from_black_alpha(90));
+            p.rect_filled(d, 0.0, rgb(t.dialog));
+            p.line_segment([d.left_top(), d.left_bottom()], Stroke::new(1.0, theme::over(t.dialog_edge, t.dialog)));
+            self.right_dock(ui, &p, d);
+        }
+    }
+
     fn right_dock(&mut self, ui: &mut egui::Ui, p: &egui::Painter, r: Rect) {
         let t = tokens();
-        let sel = match self.right_tab {
-            RightTab::Inspector => 0,
-            RightTab::History => 1,
-            RightTab::Help => 2,
+        let page = self.nav.workspace.kind() == Kind::Page;
+        let now = self.dock_tab();
+        let (all, names): (Vec<RightTab>, Vec<&str>) = if page {
+            (vec![RightTab::Browser], vec![words::t(words::BROWSER)])
+        } else {
+            (
+                vec![RightTab::Inspector, RightTab::History, RightTab::Help, RightTab::Browser, RightTab::Agents],
+                vec![
+                    words::t(words::INSPECTOR),
+                    words::t(words::HISTORY),
+                    words::t(words::HELP),
+                    words::t(words::BROWSER),
+                    words::t(words::AGENTS),
+                ],
+            )
         };
-        let rects = tabs(p, r, &[words::INSPECTOR, words::HISTORY, words::HELP], sel, self.nav.area == Area::Right);
-        for (tab, tr) in [RightTab::Inspector, RightTab::History, RightTab::Help].into_iter().zip(rects) {
+        let sel = all.iter().position(|t| *t == now).unwrap_or(0);
+        let rects = tabs_fit(p, r, &names, sel, self.nav.area == Area::Right && !self.browser_dock_in);
+        for (tab, tr) in all.into_iter().zip(rects) {
             self.spot(p, Area::Right, Spot::RightTab(tab), tr, false);
             let i = tab as usize;
-            if ui.interact(tr, egui::Id::unique(("rtab", i)), egui::Sense::click()).clicked() {
+            if super::draw::named(ui.interact(tr, egui::Id::unique(("rtab", i)), egui::Sense::click()), words::t([words::INSPECTOR, words::HISTORY, words::HELP, words::BROWSER][i.min(3)])).clicked() && !page {
                 self.right_tab = tab;
             }
         }
         let body = r.with_min_y(r.top() + 48.0).shrink2(vec2(14.0, 0.0));
         let mut clip = p.clone();
         clip.set_clip_rect(body);
-        match self.right_tab {
+        match now {
+            RightTab::Browser if self.popped(Pop::Browser) => self.popped_note(ui, body, Pop::Browser),
+            RightTab::Browser => {
+                // The same page as the Browser workspace's, below the tabs; a click in it puts the keys there.
+                let inner = body.expand2(vec2(6.0, 0.0)).with_min_y(body.top() + 4.0);
+                let focused = self.in_browser_dock() && self.nav.legend();
+                if ui.input(|i| i.pointer.primary_pressed())
+                    && ui.input(|i| i.pointer.interact_pos()).is_some_and(|at| inner.contains(at))
+                {
+                    self.nav.mouse();
+                    self.nav.area = Area::Right;
+                    self.browser_dock_in = true;
+                }
+                self.browser_draw(ui, inner, focused, true);
+            }
+            RightTab::Agents => self.agents_in_dock(ui, body.expand2(vec2(6.0, 0.0)).with_min_y(body.top() + 4.0), Area::Right),
             RightTab::Inspector if self.editing() => self.editor_inspector(ui, body),
             RightTab::Inspector => {
-                clip.text(body.left_top(), Align2::LEFT_TOP, words::NOTHING_SELECTED, font(TITLE, 20.0), rgb(t.lime));
+                clip.text(body.left_top(), Align2::LEFT_TOP, words::t(words::NOTHING_SELECTED), font(TITLE, 20.0), rgb(t.lime));
                 clip.text(
                     body.left_top() + vec2(0.0, 32.0),
                     Align2::LEFT_TOP,
-                    words::INSPECTOR_EMPTY,
+                    words::t(words::INSPECTOR_EMPTY),
                     font("body", 14.0),
                     rgb(t.dim),
                 );
@@ -2789,7 +4271,7 @@ impl Studio {
                 let line = self
                     .open_mod()
                     .and_then(|m| m.last_step.clone())
-                    .map_or(words::NO_STEPS.to_string(), |s| format!("Last step: {s}"));
+                    .map_or(words::t(words::NO_STEPS).to_string(), |s| format!("Last step: {s}"));
                 let row = Rect::from_min_size(body.left_top() - vec2(6.0, 0.0), vec2(body.width() + 12.0, 28.0));
                 self.spot(&clip, Area::Right, Spot::RightRow(0), row, true);
                 clip.text(pos2(body.left(), row.center().y), Align2::LEFT_CENTER, line, font("body", 15.0), rgb(t.ink));
@@ -2803,17 +4285,42 @@ impl Studio {
                     }
                     self.spot(&clip, Area::Right, Spot::RightRow(i), row, true);
                     let cy = row.center().y;
-                    clip.text(pos2(body.left(), cy), Align2::LEFT_CENTER, k.keys, font(SEMI, 13.0), rgb(t.ink));
+                    clip.text(pos2(body.left(), cy), Align2::LEFT_CENTER, words::t(k.keys), font(SEMI, 13.0), rgb(t.ink));
                     clip.text(
                         pos2(body.left() + 150.0, cy),
                         Align2::LEFT_CENTER,
-                        k.word,
+                        words::t(k.word),
                         draw::label_font(13.0),
                         rgb(t.dim),
                     );
                     y += 24.0;
                 }
             }
+        }
+    }
+
+    /// The Agents page in a dock's body (the right dock's or the bottom dock's tab): the same page and the same
+    /// keys as the Agents workspace; a click in it puts the keys there.
+    fn agents_in_dock(&mut self, ui: &mut egui::Ui, inner: Rect, area: Area) {
+        if self.agents.data.is_none() && let Some(f) = self.open_mod().map(|m| m.folder.clone()) {
+            self.agents.load(Some(&f));
+        }
+        if ui.input(|i| i.pointer.primary_pressed()) && ui.input(|i| i.pointer.interact_pos()).is_some_and(|at| inner.contains(at)) {
+            self.nav.mouse();
+            self.nav.area = area;
+            self.agents_dock_in = true;
+        }
+        let focused = self.in_agents_dock() && self.nav.legend();
+        self.agents.dock = true;
+        let act = self.agents.draw(ui, inner, focused, self.time());
+        self.agents.dock = false;
+        if let Some(a) = act {
+            self.agents_act(a);
+        }
+        if std::mem::take(&mut self.agents.changed)
+            && let Some(f) = self.open_mod().map(|m| m.folder.clone())
+        {
+            self.refresh_mod(&f);
         }
     }
 
@@ -2850,7 +4357,7 @@ impl Studio {
             left_edge = x;
         }
         if r.right() >= layout::DRAWER_FROM_W {
-            let note = if self.nav.input.is_pad() { words::LEGEND_NOTE_PAD } else { words::LEGEND_NOTE_KEYS };
+            let note = if self.nav.input.is_pad() { words::t(words::LEGEND_NOTE_PAD) } else { words::t(words::LEGEND_NOTE_KEYS) };
             let mut clip = p.clone();
             clip.set_clip_rect(Rect::from_min_max(r.min, pos2(left_edge, r.bottom())));
             clip.text(pos2(r.left() + 16.0, cy), Align2::LEFT_CENTER, note, font("body", 14.0), rgb(t.dim));
@@ -2865,6 +4372,7 @@ impl Studio {
         p.line_segment([r.left_top(), r.right_top()], Stroke::new(1.0, draw::rule()));
         let cy = r.center().y;
         let f = font("body", 13.0);
+        let (target_full, target_short) = (self.target_words(false), self.target_words(true));
         let editor =
             self.editor.as_ref().filter(|_| self.editing()).and_then(|h| h.app.state.as_ref().map(|s| (&h.app, s)));
         // In World and Races: the open editor's own save state.
@@ -2880,12 +4388,14 @@ impl Studio {
             None => self.open_mod().map(|m| m.saved.clone()),
         };
         let (mark, text) = match saved.as_ref() {
-            None => (Mark::Info, words::NO_MOD_TITLE.to_string()),
-            Some(Saved::Saved) => (Mark::Ok, words::SAVED.to_string()),
-            Some(Saved::Saving) => (Mark::Info, words::SAVING.to_string()),
-            Some(Saved::Behind) => (Mark::Warn, words::SAVING_BEHIND.to_string()),
+            None => (Mark::Info, words::t(words::NO_MOD_TITLE).to_string()),
+            Some(Saved::Saved) => (Mark::Ok, words::t(words::SAVED).to_string()),
+            Some(Saved::Saving) => (Mark::Info, words::t(words::SAVING).to_string()),
+            Some(Saved::Behind) => (Mark::Warn, words::t(words::SAVING_BEHIND).to_string()),
             Some(Saved::Error(e)) => (Mark::Error, e.clone()),
         };
+        // A long disk problem (a file that does not read) leaves room for the right side.
+        let text = draw::elide(&p, &text, f.clone(), r.width() * 0.5, false);
         draw::lamp(&p, pos2(r.left() + 14.0, cy), 10.0, mark, 0.0);
         let col = if mark == Mark::Error { rgb(t.err) } else { rgb(t.ink) };
         let mut x = p.text(pos2(r.left() + 26.0, cy), Align2::LEFT_CENTER, text, f.clone(), col).right();
@@ -2919,11 +4429,19 @@ impl Studio {
         let mut right = r.right() - 12.0;
         if let Some(m) = self.open_mod() {
             let (a, b) =
-                if m.in_game { (words::IN_GAME_ON, "") } else { (words::IN_GAME_OFF, words::TURN_ON_IN_LAUNCHER) };
+                if m.in_game { (words::t(words::IN_GAME_ON), "") } else { (words::t(words::IN_GAME_OFF), words::t(words::TURN_ON_IN_LAUNCHER)) };
             if !b.is_empty() {
                 right = p.text(pos2(right, cy), Align2::RIGHT_CENTER, b, f.clone(), rgb(t.lime)).left();
             }
             right = p.text(pos2(right, cy), Align2::RIGHT_CENTER, a, f.clone(), rgb(t.ink)).left();
+        }
+        // What F5 tests (the test target that stays), in full, then without the car and clock, else not at all.
+        for line in [target_full, target_short].into_iter().flatten() {
+            let w = p.layout_no_wrap(line.clone(), f.clone(), Color32::WHITE).size().x + 18.0;
+            if right - 24.0 - w > x + 24.0 {
+                right = p.text(pos2(right - 24.0, cy), Align2::RIGHT_CENTER, line, f.clone(), rgb(t.ink)).left();
+                break;
+            }
         }
         // The busy job line (the oldest job; the Jobs tab lists them all), then what the checks found. Both are
         // optional: they drop when the bar has no room (narrow windows first).
@@ -2981,7 +4499,7 @@ impl Studio {
                 p.text(pos2(end - bw, cy), Align2::RIGHT_CENTER, a, f.clone(), col);
                 // A click shows them: the Problems tab while the map editor has the mod, else the Mod page's list.
                 let hit = Rect::from_min_max(pos2(end - bw - aw - 4.0, r.top()), pos2(end + 4.0, r.bottom()));
-                clicked = ui.interact(hit, egui::Id::unique("status-problems"), egui::Sense::click()).clicked();
+                clicked = super::draw::named(ui.interact(hit, egui::Id::unique("status-problems"), egui::Sense::click()), words::PROBLEMS).clicked();
             }
         }
         if clicked {
@@ -3038,7 +4556,7 @@ impl Studio {
             .map(|i| match i {
                 FindItem::Go(ws) => ws.name().to_string(),
                 FindItem::Mod(i) => self.mods.get(*i).map_or(String::new(), |m| m.name.clone()),
-                FindItem::Run(c) => KEYS.iter().find(|k| k.command == *c).map_or("", |k| k.word).to_string(),
+                FindItem::Run(c) => KEYS.iter().find(|k| k.command == *c).map_or("", |k| words::t(k.word)).to_string(),
                 FindItem::Place(n) => self.places.back_list().nth(n - 1).map_or(String::new(), |a| self.place_name(a)),
                 FindItem::Hood(i) => self.hoods().get(*i).map_or(String::new(), |p| p.name.clone()),
             })
@@ -3054,7 +4572,7 @@ impl Studio {
                         String::new()
                     }
                 }
-                FindItem::Run(c) => KEYS.iter().find(|k| k.command == *c).map_or("", |k| k.keys).to_string(),
+                FindItem::Run(c) => KEYS.iter().find(|k| k.command == *c).map_or("", |k| words::t(k.keys)).to_string(),
                 FindItem::Place(_) | FindItem::Hood(_) => String::new(),
             })
             .collect();
@@ -3066,14 +4584,16 @@ impl Studio {
             .show(ui.ctx(), |ui| {
                 egui::Frame::popup(ui.style()).show(ui, |ui| {
                     ui.set_width(w - 16.0);
+                    // One row per place and command: tight enough that the whole list fits a 800-point window.
+                    ui.spacing_mut().interact_size.y = 22.0;
                     let mut head = None;
                     for (k, item) in items.iter().enumerate() {
                         let h = match item {
-                            FindItem::Go(_) => words::FIND_GO_TO,
-                            FindItem::Mod(_) => words::FIND_MODS,
-                            FindItem::Run(_) => words::FIND_COMMANDS,
-                            FindItem::Place(_) => words::PLACES_YOU_WERE,
-                            FindItem::Hood(_) => words::FIND_PLACES,
+                            FindItem::Go(_) => words::t(words::FIND_GO_TO),
+                            FindItem::Mod(_) => words::t(words::FIND_MODS),
+                            FindItem::Run(_) => words::t(words::FIND_COMMANDS),
+                            FindItem::Place(_) => words::t(words::PLACES_YOU_WERE),
+                            FindItem::Hood(_) => words::t(words::FIND_PLACES),
                         };
                         if head != Some(h) {
                             head = Some(h);
@@ -3110,7 +4630,7 @@ impl Studio {
             .show(ui.ctx(), |ui| {
                 egui::Frame::popup(ui.style()).show(ui, |ui| {
                     ui.set_min_width(260.0);
-                    ui.label(RichText::new(words::PLACES_YOU_WERE).font(font("body", 11.0)).color(rgb(tokens().dim)));
+                    ui.label(RichText::new(words::t(words::PLACES_YOU_WERE)).font(font("body", 11.0)).color(rgb(tokens().dim)));
                     for (n, name) in names.iter().enumerate() {
                         if ui.add(egui::Button::new(name).frame(false)).clicked() {
                             pick = Some(n + 1);
@@ -3140,7 +4660,10 @@ impl Studio {
         };
         let mut pick = None;
         let mut pick_changes = None;
+        let mut take: Option<(bool, (usize, usize))> = None;
         let mut pick_runs = None;
+        let mut pick_stack: Option<super::stack::Key> = None;
+        let mut pick_form: Option<super::strings_form::Mode> = None;
         egui::Area::new(egui::Id::unique("focus-menu"))
             .fixed_pos(at)
             .fade_in(false)
@@ -3148,15 +4671,22 @@ impl Studio {
             .show(ui.ctx(), |ui| {
                 egui::Frame::popup(ui.style()).show(ui, |ui| {
                     ui.set_min_width(240.0);
-                    let _ = ui.add_enabled(false, egui::Button::new(ob_look::words::UNDO).shortcut_text(words::CTRL_Z));
-                    let _ = ui.add_enabled(false, egui::Button::new(ob_look::words::REDO).shortcut_text(words::CTRL_Y));
+                    let _ = ui.add_enabled(false, egui::Button::new(ob_look::words::t(ob_look::words::UNDO)).shortcut_text(words::CTRL_Z));
+                    let _ = ui.add_enabled(false, egui::Button::new(ob_look::words::t(ob_look::words::REDO)).shortcut_text(words::CTRL_Y));
                     ui.separator();
-                    let _ = ui.add_enabled(false, egui::Button::new(words::TEST_HERE).shortcut_text(words::SHIFT_F5));
+                    let _ = ui.add_enabled(false, egui::Button::new(words::t(words::TEST_HERE)).shortcut_text(words::SHIFT_F5));
                     if self.nav.workspace == Workspace::Changes && self.nav.area == Area::View {
                         ui.separator();
                         let can = !self.changes.reset_picks().is_empty();
-                        if ui.add_enabled(can, egui::Button::new(words::RESET_TO_ORIGINAL)).clicked() {
+                        if ui.add_enabled(can, egui::Button::new(words::t(words::RESET_TO_ORIGINAL))).clicked() {
                             pick_changes = Some(true);
+                        }
+                        let loser = self.changes.focused_loser();
+                        if ui.add_enabled(loser.is_some(), egui::Button::new(words::t(words::TAKE_THEIRS))).clicked() {
+                            take = loser.map(|l| (true, l));
+                        }
+                        if ui.add_enabled(loser.is_some(), egui::Button::new(words::t(words::KEEP_YOURS))).clicked() {
+                            take = loser.map(|l| (false, l));
                         }
                         // Show only where the row leads somewhere, in its own words (a race in Races, a
                         // texture in History).
@@ -3170,17 +4700,47 @@ impl Studio {
                         ui.separator();
                         let has = self.runs.cursor.is_some();
                         for (word, key) in [
-                            (words::OPEN, egui::Key::Enter),
-                            (words::COMPARE_WITH_THE_RUN_SHOWN, egui::Key::C),
-                            (words::RENAME, egui::Key::F2),
-                            (words::DELETE, egui::Key::Delete),
+                            (words::t(words::OPEN), egui::Key::Enter),
+                            (words::t(words::COMPARE_WITH_THE_RUN_SHOWN), egui::Key::C),
+                            (words::t(words::REPLAY_CHECK), egui::Key::R),
+                            (words::t(words::TAKE_OVER_HERE), egui::Key::T),
+                            (words::t(words::RACE_AGAINST_IT), egui::Key::G),
+                            (words::t(words::MAKE_A_RACE), egui::Key::M),
+                            (words::t(words::RENAME), egui::Key::F2),
+                            (words::t(words::DELETE), egui::Key::Delete),
                         ] {
                             if ui.add_enabled(has, egui::Button::new(word)).clicked() {
                                 pick_runs = Some(key);
                             }
                         }
                     }
-                    if ui.add(egui::Button::new(words::COPY_ADDRESS).shortcut_text(words::CTRL_SHIFT_C)).clicked() {
+                    // The value's stack on the Changes page: where the Stack chip leads (it is only offered where
+                    // other enabled mods change the focused value).
+                    if matches!(self.nav.workspace, Workspace::Changes | Workspace::Data) || self.editing() {
+                        let stack = self.focused_stack();
+                        let r = ui.add_enabled(stack.is_some(), egui::Button::new(words::t(words::SHOW_THE_STACK)));
+                        let r = if stack.is_none() { r.on_disabled_hover_text(words::t(words::NO_STACK_HERE)) } else { r };
+                        if r.clicked() {
+                            pick_stack = stack;
+                        }
+                    }
+                    if self.nav.workspace == Workspace::Data && self.data.kind == ob_studio::strings::KIND {
+                        ui.separator();
+                        if ui
+                            .add(egui::Button::new(words::t(words::ADD_LANGUAGE)).shortcut_text(words::CTRL_SHIFT_L))
+                            .clicked()
+                        {
+                            pick_form = Some(super::strings_form::Mode::Language);
+                        }
+                        if ui
+                            .add(egui::Button::new(words::t(words::ADD_STRING)).shortcut_text(words::CTRL_SHIFT_N))
+                            .clicked()
+                        {
+                            pick_form = Some(super::strings_form::Mode::String);
+                        }
+                        ui.separator();
+                    }
+                    if ui.add(egui::Button::new(words::t(words::COPY_ADDRESS)).shortcut_text(words::CTRL_SHIFT_C)).clicked() {
                         pick = Some(Command::CopyAddress);
                     }
                     ui.label(RichText::new(self.address().to_string()).font(font("body", 12.0)).color(rgb(t.dim)));
@@ -3190,8 +4750,25 @@ impl Studio {
             self.command(c, None);
             self.nav.level = Level::Row;
         }
+        if let Some(m) = pick_form {
+            self.nav.level = Level::Row;
+            self.strings_form_open(m);
+        }
         if pick_runs.is_some() {
             self.runs.key = pick_runs;
+            self.nav.level = Level::Row;
+        }
+        if let Some(k) = pick_stack {
+            self.nav.level = Level::Row;
+            self.show_stack(&k);
+        }
+        if let Some((theirs, (g, v))) = take {
+            if theirs {
+                let session = self.editor.as_mut().and_then(|h| h.app.state.as_mut()).map(|s| &mut s.session);
+                self.changes.take_theirs(g, v, session);
+            } else {
+                self.changes.keep_yours(g, v);
+            }
             self.nav.level = Level::Row;
         }
         match pick_changes {
@@ -3203,7 +4780,7 @@ impl Studio {
             Some(false) => {
                 self.nav.level = Level::Row;
                 if let Some(a) = self.changes.focused_address().and_then(|a| Address::parse(&a).ok()) {
-                    self.verdict = self.go(&a).err();
+                    self.verdict = self.show_change(&a).err();
                 }
             }
             None => {}
@@ -3212,12 +4789,12 @@ impl Studio {
 
     fn controls_window(&mut self, ui: &mut egui::Ui) {
         let mut open = true;
-        egui::Window::new(words::CONTROLS).open(&mut open).collapsible(false).resizable(false).show(ui.ctx(), |ui| {
+        egui::Window::new(words::t(words::CONTROLS)).open(&mut open).collapsible(false).resizable(false).show(ui.ctx(), |ui| {
             egui::Grid::new("controls").striped(true).show(ui, |ui| {
                 for k in KEYS {
-                    ui.label(RichText::new(k.keys).font(font(SEMI, 13.0)));
-                    ui.label(RichText::new(k.word).font(draw::label_font(14.0)));
-                    ui.label(k.help);
+                    ui.label(RichText::new(words::t(k.keys)).font(font(SEMI, 13.0)));
+                    ui.label(RichText::new(words::t(k.word)).font(draw::label_font(14.0)));
+                    ui.label(words::t(k.help));
                     ui.end_row();
                 }
             });
@@ -3229,11 +4806,28 @@ impl Studio {
 /// A dock's tab strip at the top of `r`: the current tab filled (lime while the dock has focus).
 /// Returns the tabs' rectangles (the ones that fit), to click. A tab is 88 wide, wider for a longer name.
 fn tabs(p: &egui::Painter, r: Rect, names: &[&str], sel: usize, focused: bool) -> Vec<Rect> {
+    tabs_with(p, r, names, sel, focused, 24.0, 88.0)
+}
+
+/// Tabs for a dock with more of them: snugger, so every name fits the dock's width.
+fn tabs_fit(p: &egui::Painter, r: Rect, names: &[&str], sel: usize, focused: bool) -> Vec<Rect> {
+    tabs_with(p, r, names, sel, focused, 14.0, 0.0)
+}
+
+fn tabs_with(
+    p: &egui::Painter,
+    r: Rect,
+    names: &[&str],
+    sel: usize,
+    focused: bool,
+    pad: f32,
+    min_w: f32,
+) -> Vec<Rect> {
     let t = tokens();
     let mut out = vec![];
     let mut x = r.left() + 6.0;
     for (i, n) in names.iter().enumerate() {
-        let w = (p.layout_no_wrap(n.to_string(), draw::label_font(16.0), Color32::WHITE).size().x + 24.0).max(88.0);
+        let w = (p.layout_no_wrap(n.to_string(), draw::label_font(16.0), Color32::WHITE).size().x + pad).max(min_w);
         let tr = Rect::from_min_size(pos2(x, r.top() + 4.0), vec2(w, 28.0));
         x += w + 4.0;
         if tr.right() > r.right() {

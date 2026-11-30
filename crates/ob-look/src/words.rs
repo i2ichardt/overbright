@@ -48,9 +48,81 @@ pub const ALL: &[&str] =
 pub const DERIVED_TITLE: &str = "Made from the original game";
 pub const EXPORT_ANYWAY: &str = "Export anyway";
 
+/// The words in another language (docs/modding/translations.md): the English text of a word is its key, and a
+/// language's table gives the text to show instead. A word the table lacks shows in English, so a partial table
+/// is a working one and with no table every word is as written here.
+mod translated {
+    use std::borrow::Cow;
+    use std::collections::HashMap;
+    use std::sync::RwLock;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    static ON: AtomicBool = AtomicBool::new(false);
+    static TABLE: RwLock<Option<HashMap<String, String>>> = RwLock::new(None);
+    /// The translated words handed out as `&'static str` ([`tr_static`]), by their English text. Each word is
+    /// leaked once per table put in force: a table is installed once at a program's start, so this stays small.
+    static STATIC: RwLock<Option<HashMap<&'static str, &'static str>>> = RwLock::new(None);
+
+    /// Puts a language's table in force; an empty one is no table.
+    pub fn set_table(t: HashMap<String, String>) {
+        ON.store(!t.is_empty(), Ordering::Release);
+        *TABLE.write().unwrap_or_else(|e| e.into_inner()) = (!t.is_empty()).then_some(t);
+        *STATIC.write().unwrap_or_else(|e| e.into_inner()) = None;
+    }
+
+    /// [`tr`] for a word that lives for the whole program (a `const` of a words table), as a `&'static str` so it
+    /// goes wherever the English constant did. With no table it is `english` itself, after one flag read.
+    pub fn tr_static(english: &'static str) -> &'static str {
+        if !ON.load(Ordering::Acquire) {
+            return english;
+        }
+        if let Some(t) = STATIC.read().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|m| m.get(english)) {
+            return t;
+        }
+        let word: &'static str = match tr(english) {
+            Cow::Borrowed(_) => english,
+            Cow::Owned(s) => Box::leak(s.into_boxed_str()),
+        };
+        STATIC.write().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).insert(english, word);
+        word
+    }
+
+    /// The word as the language writes it, else `english` itself.
+    pub fn tr(english: &str) -> Cow<'_, str> {
+        if !ON.load(Ordering::Acquire) {
+            return Cow::Borrowed(english);
+        }
+        match TABLE.read().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|t| t.get(english)) {
+            Some(t) => Cow::Owned(t.clone()),
+            None => Cow::Borrowed(english),
+        }
+    }
+}
+pub use translated::{set_table, tr, tr_static};
+
+/// A shared word as the language writes it (short for [`tr_static`], for use at the place the word is shown).
+pub fn t(english: &'static str) -> &'static str {
+    tr_static(english)
+}
+
 #[cfg(test)]
 mod tests {
     use super::ALL;
+
+    #[test]
+    fn a_table_translates_what_it_has_and_leaves_the_rest_in_english() {
+        static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _l = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        assert_eq!(super::tr("Back"), "Back");
+        super::set_table([("Back".to_string(), "Zurück".to_string())].into());
+        assert_eq!(super::tr("Back"), "Zurück");
+        assert_eq!(super::tr("Cancel"), "Cancel");
+        assert_eq!(super::t("Back"), "Zurück");
+        assert_eq!(super::t("Cancel"), "Cancel");
+        super::set_table(Default::default());
+        assert_eq!(super::tr("Back"), "Back");
+        assert_eq!(super::t("Back"), "Back");
+    }
 
     #[test]
     fn each_word_is_one_short_capitalised_word() {

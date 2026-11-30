@@ -26,6 +26,7 @@ impl Actions {
         self.kind = Kind::JustDrive;
         self.priority = -1;
         self.target = None;
+        self.nitrous_request = false;
         self.last_path = path.to_vec();
     }
 
@@ -70,6 +71,7 @@ impl Actions {
             self.kind = Kind::JustDrive;
             self.priority = -1;
             self.target = None;
+            self.nitrous_request = false;
             let path = route.line_path(
                 scene.routes,
                 self.plan.rate,
@@ -137,6 +139,7 @@ impl Actions {
         fresh: bool,
     ) -> Steer {
         self.nitrous_query = false;
+        self.updated = true;
         let steer = match self.kind {
             Kind::JustDrive => {
                 self.nitrous_query = true;
@@ -437,10 +440,10 @@ impl Actions {
     /// speed (0x402940(…, 0, 0.2): +0x1F0 = |v|, +0x1F4 = its bumper gap /
     /// closing, at least 0.1), behind it the cap, beside it the line
     /// speed; a rival hitter the cap. Unless the line speed, under 20 m/s
-    // prov: open ai.actions.got_hit
-    /// it is 20 once the race has run 10 s. **Open**: 0x40DF50(car, 0) =
-    /// 1 (the car's road-edge state, taken as never) with the hitter ahead
-    /// slows by 0.2 s of braking (0x40DEE0).
+    /// it is 20 once the race has run 10 s. Before all that (0x42404B):
+    /// off its road and not moving forward (0x40DF50(car, 0) = 1) with the
+    /// hitter ahead, the speed is the car's after 0.2 s of braking
+    /// (0x40DEE0; its time +0x1F4 = 0.2 is not carried, as 0x402940's).
     pub(super) fn got_hit(
         &mut self,
         route: &mut RacerRoute,
@@ -481,7 +484,13 @@ impl Actions {
             && !scene.drift
             && let Some(e) = e.as_ref()
         {
-            cap = Some(if e.car.human {
+            // 0x42404B: off its road and not moving forward (0x40DF50(car,
+            // 0) = 1) with the hitter ahead (0x60C000 > 0), it slows by
+            // 0.2 s of braking (0x40DEE0(car, 0.2), 0x783704) and skips
+            // the hitter's speed.
+            cap = Some(if scene.road_state == 1 && gap(list, own, e) > 0.0 {
+                scene.braked
+            } else if e.car.human {
                 if ahead {
                     e.car.velocity.length().max(0.0)
                 } else if behind {

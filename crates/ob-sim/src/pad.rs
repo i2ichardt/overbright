@@ -849,10 +849,12 @@ pub fn fe_actions(r: &Report) -> u64 {
     !r.mask & 0x0000_FFFF_F800_0000
 }
 
-pub use ob_settings::pad::extras;
+use ob_settings::pad::extras;
 pub mod ff;
 pub mod ff_out;
 pub mod host;
+pub mod worker;
+pub mod xinput;
 
 #[cfg(test)]
 mod tests {

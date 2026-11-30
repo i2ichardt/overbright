@@ -1,0 +1,151 @@
+{
+  "command": "runs.findings",
+  "count": 2,
+  "exit": 0,
+  "format": 1,
+  "groups": [
+    {
+      "checkpoint": 3,
+      "fix": null,
+      "items": [
+        {
+          "at": [
+            200.0,
+            0.0,
+            0.0
+          ],
+          "car": 1,
+          "seed": 1,
+          "text": "Civic: 50 s, never moved again",
+          "time": 14.0
+        },
+        {
+          "at": [
+            200.0,
+            0.0,
+            0.0
+          ],
+          "car": 1,
+          "seed": 2,
+          "text": "Civic: 50 s, never moved again",
+          "time": 14.0
+        }
+      ],
+      "kind": "stuck",
+      "of": 2,
+      "runs": 2,
+      "text": "Stuck before checkpoint 3: 2 of 2 runs, 2 times"
+    },
+    {
+      "checkpoint": 3,
+      "fix": null,
+      "items": [
+        {
+          "at": [
+            200.0,
+            0.0,
+            0.0
+          ],
+          "car": 1,
+          "seed": 1,
+          "text": "Civic: never reached it",
+          "time": 60.0
+        },
+        {
+          "at": [
+            200.0,
+            0.0,
+            0.0
+          ],
+          "car": 1,
+          "seed": 2,
+          "text": "Civic: never reached it",
+          "time": 60.0
+        }
+      ],
+      "kind": "missed",
+      "of": 2,
+      "runs": 2,
+      "text": "Missed checkpoint 3: 2 of 2 runs, 2 times"
+    },
+    {
+      "checkpoint": 2,
+      "fix": null,
+      "items": [
+        {
+          "at": [
+            380.0,
+            0.0,
+            0.0
+          ],
+          "car": 2,
+          "seed": 1,
+          "text": "Golf: 36 km/h lost",
+          "time": 20.0
+        }
+      ],
+      "kind": "crashwall",
+      "of": 2,
+      "runs": 1,
+      "text": "Crashed into a wall or the scenery before checkpoint 2: 1 of 2 runs, once"
+    },
+    {
+      "checkpoint": 2,
+      "fix": null,
+      "items": [
+        {
+          "at": [
+            480.0,
+            0.0,
+            0.0
+          ],
+          "car": 2,
+          "seed": 1,
+          "text": "Golf: passed over it at 0:25.0",
+          "time": 25.0
+        }
+      ],
+      "kind": "missed",
+      "of": 2,
+      "runs": 1,
+      "text": "Missed checkpoint 2: 1 of 2 runs, once"
+    },
+    {
+      "checkpoint": 0,
+      "fix": null,
+      "items": [
+        {
+          "at": [
+            1140.0,
+            0.0,
+            0.0
+          ],
+          "car": 2,
+          "seed": 1,
+          "text": "8.0 s: first 0:50.0, last 0:58.0 (Golf)",
+          "time": 58.0
+        },
+        {
+          "at": [
+            1140.0,
+            0.0,
+            0.0
+          ],
+          "car": 2,
+          "seed": 2,
+          "text": "8.0 s: first 0:50.0, last 0:58.0 (Golf)",
+          "time": 58.0
+        }
+      ],
+      "kind": "spread",
+      "of": 2,
+      "runs": 2,
+      "text": "Finish spread: 8.0 s; did not finish in 2 of 2 runs"
+    }
+  ],
+  "ok": true,
+  "runs": [
+    "seed1",
+    "seed2"
+  ]
+}

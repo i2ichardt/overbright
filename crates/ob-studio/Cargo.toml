@@ -9,15 +9,19 @@ publish = false
 build = "build.rs"
 
 # Studio's operation layer (no window, no egui): what the window crate (crates/ob-studio-gui), the command-line tool
-# and the MCP adapter share. It names the game library only through `nfsu2::studio_api` and reaches the lower
-# layers through their own crates (scripts/checks/crate_layers.sh).
+# and the MCP adapter share. It reaches the lower layers through their own crates (scripts/checks/crate_layers.sh).
 [dependencies]
-nfsu2 = { path = "../..", default-features = false }
 ob-asset-format = { path = "../ob-asset-format" }
+ob-assets = { path = "../ob-assets" }
+ob-audio = { path = "../ob-audio" }
 # The atomic file write (temporary file, flush, rename) the history's files go through.
 ob-core = { path = "../ob-core" }
 ob-formats = { path = "../ob-formats" }
 ob-map = { path = "../ob-map" }
+ob-menus = { path = "../ob-menus" }
+ob-sim = { path = "../ob-sim" }
+ob-render = { path = "../ob-render" }
+anyhow.workspace = true
 glam.workspace = true
 semver.workspace = true
 toml.workspace = true
@@ -37,4 +41,4 @@ ob-testkit = { path = "../ob-testkit" }
 
 [features]
 # The game library's developer harness, as the root package names it.
-dev-harness = ["nfsu2/dev-harness"]
+dev-harness = ["ob-menus/dev-harness"]

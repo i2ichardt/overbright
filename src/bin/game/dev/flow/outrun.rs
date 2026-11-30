@@ -10,8 +10,8 @@ pub(crate) fn outrun_log_row(game: &Game, frame: u32) -> Option<String> {
     let i = o.map(|o| o.opponent).or(e.target).or_else(|| e.cars.iter().position(|c| c.active))?;
     let r = &e.cars[i];
     let goal = match (o.is_some_and(|o| o.opponent == i), r.controller.goal) {
-        (_, Some(nfsu2::ai::encounter_controller::EncounterGoal::RoadRace)) => 1,
-        (true, Some(nfsu2::ai::encounter_controller::EncounterGoal::Chase)) => 5,
+        (_, Some(ob_sim::ai::encounter_controller::EncounterGoal::RoadRace)) => 1,
+        (true, Some(ob_sim::ai::encounter_controller::EncounterGoal::Chase)) => 5,
         (true, _) => 6,
         _ => 9,
     };
@@ -133,7 +133,7 @@ pub(crate) fn flow_outrun(game: &mut Game) -> Result<()> {
         Ok(path) => std::fs::read(path)?,
         Err(_) => crate::dev::private::require(crate::dev::private::FINISHED_CAREER, "--flow outrun (career_complete.sav)")?,
     };
-    let save = nfsu2::formats::native_save::NativeSave::parse(&bytes)?;
+    let save = ob_formats::formats::native_save::NativeSave::parse(&bytes)?;
     let name = crate::dev::private::profile_name(&save);
     profiles::write(&name, &save)?;
     flow_resume_to_explore(game, name)?;
@@ -195,7 +195,7 @@ pub(crate) fn flow_outrun(game: &mut Game) -> Result<()> {
     };
     let pose: Option<Vec<f32>> = std::env::var("NFSU2_FLOW_POSE").ok().map(floats).transpose()?;
     let vec3 = |v: &[f32]| Vec3::new(v[0], v[1], v[2]);
-    let put = |world: &nfsu2::world::World, car: &Car, at: Vec3, vel: Vec3| {
+    let put = |world: &ob_assets::world::World, car: &Car, at: Vec3, vel: Vec3| {
         let ground = world.road_height_below(at + Vec3::Z * 3.0).unwrap_or(at.z);
         let mut s = CarState::placed(&car.car_type, world, Vec3::new(at.x, at.y, ground), vel.y.atan2(vel.x));
         s.velocity = Vec3::new(vel.x, vel.y, 0.0);
@@ -222,10 +222,10 @@ pub(crate) fn flow_outrun(game: &mut Game) -> Result<()> {
         for (w, t) in r.state.wheels.iter_mut().zip(&r.car.car_type.wheels) {
             w.spin = speed / t.radius;
         }
-        r.state.melo = Some(nfsu2::melo::Melo::new(&r.car, &r.state, r.belt_rating));
+        r.state.melo = Some(ob_sim::melo::Melo::new(&r.car, &r.state, r.belt_rating));
         r.belt = Default::default();
         r.route =
-            nfsu2::ai::route::RacerRoute::start(&e.routes, r.state.position, r.state.velocity.truncate().normalize());
+            ob_sim::ai::route::RacerRoute::start(&e.routes, r.state.position, r.state.velocity.truncate().normalize());
         r.driver_plan = Default::default();
         e.road_prev.clear();
     }
@@ -306,7 +306,7 @@ pub(crate) fn flow_outrun(game: &mut Game) -> Result<()> {
                     let q = pts[k];
                     let q0 = if k > 0 { pts[k - 1] } else { rp };
                     let h = (q - q0).truncate().normalize_or(Vec2::X);
-                    let path = nfsu2::outrun::road_path(&e.routes.file, q, h, 3000.0, 2);
+                    let path = ob_sim::outrun::road_path(&e.routes.file, q, h, 3000.0, 2);
                     let d = game.sim.drive.as_mut().unwrap();
                     d.state = put(&d.world, &d.car, q, h.extend(0.0) * speed);
                     *b = OutrunBot::new(path);

@@ -1,11 +1,12 @@
 //! GPU byte-equivalence against the pre-specialization shader, plus optional
 //! isolated pass timestamps. No game assets required. Run with --bench for timing.
 use anyhow::{Result, ensure};
-use nfsu2::render::{Gpu, enhance::{Enhance, Plan}};
+use ob_render::render::Gpu;
+use ob_render::render::enhance::{Enhance, Plan};
 use wgpu::util::DeviceExt;
 
 fn main() -> Result<()> {
-    nfsu2::prof::gpu::want(true);
+    ob_render::prof::gpu::want(true);
     let gpu = pollster::block_on(Gpu::new(None, wgpu::Instance::default()))?;
     println!("Adapter: {:?}", gpu.adapter.get_info());
     let d = &gpu.device;
@@ -68,8 +69,8 @@ fn main() -> Result<()> {
         draw_reference(&mut encoder);
         enhance.run(&gpu,&mut encoder,&source_view,src,&actual_view,out,plan);
         gpu.queue.submit([encoder.finish()]);
-        let a=nfsu2::render::read_back(&gpu,&expected,out.0,out.1);
-        let b=nfsu2::render::read_back(&gpu,&actual,out.0,out.1);
+        let a=ob_render::render::read_back(&gpu,&expected,out.0,out.1);
+        let b=ob_render::render::read_back(&gpu,&actual,out.0,out.1);
         let count=a.iter().zip(&b).filter(|(a,b)|a!=b).count();
         let max=a.iter().zip(&b).map(|(a,b)|a.abs_diff(*b)).max().unwrap();
         println!("{src:?}->{out:?}: differing bytes {count}, max delta {max}");
@@ -77,7 +78,7 @@ fn main() -> Result<()> {
         if bench && out.0>=1920 {
             // Paired alternating runs include an unmeasured warmup, then 5 pairs.
             // Submission completion brackets each sample; no overlap with other work.
-            ensure!(d.features().contains(nfsu2::prof::gpu::FEATURES), "GPU timestamps required for benchmark");
+            ensure!(d.features().contains(ob_render::prof::gpu::FEATURES), "GPU timestamps required for benchmark");
             let queries=d.create_query_set(&wgpu::QuerySetDescriptor {label:None,ty:wgpu::QueryType::Timestamp,count:64});
             let resolved=d.create_buffer(&wgpu::BufferDescriptor {label:None,size:512,usage:wgpu::BufferUsages::QUERY_RESOLVE|wgpu::BufferUsages::COPY_SRC,mapped_at_creation:false});
             let readback=d.create_buffer(&wgpu::BufferDescriptor {label:None,size:512,usage:wgpu::BufferUsages::MAP_READ|wgpu::BufferUsages::COPY_DST,mapped_at_creation:false});

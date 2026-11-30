@@ -1,0 +1,110 @@
+# runs: ours-qr-drag-s0.tsv, ours-qr-drag-s1.tsv, ours-qr-drag-s10.tsv, ours-qr-drag-s11.tsv, ours-qr-drag-s12.tsv, ours-qr-drag-s13.tsv, ours-qr-drag-s14.tsv, ours-qr-drag-s15.tsv, ours-qr-drag-s16.tsv, ours-qr-drag-s17.tsv, ours-qr-drag-s18.tsv, ours-qr-drag-s19.tsv, ours-qr-drag-s2.tsv, ours-qr-drag-s20.tsv, ours-qr-drag-s21.tsv, ours-qr-drag-s22.tsv, ours-qr-drag-s23.tsv, ours-qr-drag-s24.tsv, ours-qr-drag-s25.tsv, ours-qr-drag-s26.tsv, ours-qr-drag-s27.tsv, ours-qr-drag-s28.tsv, ours-qr-drag-s29.tsv, ours-qr-drag-s3.tsv, ours-qr-drag-s30.tsv, ours-qr-drag-s31.tsv, ours-qr-drag-s4.tsv, ours-qr-drag-s5.tsv, ours-qr-drag-s6.tsv, ours-qr-drag-s7.tsv, ours-qr-drag-s8.tsv, ours-qr-drag-s9.tsv, ours-qr-drag-s0.tsv, ours-qr-drag-s1.tsv, ours-qr-drag-s10.tsv, ours-qr-drag-s11.tsv, ours-qr-drag-s12.tsv, ours-qr-drag-s13.tsv, ours-qr-drag-s14.tsv, ours-qr-drag-s15.tsv, ours-qr-drag-s16.tsv, ours-qr-drag-s17.tsv, ours-qr-drag-s18.tsv, ours-qr-drag-s19.tsv, ours-qr-drag-s2.tsv, ours-qr-drag-s20.tsv, ours-qr-drag-s21.tsv, ours-qr-drag-s22.tsv, ours-qr-drag-s23.tsv, ours-qr-drag-s24.tsv, ours-qr-drag-s25.tsv, ours-qr-drag-s26.tsv, ours-qr-drag-s27.tsv, ours-qr-drag-s28.tsv, ours-qr-drag-s29.tsv, ours-qr-drag-s3.tsv, ours-qr-drag-s30.tsv, ours-qr-drag-s31.tsv, ours-qr-drag-s4.tsv, ours-qr-drag-s5.tsv, ours-qr-drag-s6.tsv, ours-qr-drag-s7.tsv, ours-qr-drag-s8.tsv, ours-qr-drag-s9.tsv, native-qr-drag-r0.tsv, native-qr-drag-r1.tsv, native-qr-drag-r2.tsv, native-qr-drag-r3.tsv, native-qr-drag-r4.tsv, native-qr-drag-r5.tsv, new-native-qr-drag-r0.tsv, new-native-qr-drag-r1.tsv, new-native-qr-drag-r2.tsv, new-native-qr-drag-r3.tsv, new-native-qr-drag-r4.tsv, new-native-qr-drag-r5.tsv, new-native-qr-drag-r6.tsv, new-native-qr-drag-r7.tsv, new-native-qr-drag-r8.tsv, new-native-qr-drag-r9.tsv
+# lanes against TRACKS/ROUTESL4RB/Routes4201F.bin
+metric                                                        after:ours                       before:ours             native:native-fixed60
+seconds                                                37.9 [34-38] (32)                 37.8 [34-38] (32)                 37.4 [30-38] (16)
+samples_per_s                                            30 [30-30] (32)                   30 [30-30] (32)               8.8 [5.2-11.4] (16)
+placed                                             3.93 [2.94-4.63] (32)              3.9 [2.99-4.64] (32)             4.83 [3.05-8.05] (16)
+within100                                       0.196 [0.095-0.245] (32)           0.201 [0.095-0.25] (32)           0.237 [0.15-0.308] (16)
+mode2                                            0.34 [0.203-0.569] (32)          0.326 [0.197-0.569] (32)          0.273 [0.084-0.462] (16)
+mode3                                            0.66 [0.431-0.797] (32)          0.674 [0.431-0.803] (32)          0.711 [0.538-0.834] (16)
+mode4                                                       0 [0-0] (32)                      0 [0-0] (32)              0.0163 [0-0.26] (16)
+sp_p10                                                 7.9 [0-13.3] (32)                7.47 [0-11.4] (32)                  7.97 [0-12] (16)
+sp_p50                                             19.5 [16.9-20.1] (32)             19.4 [15.9-20.1] (32)               18.3 [6.49-20] (16)
+sp_p90                                             20.1 [20.1-20.4] (32)             20.1 [20.1-20.4] (32)             19.8 [14.6-20.1] (16)
+sp_max                                             24.5 [20.1-33.7] (32)             25.6 [20.1-34.1] (32)             26.7 [20.1-33.3] (16)
+stopped                                        0.0277 [0.002-0.116] (32)         0.0352 [0.002-0.116] (32)             0.0361 [0-0.229] (16)
+act_drive                                        0.615 [0.36-0.791] (32)          0.618 [0.396-0.797] (32)           0.535 [0.327-0.68] (16)
+act_avoid                                        0.385 [0.209-0.64] (32)          0.382 [0.203-0.604] (32)           0.464 [0.32-0.657] (16)
+act_obey                                                    0 [0-0] (32)                      0 [0-0] (32)            0.00106 [0-0.017] (16)
+act_other                                                   0 [0-0] (32)                      0 [0-0] (32)                      0 [0-0] (16)
+avoid_player                                      0.0038 [0-0.0215] (32)           0.00534 [0-0.0215] (32)             0.0161 [0-0.104] (16)
+brake_moving                                    0.0415 [0.024-0.06] (32)         0.0409 [0.027-0.065] (32)         0.0491 [0.027-0.129] (16)
+brake_standing                                      0.524 [0-0.982] (32)              0.656 [0-0.982] (32)                  0.449 [0-1] (16)
+spawn_per_min                                         84 [61.6-106] (32)              83.5 [61.6-106] (32)               77.5 [32-91.7] (16)
+despawn_per_min                                      69.9 [53.7-90] (32)                 70 [53.7-90] (32)                 67.7 [14-98] (16)
+spawn_d_p10                                           259 [256-262] (32)                259 [256-265] (32)                248 [112-261] (16)
+spawn_d_p50                                           282 [278-284] (32)                282 [278-284] (32)                278 [249-286] (16)
+spawn_d_p90                                           296 [294-297] (32)                296 [294-297] (32)                295 [293-297] (16)
+long_stops                                                  0 [0-0] (32)                      0 [0-0] (32)                      0 [0-0] (16)
+long_stop_max                                               0 [0-0] (32)                      0 [0-0] (32)                      0 [0-0] (16)
+jam_share                                        0.000969 [0-0.028] (32)           9.38e-05 [0-0.003] (32)             0.0216 [0-0.346] (16)
+jam_episodes                                                0 [0-0] (32)                      0 [0-0] (32)                 0.0625 [0-1] (16)
+jam_cleared                                                 0 [0-0] (32)                      0 [0-0] (32)                 0.0625 [0-1] (16)
+jam_permanent                                               0 [0-0] (32)                      0 [0-0] (32)                      0 [0-0] (16)
+jam_first_s                                                            -                                 -                          21.6 (1)
+jam_permanent_from_s                                                   -                                 -                                 -
+jam_cleared_mean_s                                          0 [0-0] (32)                      0 [0-0] (32)                0.525 [0-8.4] (16)
+freeze_from_s                                                          -                                 -                                 -
+mutual_share                                                0 [0-0] (32)                      0 [0-0] (32)                      0 [0-0] (16)
+headon_stops                                                0 [0-0] (32)                      0 [0-0] (32)                      0 [0-0] (16)
+headon_pairs                                                0 [0-0] (32)                      0 [0-0] (32)                      0 [0-0] (16)
+headon_to_end                                               0 [0-0] (32)                      0 [0-0] (32)                      0 [0-0] (16)
+headon_max_s                                                0 [0-0] (32)                      0 [0-0] (32)                      0 [0-0] (16)
+player_speed_mean                                    24.9 [18.8-26] (32)               24.8 [18.8-26] (32)               26.2 [17.5-30] (16)
+player_km                                         0.945 [0.71-0.99] (32)             0.94 [0.71-0.99] (32)            0.986 [0.82-1.12] (16)
+bot_overtakes                                               0 [0-0] (32)                      0 [0-0] (32)                      0 [0-0] (16)
+bot_follow_share                                            0 [0-0] (32)                      0 [0-0] (32)                      0 [0-0] (16)
+avoid_player_per_min                                 0.543 [0-1.58] (32)                0.79 [0-3.16] (32)                   1.24 [0-4] (16)
+avoid_player_swerve                                         0 [0-0] (11)                      0 [0-0] (14)                       0 [0-0] (9)
+avoid_player_stop                                      0.0909 [0-1] (11)                  0.143 [0-1] (14)                   0.167 [0-1] (9)
+avoid_player_len_p50                                1.38 [0.5-3.17] (11)               1.5 [0.5-3.17] (14)              2.41 [0.52-6.07] (9)
+follow_episodes                                             0 [0-0] (32)                      0 [0-0] (32)                      0 [0-0] (16)
+lead_lane_moved                                                        -                                 -                                 -
+lead_and_back                                                          -                                 -                                 -
+lead_avoids_player                                                     -                                 -                                 -
+avoid_racer                                       0.0325 [0-0.0976] (32)              0.0356 [0-0.11] (32)         0.0399 [0.0036-0.12] (16)
+enc_traffic_contacts                                 0.493 [0-7.89] (32)               0.493 [0-7.89] (32)                                 -
+enc_traffic_hard                                     0.493 [0-7.89] (32)               0.493 [0-7.89] (32)                                 -
+player_traffic_contacts                               3.98 [0-15.8] (32)                3.24 [0-8.81] (32)                                 -
+player_traffic_hard                                   2.74 [0-8.81] (32)                   3 [0-8.81] (32)                                 -
+traffic_traffic_contacts                             0.247 [0-7.89] (32)                0.74 [0-7.89] (32)                                 -
+traffic_traffic_hard                                        0 [0-0] (32)                      0 [0-0] (32)                                 -
+stops_for_good                                        5.46 [0-15.8] (32)                8.19 [0-16.2] (32)                  8.44 [0-40] (16)
+rival_finish_mean                                                 27 (1)                            27 (1)                                 -
+rival_finished                                         0.0312 [0-1] (32)                 0.0312 [0-1] (32)                      0 [0-0] (16)
+rival_totals                                           0.0312 [0-1] (32)                 0.0312 [0-1] (32)                      0 [0-0] (16)
+rival_frac30                                    0.605 [0.563-0.637] (32)          0.605 [0.563-0.637] (32)          0.608 [0.271-0.655] (16)
+rival_off_over1                                                        -                                 -                                 -
+rival_contacts                                          0.688 [0-9] (32)                  0.688 [0-9] (32)                  0.188 [0-3] (16)
+rival_return_p50                                                       -                                 -                                 -
+rival_return_mean                                                      -                                 -                                 -
+rival_off_1s                                                           -                                 -                                 -
+rival_off_3s                                                           -                                 -                                 -
+rival_actions_after_contact                                            -                                 -                                 -
+rival_traffic_touches                                  0.0625 [0-1] (32)                 0.0625 [0-1] (32)                   0.25 [0-2] (16)
+rival_touches_sameway                                  0.0625 [0-1] (32)                 0.0625 [0-1] (32)                  0.125 [0-1] (16)
+rival_touches_oncoming                                      0 [0-0] (32)                      0 [0-0] (32)                  0.125 [0-2] (16)
+rival_sameway_passes                                     2.19 [0-7] (32)                   2.19 [0-7] (32)                  3.25 [0-13] (16)
+
+actions (share, all runs)
+  7                                                                0.615                             0.618                             0.535
+  2                                                                0.385                             0.382                             0.464
+  17                                                               0.000                             0.000                             0.001
+
+models (share, all runs)
+  4DR_SEDAN02                                                      0.195                             0.198                             0.137
+  TAXI02                                                           0.123                             0.123                             0.143
+  TAXI                                                             0.107                             0.106                             0.110
+  COUPE                                                            0.090                             0.095                             0.131
+  PANELVAN                                                         0.068                             0.066                             0.086
+  HATCHBACK                                                        0.056                             0.055                             0.105
+  SUV                                                              0.063                             0.062                             0.066
+  PARCELVAN                                                        0.070                             0.067                             0.035
+  PICKUP                                                           0.064                             0.065                             0.036
+  MINIVAN                                                          0.064                             0.063                             0.028
+  4DR_SEDAN                                                        0.052                             0.050                             0.079
+  HATCHBACK02                                                      0.049                             0.050                             0.044
+
+pool (share, all runs)
+  4DR_SEDAN02                                                      0.225                             0.225                             0.167
+  TAXI02                                                           0.148                             0.148                             0.171
+  TAXI                                                             0.111                             0.111                             0.135
+  COUPE                                                            0.088                             0.088                             0.103
+  PANELVAN                                                         0.072                             0.072                             0.075
+  PICKUP                                                           0.062                             0.062                             0.040
+  HATCHBACK                                                        0.049                             0.049                             0.083
+  PARCELVAN                                                        0.059                             0.059                             0.040
+  SUV                                                              0.049                             0.049                             0.060
+  4DR_SEDAN                                                        0.045                             0.045                             0.056
+  HATCHBACK02                                                      0.047                             0.047                             0.044
+  MINIVAN                                                          0.045                             0.045                             0.028

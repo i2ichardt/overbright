@@ -105,6 +105,7 @@ All under **Enhancements → Controller**. Each is off, or at the original's val
   that screen: sticks already held when the main menu appears do nothing, and one stick alone does
   nothing. The original has no pad shortcut for quitting: its default pad maps bind no button to the
   quit question, which the Q key, the help bar's Quit Game button and closing the window reach.
+- **Problem mark (test runs)**: while a test run is being recorded with its inputs (the map editor's test game, Studio's Drive to record), pressing both sticks down together (L3 + R3) drops a problem mark, as F6 does. Raw buttons, so it is the same with both layouts and any bindings; once per press, again only after both sticks were let go. In the game as the original has it there is no recording, so nothing happens.
 - **Restore Native** and the graphics presets leave Controller Layout alone, as they leave the resolution
   alone. Restore Native does put the other settings in this group back to the original's values.
 - Your custom bindings are kept per layout. Switching the layout and then saving drops the other layout's
@@ -129,7 +130,9 @@ Other things the original does with a pad, which Original keeps:
 
 - Steering and pedals use the original's 8-bit values. At rest the steering reads 1/128 right and the
   throttle 2/255; a full stick reads 125/128 left and −1 right. There is no dead zone and no curve.
-- In menus the stick moves one step per push and never repeats. L1 / R1 (the `[` `]` keys) are unbound on
+- In menus the stick moves one step per push and never repeats; a held d-pad direction repeats like a held arrow
+  key (after 0.27 s, then ten steps a second; [formats/front-end.md](../formats/front-end.md), "Held directions
+  repeat"). L1 / R1 (the `[` `]` keys) are unbound on
   every pad without a preset, so world-map zoom and list paging are out of reach. The profile name can only
   be typed, so a pad can only accept "NAME".
 - With two pads, buttons from both count; analog input comes from the first pad attached (**inferred**).
@@ -152,6 +155,32 @@ The rest of this page is for developers. The original's pad model and addresses 
 `src/pad/host.rs` (gilrs and the scripted pad), `crates/ob-settings/src/pad/extras.rs` (the optional settings), game.rs
 `pad_frame` / `controls`. Detection and hot-plug use gilrs, with the SDL_GameControllerDB built in and its
 filters off.
+
+gilrs runs on a reader thread of its own (`src/pad/worker.rs`): the device enumeration, hot-plug and the
+platform calls behind them (udev / evdev, Windows.Gaming.Input) never run on the game's thread, which only takes
+the reader's connect / disconnect notes and the newest inputs without waiting. The force-feedback device lookup
+of the driving pad (DirectInput8Create and EnumDevices on Windows, the evdev node on Linux) runs on a thread of
+its own as well: the pad's input is read from the first frame on, force feedback joins when the lookup answers
+within `host::FF_DEADLINE` (3 s), and otherwise it is skipped for that pad until it is plugged in anew, with
+one log line naming the pad and the reason (`pads: no force feedback for …`). Some virtual pads (Steam Input's
+Xbox 360 pad, 28DE:11FF) make that lookup take over half a second. Tests:
+`host::tests::input_never_waits_for_a_blocking_force_feedback_lookup` (a fake backend whose lookup blocks for
+3 s: input on every frame, frames under 4 ms) and `host::tests::force_feedback_lookup_once_per_hot_plug`.
+
+On Windows, XInput devices (Xbox pads and Steam Input's virtual pads, 28DE:11FF) are read through XInput slots
+0–3 beside gilrs (`src/pad/xinput.rs`), the path such virtual pads are made for; everything else (wheels,
+PlayStation and Switch pads read directly, generic pads) stays on Windows.Gaming.Input. A pad both list is
+attached once, through XInput: per connected slot one Windows.Gaming.Input pad with the slot's vendor / product
+id (from XInputGetCapabilitiesEx, else an Xbox 360 pad's 045E:028E is assumed and an Xbox-class pad matched) is
+left out. An empty slot is asked again once a second. Rumble on these pads goes through XInputSetState. Their
+profile GUID is made from the ids and the slot; a controller map saved under the nil GUID Windows.Gaming.Input gave
+Xbox-class pads before carries over and is kept under the new GUID. The log has one line per pad saying how it
+is read (`pads: "Steam Virtual Gamepad" (28de:11ff) read through XInput slot 0 (Steam virtual pad)`). Tests:
+`xinput::tests` (a fake slot source beside a fake Windows.Gaming.Input), `host::tests::
+a_map_saved_under_the_wgi_guid_carries_over_to_xinput`, `tests::pad_navigation::
+a_pad_map_saved_under_the_old_guid_carries_over`. The launcher reads XInput's slots through the same
+`xinput::SlotReader` and the same filter as its gilrs pads (docs/launcher.md; test
+`launcher::pad_filter::tests::a_steam_pad_through_xinput_navigates`).
 
 ### Traced in SPEED2.EXE
 
@@ -277,7 +306,7 @@ uploads one rumble-style periodic effect (magnitude 0) on such a device.
 ## Open
 
 - Force feedback on a real wheel (strength and direction of the steering force by feel; Linux drivers that
-  lack effects), and on Windows at all (a DirectInput output is to come). The steering force's sign follows
+  lack effects), and on Windows at all (a DirectInput output is to come (#419)). The steering force's sign follows
   DirectInput's +X → evdev 0x4000 mapping (SDL, Wine), not checked on hardware.
 - Which axes and buttons gilrs gives a real wheel (`Layout::Wheel` reads gilrs's left stick, LeftZ, right
   stick and RightZ, which is how gilrs names unmapped ABS_X / Y / Z / RX / RY / RZ).

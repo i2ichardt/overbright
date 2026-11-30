@@ -147,7 +147,7 @@ pub fn profile_menu(_has_profile: bool) -> Vec<IconOption> {
 /// (and "Jump to Garage?" when 0x8635A8 is set), else "Return to Free
 /// Run"; "Options"; "Quit to Main Menu".
 pub fn explore_pause_menu(career: bool, garage: bool) -> Vec<IconOption> {
-    explore_pause_menu_with(career, garage, crate::qol::photo_mode())
+    explore_pause_menu_with(career, garage, ob_settings::qol::photo_mode())
 }
 
 /// [`explore_pause_menu`] with the Photo Mode item listed or not.
@@ -193,7 +193,7 @@ fn photo_mode_item(v: &mut Vec<IconOption>, photo: bool) {
 /// (**verified**; **observed** under Wine: a Quick Race's pause lists
 /// Resume Race, Restart, Options, Replay, Quit).
 pub fn race_pause_menu(career: bool, from_map: bool, replay: Option<bool>) -> Vec<IconOption> {
-    race_pause_menu_with(career, from_map, replay, crate::qol::photo_mode())
+    race_pause_menu_with(career, from_map, replay, ob_settings::qol::photo_mode())
 }
 
 /// [`race_pause_menu`] with the Photo Mode item listed or not.

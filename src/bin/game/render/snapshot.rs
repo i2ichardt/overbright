@@ -16,11 +16,11 @@
 //!   own `lag` are gone.
 //!
 //! - The drawn objects that step on the tick besides the cars and
-//!   the camera: the particles by id (`nfsu2::particles::between`, the
+//!   the camera: the particles by id (`ob_assets::particles::between`, the
 //!   carried ones with their owner car's drawn pose), the rain's falling
-//!   drops and lens drops (`nfsu2::weather::RainSnapshot`), the moved
+//!   drops and lens drops (`ob_sim::weather::RainSnapshot`), the moved
 //!   placements (world animations and knocked-over props, `Drive::posed`,
-//!   `nfsu2::interpolate::transform_at`), photo mode's rig and the dyno's
+//!   `ob_sim::interpolate::transform_at`), photo mode's rig and the dyno's
 //!   rollers.
 //!
 //! - The front end's garage scene (its turntable, camera, FE car place,
@@ -37,7 +37,7 @@
 //! (`render::streak`: a probe draw where no drawn frame stands on a tick).
 //! The shaders' clocks (`render::clocks`, [`TickSnapshot::clocks`], [`FramePoses::clocks`]).
 use crate::*;
-use nfsu2::interpolate::{camera_at, pose_at, CarPose};
+use ob_sim::interpolate::{camera_at, pose_at, CarPose};
 
 /// What the draw takes from one tick (S_n).
 #[derive(Clone, Debug, Default)]
@@ -68,22 +68,22 @@ pub(crate) struct TickSnapshot {
     /// world load starts the particle ids and the placements anew).
     pub(crate) drive_key: u64,
     /// The drive's particles (in their system's order, ids ascending).
-    pub(crate) particles: Vec<nfsu2::particles::Particle>,
+    pub(crate) particles: Vec<ob_assets::particles::Particle>,
     /// The particle owners' transforms, by owner index
     /// ([`Game::fill_particle_owners`]).
     pub(crate) owners: Vec<Option<glam::Mat4>>,
     /// The rain's drops and lens drops.
-    pub(crate) rain: nfsu2::weather::RainSnapshot,
+    pub(crate) rain: ob_sim::weather::RainSnapshot,
     /// The moved placements (`Drive::posed`), by placement.
     pub(crate) posed: Vec<(usize, glam::Mat4)>,
     /// Photo mode's rig.
-    pub(crate) photo: Option<nfsu2::photo::Rig>,
+    pub(crate) photo: Option<ob_sim::photo::Rig>,
     /// The dyno's rollers' angles.
     pub(crate) rollers: Option<[f32; 4]>,
     /// The drive's native visuals (`render::visuals`; None: no
     /// drive) and the overbright level the tick's frame draws with.
     pub(crate) vis: Option<crate::render::visuals::DriveVis>,
-    pub(crate) overbright: nfsu2::render::postfx::OverbrightLevel,
+    pub(crate) overbright: ob_render::render::postfx::OverbrightLevel,
     /// The front end's garage scene (`crate::garage::snapshot`).
     pub(crate) garage: crate::garage::snapshot::GarageSnapshot,
     /// The settings the tick stepped with (`sim::TickSettings`): the
@@ -103,7 +103,7 @@ pub(crate) struct Snapshots {
     pub(crate) env: [Option<EnvEye>; 6],
     /// The last few ticks as the tick-stepped enhancement effects
     /// read them (`render::enh::tick_views`), oldest first.
-    pub(crate) recent: std::collections::VecDeque<nfsu2::render::enh::tick_views::TickRecord>,
+    pub(crate) recent: std::collections::VecDeque<ob_render::render::enh::tick_views::TickRecord>,
     /// The motion blur's state of the last few ticks
     /// (`render::enh::blur_ticks`), oldest first.
     pub(crate) blur: std::collections::VecDeque<crate::render::enh::blur_ticks::BlurTick>,
@@ -183,14 +183,14 @@ pub(crate) struct FramePoses {
     pub(crate) env: EnvFrame,
     /// The particles as drawn (None: the drive's own, as the
     /// tick left them) and their size factors (empty: all 1).
-    particles: Option<Vec<nfsu2::particles::Particle>>,
+    particles: Option<Vec<ob_assets::particles::Particle>>,
     particle_scale: Vec<f32>,
     /// The rain as drawn (None: the drive's own).
-    rain: Option<nfsu2::weather::RainSnapshot>,
+    rain: Option<ob_sim::weather::RainSnapshot>,
     /// The moved placements as drawn (None: the drive's own `posed`).
     posed: Option<std::collections::HashMap<usize, glam::Mat4>>,
     /// Photo mode's rig as drawn (None: its own).
-    pub(crate) photo_rig: Option<nfsu2::photo::Rig>,
+    pub(crate) photo_rig: Option<ob_sim::photo::Rig>,
     /// The dyno's rollers' angles as drawn (None: their own).
     pub(crate) rollers: Option<[f32; 4]>,
     /// The native visuals as drawn (`Game::frame_vis`).
@@ -206,7 +206,7 @@ pub(crate) struct FramePoses {
     pub(crate) stepped: Option<crate::sim::TickSettings>,
     /// The motion blur's motion from the ticks (None: from the last drawn
     /// frame; `Game::frame_blur`).
-    pub(crate) blur: Option<nfsu2::render::blur_dof::TickMotion>,
+    pub(crate) blur: Option<ob_render::render::blur_dof::TickMotion>,
 }
 
 impl FramePoses {
@@ -274,7 +274,7 @@ impl FramePoses {
 
     /// The particles as drawn: `live` itself (α = 1), or the frame's own
     /// list between the ticks.
-    pub(crate) fn particles<'a>(&'a self, live: &'a [nfsu2::particles::Particle]) -> &'a [nfsu2::particles::Particle] {
+    pub(crate) fn particles<'a>(&'a self, live: &'a [ob_assets::particles::Particle]) -> &'a [ob_assets::particles::Particle] {
         self.particles.as_deref().unwrap_or(live)
     }
 
@@ -285,7 +285,7 @@ impl FramePoses {
     }
 
     /// The rain as drawn between the ticks (None: the drive's own).
-    pub(crate) fn rain(&self) -> Option<&nfsu2::weather::RainSnapshot> {
+    pub(crate) fn rain(&self) -> Option<&ob_sim::weather::RainSnapshot> {
         self.rain.as_ref()
     }
 
@@ -588,7 +588,7 @@ impl Game {
         if !d.effects.order.unblended_particles {
             let owners_now = self.particle_owner_transforms_at(|_, s| s);
             let owners_drawn = self.particle_owner_transforms_at(|id, s| f.car(id, s));
-            let carry = |older: Option<&nfsu2::particles::Particle>, p: &nfsu2::particles::Particle| {
+            let carry = |older: Option<&ob_assets::particles::Particle>, p: &ob_assets::particles::Particle| {
                 let owner = p.key.checked_sub(FLAME_KEY)? as usize;
                 let (Some(Some(now)), Some(Some(drawn))) = (owners_now.get(owner), owners_drawn.get(owner)) else {
                     return None;
@@ -602,15 +602,15 @@ impl Game {
                 })
             };
             let (mut out, mut scale) = (Vec::new(), Vec::new());
-            nfsu2::particles::between(&prev.particles, &d.effects.system.particles, alpha, carry, &mut out, &mut scale);
+            ob_assets::particles::between(&prev.particles, &d.effects.system.particles, alpha, carry, &mut out, &mut scale);
             f.particles = Some(out);
             f.particle_scale = scale;
         }
         // The rain.
-        let mut now = nfsu2::weather::RainSnapshot::default();
+        let mut now = ob_sim::weather::RainSnapshot::default();
         d.weather.capture(&mut now);
-        let mut rain = nfsu2::weather::RainSnapshot::default();
-        nfsu2::weather::RainSnapshot::between(&prev.rain, &now, alpha, &mut rain);
+        let mut rain = ob_sim::weather::RainSnapshot::default();
+        ob_sim::weather::RainSnapshot::between(&prev.rain, &now, alpha, &mut rain);
         f.rain = Some(rain);
         // The moved placements (world animations, knocked-over props): a
         // placement S_{n−1} had not moved yet stood at its rest pose.
@@ -621,7 +621,7 @@ impl Game {
                     .iter()
                     .map(|(&p, t)| {
                         let before = prev.posed.binary_search_by_key(&p, |e| e.0).ok().map(|i| prev.posed[i].1).or_else(|| rest(p));
-                        (p, before.and_then(|a| nfsu2::interpolate::transform_at(&a, t, alpha)).unwrap_or(*t))
+                        (p, before.and_then(|a| ob_sim::interpolate::transform_at(&a, t, alpha)).unwrap_or(*t))
                     })
                     .collect(),
             );
@@ -631,7 +631,7 @@ impl Game {
         if let (Some(a), Some(b), Some(live)) = (prev.photo, self.interp.cur.photo, self.photo.as_ref().map(|p| p.rig))
             && b == live
         {
-            f.photo_rig = Some(nfsu2::photo::Rig::between(&a, &b, alpha));
+            f.photo_rig = Some(ob_sim::photo::Rig::between(&a, &b, alpha));
         }
         // The dyno's rollers, each the way its wheel turned it.
         if let (Some(a), Some(r)) = (prev.rollers, self.dyno.rollers.as_ref()) {
@@ -682,7 +682,7 @@ mod tests {
     #[test]
     fn drawn_particles_are_the_frames_own() {
         let mut f = FramePoses::live(None);
-        let live = vec![nfsu2::particles::Particle {
+        let live = vec![ob_assets::particles::Particle {
             description: 0,
             palette: 0,
             key: 0,

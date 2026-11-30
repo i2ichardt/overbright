@@ -5,15 +5,16 @@ pub mod tree;
 
 use glam::{Mat4, Quat, Vec2};
 
-use crate::frontend::assets::Assets;
+use ob_assets::frontend::assets::Assets;
 use crate::frontend::enh::widescreen::{element_place, side_strip};
 use crate::frontend::feng::package_run::run_package;
-use crate::frontend::feng::script::FE_RATE;
-use crate::frontend::feng::state::{CANVAS, Quad, ScreenState};
+use ob_core::game_clock::FE_RATE;
+use ob_assets::frontend::feng::state::ScreenState;
+use ob_core::draw::quad::{CANVAS, Quad};
 use crate::frontend::feng::text::{line_count, line_count_wrapped, push_box, string_quads, wrap_feng};
 use crate::frontend::feng::{Kind, Package, ResourceKind};
 use crate::frontend::mouse;
-use crate::render::display::Place;
+use ob_render::render::display::Place;
 use transform::{Attrs, Placed, hidden, key_matrix, local_matrix};
 use tree::tree_index;
 
@@ -44,6 +45,89 @@ fn feng_debug() -> bool {
     false
 }
 
+/// The HUD layout in force: this thread's own ([`with_hud_layout`]: Studio's HUD view and the unit tests), else the
+/// mod packs' (`hud_layout::current`, process-wide). In this crate's unit tests only a thread's own layout is ever in
+/// force, so no test puts one in force for the others that libtest runs beside it; a process-wide one there fails the
+/// test ([`assert_hud_globals_native`]).
+fn in_force() -> Option<std::sync::Arc<ob_assets::hud_layout::HudLayout>> {
+    #[cfg(test)]
+    assert_hud_globals_native();
+    if let Some(l) = THREAD_LAYOUT.with_borrow(Clone::clone) {
+        return Some(l);
+    }
+    #[cfg(test)]
+    {
+        None
+    }
+    #[cfg(not(test))]
+    ob_assets::hud_layout::current()
+}
+
+thread_local! {
+    static THREAD_LAYOUT: std::cell::RefCell<Option<std::sync::Arc<ob_assets::hud_layout::HudLayout>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Test builds: fails when the process-wide HUD state is not the native one, i.e. a test put a layout in force for
+/// the whole process (`hud_layout::set` / `mount`) instead of on its own thread with [`with_hud_layout`]. Every HUD
+/// layout of the unit tests checks it, and [`with_hud_layout`] before and after its test.
+#[cfg(test)]
+pub(crate) fn assert_hud_globals_native() {
+    assert!(
+        ob_assets::hud_layout::current().is_none(),
+        "a test left a HUD layout in force process-wide (hud_layout::set/mount); tests use feng::layout::with_hud_layout"
+    );
+}
+
+/// Runs `f` with `l` as the HUD layout on this thread only (Studio's HUD view and the tests; the process-wide one
+/// stays untouched, which test builds check before and after), the previous one back afterwards, also on a panic.
+pub fn with_hud_layout<R>(l: ob_assets::hud_layout::HudLayout, f: impl FnOnce() -> R) -> R {
+    struct Restore(Option<std::sync::Arc<ob_assets::hud_layout::HudLayout>>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            THREAD_LAYOUT.set(self.0.take());
+        }
+    }
+    #[cfg(test)]
+    assert_hud_globals_native();
+    let restore = Restore(THREAD_LAYOUT.replace(Some(std::sync::Arc::new(l))));
+    let r = f();
+    drop(restore);
+    #[cfg(test)]
+    assert_hud_globals_native();
+    r
+}
+
+/// A mod pack's HUD layout changes for this package's objects, by object index (`ob_assets::hud_layout`). Empty with
+/// no layout in force, so the native path reads nothing.
+struct Adjusts(Vec<Option<ob_assets::hud_layout::Adjust>>);
+
+impl Adjusts {
+    fn of(package: &Package) -> Adjusts {
+        let Some(layout) = in_force() else { return Adjusts(Vec::new()) };
+        let Some(entries) = layout.of(package.name.trim_end_matches(".fng")) else { return Adjusts(Vec::new()) };
+        let ids: Vec<u32> = package.objects.iter().map(|o| o.guid).collect();
+        ob_assets::hud_layout::report_unknown(&package.name, entries, &ids);
+        Adjusts(package.objects.iter().map(|o| entries.get(&o.guid).copied().filter(|a| !a.is_identity())).collect())
+    }
+
+    fn get(&self, i: usize) -> Option<&ob_assets::hud_layout::Adjust> {
+        self.0.get(i).and_then(Option::as_ref)
+    }
+
+    /// The element's place with a layout's anchor on the top-level object `root`, if it has one.
+    fn place(&self, root: usize, native: Place) -> Place {
+        match self.get(root).and_then(|a| a.anchor) {
+            Some((x, y)) => Place { x, y, ..native },
+            None => native,
+        }
+    }
+
+    fn hides(&self, i: usize) -> bool {
+        self.get(i).is_some_and(|a| a.hidden)
+    }
+}
+
 /// The package's quads at `now` ms, back to front.
 ///
 /// The FEng renderer (0x52C5E0 → 0x51B7F0 / 0x51B850 → 0x5370B0): each
@@ -55,6 +139,24 @@ fn feng_debug() -> bool {
 /// from 255 down to 0 (0x537249), each in the order it was filled. The
 /// canvas is the world moved by (320, 240) (0x536F70).
 pub fn layout(assets: &Assets, package: &Package, state: &ScreenState, now: f32) -> Vec<Quad> {
+    layout_impl(assets, package, state, now, None)
+}
+
+/// [`layout`] with, for each quad, the id (`guid`) of the top-level object whose element it belongs to: what the
+/// HUD view of Studio shows and selects by. The quads are the same as [`layout`]'s.
+pub fn layout_tagged(assets: &Assets, package: &Package, state: &ScreenState, now: f32) -> Vec<(u32, Quad)> {
+    let mut tags = Vec::new();
+    let quads = layout_impl(assets, package, state, now, Some(&mut tags));
+    tags.into_iter().zip(quads).collect()
+}
+
+fn layout_impl(
+    assets: &Assets,
+    package: &Package,
+    state: &ScreenState,
+    now: f32,
+    tags: Option<&mut Vec<u32>>,
+) -> Vec<Quad> {
     let index = tree_index(package);
     // The package's run, then each object's attributes when its place is
     // worked out (a hidden one's never are, see `full`): the same values
@@ -68,6 +170,7 @@ pub fn layout(assets: &Assets, package: &Package, state: &ScreenState, now: f32)
         cache: std::cell::RefCell::new(vec![None; package.objects.len()]),
     };
     let mut placed: Vec<Option<Placed>> = vec![None; package.objects.len()];
+    let adj = Adjusts::of(package);
     // A hidden object's transform, colour and keys are read only by the
     // mouse's hit tests (`mouse::record_hidden`): without them (no frame
     // recording) only its `hidden` and `root` are worked out, for its
@@ -83,6 +186,7 @@ pub fn layout(assets: &Assets, package: &Package, state: &ScreenState, now: f32)
         parents: &[Option<usize>],
         placed: &mut Vec<Option<Placed>>,
         full: bool,
+        adj: &Adjusts,
     ) -> Placed {
         if let Some(p) = placed[i] {
             return p;
@@ -92,10 +196,10 @@ pub fn layout(assets: &Assets, package: &Package, state: &ScreenState, now: f32)
             let parent = parents[i].filter(|_| depth < 16);
             let shut = match parent {
                 Some(g) => {
-                    let up = place(g, depth + 1, package, state, attrs, parents, placed, full);
-                    (up.hidden || up.color[3] == 0 || hidden(o, state)).then_some(up.root)
+                    let up = place(g, depth + 1, package, state, attrs, parents, placed, full, adj);
+                    (up.hidden || up.color[3] == 0 || hidden(o, state) || adj.hides(i)).then_some(up.root)
                 }
-                None => hidden(o, state).then_some(i),
+                None => (hidden(o, state) || adj.hides(i)).then_some(i),
             };
             if let Some(root) = shut {
                 let p = Placed {
@@ -129,6 +233,13 @@ pub fn layout(assets: &Assets, package: &Package, state: &ScreenState, now: f32)
             size.x = s.x;
             size.y = s.y;
         }
+        // A mod pack's HUD layout (`hud_layout`), on top of the package's own values; none: untouched.
+        if let Some(m) = adj.get(i) {
+            position.x += m.dx;
+            position.y += m.dy;
+            size.x *= m.scale;
+            size.y *= m.scale;
+        }
         let rotation = state.angle.get(&o.hash).map_or_else(|| a.rotation(), |&r| Quat::from_rotation_z(r));
         let own = state.color.get(&o.hash).copied().unwrap_or_else(|| a.color()).map(|c| (c * 255.0).round() as i32);
         let local = local_matrix(size, a.pivot(), rotation, position);
@@ -136,7 +247,7 @@ pub fn layout(assets: &Assets, package: &Package, state: &ScreenState, now: f32)
         let parent = parents[i].filter(|_| depth < 16);
         let p = match parent {
             Some(g) => {
-                let up = place(g, depth + 1, package, state, attrs, parents, placed, full);
+                let up = place(g, depth + 1, package, state, attrs, parents, placed, full, adj);
                 let color = std::array::from_fn(|k| (own[k] * up.color[k] + 0x80) >> 8);
                 // 0x51B850: own z + the parent's world z.
                 let z = position.z + up.world.w_axis.z;
@@ -144,7 +255,7 @@ pub fn layout(assets: &Assets, package: &Package, state: &ScreenState, now: f32)
                 Placed {
                     world: up.world * local,
                     color,
-                    hidden: up.hidden || up.color[3] == 0 || hidden(o, state),
+                    hidden: up.hidden || up.color[3] == 0 || hidden(o, state) || adj.hides(i),
                     z,
                     key: up.key * key,
                     queue_z,
@@ -154,7 +265,7 @@ pub fn layout(assets: &Assets, package: &Package, state: &ScreenState, now: f32)
             None => Placed {
                 world: local,
                 color: own,
-                hidden: hidden(o, state),
+                hidden: hidden(o, state) || adj.hides(i),
                 z: position.z,
                 key,
                 queue_z: a.pivot().z + position.z,
@@ -169,10 +280,10 @@ pub fn layout(assets: &Assets, package: &Package, state: &ScreenState, now: f32)
     let mut places: Vec<Option<Place>> = vec![None; package.objects.len()];
     // Per queued object: (bucket, queue z, queue position, its quads'
     // range in `all`).
-    let mut queued: Vec<(f32, f32, usize, std::ops::Range<usize>)> = Vec::new();
+    let mut queued: Vec<(f32, f32, usize, std::ops::Range<usize>, u32)> = Vec::new();
     let mut all: Vec<Quad> = Vec::new();
     for (i, o) in package.objects.iter().enumerate() {
-        let p = place(i, 0, package, state, &attrs, &index.parents, &mut placed, full);
+        let p = place(i, 0, package, state, &attrs, &index.parents, &mut placed, full, &adj);
         // 0x51A970: nothing with alpha 0 is queued, nor what its view
         // transform (0x504B50) puts at z <= 0 (0x51A9D0 against 0.0 at
         // 0x7D7D3C; a NaN passes). The view matrix is the identity
@@ -203,7 +314,8 @@ pub fn layout(assets: &Assets, package: &Package, state: &ScreenState, now: f32)
                 let root = p.root;
                 let now_at = placed[root].map_or(Vec2::ZERO, |r| r.world.w_axis.truncate().truncate());
                 let place =
-                    places[root].unwrap_or_else(|| element_place(package, &package.objects[root], state, now_at));
+                    places[root]
+                        .unwrap_or_else(|| adj.place(root, element_place(package, &package.objects[root], state, now_at)));
                 for q in &mut quads {
                     q.place = side_strip(package, place, q);
                 }
@@ -308,7 +420,7 @@ pub fn layout(assets: &Assets, package: &Package, state: &ScreenState, now: f32)
         let root = p.root;
         let mut place = *places[root].get_or_insert_with(|| {
             let now_at = placed[root].map_or(Vec2::ZERO, |r| r.world.w_axis.truncate().truncate());
-            element_place(package, &package.objects[root], state, now_at)
+            adj.place(root, element_place(package, &package.objects[root], state, now_at))
         });
         place.fill = matches!(o.kind, Kind::Image | Kind::SimpleImage | Kind::ColoredImage)
             && resource.is_some_and(|r| {
@@ -329,7 +441,7 @@ pub fn layout(assets: &Assets, package: &Package, state: &ScreenState, now: f32)
                 g = index.parents[pi];
             }
         }
-        queued.push((z, p.queue_z, order[i], first..all.len()));
+        queued.push((z, p.queue_z, order[i], first..all.len(), package.objects[root].guid));
     }
     // Back to front: the larger bucket first (0x537249), each in fill
     // order. The fill order is the queue sorted by its z (0x5114F0: a
@@ -338,7 +450,11 @@ pub fn layout(assets: &Assets, package: &Package, state: &ScreenState, now: f32)
     // equal ones the later queued first.
     queued.sort_by(|a, b| b.0.total_cmp(&a.0).then(b.1.total_cmp(&a.1)).then(b.2.cmp(&a.2)));
     let mut out = Vec::with_capacity(all.len());
+    let mut tags = tags;
     for q in queued {
+        if let Some(t) = tags.as_deref_mut() {
+            t.extend(std::iter::repeat_n(q.4, q.3.len()));
+        }
         out.extend_from_slice(&all[q.3]);
     }
     out

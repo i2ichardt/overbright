@@ -11,9 +11,9 @@ impl PostFx {
         let pipeline = self.make_fog_pipeline(gpu, crate::render::SceneMode::NATIVE);
         use wgpu::util::DeviceExt;
         let device = &gpu.device;
-        let size = (crate::horizon_fog::SIDE
-            * crate::horizon_fog::SIDE
-            * std::mem::size_of::<crate::horizon_fog::Vertex>()) as u64;
+        let size = (ob_assets::horizon_fog::SIDE
+            * ob_assets::horizon_fog::SIDE
+            * std::mem::size_of::<ob_assets::horizon_fog::Vertex>()) as u64;
         let vb = crate::render::zeroed_buffer(
             device,
             &wgpu::BufferDescriptor {
@@ -25,7 +25,7 @@ impl PostFx {
         );
         let ib = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("horizon fog"),
-            contents: bytemuck::cast_slice(&crate::horizon_fog::indices()),
+            contents: bytemuck::cast_slice(&ob_assets::horizon_fog::indices()),
             usage: wgpu::BufferUsages::INDEX,
         });
         self.fog = Some((pipeline, vb, ib));
@@ -47,7 +47,7 @@ impl PostFx {
                 entry_point: Some("vs_fog"),
                 compilation_options: Default::default(),
                 buffers: &[Some(wgpu::VertexBufferLayout {
-                    array_stride: std::mem::size_of::<crate::horizon_fog::Vertex>() as u64,
+                    array_stride: std::mem::size_of::<ob_assets::horizon_fog::Vertex>() as u64,
                     step_mode: wgpu::VertexStepMode::Vertex,
                     attributes: &attributes,
                 })],
@@ -96,10 +96,10 @@ impl PostFx {
         gpu: &Gpu,
         encoder: &mut wgpu::CommandEncoder,
         depth: &wgpu::TextureView,
-        vertices: &[crate::horizon_fog::Vertex],
+        vertices: &[ob_assets::horizon_fog::Vertex],
         opts: &crate::render::RenderOptions,
     ) {
-        if self.targets.is_none() || vertices.len() != crate::horizon_fog::SIDE * crate::horizon_fog::SIDE {
+        if self.targets.is_none() || vertices.len() != ob_assets::horizon_fog::SIDE * ob_assets::horizon_fog::SIDE {
             return;
         }
         self.fog_pipeline(gpu);
@@ -114,6 +114,7 @@ impl PostFx {
             lamp_features: 0,
             modern: 0,
             bias_q: 0,
+            shade: 0,
             ..crate::render::SceneMode::current(opts, self.samples)
         };
         if mode != crate::render::SceneMode::NATIVE && self.fog_ms.as_ref().is_none_or(|f| f.0 != mode) {
@@ -122,7 +123,7 @@ impl PostFx {
         let t = self.targets.as_ref().unwrap();
         let (pipeline, vb, ib) = self.fog.as_ref().unwrap();
         if mode.reversed {
-            let flipped: Vec<crate::horizon_fog::Vertex> = vertices
+            let flipped: Vec<ob_assets::horizon_fog::Vertex> = vertices
                 .iter()
                 .map(|v| {
                     let mut v = *v;
@@ -160,6 +161,6 @@ impl PostFx {
         pass.set_pipeline(pipeline);
         pass.set_vertex_buffer(0, vb.slice(..));
         pass.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint16);
-        pass.draw_indexed(0..crate::horizon_fog::INDEX_COUNT as u32, 0, 0..1);
+        pass.draw_indexed(0..ob_assets::horizon_fog::INDEX_COUNT as u32, 0, 0..1);
     }
 }

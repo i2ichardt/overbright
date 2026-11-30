@@ -35,8 +35,8 @@ pub fn wanted(adapter: &wgpu::Adapter) -> wgpu::Features {
                     })
                 })
             });
-    let asked = crate::qol::ssr_requested() == 3
-        || crate::qol::modern_lighting_requested() == 3
+    let asked = ob_settings::qol::ssr_requested() == 3
+        || ob_settings::qol::modern_lighting_requested() == 3
         || env_asks
         || crate::render::debug_env::nfsu2_rt().is_some_and(|v| v == "1");
     if asked && adapter_can(adapter) { FEATURE } else { wgpu::Features::empty() }
@@ -455,7 +455,7 @@ fn ensure_world(gpu: &Gpu, world: &World, region: &str, guard: &mut Option<Scene
         return;
     }
     *guard = None;
-    let span = crate::prof::span("rt: world geometry");
+    let span = ob_core::prof::span("rt: world geometry");
     let started = std::time::Instant::now();
     let mut means = HashMap::new();
     let mut g = world_geometry(world, &mut means);
@@ -471,7 +471,7 @@ fn ensure_world(gpu: &Gpu, world: &World, region: &str, guard: &mut Option<Scene
     );
     // The textured hit's surfaces and layers (as many as the device's
     // array takes; the rest keep the flat colour).
-    let span = crate::prof::span("rt: hit textures");
+    let span = ob_core::prof::span("rt: hit textures");
     let hit_layers = (g.layers.len() as u32).min(device.limits().max_texture_array_layers);
     let t0 = std::time::Instant::now();
     let textures: Vec<Option<&Texture>> =

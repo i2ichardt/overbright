@@ -9,7 +9,7 @@ use crate::*;
 /// (frame-dependent fields left out) and the scene's sample count.
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) struct WarmedFor {
-    pub(crate) opts: nfsu2::render::RenderOptions,
+    pub(crate) opts: ob_render::render::RenderOptions,
     pub(crate) samples: u32,
     pub(crate) mirror: bool,
     /// Photo Mode's row (its grade and depth of field).
@@ -22,13 +22,13 @@ impl WarmedFor {
     /// `opts` without the per-frame fields (the temporal decision and the
     /// output size the last frame drew with).
     pub(crate) fn new(
-        opts: &nfsu2::render::RenderOptions,
+        opts: &ob_render::render::RenderOptions,
         samples: u32,
         mirror: bool,
         photo: bool,
         front_samples: u32,
     ) -> WarmedFor {
-        let opts = nfsu2::render::RenderOptions { temporal_frame: false, output_size: None, ..*opts };
+        let opts = ob_render::render::RenderOptions { temporal_frame: false, output_size: None, ..*opts };
         WarmedFor { opts, samples, mirror, photo, front_samples }
     }
 }
@@ -52,7 +52,7 @@ pub(crate) fn warm_passes(
     effects: &mut sim::effects::Effects,
 ) {
     let (opts, samples, mirror) = (&w.opts, w.samples, w.mirror);
-    let shape = nfsu2::render::enh::warm::Shape { format, samples };
+    let shape = ob_render::render::enh::warm::Shape { format, samples };
     let mut renderer = renderer;
     // Wet Road Interaction's spray volume, a job of its own (it is
     // offered to the renderer once the jobs are done).
@@ -67,19 +67,19 @@ pub(crate) fn warm_passes(
     if spray_wanted {
         let spray = &mut spray;
         jobs.push(Box::new(move || {
-            let _t = nfsu2::prof::span("warm: spray volume");
+            let _t = ob_core::prof::span("warm: spray volume");
             *spray = WorldRenderer::spray_volume_ahead(gpu, opts);
         }));
     }
     if let Some(a) = ambient.as_mut() {
         jobs.push(Box::new(move || {
-            let _t = nfsu2::prof::span("warm: ambient detail");
+            let _t = ob_core::prof::span("warm: ambient detail");
             a.run(gpu, world, opts);
         }));
     }
     if let Some(r) = renderer.as_deref_mut() {
         jobs.push(Box::new(move || {
-            let _t = nfsu2::prof::span("warm: world renderer");
+            let _t = ob_core::prof::span("warm: world renderer");
             r.warm_drive_passes(gpu, samples, opts);
             if mirror {
                 r.warm_rear_view(gpu);
@@ -90,39 +90,39 @@ pub(crate) fn warm_passes(
     // front end's count).
     let front_samples = w.front_samples;
     jobs.push(Box::new(move || {
-        let _t = nfsu2::prof::span("warm: garage scenes");
-        nfsu2::render::native::world::record::warm_front_scene_programs(gpu, format, front_samples, opts)
+        let _t = ob_core::prof::span("warm: garage scenes");
+        ob_render::render::native::world::record::warm_front_scene_programs(gpu, format, front_samples, opts)
     }));
     if let Some(c) = car_renderer {
         jobs.push(Box::new(move || {
-            let _t = nfsu2::prof::span("warm: car renderer");
+            let _t = ob_core::prof::span("warm: car renderer");
             c.warm(gpu, samples, opts);
             if mirror {
                 c.prepare_reflection(gpu);
             }
             // The shops' garage scenes' FE car draws its floor reflection
             // with the same set.
-            nfsu2::render::car::warm_reflection_set(gpu);
+            ob_render::render::car::warm_reflection_set(gpu);
         }));
     }
     if let Some(p) = post {
         jobs.push(Box::new(move || {
-            let _t = nfsu2::prof::span("warm: post chain");
+            let _t = ob_core::prof::span("warm: post chain");
             p.warm_frame(gpu, opts, samples)
         }));
     }
     jobs.push(Box::new(move || {
-        let _t = nfsu2::prof::span("warm: screen passes");
-        nfsu2::render::enh::warm::frame_passes(gpu, opts, shape)
+        let _t = ob_core::prof::span("warm: screen passes");
+        ob_render::render::enh::warm::frame_passes(gpu, opts, shape)
     }));
     // Photo Mode (paused free roam or race): its grade into the window's
     // format and its depth of field (no motion blur in photo mode).
     if w.photo {
         jobs.push(Box::new(move || {
-            let _t = nfsu2::prof::span("warm: photo mode");
-            nfsu2::render::photo_grade::PhotoGrade::new(gpu).warm(gpu, format);
-            let scene = nfsu2::render::enh::warm::scene_format(opts, format);
-            nfsu2::render::blur_dof::BlurDof::new(gpu).warm(gpu, scene, samples, false, true);
+            let _t = ob_core::prof::span("warm: photo mode");
+            ob_render::render::photo_grade::PhotoGrade::new(gpu).warm(gpu, format);
+            let scene = ob_render::render::enh::warm::scene_format(opts, format);
+            ob_render::render::blur_dof::BlurDof::new(gpu).warm(gpu, scene, samples, false, true);
         }));
     }
     // Animated Water at its tier: the world's water mesh and the GPU
@@ -131,10 +131,10 @@ pub(crate) fn warm_passes(
     let sim::effects::Effects { water, cinematic: smoke_cinematic, detail: smoke_detail, .. } = effects;
     if opts.animated_water {
         jobs.push(Box::new(move || {
-            let _t = nfsu2::prof::span("warm: water");
+            let _t = ob_core::prof::span("warm: water");
             let tier = opts.water_tier.max(1);
             water.build(gpu, world, tier);
-            let scene = nfsu2::render::enh::warm::scene_format(opts, format);
+            let scene = ob_render::render::enh::warm::scene_format(opts, format);
             water.warm_tier(gpu, tier, scene, samples, opts.reversed_z);
         }));
     }
@@ -142,11 +142,11 @@ pub(crate) fn warm_passes(
     // it), and its pipelines for the scene's targets (after the temporal
     // pass: single-sampled).
     jobs.push(Box::new(move || {
-        let _t = nfsu2::prof::span("warm: smoke");
-        let format = nfsu2::render::enh::warm::scene_format(opts, format);
+        let _t = ob_core::prof::span("warm: smoke");
+        let format = ob_render::render::enh::warm::scene_format(opts, format);
         let targets = if opts.temporal { [(format, 1, 1)] } else { [(format, samples, samples)] };
         let row = opts.particles;
-        let cinematic = nfsu2::render::smoke_cinematic::active(row);
+        let cinematic = ob_render::render::smoke_cinematic::active(row);
         smoke_cinematic.prebuild(gpu, cinematic, &world.emitters, &world.textures, &targets);
         if !cinematic {
             smoke_detail.prebuild(gpu, row, &world.emitters, &world.textures, &targets);
@@ -154,13 +154,13 @@ pub(crate) fn warm_passes(
     }));
     // The traced scene's world half (Modern Lighting with RT, the traced
     // reflections): the region's first frame gathered it on the main thread.
-    if nfsu2::render::enh::warm::traces(opts) {
+    if ob_render::render::enh::warm::traces(opts) {
         jobs.push(Box::new(move || {
-            let _t = nfsu2::prof::span("warm: traced scene");
-            nfsu2::render::rt::prepare(gpu, world, region)
+            let _t = ob_core::prof::span("warm: traced scene");
+            ob_render::render::rt::prepare(gpu, world, region)
         }));
     }
-    nfsu2::render::enh::warm::run(jobs);
+    ob_render::render::enh::warm::run(jobs);
     if let Some(r) = renderer {
         r.offer_spray_volume(spray);
         if let Some(a) = ambient {
@@ -181,7 +181,7 @@ pub(crate) fn warm_passes(
 /// `NFSU2_NO_PROGRAMS_AHEAD=1` and `NFSU2_NO_PRELOAD=1` turn it off.
 pub(crate) struct ProgramsAhead {
     /// What the pass in `job` makes them for.
-    pub(crate) set: nfsu2::render::enh::warm::ProgramSet,
+    pub(crate) set: ob_render::render::enh::warm::ProgramSet,
     /// (Read by the developer harness and the tests: whether it has ended.)
     #[cfg_attr(not(feature = "dev-harness"), allow(dead_code))]
     pub(crate) job: std::thread::JoinHandle<()>,
@@ -196,10 +196,10 @@ impl ProgramsAhead {
 impl Game {
     /// The set of programs a drive started now would take
     /// ([`Game::warm_target`] with the window's format).
-    pub(crate) fn program_set(&self) -> Option<nfsu2::render::enh::warm::ProgramSet> {
+    pub(crate) fn program_set(&self) -> Option<ob_render::render::enh::warm::ProgramSet> {
         let w = self.platform.window.as_ref()?;
         let t = self.warm_target(&w.gpu);
-        Some(nfsu2::render::enh::warm::ProgramSet::new(&t.opts, w.config.format, t.samples, t.mirror, t.photo, t.front_samples))
+        Some(ob_render::render::enh::warm::ProgramSet::new(&t.opts, w.config.format, t.samples, t.mirror, t.photo, t.front_samples))
     }
 
     /// [`ProgramsAhead`], once a frame: with no drive in memory (a drive's
@@ -221,7 +221,7 @@ impl Game {
         let gpu = self.platform.window.as_ref().unwrap().gpu.clone();
         let job = std::thread::Builder::new()
             .name("programs".into())
-            .spawn(move || nfsu2::render::enh::warm::drive_programs(&gpu, &set))
+            .spawn(move || ob_render::render::enh::warm::drive_programs(&gpu, &set))
             .expect("the programs thread");
         self.loads.programs = Some(ProgramsAhead { set, job });
     }
@@ -230,12 +230,12 @@ impl Game {
     /// scene's samples, whether the first frame shows the rear-view mirror
     /// (the HUD's test, `rear_view`: the option, a bumper or hood camera).
     pub(crate) fn warm_target(&self, gpu: &Gpu) -> WarmedFor {
-        let opts = nfsu2::render::RenderOptions::in_force();
+        let opts = ob_render::render::RenderOptions::in_force();
         // The count a drive's frames take, not the last frame's (a menu's,
         // a garage's or the loading screen's).
-        let samples = nfsu2::render::display::drive_msaa_samples(&self.settings.custom, gpu, &opts);
+        let samples = ob_render::render::display::drive_msaa_samples(&self.settings.custom, gpu, &opts);
         let mirror = self.settings.rearview && self.settings.players[0].camera <= 1;
-        let front = nfsu2::render::display::front_msaa_samples(&self.settings.custom, gpu, &opts);
+        let front = ob_render::render::display::front_msaa_samples(&self.settings.custom, gpu, &opts);
         WarmedFor::new(&opts, samples, mirror, self.settings.enh.photo_mode, front)
     }
 
@@ -249,7 +249,7 @@ impl Game {
             // The CPU tables the rows in force read, made on a thread of
             // their own ahead of the drive (`enh::warm::prefetch_tables`).
             if self.platform.window.is_some() {
-                nfsu2::render::enh::warm::prefetch_tables(&nfsu2::render::RenderOptions::in_force());
+                ob_render::render::enh::warm::prefetch_tables(&ob_render::render::RenderOptions::in_force());
             }
             return;
         }
@@ -259,7 +259,7 @@ impl Game {
             return;
         }
         let (Some(w), Some(d)) = (self.platform.window.as_mut(), self.sim.drive.as_mut()) else { return };
-        let _t = nfsu2::prof::span("warm for the settings");
+        let _t = ob_core::prof::span("warm for the settings");
         // The last frame's end first: its render threads read the renderers'
         // sets this replaces.
         w.settle();

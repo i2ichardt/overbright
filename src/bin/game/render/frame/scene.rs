@@ -101,7 +101,7 @@ impl Stepped {
     }
 
     /// The frame's (no tick stepped the state: a still).
-    pub(crate) fn of_frame(s: &nfsu2::render::FrameSettings) -> Stepped {
+    pub(crate) fn of_frame(s: &ob_render::render::FrameSettings) -> Stepped {
         Stepped {
             switches: s.switches,
             motion_blur: s.opts.motion_blur,
@@ -135,7 +135,7 @@ pub(crate) struct FrameInputs {
     /// The frame's settings (taken once per frame). The detail
     /// source of its `display` and `switches`: the window's from the
     /// settings' custom values, a shot's from the `NFS_DETAIL` presets.
-    pub(crate) settings: nfsu2::render::FrameSettings,
+    pub(crate) settings: ob_render::render::FrameSettings,
     /// The window gates the flare pools, the reflection flares and the
     /// glow sprites on the Light Glow switch (and Road Reflection
     /// Detail); a shot (false) always makes them and draws its glows only
@@ -179,9 +179,9 @@ pub(crate) enum ScenePath<'a> {
     /// threads, the cars queued into one batch pass, the scene submitted
     /// on a render thread.
     Window {
-        cars: &'a mut nfsu2::render::car::CarBatch,
+        cars: &'a mut ob_render::render::car::CarBatch,
         belt: &'a mut Option<wgpu::util::StagingBelt>,
-        encoded: Vec<nfsu2::render::Finishing>,
+        encoded: Vec<ob_render::render::Finishing>,
         temporal_on: bool,
         late_on: bool,
         jitter: glam::Vec2,
@@ -221,13 +221,13 @@ pub(crate) struct SceneOut {
     pub(crate) game_frame: PostFrame,
     /// The world's views were drawn (a world renderer was up).
     pub(crate) drawn: bool,
-    pub(crate) ssao: Option<nfsu2::render::ssao::Frame>,
-    pub(crate) ssr: Option<nfsu2::render::ssr::Frame>,
-    pub(crate) volumetric: Option<nfsu2::render::volumetric::Frame>,
-    pub(crate) car_air: Option<nfsu2::render::car_lights::Frame>,
-    pub(crate) temporal_frame: Option<nfsu2::render::temporal::FrameInput>,
+    pub(crate) ssao: Option<ob_render::render::ssao::Frame>,
+    pub(crate) ssr: Option<ob_render::render::ssr::Frame>,
+    pub(crate) volumetric: Option<ob_render::render::volumetric::Frame>,
+    pub(crate) car_air: Option<ob_render::render::car_lights::Frame>,
+    pub(crate) temporal_frame: Option<ob_render::render::temporal::FrameInput>,
     /// The window's scene, submitted on a render thread.
-    pub(crate) submitted: Option<nfsu2::render::Submitted>,
+    pub(crate) submitted: Option<ob_render::render::Submitted>,
     /// A still's mirror image.
     pub(crate) rear_image: Option<wgpu::TextureView>,
 }
@@ -235,7 +235,7 @@ pub(crate) struct SceneOut {
 /// A command encoder of the window's frame (a GPU profiler gap first).
 pub(crate) fn new_frame_encoder(gpu: &Gpu) -> wgpu::CommandEncoder {
     let mut e = gpu.device.create_command_encoder(&Default::default());
-    nfsu2::prof::gpu::mark(&mut e, nfsu2::prof::gpu::GAP);
+    ob_render::prof::gpu::mark(&mut e, ob_render::prof::gpu::GAP);
     e
 }
 
@@ -277,7 +277,7 @@ fn world_lights(
     world_renderer: Option<&WorldRenderer>,
     game: &SceneGame<'_>,
     inp: &FrameInputs,
-) -> (Option<Vec<u32>>, Vec<HeadlightPool>, Vec<nfsu2::particles::Quad>) {
+) -> (Option<Vec<u32>>, Vec<HeadlightPool>, Vec<ob_assets::particles::Quad>) {
     let (aspect, display, switches) = (inp.aspect, inp.settings.display, inp.settings.switches);
     // The drawn sections (Keep All Loaded widens them, a clone
     // deviation; else the native list), once for the frame: the
@@ -318,7 +318,7 @@ fn place_markers(
     camera: &Camera,
     inp: &FrameInputs,
 ) {
-    let span = nfsu2::prof::acc::span("world: moved placements");
+    let span = ob_core::prof::acc::span("world: moved placements");
     match path {
         ScenePath::Window { .. } => r.move_placements(gpu, posed.iter().map(|(&p, &t)| (p, t))),
         ScenePath::Still { .. } => {
@@ -375,7 +375,7 @@ fn environment_cube(
             ScenePath::Window { encoded, .. } => {
                 // The Graphics page's Reflection Update Rate "Every Frame"
                 // (clone deviation): all six faces each tick.
-                let due = nfsu2::render::display::env_faces_due(
+                let due = ob_render::render::display::env_faces_due(
                     display.env_rate,
                     params.opts.reflection_every_frame,
                     r.env_tick,
@@ -385,7 +385,7 @@ fn environment_cube(
                 if due.is_empty() {
                     return;
                 }
-                let _span = nfsu2::prof::acc::span("world: environment cube");
+                let _span = ob_core::prof::acc::span("world: environment cube");
                 // The frame's own eye: the tick it draws when that is the
                 // newest as the game holds it; also where a tick has no
                 // captured eye (a harness frame stepped without a capture).
@@ -432,18 +432,18 @@ struct WorldScene<'a, 'i> {
     pools: Vec<HeadlightPool>,
     /// The fog the main view's world was drawn with (None with the fog
     /// off), for the effects drawn later (the volumetric smoke).
-    fog_drawn: Option<nfsu2::fog::Fog>,
+    fog_drawn: Option<ob_assets::fog::Fog>,
     rear_camera: Option<Camera>,
     ao_first: bool,
     /// The window's profiler span over several passes.
-    span: Option<nfsu2::prof::acc::Acc>,
+    span: Option<ob_core::prof::acc::Acc>,
     out: SceneOut,
 }
 
 /// A GPU profiler mark, on the window's frame only.
 fn mark(path: &ScenePath<'_>, encoder: &mut wgpu::CommandEncoder, label: &'static str) {
     if let ScenePath::Window { .. } = path {
-        nfsu2::prof::gpu::mark(encoder, label);
+        ob_render::prof::gpu::mark(encoder, label);
     }
 }
 
@@ -489,10 +489,10 @@ impl WorldScene<'_, '_> {
         let ps = game.poses.player();
         let (aspect, size, samples, display) = (inp.aspect, inp.size, inp.samples, inp.settings.display);
         let opts = &inp.settings.opts;
-        let span = nfsu2::prof::acc::span("world: flare pools, reflection flares");
+        let span = ob_core::prof::acc::span("world: flare pools, reflection flares");
         let (drawn, pools, reflection_quads) = world_lights(d, cam, render.world.as_ref(), game, inp);
         drop(span);
-        let span = nfsu2::prof::acc::span("world: tint and fog");
+        let span = ob_core::prof::acc::span("world: tint and fog");
         // The tint, fog and blur as the ticks left them (`FrameVis`).
         let vis = game.poses.vis;
         self.out.game_frame = PostFrame::game(&vis.tint);
@@ -500,8 +500,8 @@ impl WorldScene<'_, '_> {
         // for it this frame.
         // The impact shake of the tick's views on the same slot (0x44BE7B).
         let rear_camera = inp.rear_view.then(|| {
-            let mut c = nfsu2::rear_view::camera(ps.position, ps.orientation);
-            nfsu2::chase::impact::shake_camera(&mut c, d.impact.applied);
+            let mut c = ob_render::rear_view::camera(ps.position, ps.orientation);
+            ob_sim::chase::impact::shake_camera(&mut c, d.impact.applied);
             c
         });
         // World Detail Extreme (clone deviation): the far sections.
@@ -543,7 +543,7 @@ impl WorldScene<'_, '_> {
         drop(span);
         if let Some(r) = render.world.as_mut() {
             place_markers(r, gpu, path, game.poses.posed(&d.posed), &d.world, &cam, inp);
-            let span = nfsu2::prof::acc::span("world: road reflection, main view");
+            let span = ob_core::prof::acc::span("world: road reflection, main view");
             // The Graphics page's Car Reflection Res and Road
             // Reflection Res (clone deviations) follow these.
             r.sync_environment_size(gpu, opts);
@@ -576,9 +576,9 @@ impl WorldScene<'_, '_> {
                 d.weather.amount,
                 opts,
             );
-            nfsu2::render::wet_car::publish_weather(&d.weather, d.clock, inp.stepped().weather_fx);
+            ob_render::render::wet_car::publish_weather(&d.weather, d.clock, inp.stepped().weather_fx);
             // The cars' wet values are blended by the frame's α.
-            nfsu2::render::wet_car::publish_alpha(game.poses.alpha);
+            ob_render::render::wet_car::publish_alpha(game.poses.alpha);
             prepare_modern_rt(gpu, &d.world, &d.region, (&d.car, ps.transform()), cam.position, &traced_cars, opts);
             match path {
                 ScenePath::Window { encoded, .. } => encoded.push(r.render_async(gpu, color, depth, &params)),
@@ -657,7 +657,7 @@ impl WorldScene<'_, '_> {
         let encoder = &mut c.encoder;
         match &mut c.path {
             ScenePath::Window { cars: batch, belt, .. } => {
-                self.span = nfsu2::prof::acc::span("cars");
+                self.span = ob_core::prof::acc::span("cars");
                 // The world's lights for the cars (the same camera for all).
                 let lights = CarLighting::world_lights(&d.world, &cam, opts);
                 if debug_env().car_draw_probe {
@@ -714,7 +714,7 @@ impl WorldScene<'_, '_> {
                     // traffic fades out toward the despawn ring, so a car
                     // placed again (or newly placed past it) never pops.
                     if kind == DrawnKind::Traffic && opts.pop_free && opts.lod_fade {
-                        cr.set_presence(nfsu2::ai::traffic::ring_presence(state.position.distance(ps.position)));
+                        cr.set_presence(ob_sim::ai::traffic::ring_presence(state.position.distance(ps.position)));
                     }
                     if !place_blink_drawn(cr, state, &inp.clocks) {
                         return;
@@ -731,21 +731,25 @@ impl WorldScene<'_, '_> {
                         opts,
                     );
                 });
+                // The ghost of a test run (`--ghost`), after the race's cars.
+                let env = render.world.as_ref().map(|w| w.environment());
+                let ghost_on = super::ghost::queue(&c.game, &mut render.ghost, gpu, format, batch, &cam, aspect, &lights, settings, env, opts);
                 // The queued cars in one pass, in the order queued above.
-                let cars = car_pass_set(&render.cars, render.cars.get(&d.car_id), &c.game);
+                let mut cars = car_pass_set(&render.cars, render.cars.get(&d.car_id), &c.game);
+                cars.extend(render.ghost.as_ref().filter(|_| ghost_on));
                 batch.upload(gpu, belt.as_mut(), encoder);
-                let mut pass = nfsu2::render::car::begin_pass(encoder, color, depth);
+                let mut pass = ob_render::render::car::begin_pass(encoder, color, depth);
                 for cr in &cars {
                     cr.record_queued(&mut pass, batch, opts);
                 }
                 drop(pass);
                 // Enhanced Glass (clone deviation): the glass over the
                 // scene's copy (nothing when off).
-                nfsu2::render::car::record_glass_batch(gpu, encoder, batch, color, depth, &cars, opts);
+                ob_render::render::car::record_glass_batch(gpu, encoder, batch, color, depth, &cars, opts);
                 // Screen-Space Reflections (clone deviation): the cars into
                 // the reflections' mask.
-                nfsu2::render::car::record_ssr_masks(gpu, encoder, batch, &cars, opts);
-                nfsu2::prof::gpu::mark(encoder, "cars");
+                ob_render::render::car::record_ssr_masks(gpu, encoder, batch, &cars, opts);
+                ob_render::prof::gpu::mark(encoder, "cars");
             }
             ScenePath::Still { .. } => {
                 let env = render.world.as_ref().unwrap().environment().clone();
@@ -818,13 +822,13 @@ impl WorldScene<'_, '_> {
                     let cars = rear_view_list(game.poses, game.mode, game.encounters, game.traffic, &render.cars);
                     rear_view_cars(gpu, encoder, &color, &depth, camera, game.settings, &d.world, &env, &mut render.cars, cars, opts);
                     r.record_rear_view_frame(encoder);
-                    nfsu2::prof::gpu::mark(encoder, "rear view cars");
+                    ob_render::prof::gpu::mark(encoder, "rear view cars");
                 }
                 // The cars (with the motion blur before them) are encoded on a
                 // render thread from here.
-                encoded.push(nfsu2::render::Finishing::start(std::mem::replace(encoder, new_frame_encoder(gpu))));
+                encoded.push(ob_render::render::Finishing::start(std::mem::replace(encoder, new_frame_encoder(gpu))));
                 drop(self.span.take());
-                self.span = nfsu2::prof::acc::span("shadows, particles, glows, horizon fog");
+                self.span = ob_core::prof::acc::span("shadows, particles, glows, horizon fog");
             }
             ScenePath::Still { on_rear_view } => {
                 // The cars in the rear-view mirror (view 3).
@@ -849,13 +853,13 @@ impl WorldScene<'_, '_> {
         Ok(())
     }
 
-    /// The race start scene's characters (`nfsu2::character`).
+    /// The race start scene's characters (`ob_assets::character`).
     fn characters(&mut self) {
         let aspect = self.inp.aspect;
         let SceneCtx { gpu, color, depth, camera, render, game, encoder, .. } = &mut self.c;
         let (gpu, color, depth) = (*gpu, *color, *depth);
         let cam: &Camera = camera;
-        let sub = nfsu2::prof::acc::span("  characters");
+        let sub = ob_core::prof::acc::span("  characters");
         if let (Mode::Race(_) | Mode::Menu(_), Some(c), Some(r)) =
             (game.mode, game.scene_crowd, render.world.as_mut())
         {
@@ -868,7 +872,7 @@ impl WorldScene<'_, '_> {
             if renderer.as_ref().is_some_and(|c| !c.is_for(r)) {
                 *renderer = None;
             }
-            let cr = renderer.get_or_insert_with(|| nfsu2::render::characters::CharacterRenderer::new(gpu, r, set));
+            let cr = renderer.get_or_insert_with(|| ob_render::render::characters::CharacterRenderer::new(gpu, r, set));
             cr.render(
                 gpu,
                 r,
@@ -877,7 +881,7 @@ impl WorldScene<'_, '_> {
                 depth,
                 cam.view_projection(aspect),
                 set,
-                frame / nfsu2::shop_scene::FPS,
+                frame / ob_assets::world::SCENE_FPS,
                 *origin,
                 lifts,
             );
@@ -901,16 +905,16 @@ impl WorldScene<'_, '_> {
         let (gpu, color, depth) = (*gpu, *color, *depth);
         let (cam, ps): (&Camera, &CarState) = (camera, game.poses.player());
         let seconds = inp.clocks.seconds;
-        let sub = nfsu2::prof::acc::span("  shadows");
+        let sub = ob_core::prof::acc::span("  shadows");
         if let (true, Some(r)) = (inp.settings.display.shadows, render.world.as_mut()) {
             // The neon's clock (0x865188 × 0.00025): the clone's run time.
-            let pull = nfsu2::shadow::shadow_pull(Some(native_mover_type(game.mode, Some(d))));
+            let pull = ob_assets::shadow::shadow_pull(Some(native_mover_type(game.mode, Some(d))));
             // The view's own car gets no shadow or neon either: 0x6316E0's
             // per-car block skips it (`cmp [view+0x280], car; je`,
             // 0x631796 / 0x63179C) before both draws, 0x620AF0 / 0x6162F0
             // — the car list's test (0x60D584) that hides the body.
             let hidden = view_leaves_out_player(game.mode, d, game.shop_scene, inp.photo_open);
-            let mut shadows: Vec<(u32, nfsu2::shadow::Shadow)> = if hidden {
+            let mut shadows: Vec<(u32, ob_assets::shadow::Shadow)> = if hidden {
                 Vec::new()
             } else {
                 car_shadow_in_game(gpu, r, &d.world, &d.car, ps, seconds, cam.position, pull, &inp.settings.opts)
@@ -976,7 +980,7 @@ impl WorldScene<'_, '_> {
         match path {
             ScenePath::Window { late_on, smoke_format, late_format, .. } => {
                 let (late_on, smoke_format, late_format) = (*late_on, *smoke_format, *late_format);
-                let sub = nfsu2::prof::acc::span("  particles");
+                let sub = ob_core::prof::acc::span("  particles");
                 let rain_quads = d.rain_quads_at(cam, poses.player(), poses.rain());
                 if render.world.is_some() {
                     // The water's surfaces and sheets, into the scene (before
@@ -1033,7 +1037,7 @@ impl WorldScene<'_, '_> {
                                 None,
                             );
                         }
-                        nfsu2::prof::gpu::mark(encoder, "particles");
+                        ob_render::prof::gpu::mark(encoder, "particles");
                     }
                 }
                 drop(sub);
@@ -1076,7 +1080,7 @@ impl WorldScene<'_, '_> {
         let cam: &Camera = camera;
         let late_on = matches!(path, ScenePath::Window { late_on: true, .. });
         let hidden = view_leaves_out_player(game.mode, d, game.shop_scene, inp.photo_open);
-        let sub = nfsu2::prof::acc::span("  glows");
+        let sub = ob_core::prof::acc::span("  glows");
         let switches = inp.settings.switches;
         let set = CarSet { paused_race: inp.paused_fallback, traffic: inp.glow_traffic };
         if !inp.gate_glow || (switches.light_glow && render.world.is_some()) {
@@ -1102,16 +1106,16 @@ impl WorldScene<'_, '_> {
     /// 0x5CB81C: the horizon fog, first in the end-of-frame chain.
     fn horizon_fog(&mut self) {
         let inp = self.inp;
-        let sub = nfsu2::prof::acc::span("  horizon fog");
+        let sub = ob_core::prof::acc::span("  horizon fog");
         // The visibility as the ticks left it (never sampled: the
         // first sample at the frame's camera, a pure read).
         let visibility = self.c.game.poses.vis.horizon.unwrap_or_else(|| {
-            nfsu2::horizon_fog::HorizonFog::default().step(&self.c.d.world, self.c.camera.position.truncate())
+            ob_assets::horizon_fog::HorizonFog::default().step(&self.c.d.world, self.c.camera.position.truncate())
         });
         let SceneCtx { gpu, post, depth, d, camera, encoder, path, .. } = &mut self.c;
         let cam: &Camera = camera;
         if inp.stepped().switches.horizon_fog
-            && let Some(grid) = nfsu2::horizon_fog::grid(&d.world.horizon_fog, visibility, &fog_view(&cam, inp.size))
+            && let Some(grid) = ob_assets::horizon_fog::grid(&d.world.horizon_fog, visibility, &fog_view(&cam, inp.size))
         {
             post.stage().horizon_fog(gpu, encoder, depth, &grid, &inp.settings.opts);
             mark(path, encoder, "horizon fog");
@@ -1129,7 +1133,7 @@ impl WorldScene<'_, '_> {
             cam.jitter = glam::Vec2::ZERO;
             let cars = DrawnCars::of(game, CarSet { paused_race: inp.paused_fallback, traffic: TrafficSet::Live });
             let (companion, race, encounters, traffic) = cars.parts();
-            self.out.temporal_frame = Some(nfsu2::render::temporal::FrameInput {
+            self.out.temporal_frame = Some(ob_render::render::temporal::FrameInput {
                 camera: *cam,
                 aspect: inp.aspect,
                 jitter: *jitter,
@@ -1151,7 +1155,7 @@ impl WorldScene<'_, '_> {
                 if let Some(b) = belt.as_mut() {
                     b.finish();
                 }
-                out.submitted = Some(nfsu2::render::Submitted::start(c.gpu.queue.clone(), encoded, c.encoder));
+                out.submitted = Some(ob_render::render::Submitted::start(c.gpu.queue.clone(), encoded, c.encoder));
             }
             ScenePath::Still { .. } => {
                 c.gpu.queue.submit([c.encoder.finish()]);
@@ -1222,7 +1226,7 @@ mod tests {
     /// `blur_and_dof` returns before it makes or draws anything.
     #[test]
     fn original_tier_without_dof_draws_nothing() {
-        use nfsu2::render::blur_dof::MotionMode;
+        use ob_render::render::blur_dof::MotionMode;
         assert!(blur_dof_idle(MotionMode::Original, false));
         assert!(!blur_dof_idle(MotionMode::Original, true));
         assert!(!blur_dof_idle(MotionMode::Camera, false));
@@ -1231,7 +1235,7 @@ mod tests {
 }
 
 /// The blink of a car within the hold of its last stamped placement
-/// (`nfsu2::racer_reset::PlaceBlink`, 0x60D500): whether its body and
+/// (`ob_sim::racer_reset::PlaceBlink`, 0x60D500): whether its body and
 /// wheels are drawn this frame. Its lights, shadow and headlight pool are
 /// drawn by their own passes and stay steady, as in the original.
 fn place_blink_drawn(cr: &mut CarRenderer, state: &CarState, clocks: &crate::render::clocks::DrawClocks) -> bool {

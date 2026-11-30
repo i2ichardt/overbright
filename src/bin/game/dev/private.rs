@@ -94,7 +94,7 @@ pub(crate) const FINISHED_CAREER: &str = "tests/fixtures/native_saves/career_com
 /// the save itself, upper-cased (the profile folder's spelling), so no
 /// profile name is written into the harness. A name with nothing a folder
 /// name can carry (empty, or only other characters) is `PLAYER`.
-pub(crate) fn profile_name(save: &nfsu2::formats::native_save::NativeSave) -> String {
+pub(crate) fn profile_name(save: &ob_formats::formats::native_save::NativeSave) -> String {
     folder_name(&save.name())
 }
 

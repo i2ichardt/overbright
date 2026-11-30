@@ -148,6 +148,57 @@ pub fn registry_install_dirs() -> Vec<PathBuf> {
         .collect()
 }
 
+/// The original's `CD Drive` value (0x5B7700 reads it from the same key as
+/// `Install Dir` and keeps it when GetLongPathNameA accepts it, which needs
+/// the path to exist), in [`registry_install_dirs`]' order of views.
+pub fn registry_cd_drives() -> Vec<PathBuf> {
+    [(HKEY_LOCAL_MACHINE, RRF_SUBKEY_WOW6432KEY), (HKEY_LOCAL_MACHINE, RRF_SUBKEY_WOW6464KEY), (HKEY_CURRENT_USER, 0)]
+        .into_iter()
+        .filter_map(|(hkey, view)| reg_string(hkey, view, KEY, "CD Drive"))
+        .map(PathBuf::from)
+        .filter(|p| p.exists())
+        .collect()
+}
+
+#[link(name = "kernel32")]
+unsafe extern "system" {
+    /// DWORD GetLogicalDrives(void).
+    fn GetLogicalDrives() -> u32;
+    /// UINT GetDriveTypeW(LPCWSTR).
+    fn GetDriveTypeW(root: *const u16) -> u32;
+    /// BOOL SetThreadErrorMode(DWORD, LPDWORD).
+    fn SetThreadErrorMode(mode: u32, old: *mut u32) -> i32;
+}
+
+/// DRIVE_CDROM (WinBase.h).
+const DRIVE_CDROM: u32 = 5;
+/// SEM_FAILCRITICALERRORS: an empty drive fails instead of asking for a disc.
+const SEM_FAILCRITICALERRORS: u32 = 0x0001;
+
+/// The game disc's drive as the original finds it (0x5BF460): the first
+/// drive A:..Z: that is a CD-ROM drive (a mounted disc image counts) with
+/// `bin.dat` at its root (0x5BF3E0), as `X:\`. The original runs with
+/// SetErrorMode(SEM_FAILCRITICALERRORS) (0x5B7A80); the lookup sets it for
+/// its own thread, so an empty drive never asks for a disc.
+pub fn game_disc() -> Option<PathBuf> {
+    let mut old = 0u32;
+    // SAFETY: documented calls; the old mode is put back below.
+    let set = unsafe { SetThreadErrorMode(SEM_FAILCRITICALERRORS, &mut old) } != 0;
+    // SAFETY: no arguments.
+    let drives = unsafe { GetLogicalDrives() };
+    let found = (0..26u8).filter(|i| drives & (1 << i) != 0).map(|i| format!("{}:\\", (b'A' + i) as char)).find(|root| {
+        let w = wide(root);
+        // SAFETY: a NUL-terminated root path.
+        let cd = unsafe { GetDriveTypeW(w.as_ptr()) } == DRIVE_CDROM;
+        cd && std::path::Path::new(root).join("bin.dat").is_file()
+    });
+    if set {
+        // SAFETY: as above.
+        unsafe { SetThreadErrorMode(old, std::ptr::null_mut()) };
+    }
+    found.map(PathBuf::from)
+}
+
 // ---- Windows: DXC probe, thread priority, timer resolution --------------
 
 #[link(name = "kernel32")]

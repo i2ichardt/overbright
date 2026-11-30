@@ -1,0 +1,59 @@
+# streetx_qr_cd: frame 0 = the countdown's first frame; original / clone; the same boot's cars and skill rows
+# cars: c1 CORSA, c2 PEUGOT106, c3 FOCUS (the player c0 PEUGOT)
+# c1 row 2 / 2
+c1 0 eng_w 91.843 / 101.021 pedal 1 / 1 power 1 / 1 cut 0 / 0 
+c1 1 eng_w 100.731 / 110.202 pedal 1 / 1 power 1 / 1 cut 0 / 0 step 8.888 / 9.181
+c1 2 eng_w 109.603 / 119.367 pedal 1 / 1 power 1 / 1 cut 0 / 0 step 8.872 / 9.164
+c1 3 eng_w 118.441 / 128.495 pedal 1 / 1 power 1 / 1 cut 0 / 0 step 8.838 / 9.129
+c1 4 eng_w 128.177 / 138.553 pedal 1 / 1 power 1 / 1 cut 0 / 0 step 9.736 / 10.057
+c1 5 eng_w 137.897 / 148.592 pedal 1 / 1 power 1 / 1 cut 0 / 0 step 9.720 / 10.039
+c1 6 eng_w 147.578 / 158.592 pedal 1 / 1 power 1 / 1 cut 0 / 0 step 9.681 / 10.000
+c1 7 eng_w 158.244 / 169.605 pedal 1 / 1 power 1 / 1 cut 0 / 0 step 10.666 / 11.012
+c1 8 eng_w 168.888 / 180.513 pedal 1 / 1 power 1 / 1 cut 0 / 0 step 10.644 / 10.908
+c1 9 eng_w 179.415 / 191.271 pedal 1 / 1 power 1 / 1 cut 0 / 0 step 10.527 / 10.758
+c1 60 eng_w 732.736 / 730.691 pedal 1 / 1 power 1 / 1 cut 1 / 1 
+c1 120 eng_w 727.003 / 730.648 pedal 1 / 1 power 1 / 1 cut 1 / 1 
+c1 200 eng_w 727.020 / 724.040 pedal 1 / 1 power 1 / 1 cut 1 / 1 
+c1 238 eng_w 725.110 / 723.196 pedal 1 / 1 power 1 / 1 cut 1 / 0 
+c1 239 eng_w 728.889 / 726.975 pedal 1 / 1 power 1 / 1 cut 0 / 1 
+c1 240 eng_w 720.350 / 730.609 pedal 1 / 1 power 1 / 1 cut 0 / 1 
+c1 241 eng_w 730.769 / 728.025 pedal 1 / 1 power 1 / 1 cut 1 / 0 
+c1 242 eng_w 728.267 / 725.510 pedal 1 / 1 power 1 / 1 cut 0 / 0 
+# c2 row 0 / 0
+c2 0 eng_w 91.422 / 100.066 pedal 1 / 1 power 1 / 1 cut 0 / 0 
+c2 1 eng_w 99.793 / 108.655 pedal 1 / 1 power 1 / 1 cut 0 / 0 step 8.371 / 8.589
+c2 2 eng_w 108.096 / 117.173 pedal 1 / 1 power 1 / 1 cut 0 / 0 step 8.303 / 8.519
+c2 3 eng_w 116.315 / 125.606 pedal 1 / 1 power 1 / 1 cut 0 / 0 step 8.219 / 8.433
+c2 4 eng_w 125.313 / 134.838 pedal 1 / 1 power 1 / 1 cut 0 / 0 step 8.998 / 9.232
+c2 5 eng_w 134.237 / 143.995 pedal 1 / 1 power 1 / 1 cut 0 / 0 step 8.924 / 9.157
+c2 6 eng_w 143.072 / 153.059 pedal 1 / 1 power 1 / 1 cut 0 / 0 step 8.835 / 9.065
+c2 7 eng_w 152.744 / 162.983 pedal 1 / 1 power 1 / 1 cut 0 / 0 step 9.672 / 9.924
+c2 8 eng_w 162.337 / 172.794 pedal 1 / 1 power 1 / 1 cut 0 / 0 step 9.593 / 9.811
+c2 9 eng_w 171.811 / 182.375 pedal 1 / 1 power 1 / 1 cut 0 / 0 step 9.474 / 9.581
+c2 60 eng_w 722.131 / 732.288 pedal 1 / 1 power 1 / 1 cut 0 / 1 
+c2 120 eng_w 725.091 / 722.819 pedal 1 / 1 power 1 / 1 cut 0 / 0 
+c2 200 eng_w 723.183 / 727.479 pedal 1 / 1 power 1 / 1 cut 0 / 0 
+c2 238 eng_w 724.970 / 722.487 pedal 1 / 1 power 1 / 1 cut 0 / 0 
+c2 239 eng_w 728.156 / 732.010 pedal 1 / 1 power 1 / 1 cut 1 / 1 
+c2 240 eng_w 725.147 / 722.878 pedal 1 / 1 power 1 / 1 cut 0 / 0 
+c2 241 eng_w 728.437 / 732.710 pedal 1 / 1 power 1 / 1 cut 1 / 1 
+c2 242 eng_w 725.325 / 723.265 pedal 1 / 1 power 1 / 1 cut 0 / 0 
+# c3 row 0 / 0
+c3 0 eng_w 97.950 / 107.902 pedal 1 / 1 power 1 / 1 cut 0 / 0 
+c3 1 eng_w 107.589 / 117.632 pedal 1 / 1 power 1 / 1 cut 0 / 0 step 9.639 / 9.730
+c3 2 eng_w 117.002 / 127.133 pedal 1 / 1 power 1 / 1 cut 0 / 0 step 9.413 / 9.501
+c3 3 eng_w 126.180 / 136.398 pedal 1 / 1 power 1 / 1 cut 0 / 0 step 9.178 / 9.265
+c3 4 eng_w 136.077 / 146.389 pedal 1 / 1 power 1 / 1 cut 0 / 0 step 9.897 / 9.991
+c3 5 eng_w 145.742 / 156.145 pedal 1 / 1 power 1 / 1 cut 0 / 0 step 9.665 / 9.756
+c3 6 eng_w 155.166 / 165.658 pedal 1 / 1 power 1 / 1 cut 0 / 0 step 9.424 / 9.513
+c3 7 eng_w 165.329 / 175.916 pedal 1 / 1 power 1 / 1 cut 0 / 0 step 10.163 / 10.259
+c3 8 eng_w 175.252 / 185.934 pedal 1 / 1 power 1 / 1 cut 0 / 0 step 9.923 / 10.017
+c3 9 eng_w 184.929 / 195.702 pedal 1 / 1 power 1 / 1 cut 0 / 0 step 9.677 / 9.768
+c3 60 eng_w 777.305 / 781.682 pedal 1 / 1 power 1 / 1 cut 1 / 0 
+c3 120 eng_w 778.125 / 778.049 pedal 1 / 1 power 1 / 1 cut 0 / 1 
+c3 200 eng_w 781.591 / 780.364 pedal 1 / 1 power 1 / 1 cut 1 / 0 
+c3 238 eng_w 773.551 / 784.332 pedal 1 / 1 power 1 / 1 cut 0 / 1 
+c3 239 eng_w 783.297 / 776.652 pedal 1 / 1 power 1 / 1 cut 1 / 0 
+c3 240 eng_w 775.861 / 780.446 pedal 1 / 1 power 1 / 1 cut 0 / 1 
+c3 241 eng_w 779.923 / 778.500 pedal 1 / 1 power 1 / 1 cut 1 / 0 
+c3 242 eng_w 778.037 / 776.605 pedal 1 / 1 power 1 / 1 cut 0 / 1 

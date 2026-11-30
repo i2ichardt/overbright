@@ -184,7 +184,7 @@ impl MixMap {
     }
 
     pub fn load(root: &std::path::Path, k: usize) -> Option<MixMap> {
-        let path = crate::game_fs::find_in(root, "SOUND/MixMaps", Self::file_name(k))?;
-        MixMap::parse(&crate::game_fs::read_file(&path).ok()?)
+        let path = ob_core::game_fs::find_in(root, "SOUND/MixMaps", Self::file_name(k))?;
+        MixMap::parse(&ob_core::game_fs::read_file(&path).ok()?)
     }
 }

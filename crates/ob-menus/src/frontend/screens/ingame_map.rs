@@ -160,7 +160,7 @@ pub const MAP_ICON_NAMES: [&str; 15] = [
 /// 0x7F42C8: the zoom records (cx, cy, size in texels of the 512 map, the
 /// label's string hash: Full Map, City Core, Beacon Hill, Jackson Heights,
 /// Coal Harbor East, Coal Harbor West).
-pub static WORLD_MAP_ZOOMS: crate::exe_tables::Table<[(f32, f32, f32, u32); 6]> = crate::exe_tables::Table::new(|t| &t.world_map_zooms);
+pub static WORLD_MAP_ZOOMS: ob_formats::exe_tables::Table<[(f32, f32, f32, u32); 6]> = ob_formats::exe_tables::Table::new(|t| &t.world_map_zooms);
 
 /// 0x7F4328: the last zoom record each stage (0x862838) may use.
 pub fn world_map_max_zoom(stage: u8) -> usize {

@@ -25,7 +25,7 @@
 use std::collections::VecDeque;
 
 use glam::Vec2;
-use nfsu2::frame_clock::Rate;
+use ob_core::frame_clock::Rate;
 use winit::keyboard::KeyCode;
 
 use crate::*;
@@ -120,7 +120,7 @@ impl Game {
     pub(crate) fn input_now(&mut self, event: InputEvent) {
         let since = Instant::now().saturating_duration_since(self.pacing.last);
         let since = i64::try_from(since.as_nanos() * 9 / 250_000).unwrap_or(i64::MAX);
-        let rate = if self.scene_frame_cap() { nfsu2::frame_clock::SCENE } else { nfsu2::frame_clock::RACE };
+        let rate = if self.scene_frame_cap() { ob_core::frame_clock::SCENE } else { ob_core::frame_clock::RACE };
         let tick = due_tick(self.pacing.clocks.tick, self.pacing.cadence.acc, since, rate);
         self.input_at(tick, event);
     }
@@ -189,7 +189,7 @@ impl Game {
         if crate::enh::texed::key(code, text, repeat) {
             return;
         }
-        nfsu2::pad::extras::set_prompt(None);
+        ob_settings::pad::extras::set_prompt(None);
         // MC_Main's name editor takes the typed text (0x551280); Backspace
         // edits there.
         if let Mode::Menu(Menu::McMain(m)) = &mut self.mode
@@ -221,7 +221,7 @@ impl Game {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nfsu2::frame_clock::{RACE, TickClock, UNITS};
+    use ob_core::frame_clock::{RACE, TickClock, UNITS};
 
     /// A display schedule's frame lengths (units) covering `secs`: exact
     /// at `hz`, or jittered (4–40 ms, a 120 ms stall now and then).
@@ -328,7 +328,7 @@ mod tests {
                 let want = (at / period) as u64;
                 let g = got[i].expect("applied");
                 if g != want {
-                    assert!(g == want + 1 && at % period >= period - nfsu2::frame_clock::SNAP_UNITS, "seed {seed}, event at {at}: tick {g}, want {want}");
+                    assert!(g == want + 1 && at % period >= period - ob_core::frame_clock::SNAP_UNITS, "seed {seed}, event at {at}: tick {g}, want {want}");
                     early += 1;
                 }
             }
@@ -367,7 +367,7 @@ mod tests {
     fn a_click_hits_where_it_arrived() {
         use crate::input::mouse::{MouseState, apply_mouse, sample_mouse};
         let (a, b, c) = (Vec2::new(100.0, 50.0), Vec2::new(300.0, 200.0), Vec2::new(310.0, 205.0));
-        let mut m = nfsu2::frontend::mouse::Mouse::default();
+        let mut m = ob_menus::frontend::mouse::Mouse::default();
         let mut st = MouseState::default();
         for e in [InputEvent::CursorMoved(a), InputEvent::Button(true), InputEvent::CursorMoved(b), InputEvent::Button(false), InputEvent::CursorMoved(c)] {
             apply_mouse(&mut m, &mut st, &e, 0.0);
@@ -393,7 +393,7 @@ mod tests {
         use crate::input::mouse::arrow_gate_open;
         let fired = |frames: &[i64]| {
             let mut clock = TickClock::default();
-            let mut game = nfsu2::game_clock::GameClock::default();
+            let mut game = ob_core::game_clock::GameClock::default();
             let (mut last, mut out) = (None, Vec::new());
             for &u in frames {
                 let mut f = clock.begin(u);

@@ -1,6 +1,6 @@
 //! Independent expected outcomes from 71 original-game search calls.
 use glam::{Vec2, Vec3};
-use nfsu2::formats::ai_routes::RouteFile;
+use ob_formats::formats::ai_routes::RouteFile;
 
 mod common;
 
@@ -20,7 +20,7 @@ fn chase_search_matches_captured_native_calls() {
         let direction = Vec2::new(f(5), f(6));
         let target = Vec3::new(f(7), f(8), f(9));
         let got =
-            nfsu2::ai::outrun_search::search(&routes, position, direction, target, 400.0, false);
+            ob_sim::ai::outrun_search::search(&routes, position, direction, target, 400.0, false);
         assert_eq!(got.is_some(), v[10] == "1", "native case: {line}");
         if let Some(got) = got {
             assert_eq!(

@@ -12,6 +12,7 @@ crate ob-sim crates/ob-sim/src
 crate ob-audio crates/ob-audio/src
 crate ob-render crates/ob-render/src
 crate ob-menus crates/ob-menus/src
+crate ob-launcher crates/ob-launcher/src
 crate nfsu2 src
 
 # MODULE-PATH CRATE        the module and everything under it (longest prefix wins; <root> = the crate root's
@@ -19,7 +20,7 @@ crate nfsu2 src
 <root> ob-core
 build_info ob-core
 cache ob-core
-cache::verify nfsu2
+cache::verify ob-render
 console ob-core
 diag ob-core
 diag::support nfsu2
@@ -35,7 +36,7 @@ input ob-core
 race_mode ob-core
 log_file ob-core
 platform ob-core
-platform::icon nfsu2
+platform::icon ob-render
 prof ob-core
 region ob-core
 
@@ -55,17 +56,19 @@ tools::map::store ob-map
 # The middle layers' modules (everything not listed here and not below is the top layer).
 qol ob-settings
 qol::setup ob-assets
-qol::tests nfsu2
-qol::test_kit nfsu2
-render_tests nfsu2
-# Test modules that drive the menus or the simulation stay with the library when their module
-# moves into its crate: the crate's own tests stay in the crate, these join the library's tests.
-game_assets::tests nfsu2
-tools::map::tests nfsu2
-# The map editor's adapter over the career data (menus layer): the editor itself is an asset module, this file stays
-# with the library.
-tools::map::assets nfsu2
-world::prop_collision::tests nfsu2
+qol::tests ob-menus
+qol::test_kit ob-menus
+render_tests ob-menus
+# Test modules that drive the menus or the simulation sit in the crate of that layer when their module
+# moves into its crate (the lower crate cannot name the layer above).
+game_assets::tests ob-menus
+tools::map::tests ob-menus
+tools::overlay ob-menus
+tools::texed ob-menus
+# The map editor's adapter over the career data (menus layer): the editor itself is an asset module. The texture editor's
+# glue and its overlay panel name the menus' font and the renderer's pack reload, so they are menus modules too.
+tools::map::assets ob-menus
+world::prop_collision::tests ob-sim
 pad::extras ob-settings
 world ob-assets
 car ob-assets
@@ -97,10 +100,15 @@ hd_ui_pack ob-assets
 texture_mods ob-assets
 tpf_import ob-assets
 texwizard_import ob-assets
+hud_layout ob-assets
+engine_tables ob-assets
 hud_mod ob-assets
+words_table ob-assets
 upscale ob-assets
 upscale_pack ob-assets
 obpack ob-assets
+asset_layer ob-assets
+launcher::studio_seen ob-assets
 tools::map ob-assets
 render::enh::assets::car_model ob-assets
 render::enh::assets::neon_quality ob-assets
@@ -138,6 +146,7 @@ difficulty ob-sim
 dyno ob-sim
 latency ob-sim
 extras ob-settings
+exopts ob-settings
 replay_cams ob-sim
 racer_reset ob-sim
 interpolate ob-sim
@@ -172,6 +181,13 @@ platform::monitor ob-render
 
 frontend ob-menus
 overlay ob-menus
+# The game and launcher's shared contract and the support file name the menus' option table, the renderer's adapters and the
+# profiles, so they sit with the menus (the launcher crate above it uses them).
+launch ob-menus
+diag::support ob-menus
+
+# The launcher (it names the menus' profiles and options, the renderer's display facts and the lower layers; nothing names it).
+launcher ob-launcher
 
 # Every other module: nfsu2 (the top layer).
 
@@ -190,6 +206,7 @@ package ob-sim
 package ob-audio
 package ob-render
 package ob-menus
+package ob-launcher
 package nfsu2
 package ob-studio
 package ob-studio-gui
@@ -206,14 +223,18 @@ forbid ob-sim winit cpal egui
 forbid ob-audio winit egui
 forbid ob-render cpal egui
 forbid ob-menus egui
+# The launcher draws on the CPU; it names neither the simulation nor the audio layer itself (they are in its tree only through
+# ob-menus; its own menu sounds use cpal directly).
+forbid ob-launcher egui
 forbid ob-look wgpu winit cpal egui
 forbid nfsu2 egui
-forbid ob-studio egui
+forbid ob-studio egui nfsu2
+forbid ob-studio-gui nfsu2
 
 # wasm PACKAGE…: packages that must build for the web (`cargo check --target wasm32-unknown-unknown`; skipped,
 # with a line, where that target is not installed).
 wasm ob-core ob-formats ob-asset-format ob-map ob-look
 
-# studio DIR…: Studio's crates. They name the game library only as `nfsu2::studio_api::…` (src/studio_api.rs, its
-# one interface for Studio), never a deeper `nfsu2::` path; the interface re-exports no library module by glob.
+# studio DIR…: Studio's crates. They never name or depend on the game library `nfsu2` (they read the game through
+# the lower crates); the `forbid` lines also keep it out of their normal and build trees.
 studio crates/ob-studio crates/ob-studio-gui

@@ -1,0 +1,9 @@
+{
+  "command": "data.set",
+  "exit": 0,
+  "format": 1,
+  "label": "ALPHA mass 1.4",
+  "ok": true,
+  "outcome": "unchanged",
+  "warnings": []
+}

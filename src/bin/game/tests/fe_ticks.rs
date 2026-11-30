@@ -16,7 +16,7 @@ fn frames(hz: Option<u32>, n: usize) -> Vec<i64> {
     let mut s = 7u64;
     (0..n)
         .map(|_| match hz {
-            Some(hz) => nfsu2::frame_clock::UNITS / i64::from(hz),
+            Some(hz) => ob_core::frame_clock::UNITS / i64::from(hz),
             None => {
                 s = s.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
                 let ms = if (s >> 33) % 200 == 0 { 120 } else { 4 + ((s >> 20) % 37) as i64 };
@@ -105,7 +105,7 @@ fn run(game: &mut Game, frames: &[i64], keys: &[(u64, KeyCode)]) -> std::collect
     }
     let mut seen = std::collections::BTreeMap::new();
     for &u in frames {
-        game.advance(u as f32 / nfsu2::frame_clock::UNITS as f32).unwrap();
+        game.advance(u as f32 / ob_core::frame_clock::UNITS as f32).unwrap();
         // The window's draw (headless: its preparation, no GPU part).
         game.draw().unwrap();
         seen.insert(game.pacing.clocks.tick - base, fe_digest(game));
@@ -205,9 +205,9 @@ fn a_click_acts_on_its_tick_at_every_rate() {
         let base = game.pacing.clocks.tick;
         // A few ticks: the tick's layout makes the map.
         for &u in &frames(Some(60), 10) {
-            game.advance(u as f32 / nfsu2::frame_clock::UNITS as f32).unwrap();
+            game.advance(u as f32 / ob_core::frame_clock::UNITS as f32).unwrap();
         }
-        let arrow = nfsu2::frontend::mouse::rect("UI_Main", nfsu2::formats::hash::fe_hash("ScrollBar_Arrow_2"))
+        let arrow = ob_menus::frontend::mouse::rect("UI_Main", ob_formats::formats::hash::fe_hash("ScrollBar_Arrow_2"))
             .expect("the right arrow in the tick's map");
         let at = game.mouse_point(arrow, Vec2::splat(0.5)).expect("a frame");
         let selected = |g: &Game| match &g.mode {
@@ -221,7 +221,7 @@ fn a_click_acts_on_its_tick_at_every_rate() {
         game.input_at(t, InputEvent::CursorMoved(Vec2::new(1.0, 1.0)));
         game.input_at(t + 1, InputEvent::Button(false));
         for &u in &frames(hz, 120) {
-            game.advance(u as f32 / nfsu2::frame_clock::UNITS as f32).unwrap();
+            game.advance(u as f32 / ob_core::frame_clock::UNITS as f32).unwrap();
             let next = game.pacing.clocks.tick;
             let want = if next > t { before + 1 } else { before };
             assert_eq!(selected(&game), want, "{hz:?} Hz: at tick {next} (click at {t})");

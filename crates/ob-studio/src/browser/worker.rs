@@ -92,6 +92,8 @@ pub fn read_limited(program: &Path, file: &Path, time: Duration, cap: usize) -> 
         .map_err(|e| Refusal::from(format!("cannot start the file reader: {e}")))?;
     let mut out = child.stdout.take().ok_or_else(|| Refusal::from("cannot start the file reader".to_string()))?;
     // A thread collects the output so a full pipe never stalls the worker, and stops at the cap.
+    let ran_away = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let flag = ran_away.clone();
     let reader = std::thread::spawn(move || {
         let mut buf = Vec::new();
         let mut chunk = [0u8; 1 << 16];
@@ -101,6 +103,7 @@ pub fn read_limited(program: &Path, file: &Path, time: Duration, cap: usize) -> 
                 Ok(n) => {
                     buf.extend_from_slice(&chunk[..n]);
                     if buf.len() > cap {
+                        flag.store(true, std::sync::atomic::Ordering::SeqCst);
                         return (buf, true);
                     }
                 }
@@ -111,7 +114,10 @@ pub fn read_limited(program: &Path, file: &Path, time: Duration, cap: usize) -> 
     let status = loop {
         match child.try_wait() {
             Ok(Some(s)) => break Some(s),
-            Ok(None) if start.elapsed() > time || reader.is_finished() => {
+            // The output ending is not the worker ending: at exit the pipe closes a moment before the process can
+            // be reaped, which under load is long enough to mistake a finished worker for a stuck one. Only the
+            // deadline or a runaway cuts it short.
+            Ok(None) if start.elapsed() > time || ran_away.load(std::sync::atomic::Ordering::SeqCst) => {
                 let _ = child.kill();
                 let _ = child.wait();
                 break None;

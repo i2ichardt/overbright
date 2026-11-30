@@ -12,12 +12,12 @@ fn cover_uses_selected_environment_light_hash() {
     let mut profile = Profile::new("COVER_LIGHT_TEST");
     profile.skip_intro(&game.game_data.career, &game.game_data.root, "PEUGOT", &mut game.rng);
     game.profile = Some(profile);
-    let mut magazines = nfsu2::formats::magazines::Magazines::load(&game.game_data.root).unwrap();
+    let mut magazines = ob_formats::formats::magazines::Magazines::load(&game.game_data.root).unwrap();
     let envs = magazines.envmaps.clone();
     let milestone = game.game_data.career.milestones.iter().position(|m| m.kind == 3).unwrap();
-    let raw = nfsu2::game_fs::read(&game.game_data.root, "FRONTEND/FrontB.lzc").unwrap();
-    let setups = nfsu2::render::lighting::parse_light_setups(&nfsu2::formats::jdlz::decompress(&raw).unwrap());
-    let fields = |rig: &[nfsu2::render::lighting::RigLight; 3]| {
+    let raw = ob_core::game_fs::read(&game.game_data.root, "FRONTEND/FrontB.lzc").unwrap();
+    let setups = ob_render::render::lighting::parse_light_setups(&ob_formats::formats::jdlz::decompress(&raw).unwrap());
+    let fields = |rig: &[ob_render::render::lighting::RigLight; 3]| {
         rig.map(|a| (a.camera_relative, a.theta, a.phi, a.colour, a.intensity))
     };
     for env in envs {
@@ -51,7 +51,7 @@ fn cover_uses_selected_environment_light_hash() {
         }
         game.game_data.magazines = Some(magazines.clone());
         game.cover_view(milestone, false, 0.0);
-        assert_eq!(fields(&game.showcase.cover_car.as_ref().unwrap().rig), fields(&nfsu2::render::lighting::DEFAULT_RIG));
+        assert_eq!(fields(&game.showcase.cover_car.as_ref().unwrap().rig), fields(&ob_render::render::lighting::DEFAULT_RIG));
     }
 }
 
@@ -68,10 +68,10 @@ fn cover_uses_selected_environment_light_hash() {
 #[test]
 #[cfg_attr(not(all(ob_game, ob_private)), ignore = "needs NFSU2_ROOT (the player's own game files) and OB_PRIVATE (private captures and saves)")]
 fn perf_shop_individual_parts_packages_and_brands() {
-    use nfsu2::formats::native_save::{EXTRA_BRANDS, EXTRA_PERF_OWNED, EXTRA_SPENT, SLOT_EXTRA};
+    use ob_formats::formats::native_save::{EXTRA_BRANDS, EXTRA_PERF_OWNED, EXTRA_SPENT, SLOT_EXTRA};
     testkit::game();
     let bytes = &testkit::private("tests/fixtures/native_saves/career_end_won.sav");
-    let save = nfsu2::formats::native_save::NativeSave::parse(bytes).unwrap();
+    let save = ob_formats::formats::native_save::NativeSave::parse(bytes).unwrap();
     let mut game = Game::new().unwrap();
     let ctx = career::NativeContext::get().unwrap();
     let p = Profile::from_native(&save, ctx);
@@ -155,7 +155,7 @@ fn perf_shop_individual_parts_packages_and_brands() {
 #[test]
 #[cfg_attr(not(all(ob_game, ob_private)), ignore = "needs NFSU2_ROOT (the player's own game files) and OB_PRIVATE (private captures and saves)")]
 fn perf_purchases_store_the_ride_as_the_original() {
-    use nfsu2::formats::native_save::{NativeSave, SLOT_LEN};
+    use ob_formats::formats::native_save::{NativeSave, SLOT_LEN};
     testkit::game();
     let control = NativeSave::parse(&testkit::private("tests/fixtures/native_saves/community_perf_control.sav"))
     .unwrap();
@@ -271,7 +271,7 @@ fn perf_purchases_store_the_ride_as_the_original() {
 #[test]
 #[cfg_attr(not(all(ob_game, ob_private)), ignore = "needs NFSU2_ROOT (the player's own game files) and OB_PRIVATE (private captures and saves)")]
 fn body_shop_installs_store_the_ride_as_the_original() {
-    use nfsu2::formats::native_save::{NativeSave, SLOT_LEN};
+    use ob_formats::formats::native_save::{NativeSave, SLOT_LEN};
     testkit::game();
     drop(Game::new().unwrap());
     let ctx = career::NativeContext::get().unwrap();
@@ -374,7 +374,7 @@ fn body_shop_installs_store_the_ride_as_the_original() {
         .unwrap(),
         ctx,
     );
-    let ride = nfsu2::car::with_derived_slots(&stale.installed, &game.game_data.parts, &stale.car);
+    let ride = ob_assets::car::with_derived_slots(&stale.installed, &game.game_data.parts, &stale.car);
     for slot in [0x11u8, 0x12, 0x13, 0x14, 0x15, 0x16, 0x19, 0x3B, 0x3C, 0x3D, 0x3E] {
         assert_eq!(ride.get(&slot), stored.installed.get(&slot), "ride slot {slot:#x}");
     }
@@ -584,7 +584,7 @@ fn customize_dyno_without_a_profile_asks_to_create_one() {
     assert!(matches!(&game.save_flow.customize, Some(Some(p)) if p.name == "NAME"), "NAME is the profile set aside");
     // The session's car (the memory's My Cars record 0) is NAME's.
     assert!(
-        matches!(&game.save_flow.customize, Some(Some(p)) if p.my_cars[0].is_some() && p.menu_car_id == Some(nfsu2::frontend::career::tuned_car_id(0))),
+        matches!(&game.save_flow.customize, Some(Some(p)) if p.my_cars[0].is_some() && p.menu_car_id == Some(ob_menus::frontend::career::tuned_car_id(0))),
         "the customized car kept"
     );
     assert!(game.profile.as_ref().is_some_and(|p| p.scratch), "the session's profile back");
@@ -653,6 +653,8 @@ fn quick_race_customize_back_without_a_profile_keeps_the_car() {
     let car = game.profile.as_ref().map(|p| p.car.clone()).unwrap();
     game.profile.as_mut().unwrap().installed.insert(0x17, 0x1234_5678);
     game.menu_key(Key::Back).unwrap();
+    // Back plays the Car Shop's FORWARD and leaves on its end (0x55E530).
+    game.icon_forward_finish();
     assert!(
         matches!(&game.mode, Mode::Menu(Menu::McMain(m)) if m.step == McStep::Ask && m.selected == 1),
         "the create question"
@@ -680,7 +682,7 @@ fn profile_made_after_declining_the_boot_keeps_the_bonus_bank() {
     game.profile = None;
     // regmybank's payment into the boot's career (0x5760B0), without
     // touching the shared code table other tests read.
-    game.fe.boot_cash = nfsu2::frontend::cheats::pay_now(200, false, game.fe.boot_cash);
+    game.fe.boot_cash = ob_menus::frontend::cheats::pay_now(200, false, game.fe.boot_cash);
     game.mode = game.icon_menu(MenuKind::Profile);
     game.act(Action::ProfileCreate, MenuKind::Profile).unwrap();
     // As selftest_profiles: Yes to create, the name NAME, then No

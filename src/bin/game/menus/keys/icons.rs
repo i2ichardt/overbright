@@ -10,6 +10,12 @@ impl Game {
             return Ok(());
         }
         if key == Key::Back {
+            if self.back_plays_forward(kind) && !crate::dev_hooks::instant_forward() {
+                if let Mode::Menu(Menu::Icons(m, _)) = &mut self.mode {
+                    m.forward = Some((now, None));
+                }
+                return Ok(());
+            }
             return self.icons_back(kind, at);
         }
         if kind == MenuKind::Graphics && key == Key::Button1 {
@@ -38,11 +44,13 @@ impl Game {
                 Mode::Menu(Menu::Icons(m, _)) => m.options.get(m.selected).map(|o| o.icon),
                 _ => None,
             };
-            let forward = self.game_data.assets.package(kind.package()).is_some_and(screens::accept_plays_forward)
-                && (kind == MenuKind::CustomizeCategory || !icon.is_some_and(|i| screens::DIRECT_OPTIONS.contains(&i)));
+            let forward = (self.game_data.assets.package(kind.package()).is_some_and(screens::accept_plays_forward)
+                && (kind == MenuKind::CustomizeCategory
+                    || !icon.is_some_and(|i| screens::DIRECT_OPTIONS.contains(&i))))
+                || self.perf_category_accept_forward();
             if forward && action != Action::Unavailable && !crate::dev_hooks::instant_forward() {
                 if let Mode::Menu(Menu::Icons(m, _)) = &mut self.mode {
-                    m.forward = Some((now, action));
+                    m.forward = Some((now, Some(action)));
                 }
                 return Ok(());
             }
@@ -51,8 +59,50 @@ impl Game {
         Ok(())
     }
 
+    /// Whether Back on this shop menu plays its Event Handler's FORWARD
+    /// and leaves on the script's 0xE1FDE1D1 (140 package ms) instead of at
+    /// once. Traced per handler: each answers 0x911AB364 with
+    /// 0x537C70(package, 0x47FF4E7C, FORWARD, 1) (unless 0x537D50 finds it
+    /// playing) and runs 0x55BE00 (back to the screen before) when
+    /// 0xE1FDE1D1 arrives with +0x13C = 0x911AB364:
+    /// UI_ChooseCustomizeCategory 0x55E530, UI_ChooseVinylLayer 0x56AB10,
+    /// UI_ChooseRimBrand 0x55F090 (0x55F1D0 / 0x55F243); outside a career
+    /// shop (0x83898C ≠ 0, where they ask 0xD76E0B5A instead)
+    /// UI_ChoosePerformanceCategory 0x55C530 (+0x152) and
+    /// UI_ChoosePaintCategory 0x562C60 when no setup is pending (0x8389C8
+    /// empty; else it asks 0x511CCA10). The package's FORWARD fades the
+    /// strip, title and frame (0xAADD0187 → their 0xBCBFCC87, 100 ms).
+    /// Observed under Wine at 60 fps: Back on the Car Shop fades it over six
+    /// frames and Customize Car Select fades in after it. The performance
+    /// package screen's Event Handler answers 0x911AB364 with FORWARD too;
+    /// its screen's handler is not traced, the leave on FORWARD's end is
+    /// **observed** (Wine: the same six-frame fade, then the categories).
+    /// Parts browsers (UI_GenericParts_Browser and the others) are not icon
+    /// menus: their Back is `PartsBrowser`'s.
+    pub(crate) fn back_plays_forward(&self, kind: MenuKind) -> bool {
+        match kind {
+            MenuKind::CustomizeCategory | MenuKind::VinylLayer | MenuKind::RimBrand | MenuKind::PerfPackage => true,
+            MenuKind::PerfCategory => !self.career_shop(),
+            MenuKind::Graphics => !self.career_shop() && self.shop.setup.is_empty(),
+            _ => false,
+        }
+    }
+
+    /// UI_ChoosePerformanceCategory's accept (0x55C530 on 0x0C407210): its
+    /// Event Handler does not answer accept, the screen's code plays FORWARD
+    /// itself (0x51FD20, 0x537C70(…, FORWARD, 1), +0x150 = 1) and runs the
+    /// option (0x55BD70) on its 0xE1FDE1D1, for any option not locked
+    /// (+0x22) — except the last option in a career shop (0x527710 with
+    /// 0x850078 = 1 and 0x83898C = 0), which only masks the input
+    /// (0x53B640).
+    fn perf_category_accept_forward(&self) -> bool {
+        let Mode::Menu(Menu::Icons(m, MenuKind::PerfCategory)) = &self.mode else { return false };
+        let last = m.selected + 1 >= m.options.len();
+        !(last && self.career_shop())
+    }
+
     /// Back on an icon strip: the screen it goes back to, by kind.
-    fn icons_back(&mut self, kind: MenuKind, at: usize) -> Result<()> {
+    pub(crate) fn icons_back(&mut self, kind: MenuKind, at: usize) -> Result<()> {
         self.mode = match kind {
             MenuKind::Main => return Ok(()),
             // UI_OptionsMain's Back (0x4B6010): with save
@@ -176,7 +226,7 @@ impl Game {
             }
             MenuKind::VinylLayer => self.graphics_menu(1),
             MenuKind::PerfPackage => {
-                let at = nfsu2::performance::CATEGORIES.iter().position(|c| c.0 == self.shop.perf_category).unwrap_or(0);
+                let at = ob_assets::performance::CATEGORIES.iter().position(|c| c.0 == self.shop.perf_category).unwrap_or(0);
                 self.perf_category_menu(at)
             }
             MenuKind::RimBrand => {

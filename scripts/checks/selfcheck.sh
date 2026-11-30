@@ -10,6 +10,8 @@
 # Prints one line per case ("ok   <case>: expected fail, got rc 1" / "BAD  ..."), the last line
 # "SELFCHECK: PASS (N cases)" or "SELFCHECK: FAIL (k of N cases: ...)". Exit status 0 only on PASS.
 set -u -o pipefail
+# The cases set their own scope; a CHECKS_SCOPE from the caller (the nightly forces "all") must not leak into them.
+unset CHECKS_SCOPE
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
 O=${1:?usage: selfcheck.sh OUTDIR [CASE_SUBSTRING]}; ONLY=${2:-}
@@ -32,7 +34,7 @@ export TMPDIR="$O/tmp" NFSU2_HEADLESS_ONLY=1
 unset CK_LOCAL_ENV SHOTS GATES FLOWS ENH_PRESETS RATE RATES RATE_FLOWS CONFIGS SET REPS FRAMES IGPU 2> /dev/null
 # The caller's switches for its own run (a full check started with FRESH=1 WINE_SMOKE=1 RELEASE=1 PREV=...)
 # must not reach the cases: each case names the switches it needs.
-unset FRESH WINE_SMOKE WINE_SMOKE_SH RELEASE PREV NPREV LAVAPIPE SOAK FUZZ DEVPROBES SELFCHECK DET TESTS \
+unset FRESH WINE_SMOKE WINE_SMOKE_SH WINE_UNBUILT RELEASE PREV NPREV LAVAPIPE SOAK FUZZ DEVPROBES SELFCHECK DET TESTS \
   SKIP_BUILD SKIP_TESTS FAST_SHOTS_FILE GATE_EXCLUDE GATE_ENH_PRESETS KNOWN NEWNONDET RES_SET CHECKS \
   EDITOR_SHOTS EDITOR_SET EDITOR_SIZES EDITOR_SCREENS EDITOR_SCALES EDITOR_MIN_STD 2> /dev/null
 
@@ -90,6 +92,22 @@ expect fail parity-zero-sets parity parity-zero-sets "nodump:all" "nodump:all"
 expect fail parity-extra-set parity parity-extra-set "" "extradump"
 expect fail parity-image-differs parity parity-image-differs "" "imgdiff:img-explore-64x64"
 expect fail parity-window-differs parity parity-window-differs "" "imgdiff:win-racing"
+# A differing dump set keeps its evidence outside the gate folder (IMAGE_EVIDENCE_DIR): where the pixels differ
+# (pixdiff's box and first pixels with both sides' values), the load average and both sides' frames.
+img_evidence_case() {
+  local e="$O/img-evidence"; rm -rf "$e"
+  parity parity-image-evidence "" "imgdiff:img-race-64x64" IMAGE_EVIDENCE_DIR="$e" GATES=images && { echo "the gate passed"; return 1; }
+  local f; f=$(ls -d "$e"/*-img-race-64x64/ 2> /dev/null | head -1); [ -n "$f" ] || { echo "no evidence folder"; return 1; }
+  [ "$(ls -d "$e"/*/ | wc -l)" = 1 ] || { echo "evidence for a set that did not differ"; return 1; }
+  grep -q '^set img-race-64x64: .*loadavg ' "$f/pixdiff.txt" || { echo "no set line"; return 1; }
+  grep -q '^frame0001.png: 16 of 16 pixels differ .*, bbox x 0..3 y 0..3, at 0,0 40,50,60,255/40,50,61,255; ' "$f/pixdiff.txt" \
+    || { echo "no place in the pixdiff line"; cat "$f/pixdiff.txt"; return 1; }
+  for n in base-frame0000.png new-frame0000.png base-frame0002.png new-frame0002.png base-img-race-64x64.log new-img-race-64x64.log; do
+    [ -s "$f$n" ] || { echo "missing $n"; return 1; }
+  done
+  grep -q "img-race-64x64: evidence in ${f%/}" "$O/parity-image-evidence/out/gates.txt" || { echo "gates.txt does not name the folder"; return 1; }
+}
+expect pass parity-image-evidence img_evidence_case
 expect fail parity-side-run-fails parity parity-side-run-fails "" "rc:img-explore-64x64"
 expect fail parity-base-run-fails parity parity-base-run-fails "rc:win-explore" ""
 expect fail parity-shot-panic parity parity-shot-panic "" "panic:race"
@@ -127,6 +145,54 @@ expect fail parity-sim-no-hash parity parity-sim-no-hash "" "nohash:playthrough"
 expect fail parity-sim-flow-fails parity parity-sim-flow-fails "" "rc:firstrace"
 expect fail parity-flow-panic parity parity-flow-panic "" "panic:playthrough"
 expect fail parity-unknown-gate parity parity-unknown-gate "" "" GATES=imagez
+
+# ---- base_cache.sh: the gate's base-binary cache (a fake build; docs/developing/checks.md "Base binary cache") ------
+# bc_build DEST: the stand-in for perf.sh build: counts its runs, writes game and pixdiff.
+bc_build() { echo run >> "$O/bc-builds"; sleep "${BC_SLEEP:-0}"; mkdir -p "$1"; echo "game $BC_V" > "$1/game"; echo pix > "$1/pixdiff"; }
+export -f bc_build
+bc_get() { O=$O BC_V=${BC_V:-1} "$HERE/base_cache.sh" get "$O/bc-cache" "$1" "$2" game pixdiff -- bash -c 'bc_build "$1"' _ "$2"; }
+BCK=$(printf 'k%.0s' 1 | sha256sum | cut -c1-64)
+base_cache_cases() {
+  rm -rf "$O/bc-cache" "$O/bc-builds" "$O"/bc-d*
+  local r
+  r=$(bc_get "$BCK" "$O/bc-d1") && [[ $r == "miss $BCK" ]] || { echo "first: $r"; return 1; }
+  r=$(bc_get "$BCK" "$O/bc-d2") && [[ $r == "hit $BCK" ]] || { echo "second: $r"; return 1; }
+  [ "$(cat "$O/bc-d2/game")" = "game 1" ] && [ "$(wc -l < "$O/bc-builds")" = 1 ] || { echo "the hit built or gave other bytes"; return 1; }
+  [ ! -w "$O/bc-cache/$BCK/game" ] || { echo "the entry is writable"; return 1; }
+  # A corrupt entry (a changed byte) is rebuilt, never used.
+  chmod u+w "$O/bc-cache/$BCK/game"; echo "game X" > "$O/bc-cache/$BCK/game"
+  r=$(bc_get "$BCK" "$O/bc-d3") && [[ $r == "miss $BCK (bad entry: sha256 mismatch"* ]] || { echo "corrupt: $r"; return 1; }
+  [ "$(cat "$O/bc-d3/game")" = "game 1" ] && [ "$(wc -l < "$O/bc-builds")" = 2 ] || { echo "the corrupt entry was used"; return 1; }
+  # A missing file and a missing manifest: rebuilt too.
+  chmod u+w "$O/bc-cache/$BCK"; rm -f "$O/bc-cache/$BCK/pixdiff"
+  r=$(bc_get "$BCK" "$O/bc-d4") && [[ $r == "miss $BCK (bad entry: pixdiff missing)" ]] || { echo "missing file: $r"; return 1; }
+  chmod u+w "$O/bc-cache/$BCK"; rm -f "$O/bc-cache/$BCK/MANIFEST"
+  r=$(bc_get "$BCK" "$O/bc-d5") && [[ $r == "miss $BCK (bad entry: no MANIFEST)" ]] || { echo "no manifest: $r"; return 1; }
+  r=$(bc_get "$BCK" "$O/bc-d6") && [[ $r == "hit $BCK" ]] || { echo "after the rebuild: $r"; return 1; }
+  # A failed build stores nothing and fails.
+  local K2; K2=$(echo k2 | sha256sum | cut -c1-64)
+  O=$O "$HERE/base_cache.sh" get "$O/bc-cache" "$K2" "$O/bc-d7" game pixdiff -- false && { echo "a failed build passed"; return 1; }
+  [ ! -e "$O/bc-cache/$K2" ] || { echo "a failed build was stored"; return 1; }
+  # Two gates missing one key at once: one builds, the other waits and hits.
+  local K3; K3=$(echo k3 | sha256sum | cut -c1-64); : > "$O/bc-builds"
+  BC_SLEEP=2 bc_get "$K3" "$O/bc-d8" > "$O/bc-r8" & local p=$!
+  sleep 0.5; BC_SLEEP=2 bc_get "$K3" "$O/bc-d9" > "$O/bc-r9"; wait $p
+  [ "$(wc -l < "$O/bc-builds")" = 1 ] && [ "$(cat "$O/bc-r8" "$O/bc-r9" | sort | cut -d' ' -f1 | tr '\n' ' ')" = "hit miss " ] && grep -q "^hit $K3 (waited [0-9]* s for another gate's build of it)$" "$O/bc-r9" \
+    || { echo "concurrent: $(cat "$O/bc-r8" "$O/bc-r9" | tr '\n' ' ') builds $(wc -l < "$O/bc-builds")"; return 1; }
+  # Bounded: with GATE_BASE_CACHE_KEEP=2 only the two newest entries stay.
+  local i
+  for i in 1 2 3; do GATE_BASE_CACHE_KEEP=2 bc_get "$(echo p$i | sha256sum | cut -c1-64)" "$O/bc-p$i" > /dev/null || return 1; sleep 1.1; done
+  [ "$(find "$O/bc-cache" -mindepth 1 -maxdepth 1 -regextype egrep -regex '.*/[0-9a-f]{64}' | wc -l)" = 2 ] \
+    && [ -d "$O/bc-cache/$(echo p3 | sha256sum | cut -c1-64)" ] || { echo "not bounded: $(ls "$O/bc-cache")"; return 1; }
+  # The key: a commit has one (stable); a folder or unknown name has none.
+  local k1 k2; k1=$("$HERE/base_cache.sh" key "$REPO" HEAD "$REPO/scripts/perf/perf.sh") && k2=$("$HERE/base_cache.sh" key "$REPO" HEAD "$REPO/scripts/perf/perf.sh") \
+    && [[ $k1 =~ ^[0-9a-f]{64}$ ]] && [ "$k1" = "$k2" ] || { echo "key unstable: $k1 $k2"; return 1; }
+  k2=$(RUSTFLAGS="-C target-cpu=native" "$HERE/base_cache.sh" key "$REPO" HEAD "$REPO/scripts/perf/perf.sh") && [ "$k1" != "$k2" ] || { echo "RUSTFLAGS not in the key"; return 1; }
+  k2=$(CARGO_BUILD_JOBS=3 "$HERE/base_cache.sh" key "$REPO" HEAD "$REPO/scripts/perf/perf.sh") && [ "$k1" = "$k2" ] || { echo "the job count changed the key"; return 1; }
+  "$HERE/base_cache.sh" key "$REPO" "$O/no-such-folder" "$REPO/scripts/perf/perf.sh" 2> /dev/null && { echo "a folder got a key"; return 1; }
+  return 0
+}
+expect pass base-cache-hit-miss-corrupt-lock-bound base_cache_cases
 
 # ---- rate gate -----------------------------------------------------------------
 rate() { local c=$1; shift; stub "$O/$c/b" "$@"; RATE_FLOWS="firstrace racing" RATE_SECS=1 RATE_SELFTEST=20 "$PERF" rate "$O/$c/out" "$O/$c/b/game"; }
@@ -365,6 +431,13 @@ mat() { local c=$1; shift; stub "$O/$c/b" "$@"; SCENES=explore PAIR_SCENES= "$HE
 expect pass matrix-good mat matrix-good
 expect fail matrix-panic mat matrix-panic matrixpanic
 
+# ---- memsoak.sh -----------------------------------------------------------------------
+msoak() { local c=$1; shift; stub "$O/$c/b" "$@"; CYCLES=8 "$HERE/memsoak.sh" "$O/$c/b/game" "$O/$c/out"; }
+expect pass memsoak-good msoak memsoak-good
+expect fail memsoak-grows msoak memsoak-grows soakgrow
+expect fail memsoak-no-line msoak memsoak-no-line nosoak
+expect fail memsoak-panic msoak memsoak-panic panic:soak
+
 # ---- wine_smoke.sh: the runs' environment (--env-check, a stand-in for wine) ----------------------------------
 # Good: the windowed steps drop the inherited NFSU2_HEADLESS_ONLY (exported above, as checks.sh does), every run
 # stays on the script's own display, the headless runs set the guard themselves, the windowed runs name no sound
@@ -373,6 +446,7 @@ expect fail matrix-panic mat matrix-panic matrixpanic
 wsenv() {
   local c=$1 sedexpr=$2 d="$O/$1/s"
   mkdir -p "$d/checks"; ln -sfn "$REPO/scripts/lib" "$d/lib"
+  cp "$HERE/wine_exit_note.c" "$d/checks/"
   if [ -z "$sedexpr" ]; then cp "$HERE/wine_smoke.sh" "$d/checks/"
   else sed "$sedexpr" "$HERE/wine_smoke.sh" > "$d/checks/wine_smoke.sh"
     cmp -s "$HERE/wine_smoke.sh" "$d/checks/wine_smoke.sh" && { echo "the edit '$sedexpr' changed nothing"; return 0; }
@@ -385,6 +459,9 @@ expect fail wineenv-window-desktop-display wsenv wineenv-window-desktop-display 
 expect fail wineenv-window-wayland wsenv wineenv-window-wayland '/^  env -u WAYLAND_DISPLAY/s/-u WAYLAND_DISPLAY //'
 expect fail wineenv-headless-unguarded wsenv wineenv-headless-unguarded '/^  W "\${WENV\[@\]}"/s/ NFSU2_HEADLESS_ONLY=1//'
 expect fail wineenv-window-heard wsenv wineenv-window-heard '/^  env -u WAYLAND_DISPLAY/s/ NFSU2_AUDIO_HOST=none//'
+# rc 137 from Wine after the program's own exit counts as its status (the note), a kill before it does not.
+expect fail wineenv-exit-note-ignored wsenv wineenv-exit-note-ignored '/REAPED+=/s/ RC=\$st;//'
+expect fail wineenv-exit-note-any wsenv wineenv-exit-note-any '/^  if \[ \$RC = 137 \]; then/a\    RC=0'
 
 # A failed step keeps its evidence outside the gate folder (WINE_EVIDENCE_DIR: a temp folder here): log, work
 # folder, timing; only the 20 newest folders stay.
@@ -398,6 +475,23 @@ wsevid() {
     && [ "$(ls -1d "$e"/*/ | wc -l)" = 20 ] && [ ! -d "$e/20200101-000001-old-x" ] && [ -d "$e/20200101-000022-old-x" ]
 }
 expect pass wineenv-evidence-kept wsevid wineenv-evidence-kept
+
+# A step whose program the scoped build did not make (WINE_UNBUILT) is SKIP, not FAIL; the same miss in a full run
+# (WINE_UNBUILT empty) is FAIL, and a scope that left out another program does not excuse it. The env-check
+# runs one such step (fake_missing) with the editor missing.
+wsskip() { # wsskip CASE UNBUILT WANT: the env-check's line for fake_missing; 0 when it reads WANT (SKIP or FAIL)
+  local c=$1 u=$2 want=$3
+  WINE_SKIP_FAKE=1 WINE_UNBUILT="$u" wsenv "$c" "" > "$O/$c.out" 2>&1
+  local f="$O/$c/out/wine_smoke.txt"
+  if [ "$want" = SKIP ]; then grep -qx 'fake_missing: SKIP (not built in this scope: overbright-editor)' "$f" 2> /dev/null
+  else grep -qx 'fake_missing: FAIL faked missing editor' "$f" 2> /dev/null; fi
+}
+wsskip_scoped() { wsskip wineskip-scoped "overbright-editor overbright" SKIP; }
+wsskip_full() { wsskip wineskip-full "" FAIL; }
+wsskip_other() { wsskip wineskip-other "overbright-studio overbright" FAIL; }
+expect pass wineskip-scoped-skips wsskip_scoped
+expect pass wineskip-full-fails wsskip_full
+expect pass wineskip-other-scope-fails wsskip_other
 
 # ---- a check whose default input is a private fixture (halo.sh: the finished-career save) ----------------------
 # In a tree without the private set (a copy of the script, lib/ linked) and no OB_PRIVATE: exit 3 with the SKIP line
@@ -463,6 +557,30 @@ stray_opens() {
 }
 expect pass stray-opens-good stray_opens stray-opens-good
 for w in new-file more stale noreason; do expect fail "stray-opens-$w" stray_opens "stray-opens-$w" "$w"; done
+
+# ---- docs_later.sh (every deferral in the public docs names an issue) ------------------------------------------
+# A small tree: a deferral with an issue reference passes, one without fails, an allowed one passes, a skipped
+# folder and fenced code are not scanned, a reference in the same list item counts but one in the next item does not.
+docs_later() {
+  local c=$1 what=${2:-} t="$O/$1"
+  mkdir -p "$t/scripts/checks" "$t/docs/notes"
+  cp "$HERE/docs_later.sh" "$HERE/docs_later.py" "$HERE/docs-later-phrases.txt" "$t/scripts/checks/"
+  printf 'docs/notes/\n' > "$t/scripts/checks/docs-later-skip.txt"
+  : > "$t/scripts/checks/docs-later-allow.txt"
+  printf 'Rain comes later (#12).\n\n- Sound: not yet there, see https://github.com/x/y/issues/7.\n- Plain item.\n' > "$t/README.md"
+  printf 'Studio is a preview.\n' > "$t/docs/notes/lab.md"
+  printf '```\ncomes later\n```\n' > "$t/docs/code.md"
+  case $what in
+    bare) printf 'The pad page comes later.\n' > "$t/docs/a.md" ;;
+    next-item) printf -- '- Planned feature.\n- Other item, see #5.\n' > "$t/docs/a.md" ;;
+    allowed) printf 'The preview of 0.5 changed it.\n' > "$t/docs/a.md"; printf 'docs/a\\.md\tpreview of 0\\.5\n' > "$t/scripts/checks/docs-later-allow.txt" ;;
+    wrong-file) printf 'The preview of 0.5 changed it.\n' > "$t/docs/a.md"; printf 'docs/b\\.md\tpreview of 0\\.5\n' > "$t/scripts/checks/docs-later-allow.txt" ;;
+  esac
+  bash "$t/scripts/checks/docs_later.sh" "$t"
+}
+expect pass docs-later-good docs_later docs-later-good
+expect pass docs-later-allowed docs_later docs-later-allowed allowed
+for w in bare next-item wrong-file; do expect fail "docs-later-$w" docs_later "docs-later-$w" "$w"; done
 
 # ---- studio_checks.sh (the Studio preview's budget, lint and registry-coverage checks) ---------------------------
 # A small tree with the files the checks read: a registry of two commands, the docs naming both, a test naming both, a
@@ -568,6 +686,44 @@ expect fail player-game-with-own-cache-not-seen player_game own-cache
 expect fail player-game-with-own-data-not-seen player_game own-data
 expect fail player-game-under-a-fake-home-not-seen player_game fake-home
 expect fail player-studio-with-own-data-not-seen player_game own-data overbright-studio
+
+# ---- scope.py: the affected tests of a diff (docs/developing/checks.md "Affected tests") -----------------------------
+# scope_case FILES… -- CHECK…: the scope of a diff that touches FILES (a line per file on stdin); passes when every CHECK
+# (a grep -E pattern) matches the printed lines, a pattern starting with ! must match none.
+scope_case() {
+  local files=() pats=() out; while [ "${1:-}" != -- ]; do files+=("$1"); shift; done; shift
+  out=$(printf '%s\n' "${files[@]}" | python3 -I "$HERE/scope.py" --repo "$REPO" --files -) || return 1
+  for p in "$@"; do
+    case $p in !*) grep -qE -- "${p#!}" <<< "$out" && { echo "unexpected: $p"; return 1; } ;;
+      *) grep -qE -- "$p" <<< "$out" || { echo "missing: $p"; return 1; } ;; esac
+  done
+  return 0
+}
+# Studio only: its tests, the Studio checks; no game binary, no parity, and the line says so.
+expect pass scope-studio-only scope_case crates/ob-studio/src/lib.rs crates/ob-studio-gui/src/editor/mod.rs -- \
+  '^SCOPE_MODE=scoped' "^SCOPE_TEST='ob-studio ob-studio-gui'" '^SCOPE_SKIP=.*bin.*parity.images' '!^SCOPE_RUN=.*(bin|parity)' \
+  "scope: ob-studio, ob-studio-gui \(affected\) - game binary checks .*skipped: no affected crate - parity skipped: no affected crate"
+# The simulation: everything that reads it, up to the game and Studio; the parity runs.
+expect pass scope-sim-reaches-game scope_case crates/ob-sim/src/drive.rs -- \
+  '^SCOPE_MODE=scoped' '^SCOPE_TEST=.*nfsu2.*ob-sim' '^SCOPE_RUN=.*bin.*parity.sim' '!^SCOPE_TEST=.*ob-core'
+# The bottom crate: everything.
+expect pass scope-core-everything scope_case crates/ob-core/src/lib.rs -- '^SCOPE_TEST=.*nfsu2.*ob-core' '^SCOPE_RUN=.*bin.*parity.images.*parity.rate'
+# The game library's own file: the game and what stands on it.
+expect pass scope-game-src scope_case crates/ob-launcher/src/launcher/mod.rs -- '^SCOPE_TEST=.*nfsu2' '!^SCOPE_TEST=.*ob-sim' '^SCOPE_RUN=.*bin'
+# Safety triggers: a lock file, a manifest, a build script, a shader, a fixture, a script, a doc, a file outside every crate.
+expect pass scope-cargo-lock-all scope_case Cargo.lock crates/ob-studio/src/lib.rs -- '^SCOPE_MODE=all' 'scope: all \(Cargo.lock'
+expect pass scope-manifest-all scope_case crates/ob-studio/Cargo.toml -- '^SCOPE_MODE=all'
+expect pass scope-build-script-all scope_case crates/ob-sim/build.rs -- '^SCOPE_MODE=all'
+expect pass scope-shader-all scope_case crates/ob-render/src/shaders/x.wgsl -- '^SCOPE_MODE=all'
+expect pass scope-fixture-all scope_case tests/fixtures/a.bin -- '^SCOPE_MODE=all'
+expect pass scope-checks-script-all scope_case scripts/checks/checks.sh crates/ob-studio/src/lib.rs -- '^SCOPE_MODE=all'
+expect pass scope-doc-all scope_case docs/testing.md -- '^SCOPE_MODE=all'
+expect pass scope-unknown-file-all scope_case somewhere/else.rs -- '^SCOPE_MODE=all'
+expect pass scope-empty-diff-all scope_case -- '^SCOPE_MODE=all'
+# CHECKS_SCOPE=all forces the full run, whatever the diff.
+expect pass scope-env-forces-all env CHECKS_SCOPE=all bash -c "echo crates/ob-studio/src/lib.rs | python3 -I '$HERE/scope.py' --repo '$REPO' --files - | grep -q '^SCOPE_MODE=all'"
+# A check that expects the wrong scope fails (the case itself is tested).
+expect fail scope-wrong-expectation scope_case crates/ob-studio/src/lib.rs -- '^SCOPE_RUN=.*parity.images'
 
 echo
 if [ ${#BAD[@]} = 0 ]; then echo "SELFCHECK: PASS ($N cases)"; exit 0; fi

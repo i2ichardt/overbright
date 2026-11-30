@@ -139,6 +139,66 @@
       "words": "props drop"
     },
     {
+      "command": "props.swap",
+      "flags": [
+        {
+          "flag": "--key",
+          "label": "Object",
+          "needed": true,
+          "type": "text"
+        },
+        {
+          "flag": "--from",
+          "label": "Texture",
+          "needed": true,
+          "type": "text"
+        },
+        {
+          "flag": "--to",
+          "label": "New texture",
+          "needed": true,
+          "type": "text"
+        }
+      ],
+      "kind": "edit",
+      "summary": "Put another of the region's textures on one texture of a prop (to equal from takes the swap back)",
+      "words": "props swap"
+    },
+    {
+      "command": "props.tint",
+      "flags": [
+        {
+          "flag": "--key",
+          "label": "Object",
+          "needed": true,
+          "type": "text"
+        },
+        {
+          "flag": "--tint",
+          "label": "Tint",
+          "needed": false,
+          "type": "vec3"
+        }
+      ],
+      "kind": "edit",
+      "summary": "Multiply a prop's colours by a tint (red, green, blue, 0 to 2; left out takes the tint back)",
+      "words": "props tint"
+    },
+    {
+      "command": "props.look.reset",
+      "flags": [
+        {
+          "flag": "--key",
+          "label": "Object",
+          "needed": true,
+          "type": "text"
+        }
+      ],
+      "kind": "edit",
+      "summary": "Take every swapped texture and the tint off a prop",
+      "words": "props look reset"
+    },
+    {
       "command": "collision.remove",
       "flags": [
         {
@@ -653,6 +713,111 @@
       "words": "modpack report"
     },
     {
+      "command": "hud.export",
+      "flags": [
+        {
+          "flag": "--to",
+          "label": "Write to this file (default: print it); never over an existing file",
+          "needed": false,
+          "type": "text"
+        }
+      ],
+      "kind": "read",
+      "summary": "The native HUD as a starting layout file for a mod pack (every object, nothing changed)",
+      "words": "hud export"
+    },
+    {
+      "command": "hud.fonts",
+      "flags": [
+        {
+          "flag": "--to",
+          "label": "Write the font files into this folder (default: list the names)",
+          "needed": false,
+          "type": "text"
+        }
+      ],
+      "kind": "read",
+      "summary": "The game's own fonts as font files to start a mod's from (frontend/ui/fonts/<NAME>.bin); never over a file",
+      "words": "hud fonts"
+    },
+    {
+      "command": "hud.show",
+      "flags": [],
+      "kind": "read",
+      "summary": "The mod's HUD layout: each object it moves, resizes, hides or anchors",
+      "words": "hud show"
+    },
+    {
+      "command": "hud.art",
+      "flags": [],
+      "kind": "read",
+      "summary": "The UI textures and fonts the mod replaces (frontend/textures/images, frontend/ui/fonts), each with what it does",
+      "words": "hud art"
+    },
+    {
+      "command": "hud.start",
+      "flags": [],
+      "kind": "edit",
+      "summary": "Start the mod's HUD layout from the native HUD (every object, nothing changed), as one undo step",
+      "words": "hud start"
+    },
+    {
+      "command": "hud.set",
+      "flags": [
+        {
+          "flag": "--package",
+          "label": "The HUD package (HUD_SingleRace, HUD_Drag, HUD_Drift, HUD_Short_Track)",
+          "needed": true,
+          "type": "text"
+        },
+        {
+          "flag": "--object",
+          "label": "The object's id, 0x1234ABCD",
+          "needed": true,
+          "type": "text"
+        },
+        {
+          "flag": "--dx",
+          "label": "Canvas pixels to the right (640 x 480 canvas)",
+          "needed": false,
+          "type": "f32"
+        },
+        {
+          "flag": "--dy",
+          "label": "Canvas pixels down",
+          "needed": false,
+          "type": "f32"
+        },
+        {
+          "flag": "--scale",
+          "label": "Size factor, 0.05 to 20",
+          "needed": false,
+          "type": "f32"
+        },
+        {
+          "flag": "--hidden",
+          "label": "Leave the object out (--hidden=false shows it again)",
+          "needed": false,
+          "type": "bool"
+        },
+        {
+          "flag": "--anchor",
+          "label": "left, right, top, bottom, centre or a pair such as top-left; none: the native rule",
+          "needed": false,
+          "type": "text"
+        },
+        {
+          "flag": "--reset",
+          "label": "Take the object's entry out: native values again",
+          "needed": false,
+          "type": "bool"
+        }
+      ],
+      "kind": "edit",
+      "summary": "Change one HUD object's offset, size, visibility or anchor in the mod's layout (as one undo step)",
+      "words": "hud set"
+    },
+    {
       "command": "pack.repair",
       "flags": [],
       "kind": "edit",
@@ -796,6 +961,430 @@
       "words": "looks find"
     },
     {
+      "command": "vcs.init",
+      "flags": [],
+      "kind": "run",
+      "summary": "Make the mod's folder ready for git: a .gitattributes (text with line feeds, images binary) and a .gitignore (Studio's own folder and the Looks work files stay local); runs no git",
+      "words": "vcs init"
+    },
+    {
+      "command": "vcs.status",
+      "flags": [],
+      "kind": "read",
+      "summary": "Where the mod's folder stands for git: whether .gitattributes and .gitignore are as `vcs init` writes them, and the git repository it is in, if any",
+      "words": "vcs status"
+    },
+    {
+      "command": "vcs.merge",
+      "flags": [
+        {
+          "flag": "--text",
+          "label": "Git's %O %A %B %P",
+          "needed": true,
+          "type": "text"
+        }
+      ],
+      "kind": "run",
+      "summary": "Git's merge driver for the mod's files (also spelled `vcs merge-driver`, as the git configuration names it), set up by `vcs init` (not run by hand): merges the base, ours and theirs files field by field, keeps ours in the file where both sides changed a field and writes a conflict entry for it (words after the command: the base file, ours, theirs and the file's path in the repository)",
+      "words": "vcs merge"
+    },
+    {
+      "command": "vcs.conflicts",
+      "flags": [],
+      "kind": "read",
+      "summary": "The conflicts a git merge left in the mod: each field both sides changed, with the base, ours and theirs values (resolve one with `vcs resolve`)",
+      "words": "vcs conflicts"
+    },
+    {
+      "command": "vcs.resolve",
+      "flags": [
+        {
+          "flag": "--doc",
+          "label": "The document (`map.obmap`), as `vcs conflicts` lists it",
+          "needed": true,
+          "type": "text"
+        },
+        {
+          "flag": "--item",
+          "label": "The item (`prop:add/a1`)",
+          "needed": true,
+          "type": "text"
+        },
+        {
+          "flag": "--field",
+          "label": "The field inside the item; leave out when the whole item conflicts",
+          "needed": false,
+          "type": "text"
+        },
+        {
+          "flag": "--pick",
+          "label": "ours, theirs or value",
+          "needed": true,
+          "type": "text"
+        },
+        {
+          "flag": "--value",
+          "label": "With --pick value: the value as JSON",
+          "needed": false,
+          "type": "text"
+        }
+      ],
+      "kind": "run",
+      "summary": "Decide one conflict: keep ours, take theirs or give a value; each is one step of the mod's history and the conflict leaves the list",
+      "words": "vcs resolve"
+    },
+    {
+      "command": "ext.show",
+      "flags": [
+        {
+          "flag": "--from",
+          "label": "The extension's folder or .zip",
+          "needed": false,
+          "type": "text"
+        },
+        {
+          "flag": "--name",
+          "label": "An installed extension",
+          "needed": false,
+          "type": "text"
+        },
+        {
+          "flag": "--folder",
+          "label": "The extensions folder (default: Studio's own)",
+          "needed": false,
+          "type": "text"
+        }
+      ],
+      "kind": "run",
+      "summary": "What an extension adds and exactly what it may read and write: the install dialog's list, for a folder or .zip (--from) or an installed one (--name); nothing is copied",
+      "words": "ext show"
+    },
+    {
+      "command": "ext.install",
+      "flags": [
+        {
+          "flag": "--from",
+          "label": "The extension's folder or .zip",
+          "needed": true,
+          "type": "text"
+        },
+        {
+          "flag": "--yes",
+          "label": "Install after reading the list",
+          "needed": false,
+          "type": "bool"
+        },
+        {
+          "flag": "--folder",
+          "label": "The extensions folder (default: Studio's own)",
+          "needed": false,
+          "type": "text"
+        }
+      ],
+      "kind": "run",
+      "summary": "Install an extension: copy its files into Studio's extensions folder, run nothing. Without --yes it only shows what it would install (the install dialog's list)",
+      "words": "ext install"
+    },
+    {
+      "command": "ext.list",
+      "flags": [
+        {
+          "flag": "--folder",
+          "label": "The extensions folder (default: Studio's own)",
+          "needed": false,
+          "type": "text"
+        }
+      ],
+      "kind": "run",
+      "summary": "The installed extensions, what each adds and whether it is on",
+      "words": "ext list"
+    },
+    {
+      "command": "ext.on",
+      "flags": [
+        {
+          "flag": "--name",
+          "label": "The extension",
+          "needed": true,
+          "type": "text"
+        },
+        {
+          "flag": "--folder",
+          "label": "The extensions folder (default: Studio's own)",
+          "needed": false,
+          "type": "text"
+        }
+      ],
+      "kind": "run",
+      "summary": "Turn an installed extension on",
+      "words": "ext on"
+    },
+    {
+      "command": "ext.off",
+      "flags": [
+        {
+          "flag": "--name",
+          "label": "The extension",
+          "needed": true,
+          "type": "text"
+        },
+        {
+          "flag": "--folder",
+          "label": "The extensions folder (default: Studio's own)",
+          "needed": false,
+          "type": "text"
+        }
+      ],
+      "kind": "run",
+      "summary": "Turn an installed extension off: its tools, forms, templates and rules are not offered; its files stay",
+      "words": "ext off"
+    },
+    {
+      "command": "ext.remove",
+      "flags": [
+        {
+          "flag": "--name",
+          "label": "The extension",
+          "needed": true,
+          "type": "text"
+        },
+        {
+          "flag": "--yes",
+          "label": "Remove it",
+          "needed": false,
+          "type": "bool"
+        },
+        {
+          "flag": "--folder",
+          "label": "The extensions folder (default: Studio's own)",
+          "needed": false,
+          "type": "text"
+        }
+      ],
+      "kind": "destructive",
+      "summary": "Remove an installed extension and its files; asks first (--yes)",
+      "words": "ext remove"
+    },
+    {
+      "command": "agents.show",
+      "flags": [],
+      "kind": "read",
+      "summary": "What agents did on the mod: the latest connection with each tool call, its result and the history step it made, the suggestions waiting, and what the user lets agents do now",
+      "words": "agents show"
+    },
+    {
+      "command": "agents.stop",
+      "flags": [],
+      "kind": "run",
+      "summary": "Stop agents: every tool call of a connected agent is refused until `agents resume`",
+      "words": "agents stop"
+    },
+    {
+      "command": "agents.resume",
+      "flags": [],
+      "kind": "run",
+      "summary": "Let agents work again after `agents stop`",
+      "words": "agents resume"
+    },
+    {
+      "command": "agents.mode",
+      "flags": [
+        {
+          "flag": "--mode",
+          "label": "read-only, suggest or write",
+          "needed": true,
+          "type": "text"
+        }
+      ],
+      "kind": "run",
+      "summary": "Limit what connected agents may do, over what their server was started with: read-only, suggest or write (it can lower, never raise)",
+      "words": "agents mode"
+    },
+    {
+      "command": "suggestions.accept",
+      "flags": [
+        {
+          "flag": "--id",
+          "label": "The suggestion",
+          "needed": true,
+          "type": "text"
+        }
+      ],
+      "kind": "run",
+      "summary": "Make an agent's suggested edit now, as one undo step authored by the agent (`--id` as `agents show` lists it; a unique start is enough); an edit the mod has moved away from is refused with the reason",
+      "words": "suggestions accept"
+    },
+    {
+      "command": "suggestions.reject",
+      "flags": [
+        {
+          "flag": "--id",
+          "label": "The suggestion",
+          "needed": true,
+          "type": "text"
+        }
+      ],
+      "kind": "run",
+      "summary": "Turn an agent's suggested edit down: it is not made and leaves the list",
+      "words": "suggestions reject"
+    },
+    {
+      "command": "tools.list",
+      "flags": [],
+      "kind": "read",
+      "summary": "The external tools the mod and Studio's own folder declare: what each works on, what it may read and write, its command line, and any tool file that does not read",
+      "words": "tools list"
+    },
+    {
+      "command": "tools.run",
+      "flags": [
+        {
+          "flag": "--tool",
+          "label": "The tool (`tools list`)",
+          "needed": true,
+          "type": "text"
+        },
+        {
+          "flag": "--selection",
+          "label": "What a tool on a selection works on (a prop's key, a race's id)",
+          "needed": false,
+          "type": "text"
+        }
+      ],
+      "kind": "run",
+      "summary": "Run an external tool the user chose on the mod: its output is shown, or the documents it declares it writes are taken back as one history step; only a person starts a tool (it is never an agent's tool)",
+      "words": "tools run"
+    },
+    {
+      "command": "forms.list",
+      "flags": [],
+      "kind": "read",
+      "summary": "The forms the mod and Studio's own folder declare: the fields of a record with their defaults and checks",
+      "words": "forms list"
+    },
+    {
+      "command": "forms.show",
+      "flags": [
+        {
+          "flag": "--form",
+          "label": "The form (`forms list`)",
+          "needed": true,
+          "type": "text"
+        }
+      ],
+      "kind": "read",
+      "summary": "One form: each field's type, default, limits and help",
+      "words": "forms show"
+    },
+    {
+      "command": "forms.check",
+      "flags": [
+        {
+          "flag": "--form",
+          "label": "The form",
+          "needed": true,
+          "type": "text"
+        },
+        {
+          "flag": "--values",
+          "label": "The values, as a JSON object by field key",
+          "needed": false,
+          "type": "json"
+        }
+      ],
+      "kind": "read",
+      "summary": "Check values against a form as the window's form editor does: every problem with a field, or the values with the defaults put in",
+      "words": "forms check"
+    },
+    {
+      "command": "templates.list",
+      "flags": [],
+      "kind": "read",
+      "summary": "The templates the mod and Studio's own folder declare (and Studio's built-in ones): a new race, prop or record, with the values each asks for",
+      "words": "templates list"
+    },
+    {
+      "command": "templates.show",
+      "flags": [
+        {
+          "flag": "--template",
+          "label": "The template (`templates list`)",
+          "needed": true,
+          "type": "text"
+        }
+      ],
+      "kind": "read",
+      "summary": "One template: its fields with their defaults and limits, and how many edits it makes",
+      "words": "templates show"
+    },
+    {
+      "command": "templates.apply",
+      "flags": [
+        {
+          "flag": "--template",
+          "label": "The template",
+          "needed": true,
+          "type": "text"
+        },
+        {
+          "flag": "--values",
+          "label": "The values, as a JSON object by field key",
+          "needed": false,
+          "type": "json"
+        }
+      ],
+      "kind": "edit",
+      "summary": "Make a new race, prop or record from a template, as one undo step (values not given take the template's defaults; every value is checked first)",
+      "words": "templates apply"
+    },
+    {
+      "command": "forms.apply",
+      "flags": [
+        {
+          "flag": "--form",
+          "label": "The form (its record kind is race)",
+          "needed": true,
+          "type": "text"
+        },
+        {
+          "flag": "--record",
+          "label": "The record (a race's id)",
+          "needed": true,
+          "type": "text"
+        },
+        {
+          "flag": "--values",
+          "label": "The values to change, as a JSON object by field key",
+          "needed": false,
+          "type": "json"
+        }
+      ],
+      "kind": "edit",
+      "summary": "Change a record with a form's values, as the window's form editor does: the form's fields are the record's values (a race's name, id, track, mode, laps or direction), each checked by the form first; one undo step, and values the form does not name stay",
+      "words": "forms apply"
+    },
+    {
+      "command": "rules.list",
+      "flags": [],
+      "kind": "read",
+      "summary": "The check rules the mod and Studio's own folder declare (they run with `checks run`), and the measures a rule can use",
+      "words": "rules list"
+    },
+    {
+      "command": "script.run",
+      "flags": [
+        {
+          "flag": "--line",
+          "label": "The command line",
+          "needed": true,
+          "type": "text"
+        }
+      ],
+      "kind": "edit",
+      "summary": "Run a pasted command line (as `history show --script` or the window's Copy as script line gives it) on the mod as one history step; only an edit runs, and only on this mod",
+      "words": "script run"
+    },
+    {
       "command": "game.find",
       "flags": [],
       "kind": "read",
@@ -834,7 +1423,7 @@
         }
       ],
       "kind": "read",
-      "summary": "Open a run: its race, seed, how it ended, the results and the problems it found",
+      "summary": "Open a run: its race, seed, how it ended, the results, the problems it found, its replay check and its problem marks (\"is here\" with what should be there)",
       "words": "runs show"
     },
     {
@@ -856,6 +1445,86 @@
       "kind": "read",
       "summary": "One car's telemetry in a run: speed over time, distance from the racing line, its events, and the gear, rpm and pedals of a run recorded with the drive channels",
       "words": "runs telemetry"
+    },
+    {
+      "command": "runs.ai",
+      "flags": [
+        {
+          "flag": "--run",
+          "label": "The run's name (`runs list`)",
+          "needed": true,
+          "type": "text"
+        },
+        {
+          "flag": "--car",
+          "label": "Car number (default: the first car with AI records)",
+          "needed": false,
+          "type": "u32"
+        }
+      ],
+      "kind": "read",
+      "summary": "What an AI car did over a run written with the AI channel: its action and goal as spans of the timeline, how long each action ran, and the speed it aimed for (default: the first car that has them)",
+      "words": "runs ai"
+    },
+    {
+      "command": "runs.perf",
+      "flags": [
+        {
+          "flag": "--run",
+          "label": "The run's name (`runs list`)",
+          "needed": true,
+          "type": "text"
+        },
+        {
+          "flag": "--worst",
+          "label": "How many of the longest frames to list (default 5)",
+          "needed": false,
+          "type": "u32"
+        }
+      ],
+      "kind": "read",
+      "summary": "How a test run performed: its frame times (mean, median, 95th and 99th percentile, worst), the longest frames with the spans that ran in them, and the game's profiler spans by total time; a run has them when it was recorded with Profile test runs on (or with NFSU2_TRACE set)",
+      "words": "runs perf"
+    },
+    {
+      "command": "runs.profile",
+      "flags": [
+        {
+          "flag": "--run",
+          "label": "The run's name (`runs list`)",
+          "needed": true,
+          "type": "text"
+        },
+        {
+          "flag": "--to",
+          "label": "The file to write (never inside the game's folder; an existing file is only replaced with --overwrite)",
+          "needed": true,
+          "type": "text"
+        },
+        {
+          "flag": "--overwrite",
+          "label": "Replace the file when it is there",
+          "needed": false,
+          "type": "bool"
+        }
+      ],
+      "kind": "run",
+      "summary": "Write a run's performance trace as a Chrome trace file for a profiler (Perfetto, chrome://tracing, Speedscope)",
+      "words": "runs profile"
+    },
+    {
+      "command": "runs.findings",
+      "flags": [
+        {
+          "flag": "--runs",
+          "label": "The run, or several runs separated by commas",
+          "needed": true,
+          "type": "text"
+        }
+      ],
+      "kind": "read",
+      "summary": "What went wrong over one or several runs, as the editor's What went wrong lists it: stuck cars, crashes (into a named prop, a car or a wall), wrong way, a route driven against the base track's direction (with the fix), missed checkpoints and trouble at the start, grouped by place with how many runs it happened in, each with its time, car and spot; the findings never change the mod (the roads need the game files, so leaving them is not checked here)",
+      "words": "runs findings"
     },
     {
       "command": "runs.compare",
@@ -882,6 +1551,116 @@
       "kind": "read",
       "summary": "Compare two runs: where they part and when a car is over a metre from where the first has it",
       "words": "runs compare"
+    },
+    {
+      "command": "runs.check",
+      "flags": [
+        {
+          "flag": "--run",
+          "label": "The run's name (`runs list`)",
+          "needed": true,
+          "type": "text"
+        },
+        {
+          "flag": "--race",
+          "label": "The race of the test (default: the run's own; `-` for free roam)",
+          "needed": false,
+          "type": "text"
+        }
+      ],
+      "kind": "read",
+      "summary": "Whether a run file is complete (header, end, every tick, every channel it says it has) and can be raced against as a ghost in a race of the mod, with every reason when it is not",
+      "words": "runs check"
+    },
+    {
+      "command": "runs.replay",
+      "flags": [
+        {
+          "flag": "--run",
+          "label": "The run's name (`runs list`)",
+          "needed": true,
+          "type": "text"
+        }
+      ],
+      "kind": "run",
+      "summary": "The cross-rate replay check: the game replays a run recorded with its inputs at 30, 60, 120 and 200 frames a second and compares the state hashes tick for tick; it says that the run passes or the rate and tick where it first differs, and keeps the verdict with the run (only a run that passes is offered as a ghost)",
+      "words": "runs replay"
+    },
+    {
+      "command": "runs.note",
+      "flags": [
+        {
+          "flag": "--run",
+          "label": "The run's name (`runs list`)",
+          "needed": true,
+          "type": "text"
+        },
+        {
+          "flag": "--tick",
+          "label": "The mark's tick, as `runs show` lists it",
+          "needed": true,
+          "type": "u32"
+        },
+        {
+          "flag": "--text",
+          "label": "What should be there",
+          "needed": true,
+          "type": "text"
+        }
+      ],
+      "kind": "run",
+      "summary": "Write what should be at a run's problem mark (\"should be here\"), kept with the run; an empty text removes the note",
+      "words": "runs note"
+    },
+    {
+      "command": "runs.race",
+      "flags": [
+        {
+          "flag": "--run",
+          "label": "The run's name (`runs list`)",
+          "needed": true,
+          "type": "text"
+        },
+        {
+          "flag": "--id",
+          "label": "Id (default from-<run>)",
+          "needed": false,
+          "type": "text"
+        },
+        {
+          "flag": "--name",
+          "label": "The race's name (default From <run>)",
+          "needed": false,
+          "type": "text"
+        },
+        {
+          "flag": "--track",
+          "label": "Base track (default: the run's race's)",
+          "needed": false,
+          "type": "u16"
+        },
+        {
+          "enum": [
+            "circuit",
+            "sprint",
+            "streetx",
+            "drift"
+          ],
+          "flag": "--kind",
+          "label": "Mode (default: a circuit when the run came back to its start, else a sprint)",
+          "needed": false,
+          "type": "enum"
+        },
+        {
+          "flag": "--every",
+          "label": "A checkpoint every this many metres, 50 to 2000 (default: at the road's junctions)",
+          "needed": false,
+          "type": "f32"
+        }
+      ],
+      "kind": "edit",
+      "summary": "Make a race from a run's driven line: the start, checkpoints at the road's junctions (or every --every metres) and the finish, in the direction the run went, as one step (the race is then edited like any other)",
+      "words": "runs race"
     },
     {
       "command": "runs.rename",
@@ -919,7 +1698,14 @@
     },
     {
       "command": "data.kinds",
-      "flags": [],
+      "flags": [
+        {
+          "flag": "--language",
+          "label": "Strings only: the language (default the one the game is set to)",
+          "needed": false,
+          "type": "text"
+        }
+      ],
       "kind": "read",
       "summary": "The kinds of records the Data grid shows, with their columns and how many rows the mod's view has",
       "words": "data kinds"
@@ -929,8 +1715,14 @@
       "flags": [
         {
           "flag": "--kind",
-          "label": "The kind: placement or race",
+          "label": "The kind: placement, race, car (the game's car records) or strings (the game's texts)",
           "needed": true,
+          "type": "text"
+        },
+        {
+          "flag": "--language",
+          "label": "Strings only: the language (default the one the game is set to)",
+          "needed": false,
           "type": "text"
         },
         {
@@ -942,6 +1734,12 @@
         {
           "flag": "--filter",
           "label": "Keep rows whose column has the text: `column=text`",
+          "needed": false,
+          "type": "text"
+        },
+        {
+          "flag": "--columns",
+          "label": "Show only these columns, comma separated (a car has over 150)",
           "needed": false,
           "type": "text"
         },
@@ -967,13 +1765,19 @@
       "flags": [
         {
           "flag": "--kind",
-          "label": "The kind: placement or race",
+          "label": "The kind: placement, race, car (the game's car records) or strings (the game's texts)",
           "needed": true,
           "type": "text"
         },
         {
+          "flag": "--language",
+          "label": "Strings only: the language (default the one the game is set to)",
+          "needed": false,
+          "type": "text"
+        },
+        {
           "flag": "--row",
-          "label": "The row's key, as `data show` gives it",
+          "label": "The row's key, as `data show` gives it (a string: its 0x hash, or a label the game lacks to add one)",
           "needed": true,
           "type": "text"
         },
@@ -991,15 +1795,75 @@
         }
       ],
       "kind": "edit",
-      "summary": "Write one cell of the Data grid as one undo step (the cell as the grid takes it typed)",
+      "summary": "Write one cell of the Data grid as one undo step (the cell as the grid takes it typed); a car value goes into the mod's record overlay, checked against the field's range",
       "words": "data set"
+    },
+    {
+      "command": "dyno.show",
+      "flags": [
+        {
+          "flag": "--car",
+          "label": "The car type's name, as `data show --kind car` gives it (350Z)",
+          "needed": true,
+          "type": "text"
+        },
+        {
+          "flag": "--steps",
+          "label": "Points of the curve over idle to maximum rpm (default 16)",
+          "needed": false,
+          "type": "u8"
+        }
+      ],
+      "kind": "read",
+      "summary": "One car's engine and gearbox as the dyno shows them: the torque and power curves over rpm, the shift points and speeds per gear, the original's values beside the mod's, and the range each value may take",
+      "words": "dyno show"
+    },
+    {
+      "command": "dyno.set",
+      "flags": [
+        {
+          "flag": "--car",
+          "label": "The car type's name",
+          "needed": true,
+          "type": "text"
+        },
+        {
+          "flag": "--field",
+          "label": "The value: engine.torque.0 to engine.torque.8, engine.idle_rpm, engine.redline_rpm, engine.max_rpm, gearbox.ratio.1 to gearbox.ratio.6, gearbox.final_drive_front, gearbox.final_drive_rear",
+          "needed": true,
+          "type": "text"
+        },
+        {
+          "flag": "--value",
+          "label": "The value in the field's own unit (a torque point in kN m), as `data set` takes it",
+          "needed": true,
+          "type": "text"
+        }
+      ],
+      "kind": "edit",
+      "summary": "Change one value of a car's engine or gearbox as one undo step, held to the range the game's own records use unless the mod opted in with `dyno beyond`; torque in N m, rpm, ratios as typed on the dyno page",
+      "words": "dyno set"
+    },
+    {
+      "command": "dyno.beyond",
+      "flags": [
+        {
+          "flag": "--state",
+          "label": "on or off",
+          "needed": true,
+          "type": "text"
+        }
+      ],
+      "kind": "edit",
+      "summary": "Turn the mod's opt-in to values beyond the original's limits on or off (one undo step); with it off, `dyno set` and the dyno page refuse values outside the range the game's own records use",
+      "words": "dyno beyond"
     },
     {
       "command": "data.export",
       "flags": [
         {
           "flag": "--kind",
-          "label": "The kind: placement or race",
+          "label": "The kind: placement, race or car (the game's car records)",
           "needed": true,
           "type": "text"
         },
@@ -1018,6 +1882,12 @@
         {
           "flag": "--filter",
           "label": "Keep rows whose column has the text: `column=text`",
+          "needed": false,
+          "type": "text"
+        },
+        {
+          "flag": "--columns",
+          "label": "Show only these columns, comma separated (a car has over 150)",
           "needed": false,
           "type": "text"
         },
@@ -1043,7 +1913,7 @@
       "flags": [
         {
           "flag": "--kind",
-          "label": "The kind: placement or race",
+          "label": "The kind: placement, race or car (the game's car records)",
           "needed": true,
           "type": "text"
         },
@@ -1057,6 +1927,79 @@
       "kind": "edit",
       "summary": "Bring a CSV file (as `data export` writes it) back as cell edits, each checked like `data set`, as one undo step; refuses the whole file when a cell is refused",
       "words": "data import"
+    },
+    {
+      "command": "strings.languages",
+      "flags": [],
+      "kind": "read",
+      "summary": "The languages the game can start in: the game's own files and the languages mods add, which one the game is set to, and how many strings this mod gives in each",
+      "words": "strings languages"
+    },
+    {
+      "command": "strings.addlanguage",
+      "flags": [
+        {
+          "flag": "--name",
+          "label": "The language's name: letters, digits and _, starting with a letter (Klingon)",
+          "needed": true,
+          "type": "text"
+        }
+      ],
+      "kind": "edit",
+      "summary": "Add a language to the mod (one undo step): its manifest, so the launcher offers it; its strings start as the English ones and are changed with `data set --kind strings` or `strings import`",
+      "words": "strings addlanguage"
+    },
+    {
+      "command": "strings.export",
+      "flags": [
+        {
+          "flag": "--to",
+          "label": "The CSV or PO file to write (never inside the game's folder)",
+          "needed": true,
+          "type": "text"
+        },
+        {
+          "flag": "--language",
+          "label": "The language (default the one the game is set to)",
+          "needed": false,
+          "type": "text"
+        },
+        {
+          "flag": "--changed",
+          "label": "Only the strings this mod gives (default every string)",
+          "needed": false,
+          "type": "bool"
+        }
+      ],
+      "kind": "run",
+      "summary": "Write a language's strings as a translator's table: CSV (hash, label, original, text) or, for a `.po` file, PO; with the original's text beside the mod's",
+      "words": "strings export"
+    },
+    {
+      "command": "strings.import",
+      "flags": [
+        {
+          "flag": "--from",
+          "label": "The CSV or PO file to read",
+          "needed": true,
+          "type": "text"
+        },
+        {
+          "flag": "--language",
+          "label": "The language (default the one the game is set to)",
+          "needed": false,
+          "type": "text"
+        },
+        {
+          "flag": "--keep-empty",
+          "label": "Keep a line with no text as a blank string instead of leaving it out",
+          "needed": false,
+          "type": "bool"
+        }
+      ],
+      "kind": "edit",
+      "summary": "Bring a translator's table (CSV or PO, as `strings export` writes it) back as the mod's texts, one undo step; a line with no text is untranslated and left out, a fuzzy PO entry too; refuses the whole file when a line is refused",
+      "words": "strings import"
     },
     {
       "command": "browser.search",
@@ -1123,6 +2066,90 @@
       "kind": "read",
       "summary": "List and search a language file's lines by words, 0x hash or label, as the Browser's Strings chip does",
       "words": "browser strings"
+    },
+    {
+      "command": "browser.menus",
+      "flags": [
+        {
+          "flag": "--text",
+          "label": "Words of the screen's name or its line (all must be in it)",
+          "needed": false,
+          "type": "text"
+        }
+      ],
+      "kind": "read",
+      "summary": "List and search the game's menus (front-end screens) by name, with their objects, buttons and texts, as the Browser's Menus chip does",
+      "words": "browser menus"
+    },
+    {
+      "command": "browser.fonts",
+      "flags": [
+        {
+          "flag": "--text",
+          "label": "Words of the font's name (all must be in it)",
+          "needed": false,
+          "type": "text"
+        }
+      ],
+      "kind": "read",
+      "summary": "List and search the front end's bitmap fonts by name, with their glyph counts and line height, as the Browser's Fonts chip does",
+      "words": "browser fonts"
+    },
+    {
+      "command": "browser.animations",
+      "flags": [
+        {
+          "flag": "--text",
+          "label": "Words of the model's name (all must be in it)",
+          "needed": false,
+          "type": "text"
+        }
+      ],
+      "kind": "read",
+      "summary": "List and search the region's world animations (self-playing ones and shop doors) by the model they move, as the Browser's Animations chip does",
+      "words": "browser animations"
+    },
+    {
+      "command": "browser.magazines",
+      "flags": [
+        {
+          "flag": "--text",
+          "label": "Words of the cover's name (all must be in it)",
+          "needed": false,
+          "type": "text"
+        }
+      ],
+      "kind": "read",
+      "summary": "List and search the magazine covers with the pictures each picks from, as the Browser's Magazines chip does",
+      "words": "browser magazines"
+    },
+    {
+      "command": "browser.movies",
+      "flags": [
+        {
+          "flag": "--text",
+          "label": "Words of the movie's name or line (all must be in it)",
+          "needed": false,
+          "type": "text"
+        }
+      ],
+      "kind": "read",
+      "summary": "List and search the game's movies with their length, size and sound and the rules the original plays them by (read from the header only; nothing is decoded), as the Browser's Movies chip does",
+      "words": "browser movies"
+    },
+    {
+      "command": "browser.speech",
+      "flags": [
+        {
+          "flag": "--text",
+          "label": "Words of the line's bank, entry or keys (all must be in it)",
+          "needed": false,
+          "type": "text"
+        }
+      ],
+      "kind": "read",
+      "summary": "List and search the speech banks' lines (the records of each entry, with their keys), as the Browser's Speech chip does",
+      "words": "browser speech"
     },
     {
       "command": "browser.wav",
@@ -1253,9 +2280,16 @@
     },
     {
       "command": "history.show",
-      "flags": [],
+      "flags": [
+        {
+          "flag": "--script",
+          "label": "Give each step's command line",
+          "needed": false,
+          "type": "bool"
+        }
+      ],
       "kind": "read",
-      "summary": "The pack's kept steps, with their authors",
+      "summary": "The pack's kept steps, with their authors; with --script each step's command line (the same edit as a command, to copy and run again)",
       "words": "history show"
     },
     {

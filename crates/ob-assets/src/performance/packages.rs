@@ -1,4 +1,4 @@
-use crate::formats::bundle::{read_f32, read_u32};
+use ob_formats::formats::bundle::{read_f32, read_u32};
 
 #[derive(Clone, Debug)]
 pub struct PerfPart {
@@ -40,11 +40,19 @@ pub fn cost_category(category: u8) -> u8 {
 
 /// Parse chunk 0x34A15.
 pub fn parse(body: &[u8]) -> Vec<Package> {
+    let over = crate::car::has_overlays(ob_asset_format::records::PART);
     body.chunks_exact(0x17C)
+        .map(|r| {
+            let mut r = r.to_vec();
+            if over {
+                crate::car::apply_overlays_of(ob_asset_format::records::PART, &mut r);
+            }
+            r
+        })
         .map(|r| Package {
-            category: read_u32(r, 0) as u8,
-            level: read_u32(r, 4) as u8,
-            parts: (0..(read_u32(r, 8) as usize).min(4))
+            category: read_u32(&r, 0) as u8,
+            level: read_u32(&r, 4) as u8,
+            parts: (0..(read_u32(&r, 8) as usize).min(4))
                 .map(|k| {
                     let e = &r[0xC + k * 0x5C..];
                     let brands = (0..(read_u32(e, 0xC) as usize).min(8)).map(|i| read_u32(e, 0x10 + i * 4)).collect();

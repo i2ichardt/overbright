@@ -21,9 +21,6 @@ pub use accel::AccelTrans;
 pub use shifting::{Physics, Shifting};
 pub use tables::*;
 
-/// `Sin16` (0x43C2B0), defined with the simulation that also uses it ([`crate::handling::sin16`]).
-pub use crate::handling::sin16;
-
 #[cfg(test)]
 mod tests {
     use super::*;

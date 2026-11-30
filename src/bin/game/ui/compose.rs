@@ -12,7 +12,7 @@ impl Game {
             // Chyron_FE in the front end (game state 3), else Chyron_IG
             // (0x4AC9F0): the dyno's menus are in game (state 6).
             let fe = matches!(self.mode, Mode::Menu(_)) && !self.dyno_music_session();
-            quads.extend(nfsu2::frontend::screens::jukebox::chyron_quads(&self.game_data.assets, c, now, fe));
+            quads.extend(ob_menus::frontend::screens::jukebox::chyron_quads(&self.game_data.assets, c, now, fe));
         }
         quads
     }
@@ -32,7 +32,7 @@ impl Game {
             && menu_package(menu) == Some(u.package)
         {
             let undim_ms = now - u.undim_at.unwrap_or(now);
-            return nfsu2::frontend::with_dim_scripts(
+            return ob_menus::frontend::with_dim_scripts(
                 u.package,
                 u.dim,
                 u.undim,
@@ -61,7 +61,7 @@ impl Game {
         }
         match &self.mode {
             Mode::Menu(Menu::Dialog(d, _)) => {
-                let scripts = d.dim_scripts.unwrap_or((nfsu2::frontend::DIM_SCRIPT, nfsu2::frontend::UNDIM_SCRIPT));
+                let scripts = d.dim_scripts.unwrap_or((ob_menus::frontend::DIM_SCRIPT, ob_menus::frontend::UNDIM_SCRIPT));
                 self.fe.undim = d.dim_under.map(|(package, dim)| Undim {
                     package,
                     dim,
@@ -93,11 +93,11 @@ impl Game {
                 let mut quads = match m.forward {
                     // Accept's FORWARD on the Event Handler (`IconMenu::forward`):
                     // its broadcast fades the objects and the option clones.
-                    Some((start, _)) => nfsu2::frontend::with_dim_scripts(
+                    Some((start, _)) => ob_menus::frontend::with_dim_scripts(
                         kind.package(),
-                        &[nfsu2::frontend::EVENT_HANDLER],
+                        &[ob_menus::frontend::EVENT_HANDLER],
                         &[],
-                        (nfsu2::frontend::screens::FORWARD_SCRIPT, 0),
+                        (ob_menus::frontend::screens::FORWARD_SCRIPT, 0),
                         now - start,
                         None,
                         || m.quads(&self.game_data.assets, menu_profile, now),
@@ -119,7 +119,7 @@ impl Game {
             Menu::WorldMap(map) => self.world_map_quads(map, now),
             Menu::QuickRace(qr) => self.quick_race_quads(qr, now),
             Menu::QrOptions(o) => {
-                let ty = nfsu2::frontend::quick_race::race_type(o.mode);
+                let ty = ob_menus::frontend::quick_race::race_type(o.mode);
                 let r = &self.settings.qr[ty];
                 o.quads(&self.game_data.assets, &self.game_data.career, r, self.quick_track_open(r.track), now)
             }
@@ -245,7 +245,7 @@ impl Game {
             let k = h / (p.height().max(2).next_power_of_two() as f32);
             state.uv.insert(object, [0.0, (k - 0.001) / k, 1.0, 0.001 / k]);
         }
-        nfsu2::frontend::layout(&self.game_data.assets, package, &state, now)
+        ob_menus::frontend::layout(&self.game_data.assets, package, &state, now)
     }
 
     /// The car lots and car selects.
@@ -274,14 +274,14 @@ impl Game {
                             if *slot == p.slot { &p.perf_uniques } else { &p.slots[*slot].perf_uniques };
                         let mut all = perf.clone();
                         all.extend(
-                            uniques.iter().filter(|&&i| i < 10).map(|&i| nfsu2::performance::UNIQUE_BASE + i),
+                            uniques.iter().filter(|&&i| i < 10).map(|&i| ob_assets::performance::UNIQUE_BASE + i),
                         );
                         self.fit_aero(car, installed, &mut all);
-                        nfsu2::performance::upgrade(&mut r, &self.game_data.career.packages, &|id| all.contains(&id));
+                        ob_assets::performance::upgrade(&mut r, &self.game_data.career.packages, &|id| all.contains(&id));
                     }
-                    _ => nfsu2::performance::upgrade(&mut r, &[], &|_| false),
+                    _ => ob_assets::performance::upgrade(&mut r, &[], &|_| false),
                 }
-                let x = nfsu2::performance::ratings(&r, &self.game_data.career.stat_ranges);
+                let x = ob_assets::performance::ratings(&r, &self.game_data.career.stat_ranges);
                 [x.acceleration, x.top_speed, x.handling]
             });
         let make = lot.cars.get(lot.selected).and_then(|c| self.game_data.career.makes.get(&c.name)).map(String::as_str);
@@ -292,7 +292,7 @@ impl Game {
         // each step, 0x4B05DE); a placeholder pops it (0x53D8D0).
         if let Some((_, (car, installed, _))) = &ride {
             let r = self.visual_rating_car(car, installed);
-            quads.extend(nfsu2::frontend::status::shop_rating_quads(&self.game_data.assets, r, r, now));
+            quads.extend(ob_menus::frontend::status::shop_rating_quads(&self.game_data.assets, r, r, now));
         }
         quads
     }
@@ -334,7 +334,7 @@ impl Game {
         let fresh = Profile::new("Player");
         let p = self.profile.as_ref().unwrap_or(&fresh);
         let best = qr.track().and_then(|q| self.game_data.career.tracks.get(&q.number)).map(|t| {
-            if nfsu2::frontend::quick_race::race_type(qr.mode) == 3 {
+            if ob_menus::frontend::quick_race::race_type(qr.mode) == 3 {
                 p.best_score(t.number as i16, false) as f32
             } else {
                 p.best_time(t, false) as f32 / 4000.0
@@ -358,7 +358,7 @@ impl Game {
             Some(Mode::Menu(m)) if !matches!(m, Menu::Dialog(..)) => {
                 let mut q = match d.dim_under {
                     Some((package, objects)) => match d.dim_scripts {
-                        Some(scripts) => nfsu2::frontend::with_dim_scripts(
+                        Some(scripts) => ob_menus::frontend::with_dim_scripts(
                             package,
                             objects,
                             objects,
@@ -367,7 +367,7 @@ impl Game {
                             None,
                             || self.menu_of_quads(m, now),
                         ),
-                        None => nfsu2::frontend::with_dim(package, objects, now - d.opened, || {
+                        None => ob_menus::frontend::with_dim(package, objects, now - d.opened, || {
                             self.menu_of_quads(m, now)
                         }),
                     },
@@ -393,7 +393,7 @@ impl Game {
         } else if let Some((Mode::Menu(m), package, at, scripts)) =
             self.fe.mc_under.as_ref().map(|(m, p, a, s)| (m.as_ref(), *p, *a, *s))
         {
-            let mut q = nfsu2::frontend::with_dim_scripts(
+            let mut q = ob_menus::frontend::with_dim_scripts(
                 package,
                 screens::DIM_HANDLER,
                 screens::DIM_HANDLER,
@@ -431,7 +431,7 @@ impl Game {
             && c.slot == 0xA3
             && let Some(part) = c.parts.get(i)
         {
-            quads.extend(nfsu2::frontend::custom_hud::preview_quads(
+            quads.extend(ob_menus::frontend::custom_hud::preview_quads(
                 &self.game_data.assets,
                 self.gauge_hud_index(part.0),
                 self.car_max_rpm(),

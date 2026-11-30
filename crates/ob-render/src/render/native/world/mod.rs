@@ -67,8 +67,8 @@ pub struct FrameParams<'a> {
     /// projector, view 9 ([`headlight_uniform`]).
     pub headlight_pools: &'a [HeadlightPool],
     /// The street lamps' flares as the road reflection draws them
-    /// ([`crate::glow::world_reflection_sprites`]), with HEADLIGHTGLOW.
-    pub reflection_glows: &'a [crate::particles::Quad],
+    /// ([`ob_assets::glow::world_reflection_sprites`]), with HEADLIGHTGLOW.
+    pub reflection_glows: &'a [ob_assets::particles::Quad],
     /// The Customize Display values the world draw reads.
     pub display: display::Display,
     /// The frame's settings in force (`FrameSettings::opts`).
@@ -185,7 +185,7 @@ pub struct WorldRenderer {
     /// again, leaves its slots as they are. Dropped for a placement
     /// whose slots something else writes (`update_placement`), and all of
     /// them by `reset_placements`.
-    pub(in crate::render) moved: std::sync::Mutex<crate::fxhash::FxHashMap<usize, [u32; 16]>>,
+    pub(in crate::render) moved: std::sync::Mutex<ob_core::fxhash::FxHashMap<usize, [u32; 16]>>,
     /// How many pools the current frame holds.
     pub(in crate::render) pool_count: u32,
     /// How many reflection flare quads the current frame holds.
@@ -205,7 +205,7 @@ pub struct WorldRenderer {
     /// (`sprites::DropProbe`); `drops_lit` this frame's drops take it.
     pub(in crate::render) drop_probe: Option<sprites::DropProbe>,
     pub(in crate::render) drops_lit: bool,
-    /// The flare textures (`crate::glow::TEXTURES`) by hash.
+    /// The flare textures (`ob_assets::glow::TEXTURES`) by hash.
     pub(in crate::render) glow_textures: HashMap<u32, (usize, PipelineKey)>,
     /// worldnodepth with COLORWRITEENABLE 7 (0x5CBC00): into the back
     /// buffer, and into the light-streak buffer (8-bit RGBA).
@@ -228,7 +228,7 @@ pub struct WorldRenderer {
     /// slot and pipeline.
     pub(in crate::render) shadow_textures: HashMap<u32, (usize, PipelineKey)>,
     /// Per shadow texture: uploaded as the Ultra tier's rebuilt underglow
-    /// (`crate::neon_quality`), so a tier change uploads it again.
+    /// (`ob_assets::neon_quality`), so a tier change uploads it again.
     pub(in crate::render) shadow_enhanced: HashMap<u32, bool>,
     pub(in crate::render) shadow_vertices: wgpu::Buffer,
     /// Textures added after the build (the cars' shadows), slots after
@@ -246,7 +246,7 @@ pub struct WorldRenderer {
     /// Surface Detail's normal-map candidates (slot, texture, class,
     /// worldreflect) and, once Materials + Normals is on, the maps
     /// ([`surface::SurfaceMaps`]).
-    pub(in crate::render) surface_jobs: Vec<(usize, Texture, crate::surface_maps::Class, bool)>,
+    pub(in crate::render) surface_jobs: Vec<(usize, Texture, ob_assets::surface_maps::Class, bool)>,
     pub(in crate::render) surface_maps: Option<surface::SurfaceMaps>,
     /// Light Probes (docs/notes/graphics/lighting2.md): the bake target and field, made on first use.
     pub(in crate::render) probes: Option<probes::ProbeBaker>,
@@ -271,14 +271,14 @@ impl WorldRenderer {
     /// `opts`: the settings in force at the build (the texture filter, the
     /// cars' cube size).
     pub fn new(gpu: &Gpu, world: &World, color_format: wgpu::TextureFormat, opts: &crate::render::RenderOptions) -> WorldRenderer {
-        let _t = crate::prof::span("WorldRenderer::new");
+        let _t = ob_core::prof::span("WorldRenderer::new");
         let device = &gpu.device;
 
         // The build stages (`build`), in the order they always ran.
         let Geometry { bc, max_layers, cached, solid_base, vertex_count, geometry } = build::geometry::prepare_geometry(device, world);
         let Groups { groups, mut placement_slots, mut instance_data } = build::geometry::build_groups(world);
 
-        let t_textures = crate::prof::span("WorldRenderer::new: draws and textures");
+        let t_textures = ob_core::prof::span("WorldRenderer::new: draws and textures");
         let Textures { sampler, texture_layout, mut slots, animations, animation_of, default_texture, pool_texture, reflection_glow_texture, particle_textures, glow_textures, sky_table } =
             build::textures::assign_textures(device, world, opts);
         let Draws { draws, sky_instances, only_texture, group_bounds, mirrored_bounds, slot_group, group_local, slot_spheres } =
@@ -304,7 +304,7 @@ impl WorldRenderer {
         // The slots after the world's own (`extra_textures`).
         let extra_base = texture_scrolls.len();
         drop(t_textures);
-        let t_buffers = crate::prof::span("WorldRenderer::new: buffers, uniforms");
+        let t_buffers = ob_core::prof::span("WorldRenderer::new: buffers, uniforms");
         let Buffers {
             vertices,
             indices,

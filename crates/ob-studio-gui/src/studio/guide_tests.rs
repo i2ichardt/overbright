@@ -12,14 +12,14 @@ use super::shot::{frames, raw_input};
 use super::workspace::Workspace;
 use crate::editor::app::App;
 use crate::testkit::Scratch;
-use crate::tools::map::PropEdit;
-use crate::world::World;
+use ob_map::tools::map::format::PropEdit;
+use ob_assets::world::World;
 
 /// A flat city 4 km across (the tutorial's spot is on it) with the cone the tutorial places.
 fn city() -> World {
-    let solid = |name: &str| crate::formats::solid::Solid {
+    let solid = |name: &str| ob_formats::formats::solid::Solid {
         name: name.into(),
-        hash: crate::formats::hash::bin_hash(name),
+        hash: ob_formats::formats::hash::bin_hash(name),
         bbox_min: [-0.5, -0.5, 0.0],
         bbox_max: [0.5, 0.5, 1.0],
         textures: Vec::new(),
@@ -266,7 +266,7 @@ fn home_and_the_card_fit_at_every_size() {
 // --- the race tutorial -------------------------------------------------------------------------------------------
 
 /// A straight base track (4001) under the race tutorial's spot, running the race's way (south) for 400 m.
-fn dock_road() -> crate::formats::roads::RoadNet {
+fn dock_road() -> ob_formats::formats::roads::RoadNet {
     let mut net = crate::editor::validate::tests::straight(false);
     let spot = glam::Vec2::new(guide::RACE_SPOT[0], guide::RACE_SPOT[1]);
     let at = |p: glam::Vec2| spot + glam::Vec2::new(0.0, 20.0 - p.x);
@@ -279,9 +279,9 @@ fn dock_road() -> crate::formats::roads::RoadNet {
     net
 }
 
-fn dock_assets() -> Box<dyn crate::tools::map::assets::MapAssets> {
-    Box::new(crate::tools::map::assets::GivenAssets {
-        tracks: vec![crate::tools::map::assets::TrackInfo { number: 4001, name: "Docks".into(), modes: vec![], area: String::new() }],
+fn dock_assets() -> Box<dyn ob_menus::tools::map::assets::MapAssets> {
+    Box::new(ob_menus::tools::map::assets::GivenAssets {
+        tracks: vec![ob_menus::tools::map::assets::TrackInfo { number: 4001, name: "Docks".into(), modes: vec![], area: String::new() }],
         nets: [(4001, dock_road())].into(),
         ..Default::default()
     })
@@ -302,7 +302,7 @@ fn open_on_the_dock_road(s: &mut Studio) {
     frames(s, size(), scale(), 1);
 }
 
-fn race(s: &Studio) -> crate::tools::map::CustomRace {
+fn race(s: &Studio) -> ob_map::tools::map::format::CustomRace {
     let st = s.editor.as_ref().unwrap().app.state.as_ref().unwrap();
     st.session.map.races.first().cloned().unwrap_or_else(|| panic!("a race: {}", st.status))
 }
@@ -359,7 +359,7 @@ fn the_race_tutorial_by_keyboard() {
     export(&mut s, &sc);
     assert_eq!(step(&s), Step::Done);
     // The race is in the export and on the disk as it was made.
-    let m = crate::tools::map::store::read_file(&s.open_mod().unwrap().dir.join("map.obmap"));
+    let m = ob_map::tools::map::store::read_file(&s.open_mod().unwrap().dir.join("map.obmap"));
     assert_eq!(m.map(|m| m.races.len()).ok(), Some(1));
     // The last card's second button opens the sample.
     s.guide_second();

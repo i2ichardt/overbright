@@ -32,15 +32,15 @@ fn page_row(id: RowId, s: &Settings, graphics: &[Row], qol_rows: &[Row]) -> Opti
     if id == RowId::HdUi {
         return options::hd_ui_rows(
             s.enh.hd_ui,
-            crate::hd_ui_pack::installed(),
-            crate::hd_ui_pack::status(s.enh.hd_ui),
+            ob_assets::hd_ui_pack::installed(),
+            ob_assets::hd_ui_pack::status(s.enh.hd_ui),
         )
         .into_iter()
         .next();
     }
     if id == RowId::GenerateTexturePack {
-        let value = match crate::upscale_pack::job_status() {
-            crate::upscale_pack::JobStatus::Running(_) | crate::upscale_pack::JobStatus::Cancelling => {
+        let value = match ob_assets::upscale_pack::job_status() {
+            ob_assets::upscale_pack::JobStatus::Running(_) | ob_assets::upscale_pack::JobStatus::Cancelling => {
                 Some(Value::Text("Running (Select cancels)"))
             }
             _ => None,
@@ -198,7 +198,7 @@ pub fn group_rows(g: UxGroup, s: &Settings) -> Vec<Row> {
     // The HD UI pack's state under its row (read-only).
     if let Some(i) = v.iter().position(|r| r.id == RowId::HdUi) {
         let info =
-            options::hd_ui_rows(s.enh.hd_ui, crate::hd_ui_pack::installed(), crate::hd_ui_pack::status(s.enh.hd_ui));
+            options::hd_ui_rows(s.enh.hd_ui, ob_assets::hd_ui_pack::installed(), ob_assets::hd_ui_pack::status(s.enh.hd_ui));
         for (k, r) in info.into_iter().skip(1).enumerate() {
             v.insert(i + 1 + k, r);
         }

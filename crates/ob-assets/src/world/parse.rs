@@ -6,27 +6,26 @@ use anyhow::{Context, Result};
 use glam::{Mat4, Vec3};
 
 use crate::collision::{BarrierSwitches, Collision, Source};
-use crate::formats::bundle::{self, id};
-use crate::formats::collision::{
-    BARRIER_GROUPS, COLLISION_PACK, parse_barrier_groups, parse_collision_grid, parse_collision_pack,
-};
-use crate::formats::hash::bin_hash;
-use crate::formats::lights::{FLARE_PACK, FlarePack, LIGHT_PACK, LightPack};
-use crate::formats::parameter_map::parse_parameter_maps;
-use crate::formats::scenery::parse_scenery_section;
-use crate::formats::smackable as smack;
-use crate::formats::solid::{Solid, parse_solid_list};
-use crate::formats::texture::{Texture, parse_texture_pack};
-use crate::formats::texture_anim::{TEXTURE_ANIMATIONS, TextureAnimation, parse_texture_animations};
-use crate::formats::track::{StreamingSection, parse_streaming_sections};
-use crate::formats::visibility::Visibility;
+use ob_formats::formats::bundle;
+use ob_formats::formats::bundle::id;
+use ob_formats::formats::collision::{BARRIER_GROUPS, COLLISION_PACK, parse_barrier_groups, parse_collision_grid, parse_collision_pack};
+use ob_formats::formats::hash::bin_hash;
+use ob_formats::formats::lights::{FLARE_PACK, FlarePack, LIGHT_PACK, LightPack};
+use ob_formats::formats::parameter_map::parse_parameter_maps;
+use ob_formats::formats::scenery::parse_scenery_section;
+use ob_formats::formats::smackable as smack;
+use ob_formats::formats::solid::{Solid, parse_solid_list};
+use ob_formats::formats::texture::{Texture, parse_texture_pack};
+use ob_formats::formats::texture_anim::{TEXTURE_ANIMATIONS, TextureAnimation, parse_texture_animations};
+use ob_formats::formats::track::{StreamingSection, parse_streaming_sections};
+use ob_formats::formats::visibility::Visibility;
 
 use super::*;
 
 /// Files outside the track that hold texture packs the world refers to, in
-/// the game's region ([`crate::region`]).
+/// the game's region ([`ob_core::region`]).
 pub fn shared_texture_files() -> [&'static str; 5] {
-    shared_texture_files_in(crate::region::get())
+    shared_texture_files_in(ob_core::region::get())
 }
 
 /// The same in `region`: the last is the region's textures (0x57FC5E),
@@ -63,7 +62,7 @@ pub fn render_collision(world: &World) -> Collision {
                 .textures
                 .get(m.texture_slot as usize)
                 .and_then(|h| world.textures.get(h))
-                .is_some_and(|t| t.alpha_test || t.blend != crate::formats::texture::Blend::None);
+                .is_some_and(|t| t.alpha_test || t.blend != ob_formats::formats::texture::Blend::None);
             if see_through {
                 continue;
             }
@@ -104,7 +103,7 @@ pub struct SectionData {
     flare_packs: Vec<FlarePack>,
     placed_emitters: Vec<crate::particles::Placed>,
     objects: Vec<smack::ObjectInstance>,
-    scenery: Vec<(u32, crate::formats::scenery::ScenerySection)>,
+    scenery: Vec<(u32, ob_formats::formats::scenery::ScenerySection)>,
 }
 
 /// Whether the game loads a streaming section's range. Sections are loaded
@@ -154,23 +153,23 @@ impl SectionData {
 impl World {
     /// Load `TRACKS/<name>.BUN` + `TRACKS/STREAM<name>.BUN`, e.g. `name = "L4RA"`.
     pub fn load(game_root: &Path, name: &str) -> Result<World> {
-        let _t = crate::prof::span("World::load");
+        let _t = ob_core::prof::span("World::load");
         let sources = World::sources(name);
         let srcs: Vec<&str> = sources.iter().map(String::as_str).collect();
-        let kind = crate::cache::TrackCache::kind(name);
-        if crate::cache::dir().is_none() {
+        let kind = ob_core::cache::TrackCache::kind(name);
+        if ob_core::cache::dir().is_none() {
             let mut world = World::parse(game_root, name)?;
-            let mut w = crate::cache::Writer::default();
+            let mut w = ob_core::cache::Writer::default();
             world.put_rest(&mut w);
             world.loaded = w.buf.into();
             return Ok(world);
         }
-        if let Some(file) = crate::cache::CacheFile::open(crate::BUILD_ID, game_root, &kind, &srcs) {
-            let _t = crate::prof::span("World::load: from the cache");
+        if let Some(file) = ob_core::cache::CacheFile::open(crate::BUILD_ID, game_root, &kind, &srcs) {
+            let _t = ob_core::prof::span("World::load: from the cache");
             match World::from_sections(&file) {
                 Some(mut w) => {
                     w.loaded = file.bytes("w.rest").unwrap_or_default();
-                    w.cache = Some(crate::cache::TrackCache::hit(crate::BUILD_ID, game_root, kind, sources, file));
+                    w.cache = Some(ob_core::cache::TrackCache::hit(crate::BUILD_ID, game_root, kind, sources, file));
                     return Ok(w);
                 }
                 None => log::warn!("cache {kind}: does not decode, parsing"),
@@ -178,11 +177,11 @@ impl World {
         }
         let mut world = World::parse(game_root, name)?;
         let sections = {
-            let _t = crate::prof::span("World::load: cache sections");
+            let _t = ob_core::prof::span("World::load: cache sections");
             world.to_sections()
         };
         world.loaded = sections.iter().find(|s| s.0 == "w.rest").map(|s| s.1.clone()).unwrap_or_default();
-        world.cache = Some(crate::cache::TrackCache::miss(crate::BUILD_ID, game_root, kind, sources, sections));
+        world.cache = Some(ob_core::cache::TrackCache::miss(crate::BUILD_ID, game_root, kind, sources, sections));
         Ok(world)
     }
 
@@ -197,26 +196,26 @@ impl World {
     /// Parse the track from the game's files (what [`World::load`] does
     /// without a valid cache).
     pub fn parse(game_root: &Path, name: &str) -> Result<World> {
-        let t_read = crate::prof::span("World::load: read");
+        let t_read = ob_core::prof::span("World::load: read");
         // The two track files and the shared texture files are read side
         // by side (each its own allocation; the reads themselves are cheap,
         // the first touch of the pages is not).
         let ((track_bun, stream), shared_files) = rayon::join(
             || {
                 rayon::join(
-                    || crate::game_fs::read(game_root, &format!("TRACKS/{name}.BUN")),
-                    || crate::cache::SourceBytes::open(&crate::game_fs::path(game_root, &format!("TRACKS/STREAM{name}.BUN"))),
+                    || ob_core::game_fs::read(game_root, &format!("TRACKS/{name}.BUN")),
+                    || ob_core::cache::SourceBytes::open(&ob_core::game_fs::path(game_root, &format!("TRACKS/STREAM{name}.BUN"))),
                 )
             },
             || {
                 use rayon::prelude::*;
-                shared_texture_files().par_iter().map(|shared| crate::game_fs::read(game_root, shared)).collect::<Vec<_>>()
+                shared_texture_files().par_iter().map(|shared| ob_core::game_fs::read(game_root, shared)).collect::<Vec<_>>()
             },
         );
         let track_bun = track_bun.with_context(|| format!("reading {name}.BUN"))?;
         let stream = stream.with_context(|| format!("reading STREAM{name}.BUN"))?;
         drop(t_read);
-        let t_head = crate::prof::span("World::load: track bundle");
+        let t_head = ob_core::prof::span("World::load: track bundle");
         let sections = parse_streaming_sections(&track_bun)?;
         let mut world = World {
             visibility: Visibility::parse(&track_bun)?,
@@ -231,7 +230,7 @@ impl World {
         // file order with the same rules as one pass in that order: the
         // first solid and texture of a hash win, the last flip-book of a
         // hash wins, the rest are appended in order.
-        let t_pass1 = crate::prof::span("World::load: sections");
+        let t_pass1 = ob_core::prof::span("World::load: sections");
         let parsed: Vec<Result<SectionData>> = {
             use rayon::prelude::*;
             sections.par_iter().filter(|s| loads(s)).map(|section| SectionData::parse(&stream, section)).collect()
@@ -258,7 +257,7 @@ impl World {
 
         drop(t_pass1);
         world.sections = sections;
-        let t_coll = crate::prof::span("World::load: collision");
+        let t_coll = ob_core::prof::span("World::load: collision");
 
         // Barrier groups: race and career-stage barriers. Every face is
         // kept; a face of a group other than 0 counts while its group is
@@ -301,7 +300,7 @@ impl World {
         world.ground = crate::ground::TrackGround::new(packs, world.visibility.detail_limit, world.barriers.clone());
 
         drop(t_coll);
-        let t_shared = crate::prof::span("World::load: shared textures");
+        let t_shared = ob_core::prof::span("World::load: shared textures");
         // Textures the track shares with the rest of the game. Track textures
         // win over these when a hash appears in both. (Parsed side by side,
         // merged in the listed order.)
@@ -342,7 +341,7 @@ impl World {
         world.emitters.add(&track_bun);
 
         drop(t_shared);
-        let _t_rest = crate::prof::span("World::load: placements, props, doors");
+        let _t_rest = ob_core::prof::span("World::load: placements, props, doors");
         // Pass 2: place every scenery instance at its highest available LOD.
         // (section, index in the section) → placement, for the props.
         let mut by_instance = HashMap::new();
@@ -398,8 +397,8 @@ impl World {
             smack::OBJECT_INFOS => infos.extend(smack::parse_infos(c)),
             smack::SCENERY_LINKS => links = smack::parse_scenery_links(c),
             smack::SCENERY_GROUPS => world.scenery_groups = smack::parse_scenery_groups(c),
-            crate::formats::collision::COLLISION_VOLUMES => {
-                volumes.extend(crate::formats::collision::parse_collision_volumes(c))
+            ob_formats::formats::collision::COLLISION_VOLUMES => {
+                volumes.extend(ob_formats::formats::collision::parse_collision_volumes(c))
             }
             _ => {}
         });
@@ -440,7 +439,7 @@ impl World {
     /// MARKER_GPS_AID from GLOBAL/InGameCommon.bun (0x5F3E20), placed in
     /// the always-drawn section and hidden.
     fn add_gps_aid(&mut self, game_root: &Path) {
-        let Ok(bytes) = crate::game_fs::read(game_root, "GLOBAL/InGameCommon.bun") else { return };
+        let Ok(bytes) = ob_core::game_fs::read(game_root, "GLOBAL/InGameCommon.bun") else { return };
         let mut lists = Vec::new();
         bundle::walk(bundle::chunks(&bytes, 0), &mut |c| {
             if c.id == id::SOLID_LIST {
@@ -541,7 +540,7 @@ mod unloaded_record_tests {
     fn no_visible_list_names_section_zero() {
         let root = crate::testkit::game_root();
         for region in crate::upscale_pack::ALL_TRACKS {
-            let bun = crate::game_fs::read(&root, &format!("TRACKS/{region}.BUN")).unwrap();
+            let bun = ob_core::game_fs::read(&root, &format!("TRACKS/{region}.BUN")).unwrap();
             let v = Visibility::parse(&bun).unwrap();
             assert!(!v.lists.is_empty(), "{region}");
             assert!(v.lists.iter().all(|l| !l.visible.contains(&0)), "{region}");

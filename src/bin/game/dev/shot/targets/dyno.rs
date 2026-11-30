@@ -115,12 +115,12 @@ pub(super) fn tune_tip(game: &mut Game, _cx: &ShotCtx) -> Result<Mode> {
     p.perf.extend([55u8, 44]);
     game.mode = game.tune_sliders(3, 0.0);
     let record = |game: &mut Game| {
-        nfsu2::frontend::mouse::begin_frame(true);
+        ob_menus::frontend::mouse::begin_frame(true);
         let _ = game.menu_quads(0.0);
-        nfsu2::frontend::mouse::begin_frame(true);
+        ob_menus::frontend::mouse::begin_frame(true);
     };
     record(game);
-    let rows = nfsu2::frontend::mouse::slider_rows();
+    let rows = ob_menus::frontend::mouse::slider_rows();
     let row = rows.get(1).context("a second slider row")?;
     let frame = game.ui_frame().context("a frame")?;
     let px = |c: Vec2| {
@@ -133,7 +133,7 @@ pub(super) fn tune_tip(game: &mut Game, _cx: &ShotCtx) -> Result<Mode> {
         "a move selects the row under the cursor"
     );
     record(game);
-    let tip = nfsu2::frontend::mouse::slider_rows().get(1).and_then(|r| r.5).context("the second row's Tip")?;
+    let tip = ob_menus::frontend::mouse::slider_rows().get(1).and_then(|r| r.5).context("the second row's Tip")?;
     game.platform.mouse.at = Some(px(tip + Vec2::new(0.0, 5.0)));
     game.platform.mouse.last = game.platform.mouse.at;
     game.platform.mouse.pressed = true;
@@ -192,7 +192,7 @@ pub(super) fn dynochart_end(game: &mut Game, _cx: &ShotCtx) -> Result<Mode> {
                 if c.progress() >= 1.0 {
                     break;
                 }
-                c.step(nfsu2::dyno::FRAME, -12000.0);
+                c.step(ob_sim::dyno::FRAME, -12000.0);
             }
             // The legend's Show from the chart's opening on.
             c.finished = Some(0.0);
@@ -238,7 +238,7 @@ pub(super) fn dynochart(game: &mut Game, cx: &ShotCtx) -> Result<Mode> {
     // on the rollers moving with it.
     while matches!(&game.mode, Mode::Menu(Menu::DynoChart(c)) if c.pull.as_ref().is_some_and(|p| p.progress() < 0.6 && p.stage() != 0))
     {
-        game.dyno_tick(nfsu2::dyno::FRAME);
+        game.dyno_tick(ob_sim::dyno::FRAME);
     }
     // A modified copy shows the first run apart.
     if let Mode::Menu(Menu::DynoChart(c)) = &mut game.mode
@@ -315,7 +315,7 @@ pub(super) fn dynorun(game: &mut Game, cx: &ShotCtx) -> Result<Mode> {
 
 pub(super) fn dynoresults(game: &mut Game, _cx: &ShotCtx) -> Result<Mode> {
     let mut h = game.dyno_handling().context("a career car")?;
-    nfsu2::handling::setup_performance(&mut h, RaceMode::FreeRoam);
+    ob_assets::handling::setup_performance(&mut h, RaceMode::FreeRoam);
     let run = screens::DynoRun::of(&h);
     game.dyno.runs.record(run);
     game.dyno.runs.record(screens::DynoRun { top_speed: run.top_speed * 1.1, ..run });
@@ -430,7 +430,7 @@ pub(super) fn testrun_pause(game: &mut Game, cx: &ShotCtx) -> Result<Mode> {
     anyhow::ensure!(game.sim.paused_race.is_none() && game.on_dyno_track(), "back on the dyno");
     // The session's reload plays DynoEnter again (Wine).
     anyhow::ensure!(
-        game.scenes.shop.as_ref().is_some_and(|r| r.scene.kind == nfsu2::shop_scene::SceneKind::DynoEnter),
+        game.scenes.shop.as_ref().is_some_and(|r| r.scene.kind == ob_sim::shop_scene::SceneKind::DynoEnter),
         "DynoEnter after Return to Dyno"
     );
     while game.scenes.shop.is_some() {

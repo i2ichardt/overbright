@@ -1,0 +1,42 @@
+{
+  "columns": [
+    {
+      "editable": false,
+      "field": "label",
+      "label": "Label",
+      "type": "text"
+    },
+    {
+      "editable": true,
+      "field": "text",
+      "label": "Text",
+      "type": "text"
+    }
+  ],
+  "command": "data.show",
+  "count": 1,
+  "exit": 0,
+  "format": 1,
+  "kind": "strings",
+  "ok": true,
+  "rows": [
+    {
+      "cells": {
+        "label": {
+          "from": "original",
+          "original": null,
+          "text": "MY_NEW_LABEL",
+          "yours": false
+        },
+        "text": {
+          "from": "yours",
+          "original": null,
+          "text": "Neu",
+          "yours": true
+        }
+      },
+      "key": "strings:0x7ECC80AD"
+    }
+  ],
+  "total": 4
+}

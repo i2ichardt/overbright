@@ -29,7 +29,7 @@ pub use self::tuning::*;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::draw::camera::Camera;
+    use ob_core::draw::camera::Camera;
     use glam::{Mat3, Vec3};
 
     /// Looking back with the player's +0x2B set (read 1 under Wine) keeps
@@ -44,24 +44,24 @@ mod tests {
     #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
     fn look_back_mirrors_the_views_own_eye_at_once() {
         let root = crate::testkit::game_root();
-        let car = crate::car::Car::load(&root, "PEUGOT").unwrap();
+        let car = ob_assets::car::Car::load(&root, "PEUGOT").unwrap();
         let state = crate::drive::CarState::new(Vec3::new(10.0, 5.0, 0.0), 0.3);
         let rot = Mat3::from_quat(state.orientation);
         for kind in [0u16, 2] {
             let mut chase = ChaseCamera::new(&car, kind);
             for _ in 0..60 {
-                chase.update(&state, 1.0 / 60.0, crate::qol::fov_offset());
+                chase.update(&state, 1.0 / 60.0, ob_settings::qol::fov_offset());
             }
-            let ahead = rot.transpose() * (chase.update(&state, 1.0 / 60.0, crate::qol::fov_offset()).position - state.position);
+            let ahead = rot.transpose() * (chase.update(&state, 1.0 / 60.0, ob_settings::qol::fov_offset()).position - state.position);
             chase.set_look_back(true);
             for f in 0..120 {
-                let back = rot.transpose() * (chase.update(&state, 1.0 / 60.0, crate::qol::fov_offset()).position - state.position);
+                let back = rot.transpose() * (chase.update(&state, 1.0 / 60.0, ob_settings::qol::fov_offset()).position - state.position);
                 let want = Vec3::new(-ahead.x, -ahead.y, ahead.z);
                 assert!(back.distance(want) < 0.02, "kind {kind} frame {f}: {back} want {want}");
             }
             assert_eq!(chase.wall_radius(), 0.7);
             chase.set_look_back(false);
-            let again = rot.transpose() * (chase.update(&state, 1.0 / 60.0, crate::qol::fov_offset()).position - state.position);
+            let again = rot.transpose() * (chase.update(&state, 1.0 / 60.0, ob_settings::qol::fov_offset()).position - state.position);
             assert!(again.distance(ahead) < 0.02, "kind {kind} released: {again} want {ahead}");
         }
     }
@@ -75,7 +75,7 @@ mod tests {
     #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
     fn the_chase_frame_keeps_its_pitch_while_wheels_are_down() {
         let root = crate::testkit::game_root();
-        let car = crate::car::Car::load(&root, "PEUGOT").unwrap();
+        let car = ob_assets::car::Car::load(&root, "PEUGOT").unwrap();
         let mut state = crate::drive::CarState::new(Vec3::ZERO, 0.0);
         state.velocity = Vec3::new(20.0, 0.0, 1.2);
         for w in state.wheels.iter_mut() {
@@ -84,7 +84,7 @@ mod tests {
         let mut chase = ChaseCamera::new(&car, 1);
         for _ in 0..300 {
             state.position += state.velocity / 60.0;
-            chase.update(&state, 1.0 / 60.0, crate::qol::fov_offset());
+            chase.update(&state, 1.0 / 60.0, ob_settings::qol::fov_offset());
         }
         assert!(chase.heading.value().z > 0.04, "grounded: {:?}", chase.heading.value());
         for w in state.wheels.iter_mut() {
@@ -92,7 +92,7 @@ mod tests {
         }
         for _ in 0..240 {
             state.position += state.velocity / 60.0;
-            chase.update(&state, 1.0 / 60.0, crate::qol::fov_offset());
+            chase.update(&state, 1.0 / 60.0, ob_settings::qol::fov_offset());
         }
         assert!(chase.heading.value().z.abs() < 0.01, "airborne 4 s: {:?}", chase.heading.value());
     }
@@ -106,7 +106,7 @@ mod tests {
         // under Wine view 1 faced the car's heading within 0.2° on that
         // frame after the car had turned 16–140° during the event.
         let root = crate::testkit::game_root();
-        let car = crate::car::Car::load(&root, "PEUGOT").unwrap();
+        let car = ob_assets::car::Car::load(&root, "PEUGOT").unwrap();
         let mut state = crate::drive::CarState::new(Vec3::ZERO, 0.0);
         state.velocity = Vec3::new(20.0, 0.0, 0.0);
         for w in state.wheels.iter_mut() {
@@ -115,7 +115,7 @@ mod tests {
         let mut chase = ChaseCamera::new(&car, 1);
         for _ in 0..300 {
             state.position += state.velocity / 60.0;
-            chase.update(&state, 1.0 / 60.0, crate::qol::fov_offset());
+            chase.update(&state, 1.0 / 60.0, ob_settings::qol::fov_offset());
         }
         // The event: 2.5 s parked, the car spun 120° and nearly stopped.
         let mut after = crate::drive::CarState::new(state.position + Vec3::new(3.0, 1.0, 0.0), 2.1);
@@ -125,13 +125,13 @@ mod tests {
         }
         let mut eased = chase.clone();
         chase.resume(2.5);
-        let back = chase.update(&after, 1.0 / 60.0, crate::qol::fov_offset());
-        let new = ChaseCamera::new(&car, 1).update(&after, 1.0 / 60.0, crate::qol::fov_offset());
+        let back = chase.update(&after, 1.0 / 60.0, ob_settings::qol::fov_offset());
+        let new = ChaseCamera::new(&car, 1).update(&after, 1.0 / 60.0, ob_settings::qol::fov_offset());
         assert!((back.position - new.position).length() < 0.05, "{} vs {}", back.position, new.position);
         let yaw = |c: &Camera| c.forward().y.atan2(c.forward().x);
         assert!((yaw(&back) - 2.1).abs() < 0.01, "{}", yaw(&back));
         // Without the snap the first frame would still face the old way.
-        let lagged = eased.update(&after, 1.0 / 60.0, crate::qol::fov_offset());
+        let lagged = eased.update(&after, 1.0 / 60.0, ob_settings::qol::fov_offset());
         assert!((yaw(&lagged) - 2.1).abs() > 0.5, "{}", yaw(&lagged));
     }
 
@@ -145,7 +145,7 @@ mod tests {
         assert!((r - ((max - Vec3::new(-0.2937, 0.001, 0.4203)).length() + 1.0)).abs() < 1e-3, "{r}");
     }
 
-    use crate::ground::TrackPolygon;
+    use ob_assets::ground::TrackPolygon;
     use glam::Vec2;
 
     #[test]
@@ -199,12 +199,12 @@ mod tests {
 #[cfg(test)]
 mod showcase_tests {
     use super::*;
-    use crate::draw::camera::Camera;
+    use ob_core::draw::camera::Camera;
     use glam::Vec3;
 
     #[test]
     fn looking_back_keeps_walls_three_metres_off() {
-        use crate::ground::TrackPolygon;
+        use ob_assets::ground::TrackPolygon;
         use glam::Vec2;
         // The wall x = 0 facing +x, the eye 1 m in front of it: 0.7 m
         // leaves it, the look-back radius (0x445A60: 3 m) pushes it to 3.
@@ -262,7 +262,7 @@ mod showcase_tests {
 #[cfg(test)]
 mod native_fix_tests {
     use super::*;
-    use crate::draw::camera::Camera;
+    use ob_core::draw::camera::Camera;
     use glam::{Mat3, Vec3};
 
     fn peak(f: impl Fn(f32) -> [f32; 4]) -> [f32; 4] {

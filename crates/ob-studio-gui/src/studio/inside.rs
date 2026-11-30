@@ -5,7 +5,7 @@
 use ob_look::legends::InputKind;
 
 use super::address::{Address, CRUMB, STUDIO, Target};
-use super::focus::Spot;
+use super::focus::{RightTab, Spot};
 use super::nav::{Area, Command, KEYS, Level};
 use super::shell::{BottomTab, Studio};
 use super::workspace::{Kind, Workspace};
@@ -37,7 +37,11 @@ pub fn runs_from_find(c: Command) -> bool {
             | Command::NewMod
             | Command::Workspace(Workspace::Changes)
             | Command::Workspace(Workspace::Data)
+            | Command::Workspace(Workspace::Agents)
+            | Command::Workspace(Workspace::Automation)
             | Command::Tutorial
+            | Command::Shading
+            | Command::PopOut
             | Command::Undo
             | Command::Redo
     )
@@ -65,6 +69,8 @@ impl Studio {
             && !self.places_menu
             && self.new_mod.is_none()
             && self.nav.level != Level::Menu
+            && !self.in_browser_dock()
+            && !self.in_agents_dock()
             && !(self.nav.area == Area::View && self.nav.workspace.kind() == Kind::Page)
             && !(self.editing() && matches!(self.nav.area, Area::View | Area::Left | Area::Bottom))
     }
@@ -118,6 +124,16 @@ impl Studio {
             Spot::Address => self.command(Command::EditAddress, pad),
             Spot::Find => self.command(Command::Find, pad),
             Spot::Test => self.command(Command::Test, pad),
+            Spot::RightTab(RightTab::Browser) if self.dock_tab() == RightTab::Browser => {
+                // Enter on the Browser tab goes into it: its search and results have the keys.
+                self.browser_dock_in = true;
+                self.nav.level = Level::Row;
+            }
+            Spot::RightTab(RightTab::Agents) if self.dock_tab() == RightTab::Agents => {
+                // Enter on the Agents tab goes into it: its rows have the keys.
+                self.agents_dock_in = true;
+                self.nav.level = Level::Row;
+            }
             Spot::RightTab(t) => self.right_tab = t,
             Spot::BottomTab(i) => self.pick_bottom_tab(i),
             Spot::Tree(_) | Spot::RightRow(_) | Spot::BottomRow(_) => {}
@@ -130,8 +146,13 @@ impl Studio {
             0 => self.bottom_tab = BottomTab::Problems,
             1 => self.bottom_tab = BottomTab::Log,
             2 => self.bottom_tab = BottomTab::Jobs,
+            3 => {
+                self.bottom_tab = BottomTab::Agents;
+                self.agents_dock_in = true;
+                self.nav.level = Level::Row;
+            }
             n => {
-                if let Some(t) = self.editor_tabs().get(n - 3) {
+                if let Some(t) = self.editor_tabs().get(n - 4) {
                     self.bottom_tab = BottomTab::Editor;
                     self.editor_pick_tab(t.0);
                 }
@@ -162,6 +183,19 @@ impl Studio {
                 self.home_focus = if end { self.home_targets().len().saturating_sub(1) } else { 0 }
             }
             Workspace::Mod if a == Area::View => self.mod_page.step_focus(if end { 1000 } else { -1000 }),
+            Workspace::Agents if a == Area::View => _ = self.agents.step_focus(if end { 1000 } else { -1000 }),
+            Workspace::Conflicts if a == Area::View => _ = self.conflicts.step_focus(if end { 1000 } else { -1000 }),
+            Workspace::Extensions if a == Area::View => _ = self.extensions.step_focus(if end { 1000 } else { -1000 }),
+            Workspace::Automation if a == Area::View => _ = self.automation.step_focus(if end { 1000 } else { -1000 }),
+            Workspace::Looks if a == Area::View => {
+                self.looks.focus = if end { self.looks.lines().saturating_sub(1) } else { 0 }
+            }
+            Workspace::Hud if a == Area::View => {
+                self.hud.focus = if end { self.hud.lines().saturating_sub(1) } else { 0 }
+            }
+            Workspace::Settings if a == Area::View => {
+                self.settings.focus = if end { super::settings::ROWS.len() - 1 } else { 0 }
+            }
             Workspace::Browser if a == Area::View => {
                 self.browser.focus = if end { self.browser.lines().saturating_sub(1) } else { 0 }
             }
@@ -194,12 +228,21 @@ impl Studio {
                 self.mod_page.focus != before
             }
             Workspace::Browser => self.browser.step_focus(d),
+            _ if self.in_browser_dock() => self.browser.step_focus(d),
+            _ if self.in_agents_dock() => self.agents.step_focus(d),
+            Workspace::Looks => self.looks.step_focus(d),
+            Workspace::Hud => self.hud.step_focus(d),
             Workspace::Changes => {
                 let before = self.changes.focus;
                 self.changes.step_focus(d, false);
                 self.changes.focus != before
             }
             Workspace::Data => self.data.step_row(d, false),
+            Workspace::Agents => self.agents.step_focus(d),
+            Workspace::Conflicts => self.conflicts.step_focus(d),
+            Workspace::Extensions => self.extensions.step_focus(d),
+            Workspace::Automation => self.automation.step_focus(d),
+            Workspace::Settings => self.settings.step_focus(d),
             _ => false,
         }
     }
@@ -215,11 +258,11 @@ impl Studio {
             self.mods.iter().enumerate().filter(|(_, m)| hit(&m.name) || hit(&m.folder)).map(|(i, _)| FindItem::Mod(i)),
         );
         let mut seen = vec![];
-        for k in KEYS.iter().filter(|k| runs_from_find(k.command) && hit(k.word)) {
+        for k in KEYS.iter().filter(|k| runs_from_find(k.command) && hit(super::words::t(k.word))) {
             let can = match k.command {
                 Command::LastPlace => self.places.can_back(),
                 Command::NextPlace => self.places.can_forward(),
-                Command::Test => self.editing(),
+                Command::Test => self.open_mod().is_some(),
                 _ => true,
             };
             if can && !seen.contains(&k.command) {
@@ -314,7 +357,7 @@ impl Studio {
     /// A place as names ("Harbour edits › World"), as the address bar shows where you are.
     pub fn place_name(&self, a: &Address) -> String {
         let pack = if a.pack == STUDIO {
-            super::words::STUDIO.to_string()
+            super::words::t(super::words::STUDIO).to_string()
         } else {
             self.mods.iter().find(|m| m.folder == a.pack).map_or_else(|| a.pack.clone(), |m| m.name.clone())
         };

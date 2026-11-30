@@ -79,7 +79,7 @@ pub(super) fn shape_at(prop: &Prop, centre: Vec3, rot: Mat3) -> Vec<Vec3> {
 }
 
 /// The shape's support offset turned into the world for a pose
-/// ([`crate::narrow::Raw`]).
+/// ([`ob_assets::narrow::Raw`]).
 pub(super) fn raw_at(prop: &Prop, rot: Mat3) -> narrow::Side<'_> {
     narrow::Side::hull(rot * prop.offset, &prop.links)
 }

@@ -17,7 +17,7 @@
 
 use glam::{Mat4, Vec3};
 
-use crate::formats::texture::Blend;
+use ob_formats::formats::texture::Blend;
 use crate::render::lighting::CarLighting;
 use crate::render::native::car::*;
 use crate::render::{DEPTH_FORMAT, Gpu};

@@ -7,7 +7,8 @@
 //! that the game is connected. Without the flag no `Link` exists and the
 //! test loop does nothing more than before.
 use crate::*;
-use nfsu2::tools::map::link::{self, Aim, GameState, Op};
+use ob_map::tools::map::link;
+use ob_map::tools::map::link::{Aim, GameState, Op};
 
 const POLL: std::time::Duration = std::time::Duration::from_millis(100);
 const BEAT: std::time::Duration = std::time::Duration::from_millis(500);
@@ -23,7 +24,7 @@ pub(crate) struct Link {
     turns: u64,
     /// The mod as the world was last made with it (an edit is applied in
     /// place against it).
-    known: Option<nfsu2::tools::map::MapMod>,
+    known: Option<ob_map::tools::map::format::MapMod>,
     /// What the last command did, one line (the state file says it).
     done: String,
     /// `--map-mem-cap`: the resident memory (bytes) at which the run stops itself, and when it looked last.
@@ -38,8 +39,8 @@ fn resident_bytes() -> Option<u64> {
 }
 
 /// The one mod this run applies, as the game has it now.
-fn current_mod() -> Option<(String, nfsu2::tools::map::MapMod)> {
-    nfsu2::tools::map::active().first().cloned()
+fn current_mod() -> Option<(String, ob_map::tools::map::format::MapMod)> {
+    ob_assets::tools::map::active().first().cloned()
 }
 
 /// Files under `dir`, counted (the textures a run looks into).
@@ -50,7 +51,7 @@ fn files_under(dir: &std::path::Path) -> usize {
 
 /// What this run loaded (the opt-in probe, `Op::Loaded`).
 fn loaded() -> link::Loaded {
-    use nfsu2::tools::map::PropEdit;
+    use ob_map::tools::map::format::PropEdit;
     let mut l = link::Loaded::default();
     if let Some((folder, m)) = current_mod() {
         l.folder = folder;
@@ -64,11 +65,11 @@ fn loaded() -> link::Loaded {
             }
         }
     }
-    if let Some(o) = nfsu2::tools::map::only() {
-        l.file = o.path(&nfsu2::tools::map::store::maps_dir()).display().to_string();
+    if let Some(o) = ob_assets::tools::map::only() {
+        l.file = o.path(&ob_map::tools::map::store::maps_dir()).display().to_string();
     }
     for car in [false, true] {
-        for d in nfsu2::tools::map::texture_roots(car) {
+        for d in ob_assets::tools::map::texture_roots(car) {
             l.textures.push((d.display().to_string(), files_under(&d)));
         }
     }
@@ -123,6 +124,13 @@ impl Link {
         self.turns += 1;
         if self.over_cap() {
             return true;
+        }
+        // Dev harness: `NFSU2_LINK_PANIC=<turns>` panics on purpose at that turn of the loop (the check that Studio's
+        // test window shows why a linked game stopped, docs/modding/studio.md "When the game stops").
+        #[cfg(feature = "dev-harness")]
+        if std::env::var("NFSU2_LINK_PANIC").ok().and_then(|v| v.parse::<u64>().ok()).is_some_and(|n| self.turns >= n) {
+            log::warn!("Studio link: a panic on purpose (NFSU2_LINK_PANIC)");
+            panic!("link test: a panic on purpose");
         }
         let Some(c) = self.next() else { return false };
         match c.op {
@@ -199,18 +207,18 @@ pub(crate) fn apply(
     game: &mut Game,
     test: &mut super::cli::MapTest,
     c: &link::Command,
-    known: &mut Option<nfsu2::tools::map::MapMod>,
+    known: &mut Option<ob_map::tools::map::format::MapMod>,
     done: &mut String,
 ) -> Result<bool, String> {
     // An edit alone (no new aim, no new car or clock) goes into the running
     // world; what cannot goes the way of a restart, and says why.
     let mut why = None;
     if c.op == Op::Apply && c.aim.is_none() && c.focus.is_none() {
-        if let Some(o) = nfsu2::tools::map::only() {
-            nfsu2::tools::map::store::read_file(&o.path(&nfsu2::tools::map::store::maps_dir()))
+        if let Some(o) = ob_assets::tools::map::only() {
+            ob_map::tools::map::store::read_file(&o.path(&ob_map::tools::map::store::maps_dir()))
                 .map_err(|e| format!("the mod: {e:#}"))?;
         }
-        nfsu2::tools::map::reload_active();
+        ob_assets::tools::map::reload_active();
         match (known.as_ref(), current_mod()) {
             (Some(old), Some((folder, new))) => match game.apply_map_live(old, &new, &folder, test.race.as_deref()) {
                 Ok(what) => {
@@ -239,13 +247,13 @@ pub(crate) fn apply(
     }
     match &c.aim {
         Some(Aim::Race(id)) => {
-            if !nfsu2::tools::map::valid_id(id) {
+            if !ob_map::tools::map::format::valid_id(id) {
                 return Err(format!("`{id}` is not a race id"));
             }
             (t.race, t.at) = (Some(id.clone()), None);
         }
         Some(Aim::At(x, y, z, h)) => {
-            let ok = |v: f32| v.is_finite() && v.abs() <= nfsu2::tools::map::MAX_COORD;
+            let ok = |v: f32| v.is_finite() && v.abs() <= ob_map::tools::map::format::MAX_COORD;
             if !(ok(*x) && ok(*y) && ok(*z) && h.is_finite()) {
                 return Err("the spot is out of range".into());
             }
@@ -260,15 +268,17 @@ pub(crate) fn apply(
     }
     if c.op == Op::Apply {
         // A file that cannot be read would load as no mod at all: refused.
-        if let Some(o) = nfsu2::tools::map::only() {
-            nfsu2::tools::map::store::read_file(&o.path(&nfsu2::tools::map::store::maps_dir()))
+        if let Some(o) = ob_assets::tools::map::only() {
+            ob_map::tools::map::store::read_file(&o.path(&ob_map::tools::map::store::maps_dir()))
                 .map_err(|e| format!("the mod: {e:#}"))?;
         }
-        nfsu2::tools::map::reload_active();
+        ob_assets::tools::map::reload_active();
     }
     // A recording ends where the run is started over (its file stays as far as it got).
     game.end_recording("restart");
+    game.ghost_restart();
     game.restart_map_test(&t).map_err(|e| format!("{e:#}"))?;
+    game.start_telemetry(&t).map_err(|e| format!("{e:#}"))?;
     *test = t;
     *known = current_mod().map(|m| m.1);
     *done = why.map_or_else(|| "reloaded".to_string(), |w| format!("reloaded: {w}"));
@@ -278,7 +288,7 @@ pub(crate) fn apply(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nfsu2::tools::map::link::Command;
+    use ob_map::tools::map::link::Command;
 
     fn send(dir: &std::path::Path, seq: u64, op: Op) {
         link::write_command(dir, &Command { seq, op, aim: None, focus: None }).unwrap();

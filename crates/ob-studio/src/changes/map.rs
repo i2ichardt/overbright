@@ -18,7 +18,7 @@ pub const RACE: &str = "race";
 /// The rules both kinds merge with here: lists given whole.
 pub const RULES: KindRules = KindRules::ALL;
 
-pub use nfsu2::studio_api::mod_packs::{added_key, heading, layers, placement_key, race_key};
+pub use ob_assets::mod_packs::{added_key, heading, layers, placement_key, race_key};
 
 /// The player's game as layering tables: the enabled mods bottom to top (weakest first).
 #[derive(Clone, Debug, Default)]

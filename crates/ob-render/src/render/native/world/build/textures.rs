@@ -105,7 +105,7 @@ pub(in crate::render) fn assign_textures<'w>(device: &wgpu::Device, world: &'w W
     let mut glow_textures = HashMap::new();
     // NEONBLUR: the cars' neon tubes (`shadow::neon_tube_quads`), drawn
     // with the glows (0x61ACA0 → 0x615A20 → 0x60D800).
-    for hash in crate::glow::texture_hashes().into_iter().chain([bin_hash(crate::shadow::NEON_TUBE_TEXTURE)]) {
+    for hash in ob_assets::glow::texture_hashes().into_iter().chain([bin_hash(ob_assets::shadow::NEON_TUBE_TEXTURE)]) {
         if let Some((slot, t)) = slot_of(hash).zip(world.textures.get(&hash)) {
             glow_textures.insert(hash, (slot, PipelineKey { effect: Effect::NoFog, blend: t.blend, alpha_test: t.alpha_test }));
         }
@@ -117,7 +117,7 @@ pub(in crate::render) fn assign_textures<'w>(device: &wgpu::Device, world: &'w W
 /// Surface Detail's per-slot state ([`classify_surfaces`]).
 pub(in crate::render) struct SurfaceJobs {
     pub(in crate::render) surface_slots: surface::SlotSurfaces,
-    pub(in crate::render) surface_jobs: Vec<(usize, Texture, crate::surface_maps::Class, bool)>,
+    pub(in crate::render) surface_jobs: Vec<(usize, Texture, ob_assets::surface_maps::Class, bool)>,
 }
 
 pub(in crate::render) fn classify_surfaces(sources: &[Option<&Texture>], draws: &[Draw]) -> SurfaceJobs {
@@ -136,18 +136,18 @@ pub(in crate::render) fn classify_surfaces(sources: &[Option<&Texture>], draws: 
             }
         }
         let reflect: Vec<bool> = uses.iter().map(|u| u.0 > u.1).collect();
-        let classes: Vec<crate::surface_maps::Class> = sources
+        let classes: Vec<ob_assets::surface_maps::Class> = sources
             .iter()
             .enumerate()
-            .map(|(i, t)| t.map_or(crate::surface_maps::Class::Skip, |t| crate::surface_maps::slot_class(t, reflect[i], uses[i] == (0, 0))))
+            .map(|(i, t)| t.map_or(ob_assets::surface_maps::Class::Skip, |t| ob_assets::surface_maps::slot_class(t, reflect[i], uses[i] == (0, 0))))
             .collect();
         (classes, reflect)
     };
     let surface_slots = surface::SlotSurfaces::new(&surface_classes);
-    let surface_jobs: Vec<(usize, Texture, crate::surface_maps::Class, bool)> = sources
+    let surface_jobs: Vec<(usize, Texture, ob_assets::surface_maps::Class, bool)> = sources
         .iter()
         .enumerate()
-        .filter_map(|(i, t)| t.filter(|t| crate::surface_maps::map_candidate(t, surface_classes[i])).map(|t| (i, t.clone(), surface_classes[i], surface_reflect[i])))
+        .filter_map(|(i, t)| t.filter(|t| ob_assets::surface_maps::map_candidate(t, surface_classes[i])).map(|t| (i, t.clone(), surface_classes[i], surface_reflect[i])))
         .collect();
     SurfaceJobs { surface_slots, surface_jobs }
 }
@@ -170,7 +170,7 @@ pub(in crate::render) fn upload_textures(
     bc: bool,
     max_layers: usize,
     only_texture: &Option<String>,
-    geometry: &(crate::cache::Bytes, crate::cache::Bytes),
+    geometry: &(ob_core::cache::Bytes, ob_core::cache::Bytes),
     sampler: &wgpu::Sampler,
     texture_layout: &wgpu::BindGroupLayout,
     sky_table: &[usize; 8],
@@ -180,7 +180,7 @@ pub(in crate::render) fn upload_textures(
     animations: &[Animation],
 ) -> Uploaded {
     let device = &gpu.device;
-    let t_arrays = crate::prof::span("WorldRenderer::new: texture arrays");
+    let t_arrays = ob_core::prof::span("WorldRenderer::new: texture arrays");
     // pack_reload: the slots' textures, to reload them live.
     let pack_slots: Vec<Option<u32>> = sources.iter().map(|t| t.map(|t| t.hash)).collect();
     // The textures: in arrays, or a bind group each.
@@ -194,7 +194,7 @@ pub(in crate::render) fn upload_textures(
             // valid while the pack's files are as they were (`key`);
             // the track's own file keeps the native ones.
             let pack_key = {
-                let _t = crate::prof::span("WorldRenderer::new: texture arrays: pack key");
+                let _t = ob_core::prof::span("WorldRenderer::new: texture arrays: pack key");
                 let slots: Vec<(u32, &str)> = sources.iter().flatten().map(|t| (t.hash, t.name.as_str())).collect();
                 texture_pack::fingerprint(texture_pack::Domain::World, &slots, max_dimension)
             };
@@ -205,16 +205,17 @@ pub(in crate::render) fn upload_textures(
                 Some(key) => world.cache.as_ref().filter(|_| only_texture.is_none()).and_then(|c| c.pack_file()).and_then(|f| prepared::pack_arrays(&f, bc, max_layers, key, &slot_hashes)),
             };
             let made = from_cache.is_none();
-            let t_build = crate::prof::span("WorldRenderer::new: texture arrays: build");
+            let t_build = ob_core::prof::span("WorldRenderer::new: texture arrays: build");
             let arrays = from_cache.unwrap_or_else(|| prepared::arrays_with_pack(&sources, bc, max_layers, max_dimension));
             drop(t_build);
             log::info!("world texture arrays: {} arrays, {:.1} MB{}{}", arrays.arrays.len(), arrays.bytes() as f64 / 1e6, if pack { " with the world pack" } else { "" }, if made { "" } else { " (from the cache)" });
-            let t_upload = crate::prof::span("WorldRenderer::new: texture arrays: upload");
+            let t_upload = ob_core::prof::span("WorldRenderer::new: texture arrays: upload");
             let uploaded = TextureArrays::new(gpu, &sampler, &arrays);
             drop(t_upload);
             // A first load leaves the data in the track's cache (not a
             // diagnostic subset of it); with a pack, in the pack's file.
-            if made && only_texture.is_none() && let Some(c) = &world.cache {
+            // A world with copies of models for texture swaps and tints (map mods) leaves the track's cache as it is.
+            if made && only_texture.is_none() && world.map_overlay.looks.copies() == 0 && let Some(c) = &world.cache {
                 if !pack {
                     if let Some(sections) = prepared::to_sections(&geometry, &arrays, &slot_hashes, bc, max_layers) {
                         c.store_gpu(sections, prepared::texture_map(&arrays, &sources));

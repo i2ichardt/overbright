@@ -37,7 +37,7 @@ impl Effects {
     /// given, z 0 included.
     pub(crate) fn set_markers(
         &mut self,
-        library: &nfsu2::particles::Library,
+        library: &ob_assets::particles::Library,
         wanted: [Option<Vec3>; 12],
         ground: impl Fn(Vec3) -> Option<f32>,
     ) {
@@ -66,7 +66,7 @@ impl Effects {
             let transform = glam::Mat4::from_translation(Vec3::new(w.x, w.y, z));
             if debug_env().debug_markers {
                 eprintln!("marker {} at {w:?} ground {:?}", MARKER_EFFECTS[k].2, ground(w));
-                for i in library.group(nfsu2::formats::hash::bin_hash(MARKER_EFFECTS[k].2)) {
+                for i in library.group(ob_formats::formats::hash::bin_hash(MARKER_EFFECTS[k].2)) {
                     let d = &library.descriptions[i];
                     eprintln!(
                         "  emitter {} orient {} offset {:?} extent {:?} speed {:?} gravity {}",
@@ -75,10 +75,10 @@ impl Effects {
                 }
             }
             let emitters = library
-                .group(nfsu2::formats::hash::bin_hash(MARKER_EFFECTS[k].2))
+                .group(ob_formats::formats::hash::bin_hash(MARKER_EFFECTS[k].2))
                 .into_iter()
                 .map(|d| {
-                    let mut e = nfsu2::particles::Emitter::new(d, transform, (self.rng.next() * 4.0e9) as u32);
+                    let mut e = ob_assets::particles::Emitter::new(d, transform, (self.rng.next() * 4.0e9) as u32);
                     e.key = MARKER_KEY + k as u32;
                     e
                 })
@@ -93,14 +93,14 @@ impl Effects {
     /// tip as its translation, 0x43C780 / 0x4012B0) with +0x80 = 2 ×
     /// unit(the flare's vector) (0x43CF10) and fires a burst of −1.0
     /// (0x491E50(e, −1.0, 0)).
-    pub(crate) fn flag_girl(&mut self, library: &nfsu2::particles::Library, flares: &[(Vec3, Vec3)]) {
+    pub(crate) fn flag_girl(&mut self, library: &ob_assets::particles::Library, flares: &[(Vec3, Vec3)]) {
         if flares.is_empty() {
             return;
         }
         if self.flag_girl.is_empty() {
-            for d in library.group(nfsu2::formats::hash::bin_hash("XECH_FLAG_GIRL_FLARE")) {
+            for d in library.group(ob_formats::formats::hash::bin_hash("XECH_FLAG_GIRL_FLARE")) {
                 let seed = (self.rng.next() * 4.0e9) as u32;
-                self.flag_girl.push(nfsu2::particles::Emitter::new(d, glam::Mat4::IDENTITY, seed));
+                self.flag_girl.push(ob_assets::particles::Emitter::new(d, glam::Mat4::IDENTITY, seed));
             }
         }
         for &(tip, v) in flares {

@@ -46,7 +46,7 @@ Every chunk of the two track files maps to exactly one place. "Residual" means t
 | `0x8003B200` | camera tracks | [animation.md](animation.md) |
 | `0x8003B600` | parameter maps (fog and other values by position) | `fog.toml` (§3.7) |
 | `0x00034250` | horizon fog sources | `fog.toml` (§3.7) |
-| `0x00035021` | the region's particle effect descriptions (the records placed emitters name) | `effects.bin`, carried opaque: no kind owns them yet ([README.md](README.md) §3; §3.8) |
+| `0x00035021` | the region's particle effect descriptions (the records placed emitters name) | `effects.bin`, carried opaque: no kind owns them ([README.md](README.md) §3; §3.8) |
 | `0x00034111`, `0x00034112`, `0x00034113`, `0x8003B000` | not read | residual |
 | id 0 | alignment padding | residual `fill` nodes |
 
@@ -578,7 +578,7 @@ Layout `emitter` (0xD0 bytes, alignment 4; `src/particles/mod.rs:280`):
 |---|---|---|---|---|---|
 | 0x00 | 8 | `u32[2]` | `const` | – | 11, 11 in all 148 emitters: list links. |
 | 0x08 | 4 | `u32` | `u_0x08` | – | **open**. |
-| 0x0C | 4 | `hash32` | `description` | – | Bare hash of a particle effect description's name (the description's +0x08); no kind owns descriptions yet (§1 "Effects"). Scope: the resident description list in load order, `GLOBALB.BUN`'s first, then this region's (`effects.bin`); the first match wins (0x48BC00). |
+| 0x0C | 4 | `hash32` | `description` | – | Bare hash of a particle effect description's name (the description's +0x08); no kind owns descriptions (§1 "Effects"). Scope: the resident description list in load order, `GLOBALB.BUN`'s first, then this region's (`effects.bin`); the first match wins (0x48BC00). |
 | 0x10 | 4 | `u32` | `state` | – | Default 1 (every emitter): 1 emitting, 0 waiting; any other value never runs. |
 | 0x14 | 20 | `u8[20]` | `pad` | – | |
 | 0x28 | 4 | `u32` | `u_0x28` | – | **open**. |
@@ -760,7 +760,7 @@ Layout `horizon_source` (0x64 bytes, alignment 4; `crates/ob-render/src/render/n
 ### 3.8 `effects.bin` (stopgap)
 
 The region's particle effect descriptions (`0x35021`, 0x220-byte records; L4RA 37, L4RD 25; the other six regions
-have the chunk with no records) are read by the engine (`src/particles/mod.rs:204`), but no kind owns them yet
+have the chunk with no records) are read by the engine (`src/particles/mod.rs:204`), but no kind owns them
 ([README.md](README.md) §3). Until one does, `region.toml` MAY carry `effects = { file = "effects.bin", offset,
 count, layout = "emitter_description" }`, layout `emitter_description` = one row `u8[0x220] record`, the record
 exactly as found, decoded by the engine's existing parser. Without `effects` the region has no descriptions of its
@@ -870,12 +870,13 @@ is refused for now and is the subject of later minor versions (§9).
   **stays**: collision is baked per stream section with no link to placements ([collision.md](collision.md) §4); a
   pack that moves or disables a building therefore leaves its collision where the original has it (today's
   documented limit, docs/modding/map-editor.md "Limits").
-- **Moved**: the placement takes the new transform; a knock-over prop standing in for it takes it as its rest pose
-  (`set_placement_transform`). `bbox_min`/`bbox_max` and the original's unread scenery chunks are not updated (the
-  engine reads neither).
+- **Moved**: the placement takes the new transform; a knock-over prop standing in for it takes it as its rest pose,
+  and its world box (`prop_instance` `bbox_min`/`bbox_max`, where a car wakes it) goes with it: the solid's bounds at
+  the new pose, each face as far off them as the stored box is at the old one (`Prop::placed_at`). The placement's
+  own `bbox_min`/`bbox_max` and the original's unread scenery chunks are not updated (the engine reads neither).
 - **Added**: the engine makes one placement from the entry: drawn solid `solid`, `lod_b`/`lod_c`, the transform,
   the stream section that holds `scenery`, `flags`, cull radius `radius_m + 6`, and a knock-over prop of kind `prop`
-  at the same pose when given. Added placements have no static collision ([collision.md](collision.md) §4).
+  at the same pose when given, its world box placed there as for a move. Added placements have no static collision ([collision.md](collision.md) §4).
 - A merge of `key = "<pack>:<id>"` addresses another pack's addition. Only the adding pack defines that key, so a
   pack that merges it MUST list the adding pack in its `[dependencies]` (which keeps it below and enabled, `ORD.2`;
   layering.md §3.1 "Pack-scoped keys"), and the item MUST exist there (`MRG.1`). A higher pack that merely happens
@@ -906,13 +907,32 @@ another game version: 3 placements not found, first L4RA/1407/12"). Studio still
 stale item for repair. Only legacy format-1 map mods (§4.4) keep today's rule instead: an edit that resolves to
 nothing is skipped and counted (`WLD.15`).
 
+#### 3.9.1 A placement's look (texture swap and tint)
+
+A mod may give one placement another texture on a surface of its model and a tint, with no copy of any picture.
+It is not a field of a `placements.toml` entry in this version: it is a `[look]` section of the pack's
+`map.obmap` (the file that holds what no kind file holds, layering.md), which names the placement the way
+a legacy edit does (`region`, `section`, `solid`, `at`, `nth`, or `region` and `id` for an addition) and carries:
+
+| Key | Type | Req. | Meaning |
+|---|---|---|---|
+| `swap` | two texture names, repeated (at most 8; each first name once) | no | The texture the placement's drawn solid has, and the texture of the same region it gets instead. Names are the texture records' names in the region's unit (textures.md). The swapped texture MUST cut out and blend as the replaced one does (`alpha_test`, blend mode), else the entry is skipped: the placement keeps its mapping (UVs are not touched) and its edges. |
+| `tint` | 3 × f32, each 0 to 2 | no | Red, green, blue factors the placement's baked vertex colours are multiplied by (the alpha is kept). 1 1 1 is no tint. |
+
+At least one of the two. A look neither moves nor hides the placement and may stand beside a move of it. An engine
+draws the placement with a copy of its LOD solids whose texture list and vertex colours carry the look; the
+original solid, other placements of it and every placement without a look are untouched, so a pack without
+`[look]` sections maps to the world it always did. A look that names a placement, a solid texture or a region texture
+this base set lacks is skipped and listed, like an edit that resolves to nothing (`WLD.15`). Limits: 50,000 looks
+per pack.
+
 ### 4.4 Legacy references (today's map mods)
 
 Today's map mods (`maps/<folder>/map.obmap`, format 1, docs/modding/map-editor.md "File format") are mounted as legacy packs
 (layering.md §7) and can be converted to `placements.toml`. A format-1 edit names an original placement by
 `PropRef` (`crates/ob-map/src/tools/map/format.rs:63`): `region`, `section` (a **stream** section's number), `solid` (the name of
 the drawn solid) and `at` (its original position), matched within 5 cm. The map editor's **next format-1
-revision** (not released; no file has it yet) adds the additive key `nth` (an integer ≥ 1, written only when
+revision** (not released; no file has it) adds the additive key `nth` (an integer ≥ 1, written only when
 > 0), which tells exact duplicates apart by their rank in the original order; every file without it reads as
 `nth` = 0, which is today's behaviour. Resolution into a key is deterministic:
 

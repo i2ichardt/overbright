@@ -119,7 +119,7 @@ pub(in crate::render) fn texture_layer_with_pack(
                 std::borrow::Cow::Owned(r.bytes.clone()),
             ),
             Some(format) => {
-                let e = crate::upscale::Encoded {
+                let e = ob_assets::upscale::Encoded {
                     format,
                     width: r.width,
                     height: r.height,
@@ -127,7 +127,7 @@ pub(in crate::render) fn texture_layer_with_pack(
                     data: r.bytes.clone(),
                 };
                 let top = e.as_texture(t.unwrap()).decode_rgba();
-                let levels = crate::upscale::mip_chain(&top, r.width, r.height);
+                let levels = ob_assets::upscale::mip_chain(&top, r.width, r.height);
                 (
                     (wgpu::TextureFormat::Rgba8Unorm, r.width, r.height, levels.len() as u32),
                     std::borrow::Cow::Owned(levels.into_iter().flat_map(|l| l.2).collect()),

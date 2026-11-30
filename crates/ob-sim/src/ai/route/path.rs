@@ -194,13 +194,30 @@ impl RacerRoute {
         } else {
             ROOM_MARGIN
         } + self.own_across;
+        // A path with no point left is planned from the point after the
+        // one the car's own road entry is filed at (0x41D530 with a count
+        // of 0: entry +0x28 + 1, at most the last point; 0x41D568..0x41D593),
+        // the nearest list point (0x419C10), with no test of the car's
+        // distance; else from the first point past the path's last.
+        // The offset then starts at the entry's off the line there
+        // (0x60BFB0: entry +0x14, which 0x6148F0 files by 0x4123C0 at that
+        // point).
+        let start = if self.line.is_empty() {
+            let n = self.points.len();
+            if let Some(at) = self.locate_object(routes, position) {
+                lateral = at.lateral;
+            }
+            self.nearest_index(routes, position).map_or(self.current + 1, |k| (k + 1).min(n.saturating_sub(1)))
+        } else {
+            1
+        };
         let mut rate = rate;
-        for i in 1..self.points.len() {
+        for i in start.max(1)..self.points.len() {
             if self.line.len() >= PATH_POINTS {
                 break;
             }
             let p = &self.points[i];
-            if p.s <= from || (self.line.is_empty() && i <= self.current) {
+            if !self.line.is_empty() && p.s <= from {
                 continue;
             }
             let step = rate * (p.s - self.points[i - 1].s).max(0.0);
@@ -318,15 +335,23 @@ impl RacerRoute {
             if i0 < n && i1 < n && i1 - i0 > 1 {
                 let (a, b) = (&self.points[i0], &self.points[i1]);
                 let (s0, span) = (a.s, b.s - a.s);
+                // At the list's first point the start tangent is the point's
+                // vt+0x20 (0x41A4DF, lanes 0x41A567), the way back against its
+                // travel: forward 0x40D090 → 0x401AA0 (the previous control
+                // point's direction reversed, its own for the first),
+                // backward 0x40D2C0 (its own direction); the end's is vt+0x1C (0x41A6D4),
+                // the travel direction. The clone took the travel direction at
+                // both ends, which bent the line beside the start grid by up
+                // to 0.1 m (docs/notes/parity/racer-traffic-217.md).
                 let (dir_a, dir_b) =
-                    (f.direction(a.record, a.cp, a.backward), f.direction(b.record, b.cp, b.backward));
+                    (f.direction(a.record, a.cp, !a.backward), f.direction(b.record, b.cp, b.backward));
                 let len = span * 0.75;
                 let p0 = self.racing_point(f, a).truncate();
                 let p1 = self.racing_point(f, b).truncate();
                 let t0 = if i0 > 0 {
                     scaled(p0 - self.racing_point(f, &self.points[i0 - 1]).truncate(), len)
                 } else {
-                    scaled(f.direction(a.record, a.cp, a.backward), len)
+                    scaled(dir_a, len)
                 };
                 let next = (i1 + 1..n).find(|&k| self.points[k].inserted.is_none());
                 let t1 = match next {
@@ -447,7 +472,7 @@ impl RacerRoute {
 /// list's end limits each point's bounds by the next one's ± (Δs × 99999,
 /// 0x784360; three times that on a slope beyond ∓0.12, 0x7854E0 /
 /// 0x785368): with any distance between the points it never binds.
-pub fn lane_room(f: &crate::formats::ai_routes::RouteFile, record: usize, cp: usize, backward: bool, l: usize) -> (f32, f32) {
+pub fn lane_room(f: &ob_formats::formats::ai_routes::RouteFile, record: usize, cp: usize, backward: bool, l: usize) -> (f32, f32) {
     let point = &f.records[record].points[cp];
     let c = lane_offset(point, lane(l, backward));
     let [left, right] = if backward { [point.half_width[1], point.half_width[0]] } else { point.half_width };

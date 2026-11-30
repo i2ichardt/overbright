@@ -22,7 +22,7 @@ use crate::*;
 /// Returns each car's place and heading before its mover's frame.
 pub(crate) struct TrafficFrame {
     pub(crate) poses: Vec<(Vec3, f32)>,
-    pub(crate) samples: Vec<Option<nfsu2::drive::WorldVelocitySample>>,
+    pub(crate) samples: Vec<Option<ob_sim::drive::WorldVelocitySample>>,
 }
 
 pub(crate) fn traffic_think(
@@ -30,15 +30,15 @@ pub(crate) fn traffic_think(
     t: &mut Traffic,
     player: &CarState,
     player_half: Vec2,
-    racers: &[nfsu2::ai::traffic::Other],
-    road: Option<&nfsu2::formats::roads::RoadRoute>,
+    racers: &[ob_sim::ai::traffic::Other],
+    road: Option<&ob_formats::formats::roads::RoadRoute>,
     drag: Option<DragPlace>,
     node: Option<(usize, usize)>,
     wrong_way: bool,
     coords: Option<&RaceCoords>,
-    dt: f32,
+    (tick, dt): (u32, f32),
 ) -> TrafficFrame {
-    use nfsu2::ai::traffic::think_slot;
+    use ob_sim::ai::traffic::think_slot;
     t.clock += dt;
     // The intersections let go of the right of way (0x4111C0, each frame).
     t.crossings.tick();
@@ -67,7 +67,7 @@ pub(crate) fn traffic_think(
     let mut samples = vec![None; t.cars.len()];
     for (i, (c, before)) in t.cars.iter_mut().zip(&mut before).enumerate() {
         let lanes =
-            TrafficLanes { routes: &t.routes, crossings: &mut t.crossings, clock: t.clock, rng: &mut t.field.rng };
+            TrafficLanes { routes: &t.routes, crossings: &mut t.crossings, clock: t.clock, tick, rng: &mut t.field.rng };
         traffic_car_frame(world, i, c, before, &mut samples[i], &think, &others, lanes, dt);
     }
     TrafficFrame { poses: before, samples }
@@ -81,16 +81,14 @@ fn traffic_place_pass(
     world: &World,
     t: &mut Traffic,
     player: &CarState,
-    racers: &[nfsu2::ai::traffic::Other],
-    road: Option<&nfsu2::formats::roads::RoadRoute>,
+    racers: &[ob_sim::ai::traffic::Other],
+    road: Option<&ob_formats::formats::roads::RoadRoute>,
     drag: Option<DragPlace>,
     node: Option<(usize, usize)>,
     wrong_way: bool,
     coords: Option<&RaceCoords>,
 ) {
-    use nfsu2::ai::traffic::{
-        DESPAWN, JAM_CAR, JAM_PLAYER, JAM_REACH, PLACE_DRAG, PLACE_INTERVAL, PLACE_INTERVAL_DRAG, TrafficLane, spacing,
-    };
+    use ob_sim::ai::traffic::{DESPAWN, JAM_CAR, JAM_PLAYER, JAM_REACH, PLACE_DRAG, PLACE_INTERVAL, PLACE_INTERVAL_DRAG, TrafficLane, spacing};
     let me = player.position;
     let dist = |a: Vec2, b: Vec2| match road {
         Some(r) => a.distance(b).max(r.difference(r.locate_once(a), r.locate_once(b)).abs()),
@@ -112,7 +110,7 @@ fn traffic_place_pass(
         .or_else(|| coords.map(|c| c.me))
         .or_else(|| road.map(|r| r.locate_once(me.truncate())));
     // The racers' race coordinates likewise (their car +0x8FC).
-    let racer_coord = |k: usize, r: &nfsu2::ai::traffic::Other, road: &nfsu2::formats::roads::RoadRoute| {
+    let racer_coord = |k: usize, r: &ob_sim::ai::traffic::Other, road: &ob_formats::formats::roads::RoadRoute| {
         coords.and_then(|c| c.racers.get(k).copied()).unwrap_or_else(|| road.locate_once(r.position))
     };
     // 0x42F910 draws the spacing (0x418240) for each human racer
@@ -176,7 +174,7 @@ fn traffic_place_pass(
         // under 1.0, or 0.35 under 20 m/s), both drawn before the spacing
         // is looked at; 0x42E790 then returns at once (no teleporters in
         // the retail routes, 0x883DC8 = 0: no draw).
-        nfsu2::ai::traffic::placer_try_draws(&mut t.field.rng, 1);
+        ob_sim::ai::traffic::placer_try_draws(&mut t.field.rng, 1);
         // 0x42E9F0's keep-side rule reads the car's race coordinate while it
         // is not parked (+0x77C; the clone's parked car has no lane).
         let own =
@@ -251,7 +249,7 @@ fn traffic_place_pass(
                     drag_gate(road, &p, true, gap, &coords, &flat, me.truncate(), at, c, coordinate)
                 };
                 let diff = |a: f32, b: f32| road.difference(a, b);
-                let race = nfsu2::ai::traffic::RacePlace { diff: &diff, coord: mc, own, gate: &gate, wrong_way };
+                let race = ob_sim::ai::traffic::RacePlace { diff: &diff, coord: mc, own, gate: &gate, wrong_way };
                 TrafficLane::spawn_race(
                     &t.routes,
                     me,
@@ -290,7 +288,7 @@ fn traffic_place_pass(
             let why = if gap.is_none() {
                 (if jammed { "jam" } else { "zone" }).to_string()
             } else {
-                nfsu2::ai::traffic::place_probe::take()
+                ob_sim::ai::traffic::place_probe::take()
             };
             let own_d = match (road, me_coord) {
                 (Some(r), Some(mc)) => r.difference(t.cars[i].race_coord(r), mc),
@@ -302,7 +300,7 @@ fn traffic_place_pass(
                 u8::from(!failed),
                 me_coord.unwrap_or(0.0),
                 gap.map_or(-1.0, |g| g),
-                nfsu2::ai::traffic::place_probe::starts()
+                ob_sim::ai::traffic::place_probe::starts()
             ));
         }
         if let Some((lane, at, heading)) = placed {
@@ -312,7 +310,7 @@ fn traffic_place_pass(
             // (0x5FBEE0; its race coordinate the point's, observed).
             if let Some(r) = road {
                 let point = t.cars[i].lane.as_ref().and_then(|l| l.current(&t.routes)).and_then(|(rec, cp, ..)| {
-                    nfsu2::ai::traffic::coordinate_point(&t.routes, rec, cp).then(|| {
+                    ob_sim::ai::traffic::coordinate_point(&t.routes, rec, cp).then(|| {
                         let c = &t.routes.records[rec].points[cp];
                         (c.position.truncate(), c.coord)
                     })
@@ -339,6 +337,11 @@ fn traffic_place_pass(
             let speed = c.mover.map_or(0.0, |m| m.speed);
             let position = c.state.position;
             c.plan = c.lane.as_mut().and_then(|l| l.update(&t.routes, position, speed));
+            // The first think plans afresh, on the lane its lane check
+            // leaves (`TrafficLane::drop_kept`, observed).
+            if let Some(l) = c.lane.as_mut() {
+                l.drop_kept();
+            }
         }
         if failed && let Some((lane, plan, _, _)) = was {
             // 0x42FAAB → 0x4020D0: paused and inactive, mode 0; the walk
@@ -381,7 +384,7 @@ pub(crate) mod place_probe {
 /// the car keeps them in `coast` and the speed in its state (+0x430).
 pub(crate) fn pause_traffic(
     c: &mut TrafficCar,
-    lane: Option<nfsu2::ai::traffic::TrafficLane>,
+    lane: Option<ob_sim::ai::traffic::TrafficLane>,
     plan: Option<(Vec<Vec3>, f32)>,
 ) {
     c.held = true;
@@ -408,13 +411,15 @@ pub(crate) fn placed_active(held: bool, active: bool, old_loaded: bool, new_load
 }
 
 /// What a traffic car's frame shares with the others besides the cars:
-/// the AI routes, the intersections and the traffic's clock.
+/// the AI routes, the intersections, the traffic's clock and the sim tick
+/// 0x865188 (the drivers' adaptive PIDs).
 struct TrafficLanes<'a> {
-    routes: &'a nfsu2::formats::ai_routes::RouteFile,
-    crossings: &'a mut nfsu2::ai::traffic::Crossings,
+    routes: &'a ob_formats::formats::ai_routes::RouteFile,
+    crossings: &'a mut ob_sim::ai::traffic::Crossings,
     clock: f32,
+    tick: u32,
     /// The world generator (the traffic's field's), for 0x40D5C0's draws.
-    rng: &'a mut nfsu2::opponents::GameRng,
+    rng: &'a mut ob_core::game_rng::GameRng,
 }
 
 /// One placed traffic car's frame before the collision step: the stuck
@@ -426,14 +431,14 @@ fn traffic_car_frame(
     i: usize,
     c: &mut TrafficCar,
     before: &mut (Vec3, f32),
-    sample: &mut Option<nfsu2::drive::WorldVelocitySample>,
+    sample: &mut Option<ob_sim::drive::WorldVelocitySample>,
     think: &[bool],
-    others: &[nfsu2::ai::traffic::Other],
+    others: &[ob_sim::ai::traffic::Other],
     lanes: TrafficLanes,
     dt: f32,
 ) {
-    use nfsu2::ai::traffic::{STALL_SPEED, STALL_TARGET, STUCK_IMPULSE};
-    let TrafficLanes { routes, crossings, clock, rng } = lanes;
+    use ob_sim::ai::traffic::{STALL_SPEED, STALL_TARGET, STUCK_IMPULSE};
+    let TrafficLanes { routes, crossings, clock, tick, rng } = lanes;
     // The contacts the coming collision step resolves (`traffic_settle`).
     c.state.resolved = 0;
     if c.lane.is_none() {
@@ -441,7 +446,7 @@ fn traffic_car_frame(
         // (0x429D90 returns on +0x77D), its driver on the last path and
         // its mover, with no collision (0x593990 refuses its pairs).
         if c.coast.is_some() {
-            traffic_drive(world, c, before, sample, clock, dt);
+            traffic_drive(world, c, before, sample, (clock, tick), dt);
             if let Some(s) = sample.take() {
                 c.state.finish_world_update(s);
             }
@@ -463,7 +468,7 @@ fn traffic_car_frame(
                 .state
                 .contacts
                 .iter()
-                .any(|n| n.impulse > STUCK_IMPULSE && matches!(n.touching, nfsu2::drive::Touching::Car { .. }))
+                .any(|n| n.impulse > STUCK_IMPULSE && matches!(n.touching, ob_sim::drive::Touching::Car { .. }))
             {
                 "impulse-car"
             } else {
@@ -487,7 +492,7 @@ fn traffic_car_frame(
     if stop || (c.stopped && think[i]) {
         traffic_stop(c, i, stop, why, speed, others, crossings, clock);
     }
-    traffic_drive(world, c, before, sample, clock, dt);
+    traffic_drive(world, c, before, sample, (clock, tick), dt);
 }
 
 /// A traffic car's think on its turn (`TrafficLane::think`): its plan,
@@ -501,12 +506,12 @@ fn traffic_lane_think(
     speed: f32,
     stop: &mut bool,
     why: &mut &'static str,
-    others: &[nfsu2::ai::traffic::Other],
-    routes: &nfsu2::formats::ai_routes::RouteFile,
-    crossings: &mut nfsu2::ai::traffic::Crossings,
-    rng: &mut nfsu2::opponents::GameRng,
+    others: &[ob_sim::ai::traffic::Other],
+    routes: &ob_formats::formats::ai_routes::RouteFile,
+    crossings: &mut ob_sim::ai::traffic::Crossings,
+    rng: &mut ob_core::game_rng::GameRng,
 ) -> bool {
-    use nfsu2::ai::traffic::Other;
+    use ob_sim::ai::traffic::Other;
     let Some(lane) = c.lane.as_mut() else { unreachable!("a placed car thinks") };
     let rest: Vec<Other> = others.iter().copied().filter(|o| o.traffic != Some(i)).collect();
     // An inactive car is not listed (`traffic_others`); its own entry
@@ -549,7 +554,7 @@ fn traffic_lane_think(
     let took = lane.take_avoid();
     if !*stop && took && c.mover.is_some() {
         c.mover = None;
-        c.state.melo = Some(nfsu2::melo::Melo::new(&c.car, &c.state, c.rating));
+        c.state.melo = Some(ob_sim::melo::Melo::new(&c.car, &c.state, c.rating));
     }
     // The think's end hands the driver its path (0x422150) and, on
     // mode 4, rebuilds the belt from it (0x4221A2 → 0x5918B0).
@@ -571,8 +576,8 @@ fn traffic_stop(
     stop: bool,
     why: &str,
     speed: f32,
-    others: &[nfsu2::ai::traffic::Other],
-    crossings: &mut nfsu2::ai::traffic::Crossings,
+    others: &[ob_sim::ai::traffic::Other],
+    crossings: &mut ob_sim::ai::traffic::Crossings,
     clock: f32,
 ) {
     if stop && !c.stopped {
@@ -620,11 +625,11 @@ fn traffic_drive(
     world: &World,
     c: &mut TrafficCar,
     before: &mut (Vec3, f32),
-    sample: &mut Option<nfsu2::drive::WorldVelocitySample>,
-    clock: f32,
+    sample: &mut Option<ob_sim::drive::WorldVelocitySample>,
+    (clock, tick): (f32, u32),
     dt: f32,
 ) {
-    use nfsu2::ai::driver::DriverInputs;
+    use ob_sim::ai::driver::DriverInputs;
     let Some((path, target)) = c.plan.as_ref() else {
         *sample = Some(c.state.begin_world_update(dt));
         return;
@@ -639,6 +644,7 @@ fn traffic_drive(
         countdown: false,
         since_green: clock,
         clock: f64::from(clock),
+        tick,
     };
     // The driver reads the car's mover (+0x28: 2 the TrafficMover, 3
     // the MeloMvr after a hit) and kind (+0x24 = 4, traffic), which pick
@@ -718,9 +724,9 @@ pub(crate) fn traffic_others(
     t: &Traffic,
     player: &CarState,
     player_half: Vec2,
-    racers: &[nfsu2::ai::traffic::Other],
-) -> Vec<nfsu2::ai::traffic::Other> {
-    use nfsu2::ai::traffic::Other;
+    racers: &[ob_sim::ai::traffic::Other],
+) -> Vec<ob_sim::ai::traffic::Other> {
+    use ob_sim::ai::traffic::Other;
     let me = player.position;
     let mut others: Vec<Other> = vec![Other {
         position: me.truncate(),
@@ -765,7 +771,7 @@ pub(crate) fn traffic_others(
 /// 5–10 m/s; the clone once kept every traffic car on its
 /// TrafficMover.
 pub(crate) fn traffic_stream(world: &World, t: &mut Traffic, player: &CarState) {
-    use nfsu2::ai::traffic::TrafficMover;
+    use ob_sim::ai::traffic::TrafficMover;
     let list = world.visible_sections_at(player.position).map(|(_, l)| l);
     for c in t.cars.iter_mut().filter(|c| c.lane.is_some()) {
         let loaded = streamed_in(world, list, c.state.position);
@@ -858,7 +864,7 @@ pub(crate) fn traffic_coast(
     t: &mut Traffic,
     player: &CarState,
     player_half: Vec2,
-    racers: &[nfsu2::ai::traffic::Other],
+    racers: &[ob_sim::ai::traffic::Other],
     gas: f32,
     dt: f32,
 ) {
@@ -870,7 +876,7 @@ pub(crate) fn traffic_coast(
     // 12 circuit cars on mode 4 at 5–10 m/s at the green).
     traffic_stream(world, t, player);
     if gas > 0.0 {
-        use nfsu2::ai::traffic::{Other, think_slot};
+        use ob_sim::ai::traffic::{Other, think_slot};
         t.updates += 1;
         let slot = think_slot(t.updates, t.cars.len());
         let others = traffic_others(t, player, player_half, racers);
@@ -921,7 +927,7 @@ pub(crate) fn traffic_coast(
     }
 }
 
-/// A traffic car's identity in a car field's slice ([`nfsu2::drive::CarField::bind`]):
+/// A traffic car's identity in a car field's slice ([`ob_sim::drive::CarField::bind`]):
 /// this plus its slot (the player is 0, the racers 1, 2, …).
 pub(crate) const TRAFFIC_ID: u64 = 1000;
 
@@ -933,7 +939,7 @@ pub(crate) const TRAFFIC_ID: u64 = 1000;
 /// +0x38, 0x408ED0, which ignores the other body); that switches a
 /// traffic car over loaded world collision (car
 /// +0x5CC, always in the clone) to mode 3, the MeloMvr (0x5B6D10,
-/// `nfsu2::melo`), which drives it until it is placed again, as the game
+/// `ob_sim::melo`), which drives it until it is placed again, as the game
 /// keeps it in mode 3 until then (0x42C930) in a world that stays loaded.
 pub(crate) fn traffic_settle(world: &World, cars: &mut [TrafficCar], placed: &[usize], before: &TrafficFrame, dt: f32) {
     for &i in placed {
@@ -946,7 +952,7 @@ pub(crate) fn traffic_settle(world: &World, cars: &mut [TrafficCar], placed: &[u
         if let Some(m) = c.mover {
             if hit {
                 c.mover = None;
-                c.state.melo = Some(nfsu2::melo::Melo::new(&c.car, &c.state, c.rating));
+                c.state.melo = Some(ob_sim::melo::Melo::new(&c.car, &c.state, c.rating));
             } else {
                 place_on_mover(world, &c.car, &mut c.state, &m, before.poses[i], dt);
             }
@@ -989,7 +995,7 @@ mod tests {
 /// seen, the kinds of the two cars (P the player, R an encounter car, T
 /// traffic) and its largest summed pushes (+0x60). `encounters` is the
 /// count of encounter slots (their identities follow the player's).
-pub(crate) fn traffic_contact_log(clock: f32, field: &nfsu2::drive::CarField, encounters: usize) {
+pub(crate) fn traffic_contact_log(clock: f32, field: &ob_sim::drive::CarField, encounters: usize) {
     use std::collections::HashMap;
     use std::io::Write;
     type Live = HashMap<u64, (String, f32, f32)>;

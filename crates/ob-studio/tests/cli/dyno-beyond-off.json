@@ -1,0 +1,30 @@
+{
+  "command": "dyno.beyond",
+  "diff": {
+    "items": [
+      {
+        "before": true,
+        "change": "removed",
+        "item": "car:@beyond_limits"
+      }
+    ],
+    "lines": [
+      " schema = \"ob.record-overlay/1.0\"",
+      " kind = \"car\"",
+      "-beyond_limits = true",
+      " ",
+      " [[set]]",
+      "@@"
+    ]
+  },
+  "exit": 0,
+  "format": 1,
+  "label": "Beyond the original's limits off",
+  "ok": true,
+  "outcome": "made",
+  "step": 4,
+  "via": "file",
+  "warnings": [
+    "ALPHA engine.torque.4: 0.9 is beyond the game's own values (0.375 to 0.5625)"
+  ]
+}

@@ -1,0 +1,33 @@
+# Intended deferral wording that needs no issue (docs_later.py): FILE<TAB>REGEX, the regex matched against the
+# text of the flagged unit. Only for wording that is history, a state of the code or a status label, not a promise
+# to build something later.
+#
+# Status label of the preview programs, explained with its issues in README.md and docs/modding/studio-start.md:
+docs/README\.md	preview
+docs/launcher.md	preview
+docs/modding/README.md	preview
+docs/modding/getting-started.md	preview
+docs/modding/map-editor.md	\(preview\)
+docs/modding/studio-start.md	Open Studio \(preview\)
+docs/modding/asset-format/README.md	Studio \(preview\)
+docs/developing/building-releases.md	a preview
+README.md	\*\*preview\*\*
+# States of the code and records of past work:
+docs/developing/asset-cache.md	not yet opened
+docs/developing/build-times.md	were planned for the same round
+docs/developing/first-use-builds.md	in a later frame
+docs/developing/parity-workflow.md	planned fix
+docs/developing/read-ahead.md	still to come
+docs/developing/software-gpu.md	Not yet found
+docs/developing/testing.md	later release step
+docs/modding/asset-format/.*	not yet (owned|traced|measured|checked|done|graduated|migrated)|owns yet|\(planned, `provenance|not planned
+docs/modding/asset-format/README.md	Not yet owned
+docs/modding/asset-format/ui.md	Not yet owned
+docs/modding/map-editor.md	not yet saved
+docs/modding/pack-hot-reload.md	does not yet
+docs/playing/hdr.md	Not yet seen
+docs/playing/controller-support.md	not yet tried on a real
+docs/playing/platform-windows.md	not yet implemented feature
+#
+docs/launcher\.md	not made yet
+docs/launcher\.md	No car yet

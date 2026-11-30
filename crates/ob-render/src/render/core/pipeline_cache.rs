@@ -33,7 +33,7 @@ impl DiskPipelineCache {
         {
             return None;
         }
-        let path = crate::cache::dir()?.join(wgpu::util::pipeline_cache_key(&adapter.get_info())?);
+        let path = ob_core::cache::dir()?.join(wgpu::util::pipeline_cache_key(&adapter.get_info())?);
         let data = std::fs::read(&path).ok();
         // SAFETY: the data is what `get_data` gave for this adapter (or
         // anything else, which `fallback` turns into an empty cache:
@@ -55,7 +55,7 @@ impl DiskPipelineCache {
     /// (on a thread of its own).
     pub(crate) fn save(self: &std::sync::Arc<Self>) {
         let me = self.clone();
-        crate::cache::spawn_writer(move || {
+        ob_core::cache::spawn_writer(move || {
             let _one = me.writing.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             let Some(data) = me.cache.get_data() else { return };
             if data.len() <= me.saved.load(std::sync::atomic::Ordering::Relaxed) {
@@ -63,7 +63,7 @@ impl DiskPipelineCache {
             }
             // Whole or not at all, nothing left behind if killed
             // (`cache::replace_file`).
-            if crate::cache::replace_file(&me.path, &data).is_ok() {
+            if ob_core::cache::replace_file(&me.path, &data).is_ok() {
                 me.saved.store(data.len(), std::sync::atomic::Ordering::Relaxed);
             }
         });

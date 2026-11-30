@@ -1,7 +1,9 @@
 //! The registries against the asset format's schemas, and the schema export against its kept copy (the drift
 //! checks). `OB_STUDIO_BLESS=1` rewrites the kept export.
 
-use ob_studio::registry::{self, COMMANDS, KINDS, Req, Ty};
+use ob_studio::registry;
+use ob_studio::registry::{COMMANDS, KINDS};
+use ob_asset_format::fields::{Req, Ty};
 
 fn spec(file: &str) -> serde_json::Value {
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/modding/asset-format/schemas/").to_string() + file;

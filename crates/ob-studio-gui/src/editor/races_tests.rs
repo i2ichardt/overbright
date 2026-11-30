@@ -5,14 +5,14 @@ use glam::{Vec2, Vec3};
 use super::*;
 use crate::editor::state::SnapMode;
 use crate::editor::validate::tests::{sprint, straight};
-use crate::tools::map::assets::GivenAssets;
-use crate::tools::map::ops::RacePoint as Point;
-use crate::tools::map::session::MapSession;
+use ob_menus::tools::map::assets::GivenAssets;
+use ob_map::tools::map::ops::RacePoint as Point;
+use ob_studio::session::MapSession;
 
 /// Run `op` on a session of `r` alone; the race after it.
-fn ran(r: &CustomRace, op: Op) -> Result<CustomRace, crate::tools::map::edit::Refused> {
+fn ran(r: &CustomRace, op: Op) -> Result<CustomRace, ob_assets::tools::map::edit::Refused> {
     let map = MapMod { races: vec![r.clone()], ..MapMod::default() };
-    let mut s = MapSession::new("L4RA", "t", map, crate::world::World::default());
+    let mut s = MapSession::new("L4RA", "t", map, ob_assets::world::World::default());
     s.run(op)?;
     Ok(s.map.races[0].clone())
 }
@@ -101,7 +101,7 @@ fn points_are_picked_and_deleted() {
     let r = ran(&r, Op::DeletePoint { race: r.id.clone(), point: fin }).unwrap();
     assert_eq!(
         ran(&r, Op::DeletePoint { race: r.id.clone(), point: fin }),
-        Err(crate::tools::map::edit::Refused::NoPoint)
+        Err(ob_assets::tools::map::edit::Refused::NoPoint)
     );
 }
 
@@ -119,14 +119,14 @@ fn a_broken_route_previews_its_legs() {
 fn state(race: CustomRace) -> EditorState {
     let s = crate::testkit::Scratch::new("editor-races");
     let map = MapMod { races: vec![race], ..MapMod::default() };
-    let cam = crate::draw::camera::Camera::looking_at(Vec3::new(100.0, -80.0, 60.0), Vec3::new(100.0, 0.0, 0.0));
+    let cam = ob_core::draw::camera::Camera::looking_at(Vec3::new(100.0, -80.0, 60.0), Vec3::new(100.0, 0.0, 0.0));
     let mut st = EditorState::new(
         s.path().join("game"),
         "L4RA",
         s.path().join("maps"),
         "test",
         map,
-        crate::world::World::default(),
+        ob_assets::world::World::default(),
         cam,
     );
     st.assets = Box::new(GivenAssets {
@@ -293,7 +293,7 @@ fn a_select_click_on_the_road_adds_nothing() {
 fn a_race_is_built_only_through_ops() {
     let mut s = state(sprint(&[]));
     s.session.map.races.clear();
-    s.session.undo = crate::editor::undo::Undo::new(&s.session.map);
+    s.session.undo = ob_studio::session::Undo::new(&s.session.map);
     s.race = None;
     let mut races = Races::new();
     races.new_race(&mut s);
@@ -332,7 +332,7 @@ fn a_race_is_built_only_through_ops() {
     // The same ops in a fresh session make the same mod.
     let built = s.session.map.clone();
     let r = &built.races[0];
-    let mut fresh = MapSession::new("L4RA", "t", MapMod::default(), crate::world::World::default());
+    let mut fresh = MapSession::new("L4RA", "t", MapMod::default(), ob_assets::world::World::default());
     let id = r.id.clone();
     let start = r.start.unwrap();
     let mut ops = vec![
@@ -427,4 +427,130 @@ fn the_mode_buttons_are_a_deliberate_two_by_two() {
             assert!(r.right() <= width - 8.0, "{width}: a button ends at {}", r.right());
         }
     }
+}
+
+/// A flat world under the test road, a race on it and the drawn walls given: across the road, and two with a gap.
+fn walled() -> EditorState {
+    let mut s = state(sprint(&[(20.0, 0.0), (380.0, 0.0)]));
+    s.session.world = ob_assets::world::World::flat(600.0);
+    let wall = |id: &str, from: [f32; 3], to: [f32; 3]| ob_map::tools::map::format::CollisionEdit::Wall {
+        id: id.into(),
+        region: "L4RA".into(),
+        from: from.into(),
+        to: to.into(),
+        height: 3.0,
+        surface: 0,
+    };
+    s.session.map.collision = vec![
+        wall("across", [200.0, -8.0, 0.0], [200.0, 8.0, 0.0]),
+        wall("rail-a", [100.0, 30.0, 0.0], [110.0, 30.0, 0.0]),
+        wall("rail-b", [111.0, 30.0, 0.0], [120.0, 30.0, 0.0]),
+    ];
+    s
+}
+
+#[test]
+fn the_placement_checks_run_a_few_objects_a_frame_and_show_the_wall() {
+    let mut s = walled();
+    let before = s.session.map.clone();
+    let mut races = Races::new();
+    races.update(&mut s);
+    assert!(races.placement_running() || races.checks.iter().any(|c| c.code == Some("placement_done")));
+    for _ in 0..10 {
+        races.update(&mut s);
+    }
+    assert!(!races.placement_running());
+    let code = |k: &str| races.checks.iter().find(|c| c.code == Some(k)).cloned();
+    let across = code("wall_across_road").expect("the wall across the road");
+    assert_eq!((across.level, across.wall.as_deref()), (ob_studio::session::Level::Error, Some("across")));
+    assert!(code("wall_gap").is_some(), "{:?}", races.checks);
+    assert!(s.session.issues.iter().any(|i| i.text.contains("across")), "the Problems dock gets them");
+    // Show selects the drawn wall and puts the camera on it.
+    validate::show(&mut s, &across);
+    assert!(s.wall.is_some());
+    assert!((s.camera.position.x - 200.0).abs() < 60.0);
+    assert_eq!(s.session.map, before, "the checks never change the mod");
+}
+
+#[test]
+fn a_cancelled_placement_run_says_partial() {
+    let mut s = walled();
+    let mut races = Races::new();
+    races.update(&mut s);
+    assert!(races.placement_running(), "{:?}", races.checks);
+    races.cancel_placement(&mut s);
+    assert!(!races.placement_running());
+    let status = races.checks.iter().find(|c| c.code == Some("placement_partial")).expect("a PARTIAL entry");
+    assert!(status.text.starts_with("PARTIAL"), "{}", status.text);
+    assert!(!races.checks.iter().any(|c| c.text.contains("all clear")));
+    // The panel draws, with Check again; pressing it starts over.
+    let ctx = egui::Context::default();
+    let _ = crate::editor::run_headless(&ctx, egui::RawInput::default(), |ui| races.validation(&mut s, ui));
+    races.recheck_placement(&mut s);
+    assert!(races.placement_running());
+}
+
+/// A measurement, not a check: `Races::update` on an unchanged mod of 2000 added props, 600 frames
+/// (`cargo test -- --ignored --nocapture update_cost`).
+#[test]
+#[ignore = "a measurement"]
+fn update_cost_on_an_unchanged_mod() {
+    let mut s = walled();
+    s.session.map.props = (0..2000)
+        .map(|i| ob_map::tools::map::format::PropEdit::Add {
+            id: format!("p{i}"),
+            region: "L4RA".into(),
+            solid: "XO_Cone".into(),
+            position: Vec3::new(i as f32, 0.0, 0.0),
+            rotation: glam::Mat3::IDENTITY,
+        })
+        .collect();
+    let mut races = Races::new();
+    for _ in 0..50 {
+        races.update(&mut s);
+    }
+    let mut t: Vec<f64> = (0..600)
+        .map(|_| {
+            let t0 = std::time::Instant::now();
+            races.update(&mut s);
+            t0.elapsed().as_secs_f64() * 1e3
+        })
+        .collect();
+    t.sort_by(|a, b| a.total_cmp(b));
+    eprintln!("update on an unchanged 2000-prop mod: median {:.4} ms, p95 {:.4} ms", t[300], t[570]);
+}
+
+#[test]
+fn an_unchanged_mod_triggers_no_new_placement_run() {
+    let mut s = walled();
+    let mut races = Races::new();
+    for _ in 0..10 {
+        races.update(&mut s);
+    }
+    assert!(!races.placement_running());
+    let done = races.checks.clone();
+    for _ in 0..50 {
+        races.update(&mut s);
+        assert!(!races.placement_running(), "no run restarts while the mod stays as it is");
+    }
+    assert_eq!(races.checks, done);
+}
+
+#[test]
+fn a_mods_check_rules_are_in_the_editors_checks() {
+    use super::validate::{Tested, quick};
+    let s = state(sprint(&[(20.0, 0.0), (380.0, 0.0)]));
+    let rules = s.maps.join("test").join("studio").join("rules");
+    std::fs::create_dir_all(&rules).unwrap();
+    std::fs::write(
+        rules.join("limits.toml"),
+        "[[rule]]\nid = \"laps\"\ntitle = \"No lap\"\nmeasure = \"race.laps\"\nmax = 0\ntext = \"Race {id} runs {value} lap\"\n\
+         [[rule]]\nid = \"grid\"\ntitle = \"A grid\"\nmeasure = \"race.checkpoints\"\nmin = 1\n",
+    )
+    .unwrap();
+    let found = quick(&s, &[4001], &Tested::default());
+    let rule: Vec<_> = found.iter().filter(|c| c.code == Some("rule")).collect();
+    assert_eq!(rule.len(), 2, "{rule:?}");
+    assert!(rule.iter().any(|c| !c.ok && c.text == "Race sprint runs 1 lap" && c.race == Some(0)), "{rule:?}");
+    assert!(rule.iter().any(|c| c.ok && c.text == "A grid"), "a rule that holds is listed as passed");
 }

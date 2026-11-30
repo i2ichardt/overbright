@@ -96,8 +96,8 @@ pub(super) fn settings_advanced(game: &mut Game, _cx: &ShotCtx) -> Result<Mode> 
 /// The settings hub in Graphics Mode Enhanced (quality Medium; the shot's
 /// own settings, not saved).
 pub(super) fn settings_main_enhanced(game: &mut Game, cx: &ShotCtx) -> Result<Mode> {
-    nfsu2::frontend::settings_page::set_mode(&mut game.settings, true);
-    nfsu2::frontend::settings_page::set_level(&mut game.settings, nfsu2::qol::Level::Medium);
+    ob_menus::frontend::settings_page::set_mode(&mut game.settings, true);
+    ob_menus::frontend::settings_page::set_level(&mut game.settings, ob_settings::qol::Level::Medium);
     options_enhancements(game, cx)
 }
 
@@ -118,8 +118,8 @@ pub(super) const PAGES_SETTINGS_PAGE: &[&str] =
     &["display", "image", "lighting", "weather", "performance", "gameplay", "packs"];
 
 /// A settings group page's group.
-fn settings_group(page: &str) -> Result<nfsu2::frontend::settings_model::UxGroup> {
-    use nfsu2::frontend::settings_model::UxGroup;
+fn settings_group(page: &str) -> Result<ob_menus::frontend::settings_model::UxGroup> {
+    use ob_menus::frontend::settings_model::UxGroup;
     Ok(match page {
         "display" => UxGroup::Display,
         "image" => UxGroup::ImageQuality,
@@ -156,7 +156,7 @@ pub(super) fn options_graphics(game: &mut Game, _cx: &ShotCtx) -> Result<Mode> {
 /// `_custom` the preset row reading Custom (the shot's own
 /// settings, not saved).
 pub(super) fn options_graphics_custom(game: &mut Game, _cx: &ShotCtx) -> Result<Mode> {
-    nfsu2::qol::Preset::Modern.apply(&mut game.settings.enh);
+    ob_settings::qol::Preset::Modern.apply(&mut game.settings.enh);
     game.settings.enh.sharpen = 25;
     Ok(Mode::Menu(Menu::Options(options::OptionsScreen::new(
         options::Category::Graphics,
@@ -218,9 +218,9 @@ pub(super) fn options_texture_pack(game: &mut Game, cx: &ShotCtx) -> Result<Mode
             std::env::var_os("NFSU2_SHOT_REAL_SAVE").is_none() && std::env::var_os("NFSU2_SHOT_DATA").is_none(),
             "options_texture_pack_ready writes into the shot's own data folder only"
         );
-        let dir = nfsu2::upscale_pack::world_dir();
+        let dir = ob_assets::upscale_pack::world_dir();
         std::fs::create_dir_all(&dir)?;
-        std::fs::write(dir.join(nfsu2::upscale_pack::MANIFEST), "")?;
+        std::fs::write(dir.join(ob_assets::upscale_pack::MANIFEST), "")?;
     }
     let category = options::Category::GraphicsGroup(options::GraphicsGroup::Image);
     let mut o = options::OptionsScreen::new(category, &game.settings, FORCE_FEEDBACK, OPTIONS_SHOT_AT);

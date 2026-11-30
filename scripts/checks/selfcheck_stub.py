@@ -30,6 +30,8 @@ Faults: one per line in the file `faults` next to this script (absent: none), ea
   nostamp           --prepare says ok=1 but writes no stamp
   prepgrow          every --prepare run adds bytes to a cache file (not idempotent)
   loadgrow          a --bench after a prepare run adds bytes to the pipeline cache
+  soakgrow          --bench soak: memory grows over the cycles (exit 1 when NFSU2_SOAK_MAX_MB is set)
+  nosoak            --bench soak prints no SOAK line
   levelstale        --probe says prepared=1 whatever the Graphics level in options.txt (no program key)
   nolayer           NFSU2_BASE is ignored: no asset layer exit line (a binary without the layer)
   layeralways       the asset layer's exit line also with NFSU2_BASE=off (a run that read the set though told not to)
@@ -311,6 +313,13 @@ def main(a):
                        'process_cpu_ms_per_frame': 1.5, 'draw_cpu_ms_per_frame': 0.5, 'load_ms': 300, 'first_frame_ms': 1.0}, open(js, 'w'))
         if 'loadgrow' in F and cache and os.path.exists(os.path.join(cache, 'wgpu_pipeline_cache_stub')):
             open(os.path.join(cache, 'wgpu_pipeline_cache_stub'), 'ab').write(b'L' * 8)
+        if name == 'soak' and 'nosoak' not in F:
+            grow = 'soakgrow' in F
+            print(f"SOAK: {frames} cycles (6 fitted): resident {'+90.0' if grow else '+0.2'} MB/cycle, private +0.1 MB/cycle, "
+                  f"GPU {'+40.0' if grow else '+0.0'} MB/cycle (+0.0 allocations/cycle); at the end resident 900 MB")
+            if grow and os.environ.get('NFSU2_SOAK_MAX_MB'):
+                print('Error: SOAK: resident memory grows 90.0 MB per cycle (at most 8)')
+                return 1
         print(f'bench {name}: stub, {frames} frames; load 300 ms, first frame 1.0 ms')
         tr = os.environ.get('NFSU2_TRACE')
         if tr:
@@ -332,7 +341,7 @@ def main(a):
     else:
         print(f'stub: unknown arguments {a}')
         return 2
-    # The asset layer's exit line (src/asset_layer.rs report): a set's folder named and not refused.
+    # The asset layer's exit line (crates/ob-assets/src/asset_layer.rs report): a set's folder named and not refused.
     base = os.environ.get('NFSU2_BASE', '')
     if 'layeralways' in F or ('nolayer' not in F and base not in ('', 'off', '0') and os.path.isdir(base)):
         print(f'asset layer: 12 reads (1 MB) from base set stub, 0 not in the install, 0 game files from the folder', file=sys.stderr)

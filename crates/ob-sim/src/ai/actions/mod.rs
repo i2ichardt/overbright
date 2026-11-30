@@ -8,7 +8,7 @@
 use glam::{Vec2, Vec3};
 
 use crate::ai::route::{AiRoutes, AiTuning, Located, RacerRoute};
-use crate::opponents::GameRng;
+use ob_core::game_rng::GameRng;
 
 mod drag;
 mod entries;
@@ -157,7 +157,14 @@ pub struct Actions {
     pub reset_pending: bool,
     /// Whether this update called 40E390; +1FF persists when it did not.
     pub nitrous_query: bool,
+    /// The action's nitrous ask (+0x1FF): 0x40E390 sets it when the car
+    /// is a racer, no shot runs (0x59FA40) and the controller's slot
+    /// +0xA0 agrees; a new action starts with it clear (0x423539).
     pub nitrous_request: bool,
+    /// The action updated since the caller last took this (slot +0xB0,
+    /// after which 0x420810 reads +0x1FF: the full think 0x42B24C and
+    /// Block's update between thinks 0x42ADBC).
+    pub updated: bool,
 }
 
 impl Default for Actions {
@@ -182,6 +189,7 @@ impl Default for Actions {
             reset_pending: false,
             nitrous_query: false,
             nitrous_request: false,
+            updated: false,
         }
     }
 }
@@ -216,6 +224,9 @@ mod tests {
             ghosted: false,
             acceleration: Vec3::ZERO,
             path: CarPath::default(),
+            forward_speed: 0.0,
+            velocity_forward: 0.0,
+            action: Kind::JustDrive.type_id(),
         };
         let at = Located { s: 20.0, lateral: 0.0, room: (-5.0, 5.0), direction: Vec2::X, line_speed: 40.0 };
         let e = Entry {
@@ -268,6 +279,9 @@ mod tests {
                 ghosted: false,
                 acceleration: Vec3::ZERO,
                 path: CarPath::default(),
+                forward_speed: 0.0,
+                velocity_forward: 0.0,
+                action: Kind::JustDrive.type_id(),
             };
             Entry {
                 car: c,
@@ -300,6 +314,9 @@ mod tests {
             ghosted: false,
             acceleration: Vec3::ZERO,
             path: CarPath::default(),
+            forward_speed: 0.0,
+            velocity_forward: 0.0,
+            action: Kind::JustDrive.type_id(),
         }
     }
 
@@ -389,6 +406,43 @@ mod tests {
     }
 
     #[test]
+    fn a_car_going_backwards_in_get_unstuck_is_swept_along_its_line() {
+        // 0x4275E0 (0x42775B / 0x4277C7): a racer rolling backwards whose
+        // action is GetUnstuck (9), AccidentRecovery (0xD) or none is swept
+        // along 0x420A60's line along its velocity, not its path.
+        let me = car(0, Vec2::new(-60.0, 0.0), Vec2::X * 20.0, false);
+        let path = straight(Vec2::new(-60.0, 0.0), 20, 5.0);
+        let backing = RoadCar {
+            forward: Vec2::X,
+            velocity_forward: -5.0,
+            forward_speed: -5.0,
+            path: straight(Vec2::ZERO, 20, 5.0),
+            ..car(1, Vec2::ZERO, Vec2::X * -5.0, false)
+        };
+        // Along its path (ahead, away from the racer) at 5 m/s: 55.6 m closed
+        // at 15 m/s is beyond 3 s.
+        assert_eq!(swept(&me, &path, &RoadCar { action: Kind::Pass.type_id(), ..backing }, 3.0), None);
+        for action in [GET_UNSTUCK, Kind::Recover.type_id(), NO_ACTION] {
+            let t = swept(&me, &path, &RoadCar { action, ..backing }, 3.0).expect("met along its line");
+            assert!((t - (60.0 - 4.4) / 25.0).abs() < 0.1, "{t}");
+        }
+        // The car itself backing up in GetUnstuck sweeps its own line: a
+        // racer 40 m behind it closing at 20 m/s is met, along its path not.
+        let own = RoadCar {
+            forward: Vec2::X,
+            forward_speed: -10.0,
+            velocity_forward: -10.0,
+            action: GET_UNSTUCK,
+            ..car(0, Vec2::ZERO, Vec2::X * -10.0, false)
+        };
+        let ahead = straight(Vec2::ZERO, 20, 5.0);
+        let behind = RoadCar { path: straight(Vec2::new(-40.0, 0.0), 20, 5.0), ..car(1, Vec2::new(-40.0, 0.0), Vec2::X * 10.0, false) };
+        let t = swept(&own, &ahead, &behind, 3.0).expect("met on its own line");
+        assert!((t - (40.0 - 4.4) / 20.0).abs() < 0.1, "{t}");
+        assert_eq!(swept(&RoadCar { action: Kind::Pass.type_id(), ..own }, &ahead, &behind, 3.0), None);
+    }
+
+    #[test]
     fn traffic_on_its_road_is_swept_along_its_drivers_path() {
         // 0x4275E0: the prediction (20 × 0.1 s) of a traffic car at 20 m/s
         // ends 40 m on, so a racer closing at 20 m/s from 55 m back meets
@@ -402,5 +456,19 @@ mod tests {
         let driven = RoadCar { path: straight(Vec2::new(55.0, 0.0), 20, 8.0), ..far };
         let t = swept(&me, &path, &driven, 3.0).expect("met along its driver's path");
         assert!((t - (55.0 - 2.2 - 2.2 * 1.3) / 20.0).abs() < 0.1, "{t}");
+    }
+
+    #[test]
+    fn braking_off_the_road_takes_0x40dee0_s_rate() {
+        // 0x40DEE0(car, 0.2): v − 0.2·(|v|·(df + dr)·0.5 + g·m)·(grip f + r)·0.5 / m.
+        let mut h = ob_assets::handling::parse_handling(&[0; 0x900]);
+        h.mass = 1.2;
+        h.downforce = [0.3, 0.5];
+        h.tyres[0].grip = 1.1;
+        h.tyres[1].grip = 1.3;
+        let rate = (10.0 * 0.8 * 0.5 + 9.8 * 1.2) * 1.2 / 1.2;
+        assert!((braked_speed(&h, 10.0, 0.2) - (10.0 - 0.2 * rate)).abs() < 1e-5);
+        // At rest the target goes below zero (backwards), by g·grip·0.2.
+        assert!((braked_speed(&h, 0.0, 0.2) + 0.2 * 9.8 * 1.2).abs() < 1e-5);
     }
 }

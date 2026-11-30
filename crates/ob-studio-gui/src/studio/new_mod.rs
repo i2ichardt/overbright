@@ -20,10 +20,10 @@ use super::words;
 /// A template's row on Home: its name and the line under it.
 pub fn template_words(t: Template) -> (&'static str, &'static str) {
     match t {
-        Template::Empty => (words::EMPTY_MAP_MOD, words::EMPTY_MAP_MOD_LINE),
-        Template::Sprint => (words::SPRINT_RACE, words::SPRINT_RACE_LINE),
-        Template::Circuit => (words::CIRCUIT_RACE, words::CIRCUIT_RACE_LINE),
-        Template::Sample => (words::SAMPLE_RACE_PACK, words::SAMPLE_LINE),
+        Template::Empty => (words::t(words::EMPTY_MAP_MOD), words::t(words::EMPTY_MAP_MOD_LINE)),
+        Template::Sprint => (words::t(words::SPRINT_RACE), words::t(words::SPRINT_RACE_LINE)),
+        Template::Circuit => (words::t(words::CIRCUIT_RACE), words::t(words::CIRCUIT_RACE_LINE)),
+        Template::Sample => (words::t(words::SAMPLE_RACE_PACK), words::t(words::SAMPLE_LINE)),
     }
 }
 
@@ -130,7 +130,7 @@ impl Dialog {
             let p = ui.painter().clone();
             // The window under it: dimmed, and its clicks taken.
             p.rect_filled(screen, 0.0, Color32::from_black_alpha(150));
-            let _ = ui.interact(screen, egui::Id::unique("studio.new-mod.scrim"), egui::Sense::click());
+            let _ = super::draw::named(ui.interact(screen, egui::Id::unique("studio.new-mod.scrim"), egui::Sense::click()), words::NEW_MOD_TITLE);
             let w = (screen.width() - 48.0).min(560.0);
             let field_w = w - 48.0;
             // Name, folder, the line under them, the buttons.
@@ -146,25 +146,25 @@ impl Dialog {
             p.text(
                 card.left_top() + vec2(24.0, 32.0),
                 Align2::LEFT_CENTER,
-                words::NEW_MOD_TITLE,
+                words::t(words::NEW_MOD_TITLE),
                 font(TITLE, 22.0),
                 rgb(t.ink),
             );
             let line = match self.template {
-                Template::Empty => words::NEW_MOD_LINE.to_string(),
-                t => format!("{}: {}", words::STARTS_WITH, template_words(t).0),
+                Template::Empty => words::t(words::NEW_MOD_LINE).to_string(),
+                t => format!("{}: {}", words::t(words::STARTS_WITH), template_words(t).0),
             };
             p.text(card.left_top() + vec2(24.0, 62.0), Align2::LEFT_CENTER, line, font("body", 14.0), rgb(t.dim));
             let mut y = card.top() + 86.0;
             let derived = create::folder_from(&self.name);
             for part in [Part::Name, Part::Folder] {
-                let label = if part == Part::Name { words::NAME } else { words::FOLDER };
+                let label = if part == Part::Name { words::t(words::NAME) } else { words::t(words::FOLDER) };
                 p.text(pos2(card.left() + 24.0, y + 8.0), Align2::LEFT_CENTER, label, font("body", 14.0), rgb(t.dim));
                 let r = Rect::from_min_size(pos2(card.left() + 24.0, y + 20.0), vec2(field_w, 36.0));
                 p.rect_filled(r, 4.0, theme::over(t.field, under));
                 p.rect_stroke(r, 4.0, Stroke::new(1.0, theme::over(t.field_edge, under)), StrokeKind::Inside);
                 let (text, hint) = match part {
-                    Part::Name => (&mut self.name, words::NAME_HINT.to_string()),
+                    Part::Name => (&mut self.name, words::t(words::NAME_HINT).to_string()),
                     _ => (&mut self.folder, derived.clone()),
                 };
                 let te = egui::TextEdit::singleline(text)
@@ -188,8 +188,8 @@ impl Dialog {
             // The check: where the mod goes, or why it cannot be made (no name is only said after Create).
             let (mark, line) = match (&check, &self.failed) {
                 (_, Some(f)) => (Mark::Error, f.clone()),
-                (Ok(folder), None) => (Mark::Ok, format!("{} {folder}", words::NEW_MOD_GOES)),
-                (Err(Refused::NoName), None) if !self.tried => (Mark::Info, words::NEW_MOD_NAME_FIRST.to_string()),
+                (Ok(folder), None) => (Mark::Ok, format!("{} {folder}", words::t(words::NEW_MOD_GOES))),
+                (Err(Refused::NoName), None) if !self.tried => (Mark::Info, words::t(words::NEW_MOD_NAME_FIRST).to_string()),
                 (Err(r), None) => (Mark::Error, r.to_string()),
             };
             draw::lamp(&p, pos2(card.left() + 34.0, y + 12.0), 11.0, mark, 0.0);
@@ -203,8 +203,8 @@ impl Dialog {
                     ui.spacing_mut().button_padding = vec2(18.0, 8.0);
                     ui.spacing_mut().item_spacing.x = 12.0;
                     let ok = check.is_ok();
-                    let c = ui.add_enabled(ok, theme::main_action(ob_look::words::CREATE).min_size(vec2(0.0, 36.0)));
-                    let x = ui.add(draw::pill(ob_look::words::CANCEL));
+                    let c = ui.add_enabled(ok, theme::main_action(ob_look::words::t(ob_look::words::CREATE)).min_size(vec2(0.0, 36.0)));
+                    let x = ui.add(draw::pill(ob_look::words::t(ob_look::words::CANCEL)));
                     for (part, resp) in [(Part::Create, &c), (Part::Cancel, &x)] {
                         if self.part() == part && focused {
                             p.rect_stroke(

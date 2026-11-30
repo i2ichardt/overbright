@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 
 use ob_asset_format::modpack;
 
-use crate::tools::map::format::MapMod;
+use ob_map::tools::map::format::MapMod;
 
 /// The folder name beside the profiles' folder.
 pub const FOLDER: &str = "NFS Underground 2 Mods";
@@ -121,7 +121,7 @@ pub fn path_in(root: &Path, name: &str) -> PathBuf {
 
 /// The folder in use: beside the profiles' folder (a trial run's copy has its own).
 pub fn root() -> PathBuf {
-    crate::platform::dirs::data_home().join(FOLDER)
+    ob_core::platform::dirs::data_home().join(FOLDER)
 }
 
 /// Records `packs` for the profile `name` in `root`: a file when any pack is on, none when none is (and a file left
@@ -135,7 +135,7 @@ pub fn write_in(root: &Path, name: &str, packs: &[Pack]) -> std::io::Result<()> 
         };
     }
     std::fs::create_dir_all(root)?;
-    crate::qol::saves::write_atomic(&path, to_text(packs).as_bytes(), false)
+    ob_core::platform::fs::write_atomic(&path, to_text(packs).as_bytes(), false)
 }
 
 /// The packs recorded for `name` in `root` (none when there is no sidecar).

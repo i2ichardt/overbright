@@ -7,7 +7,8 @@ use ob_studio::registry;
 
 use super::nav::{self, KEYS};
 use super::workspace::Workspace;
-use crate::editor::collision::{Draw, Show};
+use crate::editor::collision::Draw;
+use ob_studio::collision_view::Show;
 use crate::editor::menu::{Action, Command, Tool};
 use crate::editor::state::SnapMode;
 
@@ -29,15 +30,21 @@ const WINDOW_STATE: &str =
 
 fn workspace(w: Workspace) -> Cli {
     match w {
-        Workspace::Home => Has(&["pack create", "game find"]),
-        Workspace::World => Has(&["props move", "props add", "collision show", "collision wall", "checks run"]),
+        Workspace::Home => Has(&["pack create", "pack repair", "game find"]),
+        Workspace::World => Has(&["props move", "props add", "props swap", "props tint", "props look reset", "collision show", "collision wall", "checks run"]),
         Workspace::Races => Has(&["race create", "race set", "race point add", "race tracks", "checks run"]),
-        Workspace::Browser => Has(&["browser search", "browser used", "browser export", "browser import", "browser sounds", "browser strings", "browser wav", "browser mesh", "browser area", "props solids", "looks find"]),
-        Workspace::Runs => Has(&["runs list", "runs show", "runs telemetry", "runs compare", "runs rename", "runs delete"]),
-        Workspace::Mod => Has(&["pack details", "pack export", "modpack export", "modpack convert", "modpack report", "history show"]),
+        Workspace::Browser => Has(&["browser search", "browser used", "browser export", "browser import", "browser sounds", "browser strings", "browser menus", "browser fonts", "browser animations", "browser magazines", "browser movies", "browser speech", "browser wav", "browser mesh", "browser area", "props solids", "looks find"]),
+        Workspace::Looks => Has(&["looks open", "looks watch", "looks import", "looks list", "looks find"]),
+        Workspace::Hud => Has(&["hud show", "hud art", "hud fonts", "hud set", "hud start", "hud export"]),
+        Workspace::Runs => Has(&["runs list", "runs show", "runs findings", "runs telemetry", "runs ai", "runs perf", "runs profile", "runs compare", "runs check", "runs replay", "runs note", "runs race", "runs rename", "runs delete"]),
+        Workspace::Mod => Has(&["pack details", "pack repair", "pack export", "modpack export", "modpack convert", "modpack report", "hud export", "history show", "vcs init", "vcs status"]),
+        Workspace::Automation => Has(&["tools list", "tools run", "templates list", "templates show", "templates apply", "forms list", "forms show", "forms check", "forms apply", "rules list", "checks run", "history show", "script run"]),
+        Workspace::Agents => Has(&["agents show", "agents stop", "agents resume", "agents mode", "suggestions accept", "suggestions reject"]),
+        Workspace::Conflicts => Has(&["vcs conflicts", "vcs resolve", "vcs merge"]),
+        Workspace::Extensions => Has(&["ext show", "ext install", "ext list", "ext on", "ext off", "ext remove"]),
         Workspace::Settings => WindowOnly("Studio's own settings: layout, units and the look of the window"),
         Workspace::Changes => Has(&["data show", "history show"]),
-        Workspace::Data => Has(&["data kinds", "data show", "data set", "data export", "data import"]),
+        Workspace::Data => Has(&["data kinds", "data show", "data set", "data export", "data import", "strings languages", "strings addlanguage", "strings export", "strings import", "dyno show", "dyno set", "dyno beyond"]),
     }
 }
 
@@ -65,6 +72,8 @@ fn nav_command(c: nav::Command) -> Cli {
         | C::EditAddress
         | C::CopyAddress
         | C::Tutorial => WindowOnly(WINDOW_STATE),
+        C::Shading => WindowOnly("how the window's 3D view is drawn (the game's look, textured, unlit, vertex light, wireframe); a script reads the data itself"),
+        C::PopOut => WindowOnly("puts a dock into its own window on the desktop; a command has no window to move"),
     }
 }
 
@@ -73,6 +82,7 @@ fn menu_command(c: Command) -> Cli {
         Command::Duplicate => Has(&["props duplicate"]),
         Command::Delete => Has(&["props delete", "race point delete", "race delete"]),
         Command::DropToGround => Has(&["props drop"]),
+        Command::RevertLook => Has(&["props look reset"]),
         Command::RemoveWall => Has(&["collision remove"]),
         Command::NewRace => Has(&["race create"]),
         Command::SelectAllOfSolid => WindowOnly("a selection in the window; a script names the props it means (`props solids` lists where each is placed)"),
@@ -80,6 +90,7 @@ fn menu_command(c: Command) -> Cli {
         Command::SelectStreet => WindowOnly("a selection in the window; a script names the props it means (`props solids` lists where each is placed)"),
         Command::ResetCamera | Command::FrameSelection => WindowOnly(VIEWING),
         Command::TestRace
+        | Command::TestAgain
         | Command::DriveHere
         | Command::RestartTest
         | Command::RecordDrive
@@ -87,6 +98,9 @@ fn menu_command(c: Command) -> Cli {
         | Command::WhatLoaded => {
             WindowOnly("starts the game on the open mod and shows it; the command line has no game window")
         }
+        Command::OpenGameLog | Command::SaveSupportFile => WindowOnly(
+            "the notice of a stopped test game in the window; the command line starts no test game, and `game --support-file` is the support file's own command",
+        ),
     }
 }
 

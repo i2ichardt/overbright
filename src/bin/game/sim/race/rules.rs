@@ -34,7 +34,7 @@ impl Race {
         self.timing.clock += dt;
         self.racers.me.update(&self.route, self.laps, self.timing.clock, at);
         let standings = self.standings();
-        nfsu2::standings::rank(&mut self.order, &standings);
+        ob_sim::standings::rank(&mut self.order, &standings);
         if self.scoring.knockout {
             self.knock_out();
         }
@@ -53,12 +53,12 @@ impl Race {
         if self.timing.clock < 0.0 {
             return;
         }
-        let tick = (world as f64 * nfsu2::standings::TICKS as f64).round() as i32;
-        let green = *self.timing.green_tick.get_or_insert_with(|| nfsu2::standings::round_centi(tick));
+        let tick = (world as f64 * ob_sim::standings::TICKS as f64).round() as i32;
+        let green = *self.timing.green_tick.get_or_insert_with(|| ob_sim::standings::round_centi(tick));
         if self.racers.me.finished.is_some() && self.racers.rivals.iter().all(|r| r.progress.finished.is_some()) {
             return;
         }
-        self.timing.status_clock = nfsu2::standings::round_centi(tick - green);
+        self.timing.status_clock = ob_sim::standings::round_centi(tick - green);
     }
 
     /// The race status (0x890118) as the NIS sound object reads it
@@ -188,20 +188,20 @@ impl Race {
     }
 
     /// Every racer's standing, the player first.
-    pub(crate) fn standings(&self) -> Vec<nfsu2::standings::Standing> {
+    pub(crate) fn standings(&self) -> Vec<ob_sim::standings::Standing> {
         std::iter::once(&self.racers.me).chain(self.racers.rivals.iter().map(|r| &r.progress)).map(|p| self.standing(p)).collect()
     }
 
     /// A drift race's scoring for the frame (0x5F7A10 → 0x56ED50, then the
     /// style manager's update 0x56FD20); the finish banks a running drift
     /// (0x56D720 once the racer's laps reach the race's).
-    pub(crate) fn drift_frame(&mut self, state: &nfsu2::drive::CarState, car: &nfsu2::car::Car, dt: f32) {
+    pub(crate) fn drift_frame(&mut self, state: &ob_sim::drive::CarState, car: &ob_assets::car::Car, dt: f32) {
         let closeness = self.traffic_closeness(state.position);
         let (Some(style), Some(drift)) = (self.scoring.style.as_mut(), self.scoring.drift.as_mut()) else { return };
         // The race done (inferred: progress in laps, +0x20, over the
         // race's laps).
         let progress = (self.racers.me.progress() / race_laps(&self.route, self.laps) as f32).clamp(0.0, 1.0);
-        let input = nfsu2::drift::DriftInput {
+        let input = ob_sim::drift::DriftInput {
             speed: state.velocity.length(),
             forward_speed: state.speed(),
             slip: state.slip_degrees().to_radians(),
@@ -230,7 +230,7 @@ impl Race {
     }
 
     /// The player's style points for the frame (0x6016B0): the detectors
-    /// (0x56FF40, [`nfsu2::style::detect`]), the style manager's update
+    /// (0x56FF40, [`ob_sim::style::detect`]), the style manager's update
     /// (0x56FD20; in a drift race `drift_frame` runs it) and, with the
     /// Race Breaker flag, the nitrous refill (0x601737).
     pub(crate) fn style_frame(
@@ -246,7 +246,7 @@ impl Race {
             others.extend(t.cars.iter().filter(|c| c.lane.is_some()).map(|c| (c.state.position, c.state.velocity)));
         }
         let laps = self.racers.me.laps.as_ref();
-        let detect = nfsu2::style::Detect {
+        let detect = ob_sim::style::Detect {
             // Race status 4 from the green light (**inferred**: the
             // clone's clock at or past 0).
             racing: self.timing.clock >= 0.0,
@@ -273,12 +273,12 @@ impl Race {
             ..style_detect(d, &others, tank_before, dt)
         };
         let Some(style) = self.scoring.style.as_mut() else { return };
-        nfsu2::style::detect(&mut self.scoring.misc, style, &detect, self.timing.clock);
+        ob_sim::style::detect(&mut self.scoring.misc, style, &detect, self.timing.clock);
         if self.scoring.drift.is_none() {
             style.update(dt, self.timing.clock);
         }
         if self.scoring.race_breaker {
-            nfsu2::style::refill(style, &mut self.scoring.style_base, d.state.nitrous.as_mut());
+            ob_sim::style::refill(style, &mut self.scoring.style_base, d.state.nitrous.as_mut());
         }
     }
 
@@ -336,7 +336,7 @@ impl Race {
                 continue;
             }
             let state = &r.state;
-            let input = nfsu2::drift::DriftInput {
+            let input = ob_sim::drift::DriftInput {
                 speed: state.velocity.length(),
                 forward_speed: state.speed(),
                 slip: state.slip_degrees().to_radians(),
@@ -368,7 +368,7 @@ impl Race {
             t.cars
                 .iter()
                 .filter(|c| c.lane.is_some())
-                .map(|c| nfsu2::drift::closeness(c.state.position.distance(at)))
+                .map(|c| ob_sim::drift::closeness(c.state.position.distance(at)))
                 .sum()
         })
     }
@@ -380,8 +380,8 @@ impl Race {
         if self.scoring.board.is_empty() {
             return;
         }
-        let banked = |s: &Option<nfsu2::drift::StyleManager>| {
-            s.as_ref().and_then(|s| s.trick(nfsu2::drift::DRIFT)).map_or(0.0, |t| t.banked)
+        let banked = |s: &Option<ob_sim::drift::StyleManager>| {
+            s.as_ref().and_then(|s| s.trick(ob_sim::drift::DRIFT)).map_or(0.0, |t| t.banked)
         };
         for e in &mut self.scoring.board {
             match e.racer {
@@ -390,7 +390,7 @@ impl Race {
                 None => {}
             }
         }
-        nfsu2::drift::sort_board(&mut self.scoring.board);
+        ob_sim::drift::sort_board(&mut self.scoring.board);
     }
 
     /// The player's drift score: the style manager's total.
@@ -401,14 +401,14 @@ impl Race {
 
     /// A racer's progress in laps (racer +0x20) and finish, for the
     /// standings.
-    pub(crate) fn standing(&self, p: &Progress) -> nfsu2::standings::Standing {
-        nfsu2::standings::Standing { laps: p.progress(), finished: p.finished }
+    pub(crate) fn standing(&self, p: &Progress) -> ob_sim::standings::Standing {
+        ob_sim::standings::Standing { laps: p.progress(), finished: p.finished }
     }
 
-    /// The reference lap (0x605260 → 0x5F6E80, [`nfsu2::standings::walk`])
+    /// The reference lap (0x605260 → 0x5F6E80, [`ob_sim::standings::walk`])
     /// from the start line marker (+0xC10) through the race's AI routes.
-    pub(crate) fn lap_reference(&self) -> nfsu2::standings::LapReference {
-        use nfsu2::standings::{LapReference, RaceRoad, walk};
+    pub(crate) fn lap_reference(&self) -> ob_sim::standings::LapReference {
+        use ob_sim::standings::{LapReference, RaceRoad, walk};
         let road = &self.route.road;
         let Some(routes) = &self.racers.ai_routes else { return LapReference::new(road.length, []) };
         let finish_at = if road.loops { self.route.start_at } else { self.route.finish_at };

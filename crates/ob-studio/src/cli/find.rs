@@ -48,7 +48,7 @@ fn mean(search: &str, words: &[String]) -> Option<String> {
     (!fixed.eq_ignore_ascii_case(search.trim())).then_some(fixed)
 }
 
-fn world(line: &args::Line, env: &Env) -> Result<nfsu2::studio_api::world::World, Done> {
+fn world(line: &args::Line, env: &Env) -> Result<ob_assets::world::World, Done> {
     let root = game_root(line, env)?;
     (env.world)(&root, &region(line)).map_err(|e| fail(NO_GAME, format!("the game's world does not load: {e}")))
 }

@@ -5,22 +5,22 @@
 mod common;
 
 use glam::Vec3;
-use nfsu2::car::Car;
-use nfsu2::drive::{AiControls, CarField, CarState, Input, Racer, step_cars};
-use nfsu2::tuning::Settings;
+use ob_assets::car::Car;
+use ob_sim::drive::{AiControls, CarField, CarState, Input, Racer, step_cars};
+use ob_assets::tuning::Settings;
 
 struct Data {
     root: std::path::PathBuf,
-    packages: Vec<nfsu2::performance::Package>,
-    table: Vec<nfsu2::tuning::Unlock>,
+    packages: Vec<ob_assets::performance::Package>,
+    table: Vec<ob_assets::tuning::Unlock>,
 }
 
 fn data() -> Data {
     let root = common::game_root();
-    let career = nfsu2::formats::jdlz::decompress(&std::fs::read(root.join("GLOBAL/GlobalB.lzc")).expect("reading GLOBAL/GlobalB.lzc")).expect("decompressing GlobalB.lzc");
-    let group = nfsu2::formats::bundle::chunks(&career, 0).find(|c| c.id == 0x8003_4A10).expect("career chunk 0x34A10");
-    let packages = nfsu2::performance::parse(group.child(0x34A15).expect("performance packages (0x34A15)").body);
-    let table = nfsu2::tuning::parse(group.child(0x34A1A).expect("tuning table (0x34A1A)").body);
+    let career = ob_formats::formats::jdlz::decompress(&std::fs::read(root.join("GLOBAL/GlobalB.lzc")).expect("reading GLOBAL/GlobalB.lzc")).expect("decompressing GlobalB.lzc");
+    let group = ob_formats::formats::bundle::chunks(&career, 0).find(|c| c.id == 0x8003_4A10).expect("career chunk 0x34A10");
+    let packages = ob_assets::performance::parse(group.child(0x34A15).expect("performance packages (0x34A15)").body);
+    let table = ob_assets::tuning::parse(group.child(0x34A1A).expect("tuning table (0x34A1A)").body);
     Data { root, packages, table }
 }
 
@@ -36,10 +36,10 @@ fn car(d: &Data, parts: &[u8], param: u8, t: f32) -> Car {
 fn launch(car: &Car, secs: f32) -> f32 {
     let w = car.car_type.wheels[0];
     let mut state = CarState::new(Vec3::new(-900.0, 0.0, w.radius - w.position.z), 0.0);
-    let world = nfsu2::world::World::flat(2000.0);
+    let world = ob_assets::world::World::flat(2000.0);
     let mut field = CarField::default();
     let dt = 1.0 / 60.0;
-    let steps = (dt / nfsu2::drive::STEP).ceil().max(1.0) as u32;
+    let steps = (dt / ob_sim::drive::STEP).ceil().max(1.0) as u32;
     for _ in 0..(secs * 60.0) as usize {
         let input = Input::Ai(AiControls { steer_degrees: 0.0, gas: 1.0, brake: 0.0, handbrake: 0.0, gear: -1, nitrous: false, mover_held: false });
         for _ in 0..steps {
@@ -122,7 +122,7 @@ fn the_dummy_snapshot_drops_the_car_for_a_sub_step() {
     let car = car(&d, &[], 9, 0.0);
     let w = car.car_type.wheels[0];
     let mut state = CarState::new(Vec3::new(-900.0, 0.0, w.radius - w.position.z), 0.0);
-    let world = nfsu2::world::World::flat(2000.0);
+    let world = ob_assets::world::World::flat(2000.0);
     let mut field = CarField::default();
     let input = Input::Ai(AiControls { steer_degrees: 0.0, gas: 1.0, brake: 0.0, handbrake: 0.0, gear: -1, nitrous: false, mover_held: false });
     for _ in 0..45 {
@@ -158,7 +158,7 @@ fn the_dummy_snapshot_lets_spinning_wheels_grip_for_a_sub_step() {
     let car = car(&d, &[], 9, 0.0);
     let w = car.car_type.wheels[0];
     let mut state = CarState::new(Vec3::new(-900.0, 0.0, w.radius - w.position.z), 0.0);
-    let world = nfsu2::world::World::flat(2000.0);
+    let world = ob_assets::world::World::flat(2000.0);
     let mut field = CarField::default();
     let input = Input::Ai(AiControls { steer_degrees: 0.0, gas: 1.0, brake: 0.0, handbrake: 0.0, gear: -1, nitrous: false, mover_held: false });
     // Revved in neutral as on the grid, then into the launch's wheelspin
@@ -205,7 +205,7 @@ fn stuck_cars_are_pushed_apart_between_their_centres_of_mass() {
     let z = w.radius - w.position.z;
     let mut a = CarState::new(Vec3::new(0.0, 0.0, z), 0.0);
     let mut b = CarState::new(Vec3::new(0.0, 0.0, z + 0.6), std::f32::consts::PI);
-    let world = nfsu2::world::World::flat(2000.0);
+    let world = ob_assets::world::World::flat(2000.0);
     let mut field = CarField::default();
     let input = Input::Ai(AiControls { steer_degrees: 0.0, gas: 0.0, brake: 1.0, handbrake: 0.0, gear: 1, nitrous: false, mover_held: false });
     let (ax, bx) = (a.position.x, b.position.x);
@@ -232,7 +232,7 @@ fn neutral_tuning_keeps_the_uniques_bonus() {
         0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x11, 0x13, 0x14, 0x15, 0x1a, 0x1b, 0x1c, 0x1d, 0x1e, 0x1f, 0x20, 0x23, 0x24, 0x25, 0x26, 0x27,
         0x28, 0x29, 0x2a, 0x2b, 0x2c, 0x2d, 0x2e, 0x2f, 0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37, 0x3a, 0x3d, 0x40, 0x43,
     ];
-    let fitted = |id: u8| parts.contains(&id) || (nfsu2::performance::UNIQUE_BASE..nfsu2::performance::UNIQUE_BASE + 9).contains(&id);
+    let fitted = |id: u8| parts.contains(&id) || (ob_assets::performance::UNIQUE_BASE..ob_assets::performance::UNIQUE_BASE + 9).contains(&id);
     let tuned = Car::load_physics(&d.root, "LANCEREVO8", &d.packages, &fitted, Some((&d.table, &Settings::default()))).unwrap();
     let plain = Car::load_physics(&d.root, "LANCEREVO8", &d.packages, &fitted, None).unwrap();
     let t = |c: &Car| {
@@ -270,14 +270,14 @@ fn upgraded_blocks_match_the_originals() {
         let native = std::fs::read(&p).unwrap();
         let state = &native[0x3C0..0x3C0 + 0x94];
         let fitted = |id: u8| {
-            if id >= nfsu2::performance::UNIQUE_BASE {
-                let i = (id - nfsu2::performance::UNIQUE_BASE) as usize;
+            if id >= ob_assets::performance::UNIQUE_BASE {
+                let i = (id - ob_assets::performance::UNIQUE_BASE) as usize;
                 i < 10 && u32::from_le_bytes(state[0x28 + 4 * i..0x2C + 4 * i].try_into().unwrap()) != 0
             } else {
                 id < 0x44 && state[0x50 + id as usize] != 0
             }
         };
-        let clone = nfsu2::car::tuned_record(&globalb, &name, &d.packages, &fitted).unwrap();
+        let clone = ob_assets::car::tuned_record(&globalb, &name, &d.packages, &fitted).unwrap();
         for o in (0x110..0x110 + 0x2B0).step_by(4) {
             let (a, b) = (f(&native, o), f(&clone, o));
             assert!((a - b).abs() <= 1e-5 * a.abs().max(1.0), "{stem}: record +{o:#x} native {a} clone {b}");

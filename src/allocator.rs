@@ -92,6 +92,10 @@ fn mode_u8() -> u8 {
 
 #[cold]
 fn decide() -> u8 {
+    #[cfg(feature = "dev-harness")]
+    if env(c"NFSU2_ALLOC_COUNT").is_some_and(|v| v == b"1") {
+        counting::ON.store(true, Relaxed);
+    }
     let m = choose();
     if m == Mode::Lean {
         lean_options();
@@ -239,6 +243,202 @@ fn memory_mb() -> (u64, u64) {
     (0, 0)
 }
 
+/// The process's memory, bytes (0 where the system does not tell).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ProcessMemory {
+    /// In physical memory now (Linux VmRSS, Windows working set).
+    pub resident: u64,
+    /// The most it was in physical memory (VmHWM, peak working set).
+    pub peak_resident: u64,
+    /// Private memory: what the process asked the system for and holds
+    /// on its own (Linux RssAnon, Windows private commit). On Windows it
+    /// is what the commit limit counts.
+    pub private: u64,
+}
+
+impl ProcessMemory {
+    /// "resident 2104 MB (peak 2390 MB), private 1890 MB" (on Windows the
+    /// working set and the private commit).
+    pub fn describe(&self) -> String {
+        let mb = |b: u64| b / (1024 * 1024);
+        format!(
+            "resident {} MB (peak {} MB), private {} MB",
+            mb(self.resident),
+            mb(self.peak_resident),
+            mb(self.private)
+        )
+    }
+}
+
+/// The process's memory now, without allocating (safe to call when an
+/// allocation has just failed). None where it cannot be read.
+#[cfg(any(target_os = "linux", target_os = "android"))]
+pub fn process_memory() -> Option<ProcessMemory> {
+    let mut buf = [0u8; 8192];
+    // SAFETY: plain open/read/close into a buffer of ours.
+    let n = unsafe {
+        let fd = libc::open(c"/proc/self/status".as_ptr(), libc::O_RDONLY | libc::O_CLOEXEC);
+        if fd < 0 {
+            return None;
+        }
+        let n = libc::read(fd, buf.as_mut_ptr().cast(), buf.len());
+        libc::close(fd);
+        n
+    };
+    if n <= 0 {
+        return None;
+    }
+    let text = &buf[..n as usize];
+    let kb = |key: &[u8]| -> u64 {
+        text.split(|&b| b == b'\n')
+            .find(|l| l.starts_with(key))
+            .map(|l| l[key.len()..].iter().filter(|b| b.is_ascii_digit()).fold(0u64, |a, &b| a * 10 + (b - b'0') as u64))
+            .unwrap_or(0)
+            * 1024
+    };
+    Some(ProcessMemory { resident: kb(b"VmRSS:"), peak_resident: kb(b"VmHWM:"), private: kb(b"RssAnon:") })
+}
+
+#[cfg(windows)]
+pub fn process_memory() -> Option<ProcessMemory> {
+    #[repr(C)]
+    #[derive(Default)]
+    struct Counters {
+        cb: u32,
+        page_fault_count: u32,
+        peak_working_set_size: usize,
+        working_set_size: usize,
+        quota_peak_paged_pool_usage: usize,
+        quota_paged_pool_usage: usize,
+        quota_peak_non_paged_pool_usage: usize,
+        quota_non_paged_pool_usage: usize,
+        pagefile_usage: usize,
+        peak_pagefile_usage: usize,
+        private_usage: usize,
+    }
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetCurrentProcess() -> isize;
+        fn K32GetProcessMemoryInfo(process: isize, counters: *mut Counters, cb: u32) -> i32;
+    }
+    let mut c = Counters { cb: std::mem::size_of::<Counters>() as u32, ..Default::default() };
+    // SAFETY: the process's own pseudo handle and a struct of ours with its
+    // size set (PROCESS_MEMORY_COUNTERS_EX).
+    if unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), &mut c, c.cb) } == 0 {
+        return None;
+    }
+    Some(ProcessMemory {
+        resident: c.working_set_size as u64,
+        peak_resident: c.peak_working_set_size as u64,
+        private: c.private_usage as u64,
+    })
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "android", windows)))]
+pub fn process_memory() -> Option<ProcessMemory> {
+    None
+}
+
+/// The machine's physical memory and what is available now, in MB (0 when
+/// unknown).
+pub fn machine_memory_mb() -> (u64, u64) {
+    memory_mb()
+}
+
+unsafe extern "C" {
+    fn mi_collect(force: bool);
+}
+
+/// The allocator's free memory given back to the system where it can (a
+/// measuring aid: the soak's samples then show what is in use).
+pub fn collect() {
+    if mode() != Mode::System {
+        // SAFETY: mimalloc's collect, valid at any time.
+        unsafe { mi_collect(true) };
+    }
+}
+
+/// What runs when an allocation fails ([`on_allocation_failure`]), once.
+static FAILURE_HOOK: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+/// Set by the first failure: the hook runs once a process.
+static FAILED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// Memory held back for the hook ([`RESERVE`] bytes), freed when an
+/// allocation fails so that the hook's own small allocations (the report's
+/// text, the log's line) still find memory.
+static RESERVE_BLOCK: std::sync::atomic::AtomicPtr<u8> = std::sync::atomic::AtomicPtr::new(std::ptr::null_mut());
+const RESERVE: usize = 8 * 1024 * 1024;
+
+fn reserve_layout() -> Layout {
+    Layout::from_size_align(RESERVE, 4096).expect("the reserve's layout")
+}
+
+/// `hook(size)` runs when an allocation of `size` bytes fails, once a
+/// process, before the allocator hands back nothing (and the standard
+/// library ends the process with "memory allocation of … bytes failed").
+/// Sets aside the reserve the hook gets.
+pub fn on_allocation_failure(hook: fn(usize)) {
+    FAILURE_HOOK.store(hook as usize, Relaxed);
+    if RESERVE_BLOCK.load(Relaxed).is_null() {
+        // SAFETY: a non-zero layout; the block is written so that its
+        // pages are committed (a failure frees memory the system counts).
+        unsafe {
+            let p = GameAlloc.alloc(reserve_layout());
+            if !p.is_null() {
+                for i in (0..RESERVE).step_by(4096) {
+                    p.add(i).write_volatile(1);
+                }
+                RESERVE_BLOCK.store(p, Relaxed);
+            }
+        }
+    }
+}
+
+/// An allocation of `size` bytes failed: the reserve freed and the hook
+/// run, the first time only (an allocation inside the hook that fails
+/// returns at once).
+#[cold]
+#[inline(never)]
+fn allocation_failed(size: usize) {
+    if FAILED.swap(true, Relaxed) {
+        return;
+    }
+    let p = RESERVE_BLOCK.swap(std::ptr::null_mut(), Relaxed);
+    if !p.is_null() {
+        // SAFETY: the block `on_allocation_failure` took with this layout.
+        unsafe { GameAlloc.dealloc(p, reserve_layout()) };
+    }
+    let hook = FAILURE_HOOK.load(Relaxed);
+    if hook != 0 {
+        // SAFETY: stored from a `fn(usize)` by `on_allocation_failure`.
+        let hook: fn(usize) = unsafe { std::mem::transmute::<usize, fn(usize)>(hook) };
+        hook(size);
+    }
+}
+
+/// The developer harness's count of the bytes the game holds
+/// (`NFSU2_ALLOC_COUNT=1`, read at the first allocation so every block is
+/// counted from the start): what the program has allocated and not freed,
+/// without what the allocator keeps for reuse (the memory soak's measure of
+/// a leak). Off, it costs one relaxed load per call.
+#[cfg(feature = "dev-harness")]
+pub mod counting {
+    use std::sync::atomic::{AtomicBool, AtomicI64, Ordering::Relaxed};
+    pub(super) static ON: AtomicBool = AtomicBool::new(false);
+    static LIVE: AtomicI64 = AtomicI64::new(0);
+
+    #[inline]
+    pub(super) fn add(bytes: i64) {
+        if ON.load(Relaxed) {
+            LIVE.fetch_add(bytes, Relaxed);
+        }
+    }
+
+    /// The bytes held now; None when the count is off.
+    pub fn live() -> Option<i64> {
+        ON.load(Relaxed).then(|| LIVE.load(Relaxed))
+    }
+}
+
 /// mimalloc (fast or lean) or the system allocator, as [`mode`] decided.
 pub struct GameAlloc;
 
@@ -247,19 +447,42 @@ pub struct GameAlloc;
 unsafe impl GlobalAlloc for GameAlloc {
     #[inline]
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        unsafe { if mode_u8() == Mode::System as u8 { System.alloc(layout) } else { mimalloc::MiMalloc.alloc(layout) } }
+        let p = unsafe { if mode_u8() == Mode::System as u8 { System.alloc(layout) } else { mimalloc::MiMalloc.alloc(layout) } };
+        if p.is_null() {
+            allocation_failed(layout.size());
+        } else {
+            #[cfg(feature = "dev-harness")]
+            counting::add(layout.size() as i64);
+        }
+        p
     }
     #[inline]
     unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
-        unsafe { if mode_u8() == Mode::System as u8 { System.alloc_zeroed(layout) } else { mimalloc::MiMalloc.alloc_zeroed(layout) } }
+        let p = unsafe { if mode_u8() == Mode::System as u8 { System.alloc_zeroed(layout) } else { mimalloc::MiMalloc.alloc_zeroed(layout) } };
+        if p.is_null() {
+            allocation_failed(layout.size());
+        } else {
+            #[cfg(feature = "dev-harness")]
+            counting::add(layout.size() as i64);
+        }
+        p
     }
     #[inline]
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+        #[cfg(feature = "dev-harness")]
+        counting::add(-(layout.size() as i64));
         unsafe { if mode_u8() == Mode::System as u8 { System.dealloc(ptr, layout) } else { mimalloc::MiMalloc.dealloc(ptr, layout) } }
     }
     #[inline]
     unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
-        unsafe { if mode_u8() == Mode::System as u8 { System.realloc(ptr, layout, new_size) } else { mimalloc::MiMalloc.realloc(ptr, layout, new_size) } }
+        let p = unsafe { if mode_u8() == Mode::System as u8 { System.realloc(ptr, layout, new_size) } else { mimalloc::MiMalloc.realloc(ptr, layout, new_size) } };
+        if p.is_null() {
+            allocation_failed(new_size);
+        } else {
+            #[cfg(feature = "dev-harness")]
+            counting::add(new_size as i64 - layout.size() as i64);
+        }
+        p
     }
 }
 
@@ -280,6 +503,16 @@ mod tests {
         assert_eq!(pick(Some(b"lean"), 61 * 1024, 43 * 1024), Mode::Lean);
         assert_eq!(pick(Some(b"bogus"), 4096, 1000), Mode::System);
         assert_eq!(pick(Some(b"auto"), 61 * 1024, 43 * 1024), Mode::Fast);
+    }
+
+    #[test]
+    fn the_process_memory_is_read() {
+        let m = process_memory();
+        if cfg!(any(target_os = "linux", windows)) {
+            let m = m.expect("the process's memory");
+            assert!(m.resident > 1024 * 1024 && m.peak_resident >= m.resident && m.private > 0, "{m:?}");
+            assert!(m.describe().starts_with("resident "), "{}", m.describe());
+        }
     }
 
     #[test]

@@ -1,0 +1,11 @@
+{
+  "command": "dyno.set",
+  "error": {
+    "kind": "usage",
+    "message": "--field: `mass` is not a value of the dyno (see `dyno show`)",
+    "reason": "bad_column"
+  },
+  "exit": 2,
+  "format": 1,
+  "ok": false
+}

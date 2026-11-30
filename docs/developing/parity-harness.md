@@ -352,6 +352,26 @@ The native race status and racer offsets used are listed under Fields.
 * **`arm = "countdown"`**: frame 0 is the countdown's first frame (race
   status 3; the clone: the first frame past the start scene's cut). The
   `race_state` accessor reads 2 while the scene's camera runs.
+* **`arm = "scene"`**: frame 0 is the start scene's first frame (race
+  status 2) on both sides (the clone: the first frame of its race start
+  scene). In the scene the player has no input: the throttle event
+  0x91 has no handler registered and the player's input object (car
+  +0x30) is not the one the countdown binds (its +0x2A8 reads 0; another
+  object takes the keys from the countdown on), so the key check
+  (`Inputs`: the throttle handler's object must drive the player car)
+  refuses it. With keys the record then runs in lockstep from its first
+  frame and the keys are bound at the first record with race status 3,
+  where the same check must pass; their `t` counts from there, as in an
+  `arm = "countdown"` run (`bind_at_countdown`; keys before it are
+  refused). The controllers' fields are skipped in the scene (their reads
+  faulted the game; scenario `streetx_qr_scene`).
+* **Same start scene**: the race start scene is drawn per boot in both
+  games (0x436840 on the shared generator). The field `intro_nis`
+  (0x827E90, the scene manager's picked hash) names the original's;
+  `parity.py` hands its number to the clone (`NFSU2_INTRO_NIS`, which
+  still takes the clone's draw), so the cut, the green and the countdown's
+  step agree. Fields `cd_start` / `cd_step` (race status +0x08 / +0x0C)
+  give the countdown's start tick and step.
 * **New fields** (fields.toml): `wheels` (+0x390..+0x393 one byte each),
   `ai_target` (driver +0x230), `ai_look` (+0x224/+0x228), `ai_path_n`
   (+0x10), `ai_catch` (controller +0x770), `catch_opt` (0x89E7F8),

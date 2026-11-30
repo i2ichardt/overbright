@@ -50,7 +50,7 @@ impl Hud {
             for (elo, ehi, hashes) in HASHED {
                 elements.push((*elo, *ehi, hashes.to_vec()));
             }
-            let mut children = crate::fxhash::FxHashMap::<u32, Vec<(u32, u32)>>::default();
+            let mut children = ob_core::fxhash::FxHashMap::<u32, Vec<(u32, u32)>>::default();
             for object in &package.objects {
                 if let Some(parent) = object.parent {
                     children.entry(parent).or_default().push((object.hash, object.guid));
@@ -65,7 +65,7 @@ impl Hud {
     pub(super) fn element_masks(&mut self, f: &QuadsFrame<'_>) {
         let QuadsFrame { input, package, lo, hi, drag, .. } = *f;
         let s = &mut self.state;
-        let drift_race = input.race == crate::race::RaceMode::Drift;
+        let drift_race = input.race == ob_core::race_mode::RaceMode::Drift;
         let mask_key = (lo, hi, drift_race);
         #[cfg(test)]
         let cached = !self.reference_hierarchy;

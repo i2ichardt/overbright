@@ -11,13 +11,18 @@ build = "build.rs"
 # docs/modding/map-editor.md): a leaf on the game library. The game's own packages
 # never depend on it, so egui is not in the game's dependency tree.
 [dependencies]
-# The game library, named only through its interface for Studio (`nfsu2::studio_api`), and its lower layers.
-nfsu2 = { path = "../..", default-features = false }
+# The game's layers below the window (no top-level game library), and Studio's operation layer.
+ob-assets = { path = "../ob-assets" }
+ob-menus = { path = "../ob-menus" }
+ob-render = { path = "../ob-render" }
+ob-sim = { path = "../ob-sim" }
 ob-core = { path = "../ob-core" }
 ob-formats = { path = "../ob-formats" }
 ob-map = { path = "../ob-map" }
 # Studio without a window: the map session (one mod open on one region, its undo history).
 ob-studio = { path = "../ob-studio" }
+# The Data page's record views (the Dyno) read and write the record overlay files.
+ob-asset-format = { path = "../ob-asset-format" }
 # The look shared with the launcher (colour tokens, type, lamps, legends).
 ob-look = { path = "../ob-look" }
 anyhow.workspace = true
@@ -29,6 +34,8 @@ image.workspace = true
 log.workspace = true
 env_logger.workspace = true
 toml.workspace = true
+# The automation page puts a form's values in a command's JSON.
+serde_json.workspace = true
 # The prop pictures' cache keys (the game's own cache hashes with it) and their mesh bytes.
 xxhash-rust.workspace = true
 bytemuck.workspace = true
@@ -38,9 +45,11 @@ gilrs = "0.11"
 # wgpu / winit versions above. Pinned exactly: egui changes its API between
 # minor versions. MIT OR Apache-2.0. Without egui's default fonts (not all
 # GPL-compatible) and without the system clipboard (its Windows crate ships
-# no licence text); winit itself brings the X11 and Wayland backends.
+# no licence text; the window's copy and paste use the system's own tools instead, `src/clip.rs`); winit itself
+# brings the X11 and Wayland backends. The `accesskit` feature hands the window's accessibility tree to the
+# system (AT-SPI on Linux, UI Automation on Windows; MIT OR Apache-2.0).
 egui = { version = "=0.37.0", default-features = false }
-egui-winit = { version = "=0.37.0", default-features = false }
+egui-winit = { version = "=0.37.0", default-features = false, features = ["accesskit"] }
 egui-wgpu = { version = "=0.37.0", default-features = false }
 
 [dev-dependencies]
@@ -49,14 +58,16 @@ ob-testkit = { path = "../ob-testkit" }
 # The font test reads the faces' glyph tables (already in the tree through
 # the launcher's text, Apache-2.0).
 ab_glyph.workspace = true
+# The Agents page test reads the MCP server's JSON answers.
+serde_json.workspace = true
 
 [features]
 # The game library's allocator choice and developer harness, as the root
 # package names them (a build of the workspace with `--features dev-harness`
 # turns it on here too).
 default = ["mimalloc"]
-mimalloc = ["nfsu2/mimalloc"]
-dev-harness = ["nfsu2/dev-harness", "ob-studio/dev-harness"]
+mimalloc = []
+dev-harness = ["ob-menus/dev-harness", "ob-studio/dev-harness"]
 
 [[bin]]
 name = "overbright-editor"

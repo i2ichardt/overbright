@@ -4,7 +4,7 @@ use super::*;
 /// A tuning parameter's name (0x50FE90): front / rear springs, shocks,
 /// sway bars and ride height, steering ratio, final drive, gears 1–6,
 /// nitrous, brake bias, front / rear tyre grip and downforce, ECU, turbo.
-pub static TUNING_NAMES: crate::exe_tables::Table<[u32; 25]> = crate::exe_tables::Table::new(|t| &t.tuning_names);
+pub static TUNING_NAMES: ob_formats::exe_tables::Table<[u32; 25]> = ob_formats::exe_tables::Table::new(|t| &t.tuning_names);
 
 /// The slider screens' rows by tuning category (0x557790 by 0x83A648:
 /// 0x549B50 suspension, 0x549C30 drivetrain, 0x549DD0 aerodynamics,
@@ -62,12 +62,12 @@ pub struct TuneSliders {
     pub opened: f32,
     /// Each row's numbers (`tuning::slider_view`), set by the app when the
     /// screen opens and after each change.
-    pub views: Vec<(u8, crate::tuning::SliderView)>,
+    pub views: Vec<(u8, ob_assets::tuning::SliderView)>,
 }
 
 /// A parameter's numbers from a screen's list (untunable when missing).
-fn view_of(views: &[(u8, crate::tuning::SliderView)], p: u8) -> crate::tuning::SliderView {
-    views.iter().find(|v| v.0 == p).map_or(crate::tuning::SliderView::UNTUNABLE, |v| v.1)
+fn view_of(views: &[(u8, ob_assets::tuning::SliderView)], p: u8) -> ob_assets::tuning::SliderView {
+    views.iter().find(|v| v.0 == p).map_or(ob_assets::tuning::SliderView::UNTUNABLE, |v| v.1)
 }
 
 /// The slider's +0xAC after the row setup (4.0, stored at 0x549AB5): the
@@ -201,7 +201,7 @@ impl TuneSliders {
             // Name and value (strings: the position is the anchor).
             show(&mut state, name("OPTION_NAME_"), Vec2::new(row.x, row.y + bc - 3.0));
             let title = label(TUNING_NAMES[param as usize]);
-            let title = match crate::tuning::unit_label(param, self.metric).map(label).filter(|u| !u.is_empty()) {
+            let title = match ob_assets::tuning::unit_label(param, self.metric).map(label).filter(|u| !u.is_empty()) {
                 Some(unit) => format!("{title} ({unit})"),
                 None => title,
             };
@@ -350,9 +350,9 @@ pub struct TuneGraph {
     /// The curve's inputs (`tuning::curve_graph`, set by the app when the
     /// screen opens and after each press); None for the nitrous widget or
     /// when the car's records cannot be read, and then nothing is drawn.
-    pub curve: Option<crate::tuning::CurveGraph>,
+    pub curve: Option<ob_assets::tuning::CurveGraph>,
     /// The nitrous widget's numbers for 16 and 17 (`tuning::slider_view`).
-    pub views: Vec<(u8, crate::tuning::SliderView)>,
+    pub views: Vec<(u8, ob_assets::tuning::SliderView)>,
     /// The units option (0x83AA1A = 1): the torque axis' "Nm", else
     /// "ft-lbs" (0x5507D6 / 0x550D61).
     pub metric: bool,

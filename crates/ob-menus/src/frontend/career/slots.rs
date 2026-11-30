@@ -17,7 +17,7 @@ pub struct CarSlot {
     pub perf_owned: BTreeSet<u8>,
     pub perf_uniques: BTreeSet<u8>,
     pub brands: Vec<u32>,
-    pub tuning: [crate::tuning::Settings; TUNING_MODES],
+    pub tuning: [ob_assets::tuning::Settings; TUNING_MODES],
     /// The slot's spend (+0x7F0, [`Profile::spent`]).
     pub spent: u32,
     /// [`Profile::record_levels`].
@@ -148,11 +148,11 @@ impl Profile {
     /// and its 0x94-byte upgrade state, ride +0x2F0). 0x639CF0 runs
     /// 0x6399E0 with refit = 1: category 9 (the aerodynamics) refitted to
     /// the mean of the tyres', suspension's and weight's levels
-    /// ([`crate::performance::ai_refit`]) as the ride's floats held them
+    /// ([`ob_assets::performance::ai_refit`]) as the ride's floats held them
     /// before this action (`before`: the fitted parts the last 0x5B4FD0
     /// rated), then slot 0x0D / 0x1B from the performance parts
-    /// ([`crate::car::perf_visual_parts`]) and 0x61BCE0's derived slots
-    /// ([`crate::car::ride_slot_parts`]); then 0x5B4FD0 → 0x5AC500 writes
+    /// ([`ob_assets::car::perf_visual_parts`]) and 0x61BCE0's derived slots
+    /// ([`ob_assets::car::ride_slot_parts`]); then 0x5B4FD0 → 0x5AC500 writes
     /// the ten level floats (3 × 0x5A6590 per category). **Verified**
     /// against the original's saves after the same purchases
     /// (`docs/notes/front-end/perf-shop.md`). Slots the lookups leave empty keep their part
@@ -160,31 +160,31 @@ impl Profile {
     /// (**inferred** rare: every wide body's lookups resolve).
     pub fn store_ride(
         &mut self,
-        db: &crate::formats::parts::PartDb,
-        packages: &[crate::performance::Package],
+        db: &ob_formats::formats::parts::PartDb,
+        packages: &[ob_assets::performance::Package],
         before: &BTreeSet<u8>,
     ) {
         if self.car.is_empty() {
             return;
         }
-        let m = |c: u8| crate::performance::state_float(packages, &|id| before.contains(&id), c) * 0.333_333_34;
+        let m = |c: u8| ob_assets::performance::state_float(packages, &|id| before.contains(&id), c) * 0.333_333_34;
         let target = ((m(5) + m(8)) + m(0)) * 0.333_333_34;
-        crate::performance::refit(&mut self.perf, packages, target.clamp(0.0, 1.0), &[9]);
+        ob_assets::performance::refit(&mut self.perf, packages, target.clamp(0.0, 1.0), &[9]);
         self.store_parts(db, packages);
         let perf = self.perf.clone();
         self.record_levels =
-            Some(std::array::from_fn(|c| crate::performance::state_float(packages, &|id| perf.contains(&id), c as u8)));
+            Some(std::array::from_fn(|c| ob_assets::performance::state_float(packages, &|id| perf.contains(&id), c as u8)));
     }
 
     /// The ride's part slots as 0x503950 stores them (all 0xAA from the
     /// ride, ride +0x590): slot 0x0D / 0x1B from the performance parts
-    /// ([`crate::car::perf_visual_parts`], as the ride's last 0x639CF0 set
-    /// them) and 0x61BCE0's derived slots ([`crate::car::ride_slot_parts`],
+    /// ([`ob_assets::car::perf_visual_parts`], as the ride's last 0x639CF0 set
+    /// them) and 0x61BCE0's derived slots ([`ob_assets::car::ride_slot_parts`],
     /// run by every 0x631D30 fit). Stock parts are kept implicit.
-    fn store_parts(&mut self, db: &crate::formats::parts::PartDb, packages: &[crate::performance::Package]) {
+    fn store_parts(&mut self, db: &ob_formats::formats::parts::PartDb, packages: &[ob_assets::performance::Package]) {
         let perf = self.perf.clone();
-        let parts = crate::car::perf_visual_parts(&self.installed, db, &self.car, packages, &|id| perf.contains(&id));
-        self.installed = crate::car::with_derived_slots(&parts, db, &self.car);
+        let parts = ob_assets::car::perf_visual_parts(&self.installed, db, &self.car, packages, &|id| perf.contains(&id));
+        self.installed = ob_assets::car::with_derived_slots(&parts, db, &self.car);
     }
 
     /// A shop entered (the engage's Enter Shop): the career ride is built
@@ -202,7 +202,7 @@ impl Profile {
     /// the slot (not 0x61–0x68; slot 0x19 only by 0x61BCE0) and slot
     /// 0x1D also takes 0x1E (the rear rims); slot 0x22 (the trunk layout)
     /// refits the components 0x23–0x2E (0x5474B0 → 0x53AEB0,
-    /// [`crate::car::trunk_component`]); a hood with CARBONFIBRE
+    /// [`ob_assets::car::trunk_component`]); a hood with CARBONFIBRE
     /// (0x721AFF7C) takes the vinyls of kind 0x14 off the four layers
     /// (0x50EC10; its level ≥ 1 then clears 0x61–0x68 by 0x50EC50, which
     /// 0x631D30 refuses: nothing); slot 0x5D of level ≥ 1 takes off the
@@ -213,7 +213,7 @@ impl Profile {
     /// only the 0x5D part's level (0x610300(0x5D) +5 >> 5), never the new
     /// slot-6 part's (not a bug). **Verified** by code;
     /// `hash` the slot's stock part takes it back to stock.
-    pub fn fit_visual(&mut self, db: &crate::formats::parts::PartDb, slot: u8, hash: u32) {
+    pub fn fit_visual(&mut self, db: &ob_formats::formats::parts::PartDb, slot: u8, hash: u32) {
         let car = self.car.clone();
         let set = |installed: &mut BTreeMap<u8, u32>, slot: u8, hash: u32| {
             if hash == 0 || db.stock(&car, slot as usize).is_some_and(|s| s.hash == hash) {
@@ -246,14 +246,14 @@ impl Profile {
             0x1D => set(&mut self.installed, 0x1E, hash),
             0x22 => {
                 for s in 0x23u8..=0x2E {
-                    let h = crate::car::trunk_component(db, &car, s as usize).unwrap_or(0);
+                    let h = ob_assets::car::trunk_component(db, &car, s as usize).unwrap_or(0);
                     set(&mut self.installed, s, h);
                 }
             }
             9 => {
                 if db
                     .find(&car, 9, Some(hash), None)
-                    .and_then(|p| db.attribute(p, crate::car::CARBONFIBRE))
+                    .and_then(|p| db.attribute(p, ob_assets::car::CARBONFIBRE))
                     .is_some_and(|v| v != 0)
                 {
                     strip(&mut self.installed, &|k| k == 0x14);
@@ -287,8 +287,8 @@ impl Profile {
     /// (Customize) only the part slots (the record there is **open**).
     pub fn store_visual(
         &mut self,
-        db: &crate::formats::parts::PartDb,
-        packages: &[crate::performance::Package],
+        db: &ob_formats::formats::parts::PartDb,
+        packages: &[ob_assets::performance::Package],
         before: &BTreeMap<u8, u32>,
     ) {
         if self.car.is_empty() {
@@ -299,10 +299,10 @@ impl Profile {
             let car = self.car.clone();
             let level =
                 |slot: u8| built.get(&slot).and_then(|&h| db.find(&car, slot as usize, Some(h), None)).map(|p| p.level);
-            crate::performance::fit_aero(&mut self.perf, packages, &level);
+            ob_assets::performance::fit_aero(&mut self.perf, packages, &level);
             let perf = self.perf.clone();
             self.record_levels = Some(std::array::from_fn(|c| {
-                crate::performance::state_float(packages, &|id| perf.contains(&id), c as u8)
+                ob_assets::performance::state_float(packages, &|id| perf.contains(&id), c as u8)
             }));
         }
         self.store_parts(db, packages);

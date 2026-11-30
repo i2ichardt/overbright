@@ -7,7 +7,7 @@ use std::path::PathBuf;
 fn generated_ui_folder_needs_hd_ui_art() {
     assert_eq!(generated_ui(Domain::World), None);
     assert_eq!(generated_ui(Domain::Car), None);
-    if !crate::hd_ui_pack::active() {
+    if !ob_assets::hd_ui_pack::active() {
         assert_eq!(generated_ui(Domain::Ui), None);
     }
 }
@@ -36,7 +36,7 @@ fn fingerprint_follows_the_files_slots_use() {
         assert!(status.success());
         return;
     };
-    crate::hd_ui_pack::initialize(false);
+    ob_assets::hd_ui_pack::initialize(false);
     let p = PathBuf::from(dir);
     let slots = [(0xABCD_EF12u32, "road"), (0x1234_5678, "wall")];
     let key = || fingerprint(Domain::World, &slots, 4096).unwrap();
@@ -61,7 +61,7 @@ fn fingerprint_follows_the_files_slots_use() {
 
 #[test]
 fn several_folders_first_match_wins() {
-    let _stack = crate::mod_packs::test_lock();
+    let _stack = ob_assets::mod_packs::test_lock();
     let (a, b) = (Pack::new(), Pack::new());
     a.png("ABCDEF12.png", 4, 4, [1, 2, 3, 255]);
     b.png("ABCDEF12.png", 8, 8, [9, 9, 9, 255]);
@@ -81,7 +81,7 @@ fn several_folders_first_match_wins() {
 
 #[test]
 fn drop_levels_keeps_the_lower_chain() {
-    use crate::formats::texture::PixelFormat;
+    use ob_formats::formats::texture::PixelFormat;
     let size = |w: u32, h: u32| PixelFormat::Dxt1.level_size(w, h);
     let total: usize = (0..9).map(|m| size((256u32 >> m).max(1), (128u32 >> m).max(1))).sum();
     let bytes: Vec<u8> = (0..total).map(|i| i as u8).collect();
@@ -138,15 +138,15 @@ fn transparent_colors_do_not_bleed_into_mips() {
 fn generated_dds_loads_with_its_mips_and_a_png_overrides_it() {
     let p = Pack::new();
     let rgba: Vec<u8> = (0..16 * 8).flat_map(|i| [(i * 2) as u8, 100, 200, 255]).collect();
-    let up = crate::upscale::Upscaled { width: 16, height: 8, rgba, scale: 1 };
-    let e = crate::upscale::encode(&up);
-    std::fs::write(p.0.join("0000ABCD.dds"), crate::upscale::dds_bytes(&e)).unwrap();
+    let up = ob_assets::upscale::Upscaled { width: 16, height: 8, rgba, scale: 1 };
+    let e = ob_assets::upscale::encode(&up);
+    std::fs::write(p.0.join("0000ABCD.dds"), ob_assets::upscale::dds_bytes(&e)).unwrap();
     let r = load(&p.0, 0xabcd, "sign", 4096).unwrap();
-    assert_eq!((r.width, r.height, r.mips, r.format), (16, 8, 5, Some(crate::formats::texture::PixelFormat::Dxt1)));
+    assert_eq!((r.width, r.height, r.mips, r.format), (16, 8, 5, Some(ob_formats::formats::texture::PixelFormat::Dxt1)));
     assert_eq!(r.bytes, e.data);
     // Over the GPU's limit, truncated or not a DDS: the original is used.
     assert!(load(&p.0, 0xabcd, "sign", 8).is_none());
-    let bytes = crate::upscale::dds_bytes(&e);
+    let bytes = ob_assets::upscale::dds_bytes(&e);
     std::fs::write(p.0.join("0000ABCE.dds"), &bytes[..bytes.len() - 1]).unwrap();
     assert!(load(&p.0, 0xabce, "x", 4096).is_none());
     std::fs::write(p.0.join("0000ABCF.dds"), b"DDS not really").unwrap();
@@ -159,12 +159,12 @@ fn generated_dds_loads_with_its_mips_and_a_png_overrides_it() {
 
 #[test]
 fn world_layer_uses_bc_as_is_or_decodes_with_mips() {
-    let _stack = crate::mod_packs::test_lock();
+    let _stack = ob_assets::mod_packs::test_lock();
     const CHILD: &str = "NFSU2_DDS_PACK_TEST_CHILD";
     if crate::render::debug_env::test_child(CHILD).is_none() {
         let p = Pack::new();
-        let up = crate::upscale::Upscaled { width: 8, height: 4, rgba: [90u8, 80, 70, 255].repeat(32), scale: 4 };
-        std::fs::write(p.0.join("ABCDEF12.dds"), crate::upscale::dds_bytes(&crate::upscale::encode(&up))).unwrap();
+        let up = ob_assets::upscale::Upscaled { width: 8, height: 4, rgba: [90u8, 80, 70, 255].repeat(32), scale: 4 };
+        std::fs::write(p.0.join("ABCDEF12.dds"), ob_assets::upscale::dds_bytes(&ob_assets::upscale::encode(&up))).unwrap();
         let status = std::process::Command::new(std::env::current_exe().unwrap())
             .args([
                 "--exact",
@@ -179,8 +179,8 @@ fn world_layer_uses_bc_as_is_or_decodes_with_mips() {
         assert!(status.success());
         return;
     }
-    crate::hd_ui_pack::initialize(false);
-    use crate::formats::texture::{Blend, PixelFormat, Scroll, Texture};
+    ob_assets::hd_ui_pack::initialize(false);
+    use ob_formats::formats::texture::{Blend, PixelFormat, Scroll, Texture};
     let t = Texture {
         name: "road".into(),
         hash: 0xabcdef12,
@@ -213,7 +213,7 @@ fn world_layer_uses_bc_as_is_or_decodes_with_mips() {
 /// decoded with its mips without; the car domain has nothing.
 #[test]
 fn overbright_pack_reaches_the_world_layer_as_bc7() {
-    let _stack = crate::mod_packs::test_lock();
+    let _stack = ob_assets::mod_packs::test_lock();
     const CHILD: &str = "NFSU2_OBPACK_TEST_CHILD";
     if crate::render::debug_env::test_child(CHILD).is_none() {
         let (data, cache) = (Pack::new(), Pack::new());
@@ -239,16 +239,16 @@ fn overbright_pack_reaches_the_world_layer_as_bc7() {
             cache
                 .0
                 .join("packs/roads/world")
-                .join(format!("{:08X}.dds", crate::formats::hash::bin_hash("road")))
+                .join(format!("{:08X}.dds", ob_formats::formats::hash::bin_hash("road")))
                 .is_file()
         );
         return;
     }
-    crate::hd_ui_pack::initialize(false);
-    use crate::formats::texture::{Blend, PixelFormat, Scroll, Texture};
+    ob_assets::hd_ui_pack::initialize(false);
+    use ob_formats::formats::texture::{Blend, PixelFormat, Scroll, Texture};
     let t = Texture {
         name: "road".into(),
-        hash: crate::formats::hash::bin_hash("road"),
+        hash: ob_formats::formats::hash::bin_hash("road"),
         width: 2,
         height: 1,
         format: PixelFormat::Rgba8,
@@ -300,9 +300,9 @@ fn world_pack_works_with_hd_ui_disabled() {
         assert!(status.success());
         return;
     }
-    crate::hd_ui_pack::initialize(false);
-    assert!(!crate::hd_ui_pack::active());
-    use crate::formats::texture::{Blend, PixelFormat, Scroll, Texture};
+    ob_assets::hd_ui_pack::initialize(false);
+    assert!(!ob_assets::hd_ui_pack::active());
+    use ob_formats::formats::texture::{Blend, PixelFormat, Scroll, Texture};
     let t = Texture {
         name: "road".into(),
         hash: 0xabcdef12,
@@ -326,7 +326,7 @@ fn world_pack_works_with_hd_ui_disabled() {
 
 #[test]
 fn scoped_packs_isolate_hashes_and_restore_native_without_ui_or_maps() {
-    let _stack = crate::mod_packs::test_lock();
+    let _stack = ob_assets::mod_packs::test_lock();
     const CHILD: &str = "NFSU2_SCOPED_PACK_TEST_CHILD";
     let Ok(mode) = crate::render::debug_env::test_child_mode(CHILD) else {
         let world = Pack::new();
@@ -361,8 +361,8 @@ fn scoped_packs_isolate_hashes_and_restore_native_without_ui_or_maps() {
         }
         return;
     };
-    crate::hd_ui_pack::initialize(false);
-    use crate::formats::texture::{Blend, PixelFormat, Scroll, Texture};
+    ob_assets::hd_ui_pack::initialize(false);
+    use ob_formats::formats::texture::{Blend, PixelFormat, Scroll, Texture};
     let t = Texture {
         name: "road".into(),
         hash: 0xabcdef12,
@@ -397,8 +397,8 @@ fn scoped_packs_isolate_hashes_and_restore_native_without_ui_or_maps() {
         "car-only pack must not bypass native world-array cache"
     );
     assert!(!enabled(Domain::Ui));
-    assert!(!crate::hd_ui_pack::active());
-    assert!(!crate::hd_ui_pack::installed());
+    assert!(!ob_assets::hd_ui_pack::active());
+    assert!(!ob_assets::hd_ui_pack::installed());
     assert_eq!((t.width, t.height, t.mip_count), (2, 2, 1));
     assert_eq!(t.blend, Blend::Additive);
     assert!(t.alpha_test && t.late_buckets);
@@ -437,7 +437,7 @@ fn runtime_arrays_use_pack_without_changing_native_arrays_or_metadata() {
         }
         return;
     }
-    use crate::formats::texture::{Blend, PixelFormat, Scroll, Texture};
+    use ob_formats::formats::texture::{Blend, PixelFormat, Scroll, Texture};
     let t = Texture {
         name: "road".into(),
         hash: 0xabcdef12,
@@ -488,42 +488,42 @@ fn runtime_arrays_use_pack_without_changing_native_arrays_or_metadata() {
 /// switched off, the original again.
 #[test]
 fn launcher_texture_mods_reach_the_loader() {
-    let _stack = crate::mod_packs::test_lock();
-    use crate::texture_mods::fixtures as tm;
+    let _stack = ob_assets::mod_packs::test_lock();
+    use ob_assets::texture_mods::fixtures as tm;
     let home = tm::scratch("loader");
-    crate::platform::dirs::set_thread_data_home(home.clone());
+    ob_core::platform::dirs::set_thread_data_home(home.clone());
     let road = tm::texture("ROAD_LOADER", 4, 4, [90, 90, 90, 255]);
     let wall = tm::texture("WALL_LOADER", 4, 4, [30, 60, 90, 255]);
     let game = vec![
-        crate::tpf_import::Source {
+        ob_assets::tpf_import::Source {
             file: "TRACKS/L4RA.BUN".into(),
-            domain: crate::tpf_import::Domain::World,
+            domain: ob_assets::tpf_import::Domain::World,
             tex: road.clone(),
         },
-        crate::tpf_import::Source {
+        ob_assets::tpf_import::Source {
             file: "TRACKS/L4RA.BUN".into(),
-            domain: crate::tpf_import::Domain::World,
+            domain: ob_assets::tpf_import::Domain::World,
             tex: wall.clone(),
         },
     ];
-    let key = crate::tpf_import::texmod_hash(&road).unwrap();
+    let key = ob_assets::tpf_import::texmod_hash(&road).unwrap();
     let bytes = tm::zip(&[(&format!("SPEED2.EXE_0x{key:08X}.png"), tm::png(8, 8))], "One road");
-    let pkg: crate::texture_mods::Package = crate::formats::tpf::read(&bytes).unwrap().into();
-    let packages = crate::texture_mods::packages_dir();
+    let pkg: ob_assets::texture_mods::Package = ob_formats::formats::tpf::read(&bytes).unwrap().into();
+    let packages = ob_assets::texture_mods::packages_dir();
     let (info, _) =
-        crate::texture_mods::install(&pkg, std::path::Path::new("one.tpf"), &game, &packages, &|_, _| {}).unwrap();
+        ob_assets::texture_mods::install(&pkg, std::path::Path::new("one.tpf"), &game, &packages, &|_, _| {}).unwrap();
     let id = info.unwrap().id;
     let shape =
-        |d, t: &crate::formats::texture::Texture| crate::render::texture_layer_with_pack(d, Some(t), false, 4096).0;
+        |d, t: &ob_formats::formats::texture::Texture| crate::render::texture_layer_with_pack(d, Some(t), false, 4096).0;
     let (road_native, wall_native, road_car) =
         (shape(Domain::World, &road), shape(Domain::World, &wall), shape(Domain::Car, &road));
     assert_eq!((road_native.1, road_native.2), (4, 4), "not listed: native");
-    crate::texture_mods::save(&[crate::texture_mods::Entry { id: id.clone(), on: true }]).unwrap();
+    ob_assets::texture_mods::save(&[ob_assets::texture_mods::Entry { id: id.clone(), on: true }]).unwrap();
     std::thread::sleep(std::time::Duration::from_millis(550));
     assert_eq!((shape(Domain::World, &road).1, shape(Domain::World, &road).2), (8, 8), "the mod's texture");
     assert_eq!(shape(Domain::World, &wall), wall_native, "every other texture native");
     assert_eq!(shape(Domain::Car, &road), road_car, "a world package leaves cars alone");
-    crate::texture_mods::save(&[crate::texture_mods::Entry { id, on: false }]).unwrap();
+    ob_assets::texture_mods::save(&[ob_assets::texture_mods::Entry { id, on: false }]).unwrap();
     std::thread::sleep(std::time::Duration::from_millis(550));
     assert_eq!(shape(Domain::World, &road), road_native, "off: native again");
     let _ = std::fs::remove_dir_all(home);
@@ -535,16 +535,17 @@ fn launcher_texture_mods_reach_the_loader() {
 /// not enabled changes nothing (native).
 #[test]
 fn enabled_map_mod_textures_reach_the_loader() {
-    let _stack = crate::mod_packs::test_lock();
-    use crate::texture_mods::fixtures as tm;
-    use crate::tools::map::{MapMod, store};
+    let _stack = ob_assets::mod_packs::test_lock();
+    use ob_assets::texture_mods::fixtures as tm;
+    use ob_map::tools::map::format::MapMod;
+    use ob_map::tools::map::store;
     let home = tm::scratch("map-mod-looks");
-    crate::platform::dirs::set_thread_data_home(home.clone());
+    ob_core::platform::dirs::set_thread_data_home(home.clone());
     let road = tm::texture("ROAD_MAPMOD", 4, 4, [90, 90, 90, 255]);
     let wall = tm::texture("WALL_MAPMOD", 4, 4, [30, 60, 90, 255]);
     let maps = store::maps_dir();
     let shape =
-        |d, t: &crate::formats::texture::Texture| crate::render::texture_layer_with_pack(d, Some(t), false, 4096).0;
+        |d, t: &ob_formats::formats::texture::Texture| crate::render::texture_layer_with_pack(d, Some(t), false, 4096).0;
     let road_native = shape(Domain::World, &road);
     assert_eq!((road_native.1, road_native.2), (4, 4), "no mod: native");
     for (folder, side) in [("weak", 8), ("strong", 16), ("off", 32)] {
@@ -555,10 +556,10 @@ fn enabled_map_mod_textures_reach_the_loader() {
     }
     store::set_enabled(&maps, "weak", true).unwrap();
     store::set_enabled(&maps, "strong", true).unwrap();
-    crate::tools::map::reload_active();
+    ob_assets::tools::map::reload_active();
     std::thread::sleep(std::time::Duration::from_millis(550));
-    assert_eq!(crate::tools::map::texture_roots(false).len(), 2, "the two enabled mods");
-    assert!(crate::tools::map::texture_roots(true).is_empty(), "no car textures");
+    assert_eq!(ob_assets::tools::map::texture_roots(false).len(), 2, "the two enabled mods");
+    assert!(ob_assets::tools::map::texture_roots(true).is_empty(), "no car textures");
     let got = shape(Domain::World, &road);
     assert_eq!((got.1, got.2), (16, 16), "the last enabled mod wins");
     assert_eq!(shape(Domain::World, &wall), shape(Domain::World, &wall), "stable");
@@ -566,7 +567,7 @@ fn enabled_map_mod_textures_reach_the_loader() {
     assert_eq!((shape(Domain::Car, &road).1, shape(Domain::Car, &road).2), (4, 4), "a world texture leaves cars alone");
     store::set_enabled(&maps, "weak", false).unwrap();
     store::set_enabled(&maps, "strong", false).unwrap();
-    crate::tools::map::reload_active();
+    ob_assets::tools::map::reload_active();
     std::thread::sleep(std::time::Duration::from_millis(550));
     assert_eq!(shape(Domain::World, &road), road_native, "none enabled: native again");
     let _ = std::fs::remove_dir_all(home);

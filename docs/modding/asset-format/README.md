@@ -1,7 +1,7 @@
 # The Overbright asset format
 
 Status: **draft 1 — design; the core library exists (`crates/ob-asset-format`) and Studio and the run files
-use it; no program reads game data through it yet.**
+use it; no program reads game data through it.**
 
 > **This is mostly a design.** The game still reads the original game folder directly, and its caches and mod
 > files are the ones described in the other docs ([asset-cache.md](../../developing/asset-cache.md),
@@ -57,6 +57,7 @@ Kinds (one page per family; each follows conventions §12):
 | [audio.md](audio.md) | sound banks, engine sounds, streams, speech, music, mix maps, effects |
 | [movies.md](movies.md) | full-motion video |
 | [engine-tables.md](engine-tables.md) | the engine's built-in tables and their overrides |
+| [records.md](records.md) | record overlays: single fields of the game's own records changed by a pack |
 | [runs.md](runs.md) | run files: simulations, recordings and replays |
 
 Schemas: [`schemas/`](schemas/) (JSON Schema 2020-12; shared definitions in `schemas/common.schema.json`).
@@ -116,8 +117,10 @@ references (by name or hash) resolve in the referencing unit by the engine's ori
 | `track`, `track-map` | `ob.tracks/1.0`, `ob.track-maps/1.0` | `track:<n>`, `track-map:<n>` | [career.md](career.md) |
 | – | `ob.magazines/1.0` | `<kind>:<name or 0xHASH>` | [career.md](career.md) |
 | `fe-package`, `fe-object` | `ob.fe-package/1.0` | `fe-package:<NAME>`; `fe-object:<NAME>/0xID` | [ui.md](ui.md) |
+| `hud-layout` | `ob.hud-layout/1.0` (packs) | `hud-layout:<PACKAGE>/0xID` | [ui.md](ui.md) |
 | `font` | `ob.font/1.0` | `font:<name>` (no case; the language's fonts first) | [ui.md](ui.md) |
 | `language`, `string` | `ob.language/1.0`, `ob.strings/1.0` | `language:<language>`; `string:0xHASH` (in the active language) | [text.md](text.md) |
+| – | `ob.words/1.0` (packs) | `words:<language>` (one English text → one text) | [text.md](text.md) |
 | – | `ob.credits/1.0`, `ob.legal-text/1.0`, `ob.memcard-text/1.0`, `ob.subtitles/1.0` | `credits:<language>/<FILE>`, `legal-text:<language>/<FILE>`, `memcard-text:<language>`, `subtitles:<NAME>` | [text.md](text.md) |
 | `sound-bank`, `sound`, `sound-event` | `ob.sound-bank/1.0` | `<DIR>/<STEM>` (`IG_GLOBAL/ENV_COMMON_MB`), `…/<slot>`, `…/<EVENT>` (file names: no case) | [audio.md](audio.md) |
 | `engine-recording` | `ob.engine-recording/1.0` | file stem (no case) | [audio.md](audio.md) |

@@ -28,7 +28,7 @@
 
 use glam::{Mat4, Vec3, Vec4};
 
-use crate::particles::{Description, Library, Particle};
+use ob_assets::particles::{Description, Library, Particle};
 
 use crate::render::Gpu;
 
@@ -42,7 +42,7 @@ pub use gpu::*;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::particles::{Emitter, System};
+    use ob_assets::particles::{Emitter, System};
 
     fn library() -> Library {
         let mut lib = Library::default();

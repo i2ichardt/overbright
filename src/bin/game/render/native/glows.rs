@@ -5,7 +5,7 @@ use crate::*;
 /// the constructor's 0), for the level-3 engine / trunk audio glow.
 pub(crate) fn part_glow(car: &Car, seconds: f32) -> [[u8; 4]; 2] {
     [&car.engine_neon, &car.trunk_neon]
-        .map(|n| n.as_ref().map_or([0; 4], |(n, _)| nfsu2::shadow::neon_tube_color(n, seconds)))
+        .map(|n| n.as_ref().map_or([0; 4], |(n, _)| ob_assets::shadow::neon_tube_color(n, seconds)))
 }
 
 /// The neon tubes of a car (0x615A20 → 0x60D800, from 0x61ACA0 after the
@@ -13,24 +13,24 @@ pub(crate) fn part_glow(car: &Car, seconds: f32) -> [[u8; 4]; 2] {
 /// The engine and trunk neon too (see the loop below); **not ported**:
 /// the cabin neon (+0x800, +0x2CB0), which no shop list fits.
 pub(crate) fn neon_tubes(
-    view: &nfsu2::shadow::TubeView,
+    view: &ob_assets::shadow::TubeView,
     car: &Car,
     transform: glam::Mat4,
     seconds: f32,
     open: [Option<f32>; 2],
-    quads: &mut Vec<nfsu2::particles::Quad>,
+    quads: &mut Vec<ob_assets::particles::Quad>,
 ) {
-    let texture = nfsu2::formats::hash::bin_hash(nfsu2::shadow::NEON_TUBE_TEXTURE);
+    let texture = ob_formats::formats::hash::bin_hash(ob_assets::shadow::NEON_TUBE_TEXTURE);
     let at = transform.w_axis.truncate();
     if !car.neon_tubes.is_empty() {
-        let color = nfsu2::shadow::neon_tube_color(&car.neon, seconds);
-        nfsu2::shadow::neon_tube_quads(
+        let color = ob_assets::shadow::neon_tube_color(&car.neon, seconds);
+        ob_assets::shadow::neon_tube_quads(
             view,
             &car.neon_tubes,
             at,
             transform,
             color,
-            nfsu2::shadow::NEON_TUBE_WIDTH,
+            ob_assets::shadow::NEON_TUBE_WIDTH,
             true,
             1.0,
             texture,
@@ -51,19 +51,19 @@ pub(crate) fn neon_tubes(
         if tubes.is_empty() {
             continue;
         }
-        let color = nfsu2::shadow::neon_tube_color(n, seconds);
-        nfsu2::shadow::neon_tube_quads(view, tubes, at, transform, color, width, false, fade, texture, quads);
+        let color = ob_assets::shadow::neon_tube_color(n, seconds);
+        ob_assets::shadow::neon_tube_quads(view, tubes, at, transform, color, width, false, fade, texture, quads);
         let glow = [color[0], color[1], color[2], (f32::from(color[3]) * alpha) as i32 as u8];
-        nfsu2::shadow::neon_tube_quads(view, tubes, at, transform, glow, wide * width, false, fade, texture, quads);
+        ob_assets::shadow::neon_tube_quads(view, tubes, at, transform, glow, wide * width, false, fade, texture, quads);
     }
 }
 
 /// The tube view of a camera (camera +0xC4: the field of view as a binary
 /// angle).
-pub(crate) fn tube_view(camera: &nfsu2::render::Camera, aspect: f32) -> nfsu2::shadow::TubeView {
+pub(crate) fn tube_view(camera: &ob_render::render::Camera, aspect: f32) -> ob_assets::shadow::TubeView {
     let axes = CameraAxes::look(camera.forward(), camera.up);
     let fov = (camera.game_fov.unwrap_or(camera.fov_y) * (65536.0 / std::f32::consts::TAU)) as u32 as u16;
-    nfsu2::shadow::TubeView {
+    ob_assets::shadow::TubeView {
         eye: camera.position,
         right: axes.right,
         down: axes.down,
@@ -96,27 +96,27 @@ pub(crate) fn glow_quads(
     aspect: f32,
     seconds: f32,
     drawn: Option<&[u32]>,
-    opts: &nfsu2::render::RenderOptions,
+    opts: &ob_render::render::RenderOptions,
     wet_interaction: u8,
     player_hidden: bool,
-) -> Vec<nfsu2::particles::Quad> {
+) -> Vec<ob_assets::particles::Quad> {
     let axes = CameraAxes::look(camera.forward(), camera.up);
-    let view = nfsu2::glow::View {
+    let view = ob_assets::glow::View {
         eye: camera.position,
         right: axes.right,
         down: axes.down,
         forward: axes.forward,
         view_projection: camera.view_projection(aspect),
-        scale: nfsu2::render::cull_scale(camera.game_fov.unwrap_or(camera.fov_y)),
+        scale: ob_render::render::cull_scale(camera.game_fov.unwrap_or(camera.fov_y)),
         front_end: false,
     };
     let mut quads = Vec::new();
-    nfsu2::glow::world_sprites(&view, &d.world.flare_packs, drawn, &mut quads);
+    ob_assets::glow::world_sprites(&view, &d.world.flare_packs, drawn, &mut quads);
     // The brake flag (car +0x944, 0x5F62C0) holds 0.5 s for owner kinds 2
     // and 4 (the racers: rivals and encounter racers), not for the player
     // (1) or the traffic (3).
     let mut car = |car: &Car, state: &CarState, holds: bool, share: f32| {
-        nfsu2::glow::car_sprites_faded(
+        ob_assets::glow::car_sprites_faded(
             &view,
             &car.light_flares,
             state.transform(),
@@ -134,17 +134,17 @@ pub(crate) fn glow_quads(
     if wet_interaction != 0 {
         // neon_rgb: neon_color's bytes are B, G, R, A (read
         // as R, G, B a yellow neon lit the spray blue).
-        let neon = nfsu2::shadow::neon_rgb(&d.car.neon, seconds)
+        let neon = ob_assets::shadow::neon_rgb(&d.car.neon, seconds)
             .filter(|_| {
                 d.car
-                    .texture_for(nfsu2::formats::hash::bin_hash_from(
-                        nfsu2::formats::hash::bin_hash(&d.car.name),
+                    .texture_for(ob_formats::formats::hash::bin_hash_from(
+                        ob_formats::formats::hash::bin_hash(&d.car.name),
                         "_NEON",
                     ))
                     .is_some()
             })
             .map(|c| (poses.player().transform(), c));
-        nfsu2::render::wet_spray::set_neon(neon);
+        ob_render::render::wet_spray::set_neon(neon);
     }
     for r in race.iter().flat_map(|r| &r.racers.rivals) {
         car(&r.car, poses.car(&r.id, &r.state), true, 1.0);
@@ -157,13 +157,13 @@ pub(crate) fn glow_quads(
         // The traffic's flares follow its ring fade.
         let state = poses.car(&c.id, &c.state);
         let share =
-            if ring { nfsu2::ai::traffic::ring_presence(state.position.distance(poses.player().position)) } else { 1.0 };
+            if ring { ob_sim::ai::traffic::ring_presence(state.position.distance(poses.player().position)) } else { 1.0 };
         car(&c.car, state, false, share);
     }
     // 0x494270(view, 0, 0) after 0x61ACF0 (0x5CB61C): the pooled flares,
     // the reflectors lit by the player's car (0x5ED990(0): car 0).
     let t = poses.player().transform();
-    nfsu2::glow::pool_sprites(
+    ob_assets::glow::pool_sprites(
         &view,
         &d.flare_pools,
         Some((t.w_axis.truncate(), t.x_axis.truncate().normalize_or_zero())),
@@ -193,21 +193,21 @@ pub(crate) fn reflection_glows(
     camera: &Camera,
     aspect: f32,
     drawn: Option<&[u32]>,
-) -> Vec<nfsu2::particles::Quad> {
+) -> Vec<ob_assets::particles::Quad> {
     let axes = CameraAxes::look(camera.forward(), camera.up);
-    let view = nfsu2::glow::View {
+    let view = ob_assets::glow::View {
         eye: camera.position,
         right: axes.right,
         down: axes.down,
         forward: axes.forward,
         view_projection: camera.view_projection(aspect),
-        scale: nfsu2::render::cull_scale(camera.game_fov.unwrap_or(camera.fov_y)),
+        scale: ob_render::render::cull_scale(camera.game_fov.unwrap_or(camera.fov_y)),
         front_end: false,
     };
     let mut quads = Vec::new();
     let world = &d.world;
-    let mut ground = |p: Vec3| world.ground_for(&mut nfsu2::ground::GroundQuery::default(), p).map(|(z, _, _)| z);
-    nfsu2::glow::world_reflection_sprites(
+    let mut ground = |p: Vec3| world.ground_for(&mut ob_assets::ground::GroundQuery::default(), p).map(|(z, _, _)| z);
+    ob_assets::glow::world_reflection_sprites(
         &view,
         &world.flare_packs,
         drawn,
@@ -217,6 +217,6 @@ pub(crate) fn reflection_glows(
         &mut quads,
     );
     // 0x5CACB5: then the pooled flares (pool 1), after 0x61ACF0's list.
-    nfsu2::glow::pool_reflection_sprites(&view, &d.flare_pools, d.weather.wet, &mut ground, &mut quads);
+    ob_assets::glow::pool_reflection_sprites(&view, &d.flare_pools, d.weather.wet, &mut ground, &mut quads);
     quads
 }

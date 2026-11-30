@@ -61,7 +61,7 @@ impl Script {
     /// 0x20), 6 → 7 0x5259B0 (0x10000000, 0x20). State 7's own test of
     /// 0x525A00 (0x534465) is not used: 7 goes to 8 at once.
     pub fn step(&mut self, now: f32, free: bool) -> (Step, Option<Vec<u32>>) {
-        use crate::audio::speech::lines;
+        use ob_audio::audio::speech::lines;
         let after = |since: f32| now - since > 2000.0;
         let step = match self.state {
             1 => {

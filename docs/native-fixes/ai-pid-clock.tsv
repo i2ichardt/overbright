@@ -1,0 +1,4 @@
+finding	address	change	test	confidence
+the self-tuning PIDs step on the sim tick	0x4182C0 (0x4182C3..0x4182E7, 0x41835C..0x418370), 0x4183F0, 0x421672, 0x865188, 0x784268	the AI drivers' adaptive steering and speed PIDs (racers, encounter racers, traffic, the drag steer) pick the gain they step each 0.2 s and time their windows from the sim tick (4000 at a world load), as the original does, not from the race clock	ai::driver::tests::adaptive_pid_reads_the_sim_tick	certain (asm) + measured (Quick Race 4014: rivals' Pass share 0.100 -> 0.121, native 0.126)
+Pull over is never created	0x426230, 0x423B60, 0x40E6E0	none: the action factory builds Pull over (type 8) only for a type nothing asks for	none	certain (asm) + observed (no type 8 in 1.25 M native car samples)
+0x41A030 has no effect	0x41BF10 (0x41BF65), 0x41A030	none: its only caller drops the result	none	certain (asm)

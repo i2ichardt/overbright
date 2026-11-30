@@ -18,8 +18,8 @@ pub(crate) fn bench_scene_pacing(game: &mut Game, frames: usize) -> Result<()> {
             break;
         }
         let cap = game.scene_frame_cap();
-        if let Some(period) = nfsu2::render::display::frame_period(cap) {
-            nfsu2::render::display::wait_until(game.pacing.last + period);
+        if let Some(period) = ob_render::render::display::frame_period(cap) {
+            ob_core::frame_clock::wait_until(game.pacing.last + period);
         }
         let now = Instant::now();
         let interval = (now - game.pacing.last).as_secs_f64();

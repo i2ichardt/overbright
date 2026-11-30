@@ -7,7 +7,7 @@
 
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
-use crate::render::RenderOptions;
+use ob_render::render::RenderOptions;
 
 /// The resolution scale of the weak view (the picture is drawn this fraction of the window's pixels, then
 /// stretched).
@@ -141,7 +141,22 @@ pub fn from_text(text: &str) -> Pref {
         .unwrap_or_default()
 }
 
-fn path() -> std::path::PathBuf {
+#[cfg(test)]
+thread_local! {
+    static TEST_PATH: std::cell::RefCell<Option<std::path::PathBuf>> = const { std::cell::RefCell::new(None) };
+}
+
+/// A test keeps the settings file in a folder of its own (never the player's), on its thread.
+#[cfg(test)]
+pub fn set_test_path(p: Option<std::path::PathBuf>) {
+    TEST_PATH.with(|t| *t.borrow_mut() = p);
+}
+
+pub(crate) fn path() -> std::path::PathBuf {
+    #[cfg(test)]
+    if let Some(p) = TEST_PATH.with(|t| t.borrow().clone()) {
+        return p;
+    }
     ob_core::platform::dirs::config().join(FILE)
 }
 
@@ -158,7 +173,10 @@ pub fn save(p: Pref) {
     if let Some(d) = f.parent() {
         let _ = std::fs::create_dir_all(d);
     }
-    if let Err(e) = std::fs::write(&f, to_text(p)) {
+    if let Err(e) = std::fs::write(
+        &f,
+        format!("{}{}", to_text(p), crate::studio::access::to_text(&crate::studio::access::current())),
+    ) {
         log::warn!("studio: could not save {}: {e}", f.display());
     }
 }

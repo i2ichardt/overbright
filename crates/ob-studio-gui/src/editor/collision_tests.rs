@@ -10,8 +10,8 @@ use egui::{Color32, Pos2, Rect};
 use glam::{Vec2, Vec3};
 
 use super::*;
-use crate::draw::camera::Camera;
-use crate::formats::collision::{BarrierGroup, CollisionFace, FLAG_QUAD, FLAG_TALL, FLAG_WALL};
+use ob_core::draw::camera::Camera;
+use ob_formats::formats::collision::{BarrierGroup, CollisionFace, FLAG_QUAD, FLAG_TALL, FLAG_WALL};
 
 #[test]
 fn the_toggle_has_three_states_named_as_in_the_docs() {
@@ -247,7 +247,7 @@ fn the_layer_draws_as_the_reference_image() {
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn the_airports_invisible_wall_shows() {
     let root = crate::testkit::game_root();
-    let world = crate::world::World::load(&root, "L4RA").unwrap();
+    let world = ob_assets::world::World::load(&root, "L4RA").unwrap();
     let camera = Camera::new(Vec3::ZERO, 0.0, 0.0);
     let dir = std::env::temp_dir();
     let s = EditorState::new(root, "L4RA", dir, "fixture", Default::default(), world, camera);
@@ -306,7 +306,7 @@ fn click(o: &mut CollisionOverlay, s: &mut EditorState, ctx: &egui::Context, at:
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn walls_are_drawn_picked_and_removed_with_the_mouse() {
     let root = crate::testkit::game_root();
-    let world = crate::world::World::load(&root, "L4RA").unwrap();
+    let world = ob_assets::world::World::load(&root, "L4RA").unwrap();
     let spot = Vec3::new(-327.0, -535.0, 21.269472);
     let spot = spot.truncate().extend(world.collision().ground_at(spot).unwrap().0);
     let camera = Camera::looking_at(spot + Vec3::new(0.0, 12.0, 5.0), spot);
@@ -376,13 +376,13 @@ fn walls_are_drawn_picked_and_removed_with_the_mouse() {
     crate::editor::props::delete_selection(&mut s);
     assert_eq!(s.session.undo.undo_label(), Some("Remove wall"));
     assert!(!wall_at(o.layer(&s)), "removed from the layer");
-    let key = nfsu2::studio_api::world::face_key(corners);
+    let key = ob_assets::world::face_key(corners);
     let listed = |s: &EditorState| {
         s.session
             .world
             .ground
             .listed_faces()
-            .any(|f| nfsu2::studio_api::world::face_key(&f.vertices[..f.corners.clamp(3, 4)]) == key)
+            .any(|f| ob_assets::world::face_key(&f.vertices[..f.corners.clamp(3, 4)]) == key)
     };
     assert!(!listed(&s), "removed from the game's collision");
     s.session.undo();
@@ -403,7 +403,7 @@ fn walls_are_drawn_and_picked_in_top() {
     let rect = Rect::from_min_size(Pos2::ZERO, egui::vec2(1600.0, 960.0));
     let (a, b) = (Vec3::new(-333.0, -535.0, 0.0), Vec3::new(-321.0, -535.0, 0.0));
     let new_state = || {
-        let world = crate::world::World::load(&root, "L4RA").unwrap();
+        let world = ob_assets::world::World::load(&root, "L4RA").unwrap();
         let z = world.collision().ground_at(spot).unwrap().0;
         let camera =
             Camera::looking_at(spot.truncate().extend(z) + Vec3::new(0.0, 12.0, 5.0), spot.truncate().extend(z));
@@ -709,10 +709,11 @@ fn picking_words_name_the_surface_and_the_owner() {
 /// full height (through the overlay, a click on the key included) is byte-identical, with no undo step.
 #[test]
 fn switching_the_look_leaves_the_saved_mod_byte_identical() {
-    use crate::tools::map::{MapMod, store};
+    use ob_map::tools::map::format::MapMod;
+    use ob_map::tools::map::store;
     let cam = Camera::looking_at(Vec3::new(0.0, -30.0, 20.0), Vec3::ZERO);
     let dir = std::env::temp_dir().join(format!("ob-look-{}", std::process::id()));
-    let mut s = EditorState::new(dir.clone(), "L4RA", dir.clone(), "fixture", MapMod::default(), crate::world::World::default(), cam);
+    let mut s = EditorState::new(dir.clone(), "L4RA", dir.clone(), "fixture", MapMod::default(), ob_assets::world::World::default(), cam);
     s.collision = Show::All;
     let read = |s: &EditorState, tag: &str| {
         let p = store::save(&dir, tag, &s.session.map).unwrap();

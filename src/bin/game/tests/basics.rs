@@ -5,7 +5,7 @@ use crate::*;
 /// out in several shots (native f2 rival: 24000 → 20137 → 14401 → 1465).
 #[test]
 fn drag_rival_shot_ends_when_the_nitrous_test_fails() {
-    let mut tank = nfsu2::nitrous::Tank::new(6.0, 0);
+    let mut tank = ob_assets::nitrous::Tank::new(6.0, 0);
     assert!(!drag_nitrous_end(&mut tank, false), "no shot running");
     assert!(tank.start());
     tank.advance(1.0);

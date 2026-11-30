@@ -8,10 +8,10 @@ use crate::*;
 
 /// The window's devices being made ahead.
 pub(crate) struct StartAhead {
-    /// The graphics device ([`nfsu2::render::Gpu::ahead`]).
-    pub(crate) gpu: Option<std::thread::JoinHandle<nfsu2::render::GpuAhead>>,
+    /// The graphics device ([`ob_render::render::Gpu::ahead`]).
+    pub(crate) gpu: Option<std::thread::JoinHandle<ob_render::render::GpuAhead>>,
     /// The sound device's stream being opened ([`Mixer::start`]).
-    pub(crate) audio: Option<nfsu2::audio::mixer::MixerOpening>,
+    pub(crate) audio: Option<ob_audio::audio::mixer::MixerOpening>,
 }
 
 impl StartAhead {
@@ -19,10 +19,10 @@ impl StartAhead {
     /// no window and no sound device). `NFSU2_NO_START_AHEAD=1`: none (the
     /// window opens both in turn, as before).
     pub(crate) fn start() -> Option<StartAhead> {
-        if debug_env().headless_only || nfsu2::env_value!("NFSU2_NO_START_AHEAD").is_some_and(|v| v != "0") {
+        if debug_env().headless_only || ob_core::env_value!("NFSU2_NO_START_AHEAD").is_some_and(|v| v != "0") {
             return None;
         }
-        let gpu = std::thread::Builder::new().name("gpu ahead".into()).spawn(nfsu2::render::Gpu::ahead).ok();
+        let gpu = std::thread::Builder::new().name("gpu ahead".into()).spawn(ob_render::render::Gpu::ahead).ok();
         Some(StartAhead { gpu, audio: Some(Mixer::start()) })
     }
 }

@@ -242,8 +242,8 @@ impl FlarePack {
     }
 }
 
-crate::persist!(LightPack { section, nodes, lights });
-crate::persist!(Node { centre, half, count, indices });
-crate::persist!(WorldLight { kind, sub, on, colour, position, outer, direction, intensity, inner, cone });
-crate::persist!(FlarePack { section, min, max, flares });
-crate::persist!(Flare { position, direction, kind, flags });
+ob_core::persist!(LightPack { section, nodes, lights });
+ob_core::persist!(Node { centre, half, count, indices });
+ob_core::persist!(WorldLight { kind, sub, on, colour, position, outer, direction, intensity, inner, cone });
+ob_core::persist!(FlarePack { section, min, max, flares });
+ob_core::persist!(Flare { position, direction, kind, flags });

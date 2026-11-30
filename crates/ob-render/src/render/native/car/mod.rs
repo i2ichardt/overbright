@@ -12,9 +12,9 @@ pub(crate) use self::shader_variants::{CarKey, built, module_index, module_sourc
 pub(crate) use self::shader_variants::{
     SURFACE_ENV, car_source, car_source_n, paint_source, source_for_tests, ssr_mask_source, wet_source,
 };
-use crate::car::{Car, CarMaterialConstants, WheelPose};
-use crate::formats::hash::bin_hash;
-use crate::formats::texture::Blend;
+use ob_assets::car::{Car, CarMaterialConstants, WheelPose};
+use ob_formats::formats::hash::bin_hash;
+use ob_formats::formats::texture::Blend;
 use crate::render::{DEPTH_FORMAT, Gpu, upload_rgba, upload_texture_for};
 
 // Refactor: car.rs split (native/car/*), car_shader_variants.rs,
@@ -110,8 +110,8 @@ pub(crate) struct Draw {
 /// `CarRenderer::textures`, the texture and its relief regions.
 struct SurfaceJob {
     texture: usize,
-    t: crate::formats::texture::Texture,
-    regions: Vec<crate::surface_maps::CarRegion>,
+    t: ob_formats::formats::texture::Texture,
+    regions: Vec<ob_assets::surface_maps::CarRegion>,
 }
 
 /// car.efx's pipelines for every blend and alpha test, into one format.
@@ -149,6 +149,7 @@ impl CarModeExt for CarMode {
             crate::render::SceneMode {
                 lamps: false,
                 lamp_features: 0,
+                shade: 0,
                 modern,
                 ..scene
             },
@@ -244,13 +245,13 @@ mod mesh_height_tests {
         let wheels = [WheelPose { steer: 0.3, roll: 0.4, spinner: 0.4, lift: 0.02, ..Default::default() }; 4];
         let mut checked = 0;
         for name in ["RX8", "TAXI"] {
-            let car = Car::load(&crate::game_root(), name).unwrap();
+            let car = Car::load(&ob_core::game_root(), name).unwrap();
             let mut renderer = CarRenderer::new(&gpu, &car, wgpu::TextureFormat::Rgba8Unorm, &crate::render::RenderOptions::in_force());
             let animated_part = renderer.draws.iter().find(|d| renderer.part_wheels[d.part].is_none()).unwrap().part;
             // Isolate one synthetic opened-part consumer from shared native channels.
             renderer.part_anim.fill(None);
             renderer.part_anim[animated_part] = Some((0, 0, Vec3::ZERO));
-            renderer.poses[0][0] = Some(crate::part_anim::ChannelPose {
+            renderer.poses[0][0] = Some(ob_assets::part_anim::ChannelPose {
                 rotation: glam::Quat::from_rotation_z(0.25),
                 moved: Vec3::new(0.1, 0.2, 0.3),
                 rest: Vec3::ZERO,
@@ -525,8 +526,8 @@ mod paint_tests {
     fn every_paint_part_has_its_finish_type() {
         let root = crate::testkit::game_root();
         let data = std::fs::read(root.join("GLOBAL/GLOBALB.BUN")).unwrap();
-        let db = crate::formats::parts::PartDb::load(&data).unwrap();
-        let materials = crate::car::parse_light_materials(&data);
+        let db = ob_formats::formats::parts::PartDb::load(&data).unwrap();
+        let materials = ob_assets::car::parse_light_materials(&data);
         let mut seen = std::collections::HashMap::<PaintType, usize>::new();
         let mut after = None;
         while let Some(p) = db.find_after("350Z", 0x3F, after) {

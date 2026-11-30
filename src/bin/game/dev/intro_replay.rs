@@ -23,10 +23,10 @@ pub(crate) fn apply_replay_sync(d: &mut Drive, v: &[f32]) {
         t.target_gear = v[27] as usize;
         t.engine_w = v[23];
         t.shift = [
-            nfsu2::handling::Shift::Disengaging,
-            nfsu2::handling::Shift::Changing,
-            nfsu2::handling::Shift::Engaging,
-            nfsu2::handling::Shift::Locked,
+            ob_assets::handling::Shift::Disengaging,
+            ob_assets::handling::Shift::Changing,
+            ob_assets::handling::Shift::Engaging,
+            ob_assets::handling::Shift::Locked,
         ][(v[28] as usize).min(3)];
         t.clutch = v[29];
         t.input_w = v[30];
@@ -291,7 +291,7 @@ pub(crate) fn intro_drive(game: &mut Game) -> Result<()> {
                 h.engine.idle_rpm,
                 h.engine.redline_rpm,
                 h.engine.max_rpm,
-                nfsu2::handling::shift_points(h)
+                ob_assets::handling::shift_points(h)
             );
             eprintln!(
                 "car mass {} drag {} downforce {:?} preload {} inertia {:?} ground yaw x {} rear share {} ratios {:?} final {} {}",
@@ -471,10 +471,10 @@ pub(crate) fn intro_drive(game: &mut Game) -> Result<()> {
 /// Types cheat codes as at the title screen: a comma list, or "all"
 /// (shots; the game's table `cheats::ACTIVE`).
 pub(crate) fn type_cheats(codes: &str) {
-    let mut input = nfsu2::frontend::cheats::Input::default();
+    let mut input = ob_menus::frontend::cheats::Input::default();
     for code in
-        nfsu2::frontend::cheats::CODES.iter().filter(|c| codes == "all" || codes.split(',').any(|x| x.trim() == c.text))
+        ob_menus::frontend::cheats::CODES.iter().filter(|c| codes == "all" || codes.split(',').any(|x| x.trim() == c.text))
     {
-        code.text.chars().for_each(|c| drop(input.char(&nfsu2::frontend::cheats::ACTIVE, c)));
+        code.text.chars().for_each(|c| drop(input.char(&ob_menus::frontend::cheats::ACTIVE, c)));
     }
 }

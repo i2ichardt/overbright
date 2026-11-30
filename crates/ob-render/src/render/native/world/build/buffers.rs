@@ -22,7 +22,7 @@ pub(in crate::render) struct Buffers {
     pub(in crate::render) particle_instance: wgpu::Buffer,
 }
 
-pub(in crate::render) fn make_buffers(device: &wgpu::Device, geometry: (crate::cache::Bytes, crate::cache::Bytes), instance_data: &[[[f32; 4]; 4]]) -> Buffers {
+pub(in crate::render) fn make_buffers(device: &wgpu::Device, geometry: (ob_core::cache::Bytes, ob_core::cache::Bytes), instance_data: &[[[f32; 4]; 4]]) -> Buffers {
     let buffer = |label, contents: &[u8], usage| {
         device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(label), contents, usage })
     };
@@ -201,7 +201,7 @@ pub(in crate::render) fn make_pipelines(
     env: &EnvCube,
 ) -> Pipelines {
     let device = &gpu.device;
-    let t_pipelines = crate::prof::span("WorldRenderer::new: pipelines");
+    let t_pipelines = ob_core::prof::span("WorldRenderer::new: pipelines");
     // --- pipelines: the device's, shared by its world renderers --------
     let shared = gpu.world_shared();
     let arrays = texture_arrays.is_some();

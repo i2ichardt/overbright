@@ -8,6 +8,8 @@ pub(crate) mod debug_env;
 pub(crate) mod exit;
 pub(crate) mod first_run;
 pub(crate) mod frame_loop;
+#[cfg(feature = "mimalloc")]
+pub(crate) mod oom;
 pub(crate) mod prepare;
 pub(crate) mod probe;
 pub(crate) mod start_ahead;

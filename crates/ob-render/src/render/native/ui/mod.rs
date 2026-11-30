@@ -1,4 +1,4 @@
-//! Draws front-end quads ([`crate::frontend::Quad`]) over whatever is in
+//! Draws front-end quads ([`ob_assets::frontend::Quad`]) over whatever is in
 //! the target: blended by each texture's entry byte (alpha, additive,
 //! destination alpha), in the order given, the 640×480 canvas
 //! stretched over the whole target, x and y scaled apart (**verified**:
@@ -10,8 +10,8 @@
 //! deviation) keeps every element at its 4:3 size, centred or moved to
 //! its screen edge by its `display::Place`, see [`UiRenderer::record`].
 
-use crate::draw::quad::{CANVAS, Quad};
-use crate::frontend::assets::Assets;
+use ob_core::draw::quad::{CANVAS, Quad};
+use ob_assets::frontend::assets::Assets;
 use crate::render::{Gpu, bind_texture, make_texture_layout_plain, upload_rgba, upload_texture};
 
 mod batch;

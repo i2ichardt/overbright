@@ -267,6 +267,9 @@ impl Old for Enhancements {
         if self.skips_movies() {
             v.push("skip movies".into());
         }
+        if self.car_sound_tuner {
+            v.push("Car Sound Tuner sounds".into());
+        }
         v
     }
 
@@ -483,6 +486,9 @@ impl Old for Enhancements {
         if self.skip_movies != d.skip_movies {
             out.push_str(&format!("enh.skip_movies {}\n", u8::from(self.skip_movies)));
         }
+        if self.car_sound_tuner != d.car_sound_tuner {
+            out.push_str(&format!("enh.car_sound_tuner {}\n", u8::from(self.car_sound_tuner)));
+        }
     }
 
     /// An options.txt line's key and value; false when the key is not one
@@ -503,6 +509,7 @@ impl Old for Enhancements {
             "launcher.skip" => self.launcher_skip = value != "0",
             "enh.skip_title" => self.skip_title = value.parse::<u32>().map_or(self.skip_title, |v| v.min(2) as u8),
             "enh.skip_movies" => self.skip_movies = value != "0",
+            "enh.car_sound_tuner" => self.car_sound_tuner = value != "0",
             "enh.boot_loading_min_ms" => {
                 self.boot_loading_min_ms = value
                     .parse::<u32>()
@@ -733,9 +740,9 @@ impl Old for Enhancements {
             super::super::pack_choice::set_choice(e.texture_pack)
         );
         old_call!(
-            stringify!(crate::draw::ui_frame::set_hud_full_width),
+            stringify!(ob_core::draw::ui_frame::set_hud_full_width),
             e.hud_full_width,
-            crate::draw::ui_frame::set_hud_full_width(e.hud_full_width)
+            ob_core::draw::ui_frame::set_hud_full_width(e.hud_full_width)
         );
         if stored.crash_reports {
             old_call!("crash::keep_log", (), crash::keep_log());
@@ -769,6 +776,7 @@ pub(super) fn old_preset_base(e: &mut Enhancements) {
         launcher_skip: qol.launcher_skip,
         skip_title: qol.skip_title,
         skip_movies: qol.skip_movies,
+        car_sound_tuner: qol.car_sound_tuner,
         lists_open_installed: qol.lists_open_installed,
         fix_models: qol.fix_models,
         pad: qol.pad,

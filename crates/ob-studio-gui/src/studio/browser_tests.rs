@@ -9,7 +9,7 @@ use super::Studio;
 use super::browser::{Act, FIRST_RESULT, Page, Source};
 use super::shot::{frames, raw_input};
 use super::workspace::Workspace;
-use crate::world::{Placement, World};
+use ob_assets::world::{Placement, World};
 
 fn region() -> World {
     let mut w = World::flat(100.0);
@@ -66,6 +66,13 @@ fn region() -> World {
             cull_radius: 1.0,
         });
     }
+    // One animation that plays by itself, moving the first model's placement.
+    w.loops.push(ob_assets::world::WorldLoop {
+        id: 0x77,
+        pieces: vec![ob_assets::world::LoopPiece { placement: 0, length: 60.0, ..Default::default() }],
+        active: true,
+        ..Default::default()
+    });
     w
 }
 
@@ -142,7 +149,7 @@ fn ctrl_4_opens_it_and_it_draws_without_a_mod() {
     let dir = std::env::temp_dir().join(format!("ob-studio-browser-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("m")).unwrap();
-    std::fs::write(dir.join("m").join(crate::tools::map::store::FILE), "overbright-map 1\nname = M\n").unwrap();
+    std::fs::write(dir.join("m").join(ob_map::tools::map::store::FILE), "overbright-map 1\nname = M\n").unwrap();
     let mut s = Studio::new(dir.clone(), Some("m"));
     frames(&mut s, (1280, 800), 1.0, 1);
     let key = egui::Event::Key {
@@ -254,6 +261,10 @@ fn media() -> GivenMedia {
             ("English".into(), lines(&[(0x10, "Press START"), (0x20, "Race Again")])),
             ("German".into(), lines(&[(0x10, "START dr\u{fc}cken"), (0x20, "Nochmal")])),
         ],
+        items: [Kind::Menus, Kind::Fonts, Kind::Magazines, Kind::Movies, Kind::Speech].into_iter().map(|k| (k, ob_studio::browser::views::sample(k))).collect(),
+        pictures: ob_studio::browser::views::sample_pictures(),
+        speech: vec![("UG2_Speech".into(), 0x1234, 1, ob_studio::browser::media::Pcm { rate: 22050, samples: vec![0.0; 22050 * 3] })],
+        ..Default::default()
     }
 }
 
@@ -335,6 +346,51 @@ fn without_a_game_folder_the_kinds_say_so() {
     assert_eq!(p.export_or_area_act(), Some(Act::ExportArea));
 }
 
+/// A game with thirteen languages: the Strings chips run on to more lines, every language has its chip inside the slab at
+/// every size, and ← → reach each of them.
+#[test]
+fn thirteen_languages_all_show_and_are_reached() {
+    const NAMES: [&str; 13] = [
+        "Chinese", "Danish", "Dutch", "English", "French", "German", "Italian", "Japanese", "Korean", "Spanish",
+        "Swedish", "Thailand", "Portuguese",
+    ];
+    let given = || {
+        let mut m = media();
+        m.languages = NAMES.iter().map(|n| (n.to_string(), vec![Line { hash: 0x10, text: format!("Text {n}") }])).collect();
+        m
+    };
+    let w = region();
+    let drawn = slab_matrix(
+        "browser 13 languages",
+        || {
+            let mut p = page(&w);
+            p.set_media(Box::new(given()));
+            p.query.kind = Kind::Strings;
+            p
+        },
+        |p, _| {
+            if p.last.chips.len() == Kind::ALL.len() + NAMES.len() { vec![] } else { vec![format!("{} chips", p.last.chips.len())] }
+        },
+    );
+    assert!(drawn >= 12, "{drawn}");
+    let mut p = page(&w);
+    p.set_media(Box::new(given()));
+    p.query.kind = Kind::Strings;
+    let src = || Source { region: "L4RA", world: &w, mod_props: 0, thumbs: None, game: None };
+    p.ensure(&src());
+    p.focus = 1;
+    let mut seen = vec![p.index().unwrap().language.clone()];
+    for _ in 1..NAMES.len() {
+        assert!(p.step_chip(1));
+        p.ensure(&src());
+        seen.push(p.index().unwrap().language.clone());
+    }
+    seen.sort();
+    let mut want: Vec<String> = NAMES.iter().map(|s| s.to_string()).collect();
+    want.sort();
+    assert_eq!(seen, want);
+}
+
 #[test]
 fn the_media_kinds_draw_inside_their_slab_at_each_size() {
     for kind in [Kind::Sounds, Kind::Strings] {
@@ -349,7 +405,7 @@ fn the_media_kinds_draw_inside_their_slab_at_each_size() {
             |p, _| {
                 let d = &p.last;
                 let mut bad = vec![];
-                if d.chips.len() != 5 + 2 * usize::from(kind == Kind::Strings) {
+                if d.chips.len() != Kind::ALL.len() + 2 * usize::from(kind == Kind::Strings) {
                     bad.push("the kinds, and the languages of Strings".to_string());
                 }
                 match (d.area_button, d.search) {
@@ -364,6 +420,86 @@ fn the_media_kinds_draw_inside_their_slab_at_each_size() {
             },
         );
         assert!(drawn >= 12, "{drawn}");
+    }
+}
+
+/// The other viewers: each chip reads its items when first chosen, searches by the same field, and the actions are
+/// only the ones that make sense (a speech line plays, an animation plays in World, the rest are read).
+#[test]
+fn the_viewer_kinds_list_search_and_act() {
+    use ob_studio::browser::views::AnimKind;
+    let w = region();
+    let mut p = media_page(&w);
+    fn src(w: &World) -> Source<'_> {
+        Source { region: "L4RA", world: w, mod_props: 0, thumbs: None, game: None }
+    }
+    assert!(p.index().unwrap().items.get(&Kind::Menus).is_none(), "nothing is read until the chip is chosen");
+    for (kind, all, word, one) in [
+        (Kind::Menus, 2, "drag", 1),
+        (Kind::Fonts, 1, "conduit", 1),
+        (Kind::Animations, 1, "cone", 1),
+        (Kind::Magazines, 2, "zoom", 1),
+        (Kind::Movies, 2, "scene", 1),
+        (Kind::Speech, 3, "keys 01", 1),
+    ] {
+        p.query.kind = kind;
+        p.query.text.clear();
+        p.ensure(&src(&w));
+        assert_eq!(p.hits().len(), all, "{kind:?}");
+        p.query.text = word.into();
+        p.ensure(&src(&w));
+        assert_eq!(p.hits().len(), one, "{kind:?} {word}");
+        p.focus = FIRST_RESULT;
+        assert_eq!(p.export_act(), None, "{kind:?}: nothing to export");
+        assert!(p.focused_name().is_some());
+        let act = p.activate();
+        match kind {
+            Kind::Speech => assert_eq!(
+                act,
+                Some(Act::PlaySpeech { bank: "UG2_Speech".into(), entry: 0x1234, record: 1, name: "UG2_Speech 1234 · line 2".into() })
+            ),
+            Kind::Animations => {
+                assert_eq!(act, Some(Act::PlayAnimation { kind: AnimKind::Loop, index: 0, name: "XC_CONE_01".into() }))
+            }
+            _ => assert_eq!(act, None, "{kind:?} is read, not taken anywhere"),
+        }
+    }
+    // Without a game folder the kinds that read the game's files say so, and animations (the world's) still list.
+    let mut q = page(&w);
+    q.query.kind = Kind::Menus;
+    q.ensure(&src(&w));
+    assert!(q.hits().is_empty() && q.index().unwrap().items.get(&Kind::Menus).is_none());
+    q.query.kind = Kind::Animations;
+    q.ensure(&src(&w));
+    assert_eq!(q.hits().len(), 1);
+}
+
+#[test]
+fn the_viewer_kinds_draw_inside_their_slab_at_each_size() {
+    for kind in [Kind::Menus, Kind::Fonts, Kind::Animations, Kind::Magazines, Kind::Movies, Kind::Speech] {
+        let drawn = slab_matrix(
+            &format!("browser {kind:?}"),
+            || {
+                let mut p = media_page(&region());
+                p.query.kind = kind;
+                p
+            },
+            |p, _| {
+                let d = &p.last;
+                let mut bad = vec![];
+                if d.chips.len() != Kind::ALL.len() {
+                    bad.push("the kind chips".to_string());
+                }
+                // The chips run on to a second line, never off the slab or over the search field.
+                if let Some(s) = d.search
+                    && d.chips.iter().any(|c| c.intersects(s))
+                {
+                    bad.push("a chip meets the search field".into());
+                }
+                bad
+            },
+        );
+        assert!(drawn >= 12, "{kind:?}: {drawn}");
     }
 }
 
@@ -386,7 +522,7 @@ fn a_model_without_geometry_reads_as_a_helper_and_wears_the_no_picture_mark() {
     // The mark: words in a picture-sized box, a stroke in a list row's thumbnail.
     let shapes = |side: f32| {
         let ctx = egui::Context::default();
-        let out = ctx.run_ui(egui::RawInput::default(), |ui| {
+        let out = crate::editor::run_headless(&ctx, egui::RawInput::default(), |ui| {
             let p = ui.painter().clone();
             let r = egui::Rect::from_min_size(egui::pos2(10.0, 10.0), egui::vec2(side, side));
             super::browser::no_picture_mark(&p, r, egui::Color32::GRAY);

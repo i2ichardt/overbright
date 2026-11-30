@@ -200,7 +200,7 @@ impl Command {
 
 /// Write Studio's command.
 pub fn write_command(dir: &Path, c: &Command) -> std::io::Result<()> {
-    crate::platform::fs::write_atomic(&dir.join(COMMAND), c.line().as_bytes(), false)
+    ob_core::platform::fs::write_atomic(&dir.join(COMMAND), c.line().as_bytes(), false)
 }
 
 /// Studio's latest command (None: none yet, or not readable).
@@ -269,7 +269,7 @@ pub fn now_ms() -> u64 {
 }
 
 pub fn write_state(dir: &Path, s: &GameState) -> std::io::Result<()> {
-    crate::platform::fs::write_atomic(&dir.join(STATE), s.line().as_bytes(), false)
+    ob_core::platform::fs::write_atomic(&dir.join(STATE), s.line().as_bytes(), false)
 }
 
 pub fn read_state(dir: &Path) -> Option<GameState> {
@@ -340,7 +340,7 @@ impl Loaded {
 }
 
 pub fn write_loaded(dir: &Path, l: &Loaded) -> std::io::Result<()> {
-    crate::platform::fs::write_atomic(&dir.join(LOADED), l.text().as_bytes(), false)
+    ob_core::platform::fs::write_atomic(&dir.join(LOADED), l.text().as_bytes(), false)
 }
 
 pub fn read_loaded(dir: &Path) -> Option<Loaded> {

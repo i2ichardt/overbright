@@ -1,4 +1,6 @@
 use super::*;
+use crate::frontend::feng::layout::with_hud_layout;
+use ob_assets::hud_layout;
 
 /// 0x4C6B80 → 0x4AA160: 104° at no boost, −14° (written 374°) at −1,
 /// 222° at 1; the drag range runs backwards.
@@ -67,7 +69,7 @@ fn nitrous_gauge_only_with_a_tank_outside_drift_and_street_x() {
     assert_eq!(features(&race).1 & 0x4_0000, 0);
     let nos = Input { nitrous: Some(0.5), ..race };
     assert_eq!(features(&nos).1 & 0x4_0000, 0x4_0000);
-    for mode in [crate::race::RaceMode::Drift, crate::race::RaceMode::StreetX] {
+    for mode in [ob_core::race_mode::RaceMode::Drift, ob_core::race_mode::RaceMode::StreetX] {
         let i = Input { nitrous: Some(0.5), race: mode, racing: true, ..Default::default() };
         assert_eq!(features(&i).1 & 0x4_0000, 0);
     }
@@ -175,7 +177,8 @@ fn drag_needle_sweeps_the_records_angles() {
 /// after 4 s and flashes again from rest on the next message.
 #[test]
 fn engage_prompt_queue() {
-    use crate::audio::fe::{control as c, event::FOCUS};
+    use ob_audio::audio::fe::control as c;
+    use ob_audio::audio::fe::event::FOCUS;
     let mut p = Prompts::default();
     let mut s = ScreenState::default();
     let mut step = |p: &mut Prompts, now: f32| {
@@ -234,7 +237,7 @@ fn engage_prompt_queue() {
 /// fade on its second showing); one built on a never-used block with None.
 #[test]
 fn a_new_popup_inherits_the_freed_blocks_state() {
-    use crate::drift::{TrickReport, TrickState};
+    use ob_sim::drift::{TrickReport, TrickState};
     let trick = |index| TrickReport {
         index,
         name: 0x1234,
@@ -336,7 +339,7 @@ fn drift_angle_backing_follows_the_turbo() {
     let (b1, b3) = (fe_hash("Drift_Angle_Backing1"), fe_hash("Drift_Angle_Backing3"));
     for turbo in [false, true] {
         let mut hud = Hud::default();
-        let race = crate::race::RaceMode::Drift;
+        let race = ob_core::race_mode::RaceMode::Drift;
         let mut input = Input { race, racing: true, racers: 4, turbo, ..Default::default() };
         input.options.gauges = true;
         hud.quads(&assets, &input, 0.0);
@@ -366,16 +369,16 @@ fn drift_angle_backing_follows_the_turbo() {
         let tach = package.objects.iter().find(|o| Some(o.guid) == needle.parent).unwrap();
         let place = crate::frontend::enh::widescreen::element_place(package, tach, &hud.state, glam::Vec2::ZERO);
         assert_eq!(plate.place, place, "the plate moves with the tachometer");
-        let hub = tach.attributes.position().truncate() + crate::frontend::feng::state::CANVAS * 0.5;
-        let gap = |f: &crate::render::display::UiFrame| {
+        let hub = tach.attributes.position().truncate() + ob_core::draw::quad::CANVAS * 0.5;
+        let gap = |f: &ob_render::render::display::UiFrame| {
             let end = f.to_pixels(plate.rect[0], plate.place).x.max(f.to_pixels(plate.rect[1], plate.place).x);
             f.to_pixels(hub, place).x - end
         };
-        let canvas = gap(&crate::render::display::UiFrame::with_hud((640, 480), false)) / 480.0;
+        let canvas = gap(&ob_render::render::display::UiFrame::with_hud((640, 480), false)) / 480.0;
         let sizes = [(1024, 768), (1280, 960), (1920, 1080), (1366, 768), (1920, 1200), (2560, 1080), (3440, 1440)];
         for size in sizes.into_iter().chain([(3840, 2160)]) {
             for full in [false, true] {
-                let g = gap(&crate::render::display::UiFrame::with_hud(size, full)) / size.1 as f32;
+                let g = gap(&ob_render::render::display::UiFrame::with_hud(size, full)) / size.1 as f32;
                 assert!((g - canvas).abs() < 0.01, "turbo {turbo} {size:?} full {full}: gap {g} vs {canvas}");
             }
         }
@@ -478,4 +481,155 @@ fn gps_ring_stops_when_the_gps_reads_off() {
     view.gps = gps.ring_point();
     minimap(&mut s, &package, &|_| true, &view);
     assert!(s.shown.contains(&fe_ids::GPS));
+}
+
+/// The HUD with a layout in force (`ob_assets::hud_layout`; the tests put theirs in force on their own thread with
+/// `with_hud_layout`, never process-wide, so the other HUD tests beside them draw the native layout): the quads of a fixed scripted run over every mode.
+fn layout_run(assets: &Assets) -> Vec<Vec<Quad>> {
+    let mut out = Vec::new();
+    let mut hud = Hud::default();
+    let mut count = 0;
+    for mode in [
+        ob_core::race_mode::RaceMode::FreeRoam,
+        ob_core::race_mode::RaceMode::Drag,
+        ob_core::race_mode::RaceMode::Drift,
+        ob_core::race_mode::RaceMode::StreetX,
+        ob_core::race_mode::RaceMode::Url,
+    ] {
+        for step in 0..12 {
+            let mut input = Input {
+                race: mode,
+                racing: step % 3 != 0,
+                racers: 6,
+                career: step % 2 == 0,
+                speed: step as f32,
+                rpm: step as f32 * 180.0,
+                clock: step as f32 - 3.0,
+                turbo: step % 2 == 0,
+                ..Default::default()
+            };
+            input.drag = (mode == ob_core::race_mode::RaceMode::Drag && step % 2 == 0).then(DragHud::default);
+            out.push(hud.quads(assets, &input, count as f32 * 16.0));
+            count += 1;
+        }
+    }
+    out
+}
+
+fn bits(q: &Quad) -> Vec<u32> {
+    q.rect.iter().chain(&q.uv).flat_map(|v| v.to_array()).chain(q.color).chain([q.z, q.angle]).map(f32::to_bits).collect()
+}
+
+/// The native layout as data: a layout that names every object of every HUD package with no change draws exactly the
+/// quads of no layout at all.
+#[test]
+#[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
+fn the_native_layout_as_data_draws_as_the_package_alone() {
+    let assets = Assets::load(&crate::testkit::game_root()).unwrap();
+    let native = layout_run(&assets);
+    let mut l = hud_layout::HudLayout::default();
+    for name in ["HUD_SingleRace", "HUD_Drag", "HUD_Drift", "HUD_Short_Track"] {
+        let p = assets.package(name).unwrap();
+        l.objects.insert(name.into(), p.objects.iter().map(|o| (o.guid, hud_layout::Adjust::default())).collect());
+    }
+    let with_data = with_hud_layout(l, || layout_run(&assets));
+    assert_eq!(native.len(), with_data.len());
+    for (a, b) in native.iter().zip(&with_data) {
+        assert_eq!(a.len(), b.len());
+        for (x, y) in a.iter().zip(b) {
+            assert_eq!(x.texture, y.texture);
+            assert_eq!(bits(x), bits(y));
+        }
+    }
+    assert!(native.iter().any(|f| !f.is_empty()), "the run draws something");
+}
+
+/// A mod's layout moves an element, hides one, and leaves the others where they are.
+#[test]
+#[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
+fn a_mod_layout_moves_hides_and_scales_an_element() {
+    let assets = Assets::load(&crate::testkit::game_root()).unwrap();
+    let native = layout_run(&assets);
+    let package = assets.package("HUD_SingleRace").unwrap();
+    // The first object whose change shows in the free-roam frames: try objects in order.
+    let frames = |l: hud_layout::HudLayout| with_hud_layout(l, || layout_run(&assets));
+    let one = |id: u32, a: hud_layout::Adjust| {
+        let mut l = hud_layout::HudLayout::default();
+        l.objects.entry("HUD_SingleRace".into()).or_default().insert(id, a);
+        l
+    };
+    let mut moved = None;
+    for o in &package.objects {
+        let got = frames(one(o.guid, hud_layout::Adjust { dx: 40.0, dy: -25.0, ..Default::default() }));
+        if got.iter().zip(&native).any(|(a, b)| a.len() == b.len() && a.iter().zip(b).any(|(x, y)| bits(x) != bits(y))) {
+            moved = Some((o.guid, got));
+            break;
+        }
+    }
+    let (id, got) = moved.expect("an object whose offset shows");
+    // Only HUD_SingleRace's frames (free roam, the first twelve) may differ; the other packages are as native.
+    for (i, (a, b)) in got.iter().zip(&native).enumerate() {
+        if i >= 12 {
+            assert!(a.iter().zip(b).all(|(x, y)| bits(x) == bits(y)), "frame {i} of another package");
+        }
+    }
+    let hidden = frames(one(id, hud_layout::Adjust { hidden: true, ..Default::default() }));
+    let fewer = hidden.iter().zip(&native).any(|(a, b)| a.len() < b.len());
+    let scaled = frames(one(id, hud_layout::Adjust { scale: 2.0, ..Default::default() }));
+    let bigger = scaled.iter().zip(&native).any(|(a, b)| a.iter().zip(b).any(|(x, y)| bits(x) != bits(y)));
+    assert!(fewer, "hiding takes the object's quads out");
+    assert!(bigger, "scaling changes its quads");
+}
+
+/// An anchor in a layout moves the whole element's place (the quads' `place`), nothing else about it.
+#[test]
+#[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
+fn a_mod_anchor_sets_the_elements_place_only() {
+    let assets = Assets::load(&crate::testkit::game_root()).unwrap();
+    let native = with_hud_layout(Default::default(), || layout_run(&assets));
+    let package = assets.package("HUD_SingleRace").unwrap();
+    let mut l = hud_layout::HudLayout::default();
+    let entries = l.objects.entry("HUD_SingleRace".into()).or_default();
+    for o in &package.objects {
+        entries.insert(o.guid, hud_layout::Adjust { anchor: Some((1, 1)), ..Default::default() });
+    }
+    let anchored = with_hud_layout(l, || layout_run(&assets));
+    let mut moved = 0;
+    for (a, b) in anchored.iter().zip(&native).take(12) {
+        assert_eq!(a.len(), b.len());
+        for (x, y) in a.iter().zip(b) {
+            assert_eq!(bits(x), bits(y), "the geometry stays");
+            assert!(x.place.hud);
+            moved += usize::from(x.place != y.place);
+            assert_eq!((x.place.x, x.place.y), (1, 1));
+        }
+    }
+    assert!(moved > 0, "some element was not already bottom right");
+}
+
+/// No test of this crate writes the process-wide HUD state (the mod packs' HUD layout, `hud_layout::set` / `mount`):
+/// libtest runs the HUD tests side by side, and one test's layout in force for the process moved the quads of the
+/// tests beside it. Layout tests put theirs in force on their own thread (`with_hud_layout`).
+#[test]
+fn no_test_writes_the_process_wide_hud_layout() {
+    let needles = [["hud_layout::", "set("].concat(), ["hud_layout::", "mount("].concat()];
+    let mut found = Vec::new();
+    let mut dirs = vec![std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/src"))];
+    while let Some(d) = dirs.pop() {
+        for e in std::fs::read_dir(&d).unwrap().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                dirs.push(p);
+            } else if p.extension().is_some_and(|x| x == "rs") {
+                let text = std::fs::read_to_string(&p).unwrap();
+                for (n, line) in text.lines().enumerate() {
+                    if needles.iter().any(|w| line.contains(w.as_str())) {
+                        found.push(format!("{}:{}", p.display(), n + 1));
+                    }
+                }
+            }
+        }
+    }
+    assert!(found.is_empty(), "process-wide HUD layout written (use feng::layout::with_hud_layout): {found:?}");
+    crate::frontend::feng::layout::assert_hud_globals_native();
 }

@@ -1,12 +1,12 @@
 use crate::*;
 
-/// The player's impact shake (`nfsu2::chase::impact`) on the tick.
+/// The player's impact shake (`ob_sim::chase::impact`) on the tick.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Impact {
     /// Slot 0 (0x865360): triggered after the player's world update
     /// (`Drive::impact_trigger`), stepped once a world frame after the
     /// cameras (`Drive::tick_clock`, as 0x5728D0 at 0x5814C2).
-    pub(crate) shake: nfsu2::chase::impact::ImpactShake,
+    pub(crate) shake: ob_sim::chase::impact::ImpactShake,
     /// The world's time scale (+0x108, the slow motion's rate) as the
     /// cameras read it; set by the sessions from their event cameras.
     pub(crate) time_scale: f32,
@@ -27,7 +27,7 @@ impl Default for Impact {
 impl Impact {
     /// The event cameras' state as the shake reads it: the slow motion's
     /// rate and whether kind 7 runs.
-    pub(crate) fn follow(&mut self, events: &nfsu2::event_camera::EventCameras) {
+    pub(crate) fn follow(&mut self, events: &ob_sim::event_camera::EventCameras) {
         self.time_scale = events.slow.rate;
         self.kind7 = events.kind == 7;
     }
@@ -43,7 +43,7 @@ impl Drive {
 
     /// This frame's chase view: the eased camera (`ChaseCamera::update`),
     /// then for the chase kinds 0, 1 and 5 the world push
-    /// (`nfsu2::chase::keep_out`, 0x453570 → 0x444530) against the
+    /// (`ob_sim::chase::keep_out`, 0x453570 → 0x444530) against the
     /// polygons gathered around the car-to-eye segment (0x5E6FB0: its
     /// midpoint, half-size (length + 1) / 2 + 0.5) with the car's barrier
     /// groups (0x444530 copies car +0x8B4 / +0x8B8). The centre is the
@@ -72,12 +72,12 @@ impl Drive {
     /// world list's traffic cars that are drawn ([`lift_car`]). The flow
     /// state is never 6 on the paths that hand traffic (free roam and the
     /// race: 4, or 7 after the finish), so the moving-car test runs.
-    pub(crate) fn chase_view_lifted(&mut self, dt: f32, traffic: &[nfsu2::chase::LiftCar]) {
+    pub(crate) fn chase_view_lifted(&mut self, dt: f32, traffic: &[ob_sim::chase::LiftCar]) {
         self.chase.set_race(self.car.car_type.handling.race);
         self.chase.set_clock(self.world_clock.tick);
         let stage = self.state.drivetrain.as_ref().map_or(0, |t| t.nitrous);
         self.chase.set_nitrous_flame(
-            stage != 0 && !nfsu2::audio::carfx::purging(stage, self.state.speed(), self.state.gas()),
+            stage != 0 && !ob_audio::audio::carfx::purging(stage, self.state.speed(), self.state.gas()),
         );
         // The impact shake as this update's views read it (0x572A60: only
         // at a time scale of 1 or more); the mirror takes the same.
@@ -88,7 +88,7 @@ impl Drive {
             self.push_camera();
             if !traffic.is_empty() {
                 let mut camera = self.camera.clone();
-                nfsu2::chase::lift_over_traffic(&mut camera, self.state.position, self.state.velocity, traffic, false);
+                ob_sim::chase::lift_over_traffic(&mut camera, self.state.position, self.state.velocity, traffic, false);
                 self.camera = camera;
             }
         }
@@ -99,20 +99,20 @@ impl Drive {
         let com = Vec3::from(self.car.car_type.handling.centre_of_mass);
         // Without a hull (no body) the centre is the car's +0x50, 0x4445DE.
         let (middle, lift) =
-            nfsu2::chase::body_box(&self.car.hull, com).map_or((Vec3::ZERO, None), |(m, r)| (m, Some(r)));
+            ob_sim::chase::body_box(&self.car.hull, com).map_or((Vec3::ZERO, None), |(m, r)| (m, Some(r)));
         let centre = self.state.position + self.state.orientation * middle;
         let mut camera = self.camera.clone();
         let polygons = self.polygons_around(centre, camera.position);
-        nfsu2::chase::keep_out_lifted(&mut camera, centre, &polygons, self.chase.wall_radius(), lift);
+        ob_sim::chase::keep_out_lifted(&mut camera, centre, &polygons, self.chase.wall_radius(), lift);
         self.camera = camera;
     }
 
     /// The world polygons 0x5E6FB0 gathers around a segment (its midpoint,
     /// half-size (length + 1) / 2 + 0.5), with the car's barrier groups.
-    pub(crate) fn polygons_around(&self, a: Vec3, b: Vec3) -> Vec<nfsu2::ground::TrackPolygon> {
+    pub(crate) fn polygons_around(&self, a: Vec3, b: Vec3) -> Vec<ob_assets::ground::TrackPolygon> {
         let mid = (a + b) * 0.5;
         let r = ((b - a).length() + 1.0) * 0.5 + 0.5;
-        let mut q = nfsu2::ground::GroundQuery::default();
+        let mut q = ob_assets::ground::GroundQuery::default();
         q.barriers = self.state.ground.barriers.clone();
         self.world.ground.nearby(&self.world.visibility, &mut q, mid.truncate() - r, mid.truncate() + r, Vec2::ZERO)
     }
@@ -121,7 +121,7 @@ impl Drive {
     /// whether the sweep hit.
     pub(crate) fn push_from(&self, camera: &mut Camera, centre: Vec3, wall: f32) -> bool {
         let polygons = self.polygons_around(centre, camera.position);
-        nfsu2::chase::keep_out_with(camera, centre, &polygons, wall)
+        ob_sim::chase::keep_out_with(camera, centre, &polygons, wall)
     }
 
     /// The sight test 0x5E7EE0 (**verified** in the disassembly): under 30
@@ -144,7 +144,7 @@ impl Drive {
         // only the racers' caches switch on for their gathers, are not
         // seen (the walls that blocked the clone where the
         // original's crash camera ran, Wine logs b1 / j2, were such).
-        let mut q = nfsu2::ground::GroundQuery::default();
+        let mut q = ob_assets::ground::GroundQuery::default();
         // The factory's cache first answers the height at the camera's
         // place (0x5F2961: 0x5E7E80 → 0x5E72F0 on the same object), so its
         // section and pack are the place's when the pieces start.
@@ -160,13 +160,13 @@ impl Drive {
                 mid.truncate() + r,
                 Vec2::ZERO,
             );
-            let hit = nfsu2::chase::crosses(a, b, &polys, 0.5);
+            let hit = ob_sim::chase::crosses(a, b, &polys, 0.5);
             if debug_env().sight_debug {
                 eprintln!("sight: piece {i}/{n} mid {mid:?} pack {:?} polys {}", q.pack(), polys.len());
             }
             if hit && debug_env().sight_debug {
                 for p in &polys {
-                    if nfsu2::chase::crosses(a, b, std::slice::from_ref(p), 0.5) {
+                    if ob_sim::chase::crosses(a, b, std::slice::from_ref(p), 0.5) {
                         eprintln!(
                             "sight: piece {i}/{n} blocked by {:?} flags {:#x} group {} normal {:?}",
                             p.id, p.flags, p.turn, p.normal
@@ -184,8 +184,8 @@ impl Drive {
 /// velocity (+0x70), rows (+0x90) and its body's box about the centre of
 /// mass (`chase::LiftCar::new` from the hull and the record's centre of
 /// mass); None without a hull.
-pub(crate) fn lift_car(car: &Car, state: &CarState) -> Option<nfsu2::chase::LiftCar> {
-    nfsu2::chase::LiftCar::new(
+pub(crate) fn lift_car(car: &Car, state: &CarState) -> Option<ob_sim::chase::LiftCar> {
+    ob_sim::chase::LiftCar::new(
         state.position,
         state.velocity,
         glam::Mat3::from_quat(state.orientation),
@@ -196,7 +196,7 @@ pub(crate) fn lift_car(car: &Car, state: &CarState) -> Option<nfsu2::chase::Lift
 
 /// The drawn traffic cars (placed in a lane, as the frame draws them) for
 /// the chase lift.
-pub(crate) fn traffic_lift_cars(traffic: Option<&Traffic>) -> Vec<nfsu2::chase::LiftCar> {
+pub(crate) fn traffic_lift_cars(traffic: Option<&Traffic>) -> Vec<ob_sim::chase::LiftCar> {
     traffic
         .into_iter()
         .flat_map(|t| t.cars.iter().filter(|c| c.lane.is_some()))

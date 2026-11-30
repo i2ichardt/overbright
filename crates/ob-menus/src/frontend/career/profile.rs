@@ -143,7 +143,7 @@ pub struct Profile {
     /// set (+0x904) and Mode Select loads one into the tuning object +0x14
     /// (0x50FC60). That this car object is the career slot's is
     /// **inferred**.
-    pub tuning: [crate::tuning::Settings; TUNING_MODES],
+    pub tuning: [ob_assets::tuning::Settings; TUNING_MODES],
     /// The career car slots (CAREER_SLOT_0..4): `car`, `installed`,
     /// `owned` and `perf` above are the current slot's, kept here while
     /// another slot is current.

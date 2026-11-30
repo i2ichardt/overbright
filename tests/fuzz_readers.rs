@@ -12,7 +12,8 @@
 
 mod common;
 
-use nfsu2::formats::bundle::{self, Chunk, id};
+use ob_formats::formats::bundle;
+use ob_formats::formats::bundle::{Chunk, id};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -70,7 +71,7 @@ fn as_chunk(b: &[u8]) -> Option<Chunk<'_>> {
 }
 
 fn targets() -> Vec<Target> {
-    use nfsu2::formats::*;
+    use ob_formats::formats::*;
     vec![
         Target { name: "bundle::walk", ids: &[], run: |b| bundle::walk(bundle::chunks(b, 0), &mut |c| { std::hint::black_box(c.payload().len()); }) },
         Target { name: "jdlz::decompress", ids: &[], run: |b| { let _ = jdlz::decompress(b); } },
@@ -81,7 +82,7 @@ fn targets() -> Vec<Target> {
         Target { name: "lights::LightPack/FlarePack", ids: &[lights::LIGHT_PACK, lights::FLARE_PACK], run: |b| if let Some(c) = as_chunk(b) { if c.id == lights::FLARE_PACK { let _ = lights::FlarePack::parse(c); } else { let _ = lights::LightPack::parse(c); } } },
         Target { name: "texture_anim::parse_texture_animations", ids: &[texture_anim::TEXTURE_ANIMATIONS], run: |b| if let Some(c) = as_chunk(b) { let _ = texture_anim::parse_texture_animations(c); } },
         Target { name: "camera_tracks::parse_camera_tracks", ids: &[camera_tracks::ROUTE_CAMERAS, camera_tracks::TYPED_CAMERAS], run: |b| if let Some(c) = as_chunk(b) { let _ = camera_tracks::parse_camera_tracks(c); } },
-        Target { name: "character::SkinnedModel::parse_list", ids: &[id::SOLID_LIST], run: |b| if let Some(c) = as_chunk(b) { let _ = nfsu2::character::SkinnedModel::parse_list(c); } },
+        Target { name: "character::SkinnedModel::parse_list", ids: &[id::SOLID_LIST], run: |b| if let Some(c) = as_chunk(b) { let _ = ob_assets::character::SkinnedModel::parse_list(c); } },
         Target { name: "track (sections, visibility, parameter maps, world animations)", ids: &[], run: |b| {
             let _ = track::parse_streaming_sections(b);
             let _ = visibility::Visibility::parse(b);
@@ -95,23 +96,23 @@ fn targets() -> Vec<Target> {
             let _ = magazines::Showcase::parse(b);
         } },
         Target { name: "globalb (car types, presets, lights, tricks, bounds, parts, particles)", ids: &[], run: |b| {
-            let _ = nfsu2::car::parse_car_types(b);
-            let _ = nfsu2::car::parse_presets(b);
-            let _ = nfsu2::car::parse_light_materials(b);
-            let _ = nfsu2::drift::parse_tricks(b);
-            let _ = nfsu2::opponents::Bounds::parse(b);
+            let _ = ob_assets::car::parse_car_types(b);
+            let _ = ob_assets::car::parse_presets(b);
+            let _ = ob_assets::car::parse_light_materials(b);
+            let _ = ob_sim::drift::parse_tricks(b);
+            let _ = ob_sim::opponents::Bounds::parse(b);
             let _ = parts::PartDb::load(b);
-            let _ = nfsu2::particles::parse_descriptions(b);
+            let _ = ob_assets::particles::parse_descriptions(b);
         } },
         Target { name: "career tables (costs, tuning)", ids: &[], run: |b| {
             let _ = parts::CostTable::parse(b);
-            let _ = nfsu2::tuning::parse(b);
+            let _ = ob_assets::tuning::parse(b);
         } },
         Target { name: "native_save (parse, fields, picture)", ids: &[], run: |b| {
             if let Ok(s) = native_save::NativeSave::parse(b) {
                 let _ = (s.name(), s.visits(), s.to_bytes());
-                if let Some(ctx) = nfsu2::frontend::career::NativeContext::get() {
-                    let _ = nfsu2::frontend::career::Profile::from_native(&s, ctx);
+                if let Some(ctx) = ob_menus::frontend::career::NativeContext::get() {
+                    let _ = ob_menus::frontend::career::Profile::from_native(&s, ctx);
                 }
             }
             let _ = native_save::read_picture(b);
@@ -121,36 +122,36 @@ fn targets() -> Vec<Target> {
             // readers on whatever the payload holds.
             if let Ok(s) = native_save::NativeSave::parse(&native_save::container(b)) {
                 let _ = (s.name(), s.visits(), (0..8).map(|k| s.stage(k)).sum::<usize>());
-                if let Some(ctx) = nfsu2::frontend::career::NativeContext::get() {
-                    let _ = nfsu2::frontend::career::Profile::from_native(&s, ctx);
+                if let Some(ctx) = ob_menus::frontend::career::NativeContext::get() {
+                    let _ = ob_menus::frontend::career::Profile::from_native(&s, ctx);
                 }
             }
         } },
         Target { name: "options.txt (Settings::from_text)", ids: &[], run: |b| {
-            let s = nfsu2::frontend::options::Settings::from_text(&String::from_utf8_lossy(b));
+            let s = ob_menus::frontend::options::Settings::from_text(&String::from_utf8_lossy(b));
             let _ = s.options_text();
         } },
         Target { name: "frontend (font, FEng package, responses, language)", ids: &[], run: |b| {
-            let _ = nfsu2::frontend::font::Font::parse(b);
-            let _ = nfsu2::frontend::feng::parse(b);
-            let _ = nfsu2::frontend::feng::parse_responses(b);
-            let _ = nfsu2::frontend::profiles::parse_loc(b);
+            let _ = ob_menus::frontend::font::Font::parse(b);
+            let _ = ob_assets::frontend::feng::parse::parse(b);
+            let _ = ob_menus::frontend::feng::parse_responses(b);
+            let _ = ob_menus::frontend::profiles::parse_loc(b);
         } },
         Target { name: "audio (ABK, GIN, SCHL)", ids: &[], run: |b| {
-            let _ = nfsu2::audio::abk::Bank::parse(b.to_vec());
-            let _ = nfsu2::audio::gin::Gin::parse(b);
-            let _ = nfsu2::audio::schl::decode(b);
+            let _ = ob_audio::audio::abk::Bank::parse(b.to_vec());
+            let _ = ob_audio::audio::gin::Gin::parse(b);
+            let _ = ob_audio::audio::schl::decode(b);
         } },
-        Target { name: "movie (VP6 container)", ids: &[], run: |b| { let _ = nfsu2::movie::Movie::parse(b.to_vec()); } },
+        Target { name: "movie (VP6 container)", ids: &[], run: |b| { let _ = ob_assets::movie::Movie::parse(b.to_vec()); } },
         Target { name: "animation (EAGL bank, skeleton, scene characters, part animations)", ids: &[], run: |b| {
             let _ = eagl::parse_bank(b);
-            let _ = nfsu2::character::Skeleton::parse(b);
-            let _ = nfsu2::character::SceneCharacters::parse(b);
+            let _ = ob_assets::character::Skeleton::parse(b);
+            let _ = ob_assets::character::SceneCharacters::parse(b);
             let _ = zam::PartAnimations::parse(b, "COROLLA");
         } },
         Target { name: "VIV header, DDS (texture packs)", ids: &[], run: |b| {
             let _ = viv::Viv::parse_header(PathBuf::from("x.viv"), b);
-            let _ = nfsu2::upscale::parse_dds(b);
+            let _ = ob_assets::upscale::parse_dds(b);
         } },
     ]
 }
@@ -298,7 +299,7 @@ fn real_seeds() -> Vec<(String, Vec<u8>)> {
         "SOUND/ENGINE/GIN_Mazda_RX7_DCL.gin",
         "MOVIES/IndustEast.vp6",
     ] {
-        let p = nfsu2::formats::viv::find_ci(&root, f).unwrap_or_else(|| panic!("seed file {f} is missing from the game"));
+        let p = ob_formats::formats::viv::find_ci(&root, f).unwrap_or_else(|| panic!("seed file {f} is missing from the game"));
         let file = std::fs::File::open(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
         {
             use std::io::Read;
@@ -311,7 +312,7 @@ fn real_seeds() -> Vec<(String, Vec<u8>)> {
     // The first chunks of the streamed world (its sections' scenery,
     // lights, texture packs and solids).
     {
-        let p = nfsu2::formats::viv::find_ci(&root, "TRACKS/STREAML4RA.BUN").expect("TRACKS/STREAML4RA.BUN is missing from the game");
+        let p = ob_formats::formats::viv::find_ci(&root, "TRACKS/STREAML4RA.BUN").expect("TRACKS/STREAML4RA.BUN is missing from the game");
         let f = std::fs::File::open(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
         use std::io::Read;
         let mut b = vec![0u8; 24 << 20];
@@ -339,7 +340,7 @@ fn seeds_for(t: &Target, files: &[(String, Vec<u8>)]) -> Vec<Vec<u8>> {
             }
             // The JDLZ files decompressed, as the readers get them.
             if name.ends_with(".lzc")
-                && let Ok(d) = nfsu2::formats::jdlz::decompress(b)
+                && let Ok(d) = ob_formats::formats::jdlz::decompress(b)
             {
                 for c in bundle::chunks(&d, 0).take(400) {
                     if c.body.len() + 8 <= MAX {
@@ -377,7 +378,7 @@ fn synthetic_seeds(t: &Target) -> Vec<Vec<u8>> {
     if cfg!(ob_private) {
         seeds.push(common::private("tests/fixtures/native_saves/career_complete.sav").to_vec());
     }
-    let mut s = nfsu2::frontend::options::Settings::default();
+    let mut s = ob_menus::frontend::options::Settings::default();
     s.enh.parse("enh.hud_scale", "120");
     seeds.push(s.options_text().into_bytes());
     seeds
@@ -439,7 +440,7 @@ fn readers_survive_mutated_synthetic_input() {
 fn readers_survive_mutated_game_files() {
     let files = real_seeds();
     // The context Profile::from_native needs (career data from GLOBALB).
-    let _ = nfsu2::frontend::career::NativeContext::get();
+    let _ = ob_menus::frontend::career::NativeContext::get();
     fuzz(&files, true);
 }
 
@@ -472,7 +473,7 @@ mod props {
         /// options.txt lines of known keys with any value.
         #[test]
         fn options_lines_with_any_value(key in proptest::sample::select(vec!["resolution", "fullscreen", "aspect", "vsync_off", "detail", "custom.3", "custom.99", "key.0.0", "key.17.1", "key.99.9", "enh.hud_scale", "enh.fov", "enh.post_aa", "enh.raised.3", "enh.mark_spot", "enh.power_saving"]), value in ".{0,40}") {
-            let s = nfsu2::frontend::options::Settings::from_text(&format!("{key} {value}\n"));
+            let s = ob_menus::frontend::options::Settings::from_text(&format!("{key} {value}\n"));
             let _ = s.options_text();
         }
     }

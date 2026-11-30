@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use super::camera::TopView;
 use super::overlay::{colour, line2d};
 use super::state::EditorState;
-use crate::formats::roads::RoadNet;
+use ob_formats::formats::roads::RoadNet;
 
 /// The roads the layer draws.
 #[derive(Default)]
@@ -43,7 +43,7 @@ pub fn look_from(s: &EditorState) -> Vec2 {
     point
         .or_else(|| {
             let i = *s.selection.first()?;
-            crate::tools::map::edit::placement_parts(&s.session.world, i).map(|p| p.0.truncate())
+            ob_assets::tools::map::edit::placement_parts(&s.session.world, i).map(|p| p.0.truncate())
         })
         .unwrap_or_else(|| s.camera.position.truncate())
 }
@@ -59,7 +59,7 @@ pub fn nearest(s: &mut EditorState) -> Option<NearestRoad> {
     }
     let from = look_from(s);
     let hit = |track: u16, net: &RoadNet| {
-        crate::tools::map::race::snap(net, from).map(|rp| NearestRoad { from, at: rp.at, segment: rp.segment, track })
+        ob_map::tools::map::race::snap(net, from).map(|rp| NearestRoad { from, at: rp.at, segment: rp.segment, track })
     };
     if let Some((t, net)) = race_network(s) {
         return hit(t, net);
@@ -221,7 +221,7 @@ fn net_of_lines<'a>(lines: impl Iterator<Item = &'a [Vec3]>) -> RoadNet {
         let first = net.nodes.len();
         net.nodes.extend(points.iter().map(|p| (p.truncate(), net.segments.len())));
         let length = points.windows(2).map(|w| w[0].distance(w[1])).sum();
-        net.segments.push(crate::formats::roads::Segment {
+        net.segments.push(ob_formats::formats::roads::Segment {
             first,
             end: net.nodes.len(),
             length,
@@ -238,14 +238,14 @@ fn net_of_lines<'a>(lines: impl Iterator<Item = &'a [Vec3]>) -> RoadNet {
 /// free roam's AI routes (every lane the free roam's traffic drives, read
 /// through the assets), each a segment of a network with no barriers. Its
 /// number is 0 here.
-pub(super) fn overview_net(assets: &dyn crate::tools::map::assets::MapAssets, region: &str) -> Option<(u16, RoadNet)> {
+pub(super) fn overview_net(assets: &dyn ob_menus::tools::map::assets::MapAssets, region: &str) -> Option<(u16, RoadNet)> {
     let lines = assets.free_roam_lines(region);
     Some((0, net_of_lines(lines.iter().map(Vec::as_slice)))).filter(|(_, n)| !n.nodes.is_empty())
 }
 
 /// The drivable sections' outlines on the ground: together they draw the
 /// region's shape.
-pub fn region_outlines(world: &crate::world::World) -> Vec<Vec<Vec2>> {
+pub fn region_outlines(world: &ob_assets::world::World) -> Vec<Vec<Vec2>> {
     world.visibility.drivable().map(|(_, b)| b.points.clone()).collect()
 }
 
@@ -269,7 +269,7 @@ mod tests {
     #[test]
     fn roads_the_base_track_does_not_allow_are_dim() {
         let mut net = crate::editor::validate::tests::straight(false);
-        net.segments[0].tracks = crate::formats::roads::TrackList { only: 1, not: 0, ids: vec![4001] };
+        net.segments[0].tracks = ob_formats::formats::roads::TrackList { only: 1, not: 0, ids: vec![4001] };
         let strokes = |track: u16| {
             let ctx = egui::Context::default();
             let rect = Rect::from_min_size(Pos2::ZERO, egui::vec2(800.0, 450.0));
@@ -306,7 +306,7 @@ mod tests {
         let wide = |s: &mut EditorState| {
             let mut layer = RoadLayer::default();
             let ctx = egui::Context::default();
-            let out = ctx.run_ui(egui::RawInput { screen_rect: Some(rect), ..Default::default() }, |ui| {
+            let out = crate::editor::run_headless(&ctx, egui::RawInput { screen_rect: Some(rect), ..Default::default() }, |ui| {
                 layer.paint(s, ui.painter(), &top, rect)
             });
             out.shapes
@@ -315,7 +315,7 @@ mod tests {
                 .count()
         };
         assert_eq!(wide(&mut s), 0, "the assets give no route");
-        s.assets = Box::new(crate::tools::map::assets::GivenAssets {
+        s.assets = Box::new(ob_menus::tools::map::assets::GivenAssets {
             routes: std::collections::HashMap::from([(4001, vec![Vec2::new(0.0, 0.0), Vec2::new(400.0, 0.0)])]),
             ..Default::default()
         });
@@ -340,7 +340,7 @@ mod tests {
         assert_eq!(s.goal, Some(super::super::views::Goal::At(n.at)));
         // A race point: the third checkpoint is 40 m off the road.
         s.mode = super::super::state::Mode::Races;
-        s.point = Some(crate::editor::state::RacePoint { part: crate::tools::map::edit::RacePart::Checkpoint, index: 2 });
+        s.point = Some(ob_map::tools::map::ops::RacePoint { part: ob_assets::tools::map::edit::RacePart::Checkpoint, index: 2 });
         show_nearest(&mut s);
         let n = s.nearest_road.unwrap();
         assert_eq!((n.from, n.at), (Vec2::new(150.0, 40.0), Vec2::new(150.0, 0.0)));
@@ -351,7 +351,7 @@ mod tests {
         let paint = |s: &mut EditorState| {
             let mut layer = RoadLayer::default();
             let ctx = egui::Context::default();
-            let out = ctx.run_ui(egui::RawInput { screen_rect: Some(rect), ..Default::default() }, |ui| {
+            let out = crate::editor::run_headless(&ctx, egui::RawInput { screen_rect: Some(rect), ..Default::default() }, |ui| {
                 layer.paint(s, ui.painter(), &top, rect)
             });
             out.shapes.len()

@@ -78,6 +78,8 @@ pub enum Refused {
     /// The region's static collision has no such face, or the mod no
     /// such drawn wall or ground.
     NoCollision,
+    /// The prop has no changed look (nothing to revert).
+    NoLook,
     /// A value out of range: a position off the map or not a number, an
     /// id or a text the file format does not allow, a lap count.
     BadValue,
@@ -96,6 +98,7 @@ impl std::fmt::Display for Refused {
             Refused::Full => "The race holds no more points of that kind",
             Refused::IdTaken => "That id is already in use",
             Refused::NoCollision => "No such wall or ground",
+            Refused::NoLook => "Its look is not changed by this map mod",
             Refused::BadValue => "Value out of range",
         })
     }
@@ -180,6 +183,19 @@ pub enum Op {
     },
     /// Stand a prop on the floor under it. "Drop to ground NAME".
     DropToGround { key: PropKey },
+    /// Put the region's texture `to` on the prop where its model has the texture `from` (the model's own surface
+    /// keeps its mapping and edges: `to` must cut out or blend as `from` does). `to` equal to `from` takes the
+    /// swap back. "Swap texture NAME".
+    SwapTexture { key: PropKey, from: String, to: String },
+    /// Multiply the prop's colours by `tint` (red, green, blue, each 0 to 2; none, or all 1, takes the tint
+    /// back). "Tint NAME".
+    TintProp {
+        key: PropKey,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tint: Option<[f32; 3]>,
+    },
+    /// Take every swap and the tint off a prop. "Revert look NAME".
+    RevertLook { key: PropKey },
 
     // ---- collision ----
     /// Take a piece of static collision out: an original face (a wall or
@@ -319,6 +335,9 @@ impl Op {
             Op::Add { solid, .. } => format!("Add {solid}"),
             Op::Duplicate { key, .. } => format!("Duplicate {}", prop_name(map, key)),
             Op::DropToGround { key } => format!("Drop to ground {}", prop_name(map, key)),
+            Op::SwapTexture { key, .. } => format!("Swap texture {}", prop_name(map, key)),
+            Op::TintProp { key, .. } => format!("Tint {}", prop_name(map, key)),
+            Op::RevertLook { key } => format!("Revert look {}", prop_name(map, key)),
             Op::RemoveCollision { target: CollisionKey::Original(_) } => "Remove wall".into(),
             Op::RemoveCollision { target: CollisionKey::Drawn(id) } => format!("Remove {id}"),
             Op::DrawWall { .. } => "Draw wall".into(),

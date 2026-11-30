@@ -1,5 +1,5 @@
 use crate::frontend::fe_ids;
-use crate::formats::hash::fe_hash;
+use ob_formats::formats::hash::fe_hash;
 use crate::frontend::sms::*;
 use crate::frontend::{Assets, Quad, ScreenState, layout};
 
@@ -79,8 +79,8 @@ impl Mailbox {
     /// at the ends (0x4B2110), and the list anew; Up / Down the rows
     /// (0x4CCB40, stopping at the ends); Accept, BUTTON1 and Back as
     /// [`SmsKey`].
-    pub fn key(&mut self, key: crate::frontend::screens::Key, inbox: &Inbox, messages: &[Message], now: f32) -> SmsKey {
-        use crate::frontend::screens::Key;
+    pub fn key(&mut self, key: ob_core::input::Key, inbox: &Inbox, messages: &[Message], now: f32) -> SmsKey {
+        use ob_core::input::Key;
         match key {
             // PAD_LTRIGGER / PAD_RTRIGGER (0x5073EF13 / 0xD9FEEC59) step
             // the mailboxes as Left / Right do (0x4CCC10).
@@ -248,8 +248,8 @@ impl Viewer {
         Viewer { entry, alone, category, lines: text.split('\n').map(str::to_string).collect(), top: 0, opened: now }
     }
 
-    pub fn key(&mut self, key: crate::frontend::screens::Key) -> SmsKey {
-        use crate::frontend::screens::Key;
+    pub fn key(&mut self, key: ob_core::input::Key) -> SmsKey {
+        use ob_core::input::Key;
         match key {
             Key::Up => self.top = self.top.saturating_sub(1),
             Key::Down => self.top = (self.top + 1).min(self.lines.len().saturating_sub(BODY_ROWS)),

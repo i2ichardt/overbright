@@ -30,13 +30,13 @@ impl Area {
 
     pub fn name(self) -> &'static str {
         match self {
-            Area::Rail => words::RAIL,
-            Area::Address => words::ADDRESS,
-            Area::Toolbar => words::TOOLBAR,
-            Area::Left => words::LEFT_PANEL,
-            Area::View => words::VIEW,
-            Area::Right => words::RIGHT_DOCK,
-            Area::Bottom => words::BOTTOM_DOCK,
+            Area::Rail => words::t(words::RAIL),
+            Area::Address => words::t(words::ADDRESS),
+            Area::Toolbar => words::t(words::TOOLBAR),
+            Area::Left => words::t(words::LEFT_PANEL),
+            Area::View => words::t(words::VIEW),
+            Area::Right => words::t(words::RIGHT_DOCK),
+            Area::Bottom => words::t(words::BOTTOM_DOCK),
         }
     }
 }
@@ -93,6 +93,10 @@ pub enum Command {
     NewMod,
     /// F1: the tutorial's step (starts the tutorial when it is not running).
     Tutorial,
+    /// F8: the next shading mode of the 3D view.
+    Shading,
+    /// Ctrl+Shift+P: the focused dock out into its own window (in a pop-out: back into the window).
+    PopOut,
 }
 
 /// One line of the key table.
@@ -109,7 +113,7 @@ pub struct KeyRow {
 }
 
 /// The key table: Help ▸ Controls and the legend row are made from it.
-pub const KEYS: [KeyRow; 21] = [
+pub const KEYS: [KeyRow; 27] = [
     KeyRow {
         command: Command::Select,
         keys: words::ENTER,
@@ -217,6 +221,34 @@ pub const KEYS: [KeyRow; 21] = [
         help: words::YOUR_PROPS_AND_RACES_AS_A,
     },
     KeyRow {
+        command: Command::Workspace(Workspace::Agents),
+        keys: words::CTRL_J,
+        pad: None,
+        word: words::AGENTS,
+        help: words::CONNECT_AN_AGENT_SEE_WHAT,
+    },
+    KeyRow {
+        command: Command::Workspace(Workspace::Conflicts),
+        keys: words::CTRL_M,
+        pad: None,
+        word: words::CONFLICTS,
+        help: words::CONFLICTS_WHAT,
+    },
+    KeyRow {
+        command: Command::Workspace(Workspace::Extensions),
+        keys: words::CTRL_H,
+        pad: None,
+        word: words::EXTENSIONS,
+        help: words::EXTENSIONS_WHAT,
+    },
+    KeyRow {
+        command: Command::Workspace(Workspace::Automation),
+        keys: words::CTRL_U,
+        pad: None,
+        word: words::AUTOMATION,
+        help: words::AUTOMATION_WHAT,
+    },
+    KeyRow {
         command: Command::NewMod,
         keys: words::CTRL_N,
         pad: None,
@@ -229,6 +261,20 @@ pub const KEYS: [KeyRow; 21] = [
         pad: None,
         word: words::TUTORIAL,
         help: words::DO_THE_TUTORIAL_S_STEP_HOME,
+    },
+    KeyRow {
+        command: Command::Shading,
+        keys: words::F8,
+        pad: None,
+        word: words::SHADING,
+        help: words::SHADE_HELP,
+    },
+    KeyRow {
+        command: Command::PopOut,
+        keys: words::CTRL_SHIFT_P,
+        pad: None,
+        word: words::POP_OUT,
+        help: words::POP_OUT_HELP,
     },
     KeyRow {
         command: Command::Undo,
@@ -312,6 +358,8 @@ pub fn key_command(k: Key) -> Option<Command> {
         (K::F10, false, true, false) | (K::Menu, false, false, false) => Command::Menu,
         (K::F5, false, false, false) => Command::Test,
         (K::F1, false, false, false) => Command::Tutorial,
+        (K::F8, false, false, false) => Command::Shading,
+        (K::P, true, true, false) => Command::PopOut,
         (K::K, true, false, false) => Command::Find,
         (K::L, true, false, false) => Command::EditAddress,
         (K::C, true, true, false) => Command::CopyAddress,
@@ -323,6 +371,10 @@ pub fn key_command(k: Key) -> Option<Command> {
         (K::N, true, false, false) => Command::NewMod,
         (K::D, true, false, false) => Command::Workspace(Workspace::Changes),
         (K::G, true, false, false) => Command::Workspace(Workspace::Data),
+        (K::J, true, false, false) => Command::Workspace(Workspace::Agents),
+        (K::M, true, false, false) => Command::Workspace(Workspace::Conflicts),
+        (K::H, true, false, false) => Command::Workspace(Workspace::Extensions),
+        (K::U, true, false, false) => Command::Workspace(Workspace::Automation),
         (K::Y, true, false, false) => Command::Redo,
         (K::Escape, false, false, false) => Command::Back,
         (K::Enter, false, false, false) => Command::Select,
@@ -337,6 +389,8 @@ pub fn key_command(k: Key) -> Option<Command> {
                 K::Num3 => "3",
                 K::Num4 => "4",
                 K::Num5 => "5",
+                K::Num6 => "6",
+                K::Num7 => "7",
                 K::Comma => ",",
                 _ => return None,
             };
@@ -490,18 +544,18 @@ impl Nav {
 
     /// The legend row's roles on the focused area (five or six), with their words.
     pub fn legend_roles(&self) -> Vec<(Btn, &'static str)> {
-        let mut v = vec![(Btn::Confirm, words::SELECT), (Btn::Back, words::BACK)];
+        let mut v = vec![(Btn::Confirm, words::t(words::SELECT)), (Btn::Back, words::t(words::BACK))];
         if self.input.is_pad() {
-            v.push((Btn::X, words::MENU));
+            v.push((Btn::X, words::t(words::MENU)));
         }
-        v.push((Btn::Y, words::FIND));
-        v.push((Btn::Pages, words::WORKSPACE));
-        v.push((Btn::Area, words::AREA));
+        v.push((Btn::Y, words::t(words::FIND)));
+        v.push((Btn::Pages, words::t(words::WORKSPACE)));
+        v.push((Btn::Area, words::t(words::AREA)));
         if self.input.is_pad() && self.workspace.kind() == super::workspace::Kind::Tool {
-            v.push((Btn::Start, words::TEST));
+            v.push((Btn::Start, words::t(words::TEST)));
         }
         if self.input.is_pad() {
-            v.push((Btn::LastPlace, words::LAST_PLACE));
+            v.push((Btn::LastPlace, words::t(words::LAST_PLACE)));
         }
         v
     }
@@ -610,6 +664,8 @@ mod tests {
         assert_eq!(k(egui::Key::Num4, true), Some(Command::Workspace(Workspace::Browser)));
         assert_eq!(k(egui::Key::Num0, true), Some(Command::Workspace(Workspace::Mod)));
         assert_eq!(k(egui::Key::Num5, true), Some(Command::Workspace(Workspace::Runs)));
+        assert_eq!(k(egui::Key::Num6, true), Some(Command::Workspace(Workspace::Looks)));
+        assert_eq!(k(egui::Key::Num7, true), Some(Command::Workspace(Workspace::Hud)));
         assert_eq!(k(egui::Key::Num9, true), None, "no workspace there yet");
         // Letters are the tools' keys and typing: Studio takes none without Ctrl.
         assert_eq!(k(egui::Key::Q, false), None);

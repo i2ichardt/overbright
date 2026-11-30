@@ -126,18 +126,18 @@ impl PostRaceRun {
 /// The drawn car and camera this frame (as `draw_between` blends them).
 fn drawn(game: &Game, alpha: f32) -> (Vec3, Vec3, bool) {
     let Some(d) = game.sim.drive.as_ref() else { return (Vec3::ZERO, Vec3::ZERO, true) };
-    let now = nfsu2::interpolate::CarPose::of(&d.state);
+    let now = ob_sim::interpolate::CarPose::of(&d.state);
     if alpha >= 1.0 || game.interp.prev.poses.is_empty() {
         return (now.position, d.camera.position, false);
     }
     let car = game
         .interp.prev.poses
         .first()
-        .and_then(|p| nfsu2::interpolate::CarPose::blend(p, &now, alpha, game.pacing.last_update_dt))
+        .and_then(|p| ob_sim::interpolate::CarPose::blend(p, &now, alpha, game.pacing.last_update_dt))
         .map_or(now.position, |b| b.position);
     let cut = game.view_history_key() != game.interp.prev.mover;
     let cam =
-        game.interp.prev.camera.as_ref().filter(|_| !cut).and_then(|a| nfsu2::interpolate::blend_camera(a, &d.camera, alpha));
+        game.interp.prev.camera.as_ref().filter(|_| !cut).and_then(|a| ob_sim::interpolate::blend_camera(a, &d.camera, alpha));
     (car, cam.map_or(d.camera.position, |c| c.position), cam.is_none())
 }
 
@@ -346,7 +346,7 @@ pub(super) fn run_race(game: &mut Game, label: &str, hz: f32, csv: Option<&std::
                 .filter(|&&k| {
                     rows[k].cap
                         && rows[k].updates > 0
-                        && rows[k].world / (rows[k].updates as f32) < nfsu2::drive::nis::SCENE_FRAME * 0.999
+                        && rows[k].world / (rows[k].updates as f32) < ob_sim::drive::nis::SCENE_FRAME * 0.999
                 })
                 .count();
             let speed = |k: usize| rows[k].car.distance(rows[k - 1].car) / rows[k].interval;
@@ -407,7 +407,7 @@ fn events(game: &Game) -> Result<Vec<usize>> {
     let p = game.profile.as_ref().context("a profile")?;
     let open = p.open_events(&game.game_data.career);
     let mut picked = Vec::new();
-    use nfsu2::frontend::career::EventKind;
+    use ob_menus::frontend::career::EventKind;
     if let Some(e) = open.iter().find(|e| matches!(e.kind, EventKind::Circuit | EventKind::Sprint)) {
         picked.push(e.index);
     }

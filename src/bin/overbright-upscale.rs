@@ -1,7 +1,7 @@
 //! overbright-upscale: make the optional upscaled texture pack from the
 //! player's own game files (docs/modding/texture-pack-generator.md). Nothing is
-//! downloaded and no model is used (`nfsu2::upscale`: Lanczos-3, anti-ring
-//! clamp, back-projection, BC1/BC3 with mips; `nfsu2::upscale_pack`: the
+//! downloaded and no model is used (`ob_assets::upscale`: Lanczos-3, anti-ring
+//! clamp, back-projection, BC1/BC3 with mips; `ob_assets::upscale_pack`: the
 //! sources, the run and the manifest — the same code the Graphics page's
 //! "Generate Texture Pack" row runs).
 //!
@@ -19,9 +19,10 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
-use nfsu2::formats::texture::Texture;
-use nfsu2::upscale as up;
-use nfsu2::upscale_pack::{self as pack, ALL_TRACKS, MANIFEST, Progress};
+use ob_formats::formats::texture::Texture;
+use ob_assets::upscale as up;
+use ob_assets::upscale_pack as pack;
+use ob_assets::upscale_pack::{ALL_TRACKS, MANIFEST, Progress};
 
 struct Args {
     out: Option<PathBuf>,
@@ -44,7 +45,7 @@ struct Args {
 }
 
 fn args() -> Result<Args> {
-    let mut a = Args { out: std::env::var_os("NFSU2_WORLD_TEXTURE_PACK").filter(|v| !v.is_empty()).map(PathBuf::from), car_out: None, tracks: ALL_TRACKS.iter().map(|s| s.to_string()).collect(), force: false, cars_only: false, sheet: None, cars: false, top: 60, per: 12, only: None, ui: None, hd: nfsu2::hd_ui_pack::candidate_root().filter(|p| p.is_dir()).map(PathBuf::from) };
+    let mut a = Args { out: std::env::var_os("NFSU2_WORLD_TEXTURE_PACK").filter(|v| !v.is_empty()).map(PathBuf::from), car_out: None, tracks: ALL_TRACKS.iter().map(|s| s.to_string()).collect(), force: false, cars_only: false, sheet: None, cars: false, top: 60, per: 12, only: None, ui: None, hd: ob_assets::hd_ui_pack::candidate_root().filter(|p| p.is_dir()).map(PathBuf::from) };
     let mut it = std::env::args().skip(1);
     while let Some(k) = it.next() {
         match k.as_str() {
@@ -81,7 +82,7 @@ fn threads() -> usize {
 }
 
 fn generate(a: &Args) -> Result<()> {
-    let root = nfsu2::game_root();
+    let root = ob_core::game_root();
     let progress = Progress::default();
     if let Some(out) = a.out.as_ref().filter(|_| !a.cars_only) {
         let t0 = std::time::Instant::now();
@@ -95,7 +96,7 @@ fn generate(a: &Args) -> Result<()> {
     }
     if let Some(out) = &a.ui {
         // docs/original/loading-image.md: the loading screens' textures and the title screen's.
-        let assets = nfsu2::frontend::Assets::load(&root)?;
+        let assets = ob_menus::frontend::Assets::load(&root)?;
         let textures = pack::collect_loading(&assets);
         eprintln!("loading and title screens: {} textures; HD UI pack {}", textures.len(), a.hd.as_ref().map_or("none".into(), |d| d.display().to_string()));
         let s = pack::generate_ui(&textures, a.hd.as_deref(), out, a.force)?;
@@ -152,7 +153,7 @@ fn busiest(rgba: &[u8], w: u32, h: u32, cw: u32, ch: u32) -> (u32, u32) {
 }
 
 fn sheet(a: &Args, prefix: &Path) -> Result<()> {
-    let root = nfsu2::game_root();
+    let root = ob_core::game_root();
     let out: &Path = if a.cars { a.car_out.as_deref().context("--cars sheets need --car-out")? } else { a.out.as_deref().context("--out DIR")? };
     let manifest = std::fs::read_to_string(out.join(MANIFEST)).context("no manifest: generate the pack first")?;
     let mut wanted: Vec<(u32, String)> = Vec::new();
@@ -180,7 +181,7 @@ fn sheet(a: &Args, prefix: &Path) -> Result<()> {
             let orig = t.decode_rgba();
             let (cw, ch) = (t.width.min(48), t.height.min(48));
             // Over the shown colour (premultiplied: decals keep their lettering in the alpha).
-            let shown: Vec<u8> = orig.chunks_exact(4).flat_map(|p| { let a = if t.blend == nfsu2::formats::texture::Blend::Alpha || t.alpha_test { p[3] as u32 } else { 255 }; [(p[0] as u32 * a / 255) as u8, (p[1] as u32 * a / 255) as u8, (p[2] as u32 * a / 255) as u8, 255] }).collect();
+            let shown: Vec<u8> = orig.chunks_exact(4).flat_map(|p| { let a = if t.blend == ob_formats::formats::texture::Blend::Alpha || t.alpha_test { p[3] as u32 } else { 255 }; [(p[0] as u32 * a / 255) as u8, (p[1] as u32 * a / 255) as u8, (p[2] as u32 * a / 255) as u8, 255] }).collect();
             let (cx, cy) = busiest(&shown, t.width, t.height, cw, ch);
             let k = e.width / t.width;
             let (ox, oy) = ((i as u32 % cols) * (2 * P + 8), (i as u32 / cols) * (P + 8));
@@ -196,8 +197,8 @@ fn sheet(a: &Args, prefix: &Path) -> Result<()> {
                     let bg = if ((x / 16) + (y / 16)) % 2 == 0 { 90.0 } else { 160.0 };
                     for p in [&mut p0, &mut p1] {
                         let al = if t.alpha_test {
-                            if p[3] > nfsu2::formats::texture::ALPHA_TEST_REF { 1.0 } else { 0.0 }
-                        } else if t.blend == nfsu2::formats::texture::Blend::Alpha {
+                            if p[3] > ob_formats::formats::texture::ALPHA_TEST_REF { 1.0 } else { 0.0 }
+                        } else if t.blend == ob_formats::formats::texture::Blend::Alpha {
                             p[3] as f32 / 255.0
                         } else {
                             1.0
@@ -224,7 +225,7 @@ fn sheet(a: &Args, prefix: &Path) -> Result<()> {
 
 fn main() -> Result<()> {
     // A developer tool: the developer cache, never the player's (docs/developing/asset-cache.md).
-    nfsu2::platform::dirs::developer_program();
+    ob_core::platform::dirs::developer_program();
     let a = args()?;
     match a.sheet.clone() {
         Some(prefix) => sheet(&a, &prefix),

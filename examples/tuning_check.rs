@@ -1,17 +1,17 @@
 //! The dyno's slider ranges (0x5B2990) and the tuned fields at both ends of
 //! every slider (0x5B4790), every part fitted: a check that the writers
 //! stay finite and inside the ranges.
-use nfsu2::formats::bundle::{chunks, read_cstr, read_f32};
-use nfsu2::tuning::{Settings, apply, field, slider_range};
+use ob_formats::formats::bundle::{chunks, read_cstr, read_f32};
+use ob_assets::tuning::{Settings, apply, field, slider_range};
 
 fn main() -> anyhow::Result<()> {
-    let root = nfsu2::game_root();
+    let root = ob_core::game_root();
     let globalb = std::fs::read(root.join("GLOBAL/GLOBALB.BUN"))?;
     let chunk = chunks(&globalb, 0).find(|c| c.id == 0x34600).unwrap();
-    let career = nfsu2::formats::jdlz::decompress(&std::fs::read(root.join("GLOBAL/GlobalB.lzc"))?)?;
+    let career = ob_formats::formats::jdlz::decompress(&std::fs::read(root.join("GLOBAL/GlobalB.lzc"))?)?;
     let group = chunks(&career, 0).find(|c| c.id == 0x8003_4A10).unwrap();
-    let packages = nfsu2::performance::parse(group.child(0x34A15).unwrap().body);
-    let table = nfsu2::tuning::parse(group.child(0x34A1A).unwrap().body);
+    let packages = ob_assets::performance::parse(group.child(0x34A15).unwrap().body);
+    let table = ob_assets::tuning::parse(group.child(0x34A1A).unwrap().body);
     let only = std::env::args().nth(1);
     let fitted = |p: u8| p != 9 && p != 8 && p != 12 && p != 13 && p != 29 && p != 30 && p != 31 && p != 32 && p != 40 && p != 41;
     for stock in chunk.payload().chunks_exact(0x890).take(31) {
@@ -20,7 +20,7 @@ fn main() -> anyhow::Result<()> {
             continue;
         }
         let mut up = stock.to_vec();
-        nfsu2::performance::upgrade(&mut up, &packages, &fitted);
+        ob_assets::performance::upgrade(&mut up, &packages, &fitted);
         println!("{name}");
         for p in 0..25u8 {
             let Some((lo, hi)) = slider_range(&up, stock, &table, &fitted, p, 0) else { continue };

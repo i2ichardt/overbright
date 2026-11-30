@@ -25,7 +25,7 @@ pub use ob_map::tools::map::share::{
 
 /// The build that writes a file: `Overbright 0.5.0 (build 0123456789abcdef)`.
 pub fn build() -> String {
-    format!("Overbright {} (build {:016x})", env!("CARGO_PKG_VERSION"), nfsu2::studio_api::build::BUILD_ID.0)
+    format!("Overbright {} (build {:016x})", env!("CARGO_PKG_VERSION"), ob_menus::BUILD_ID.0)
 }
 
 /// The text of `provenance.toml`, written by this build.
@@ -155,7 +155,7 @@ pub fn export_dir(dir: &Path, folder: &str, to: &Path, derived_ok: bool) -> Resu
 
 // ---- mod packs ----------------------------------------------------------------------------------------------------
 
-pub use nfsu2::studio_api::mod_packs::{Converted, Exported as PackExported};
+use ob_assets::mod_packs::{Converted, Exported as PackExported};
 
 /// What the author chooses for a pack file.
 #[derive(Clone, Debug)]
@@ -173,8 +173,8 @@ impl Default for PackOpts {
     }
 }
 
-fn pack_export_opts(o: &PackOpts) -> nfsu2::studio_api::mod_packs::ExportOpts<'_> {
-    nfsu2::studio_api::mod_packs::ExportOpts {
+fn pack_export_opts(o: &PackOpts) -> ob_assets::mod_packs::ExportOpts<'_> {
+    ob_assets::mod_packs::ExportOpts {
         version: o.version.clone(),
         licence: o.licence.as_deref(),
         derived_ok: o.derived_ok,
@@ -195,16 +195,16 @@ pub fn export_pack(dir: &Path, folder: &str, to: &Path, o: &PackOpts) -> Result<
     if !d.is_empty() && !o.derived_ok {
         return Err(Refused::Derived(d));
     }
-    let base = nfsu2::studio_api::mod_packs::base_in_use();
-    nfsu2::studio_api::mod_packs::export_mod_dir(dir, folder, to, base.as_ref(), &pack_export_opts(o))
+    let base = ob_assets::mod_packs::base_in_use();
+    ob_assets::mod_packs::export_mod_dir(dir, folder, to, base.as_ref(), &pack_export_opts(o))
         .map_err(Refused::Failed)
 }
 
 /// Converts a plain map mod or an Overbright texture pack (a folder or `.zip`) to a mod pack file at `to`; the provenance
 /// says it was converted. What the pack format cannot hold is refused or listed in [`Converted::skipped`].
 pub fn convert_pack(from: &Path, to: &Path, id: Option<&str>, o: &PackOpts) -> Result<Converted, String> {
-    let base = nfsu2::studio_api::mod_packs::base_in_use();
-    nfsu2::studio_api::mod_packs::convert_legacy(from, to, id, base.as_ref(), &pack_export_opts(o))
+    let base = ob_assets::mod_packs::base_in_use();
+    ob_assets::mod_packs::convert_legacy(from, to, id, base.as_ref(), &pack_export_opts(o))
 }
 
 #[cfg(test)]
