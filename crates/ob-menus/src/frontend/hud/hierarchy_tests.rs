@@ -3,8 +3,6 @@ use super::*;
 #[test]
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn authored_hierarchy_preserves_hud_quads_across_transitions() {
-    // The HUD layout of a mod pack is process-wide state (`hud_layout::set`): hold the lock the tests that set one hold.
-    let _lock=crate::mod_packs::test_lock();
     let root=crate::testkit::game_root();
     let assets=Assets::load(&root).unwrap();
     let mut indexed=Hud::default();

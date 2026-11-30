@@ -44,13 +44,44 @@ fn feng_debug() -> bool {
     false
 }
 
+/// The HUD layout in force: the mod packs' (`hud_layout::current`, process-wide). In this crate's unit tests a
+/// test's own layout ([`with_hud_layout`]) on its thread comes first, so no test puts one in force for the others
+/// that libtest runs beside it.
+fn in_force() -> Option<std::sync::Arc<crate::hud_layout::HudLayout>> {
+    #[cfg(test)]
+    if let Some(l) = TEST_LAYOUT.with_borrow(Clone::clone) {
+        return Some(l);
+    }
+    crate::hud_layout::current()
+}
+
+#[cfg(test)]
+thread_local! {
+    static TEST_LAYOUT: std::cell::RefCell<Option<std::sync::Arc<crate::hud_layout::HudLayout>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Runs `f` with `l` as the HUD layout on this thread only (tests; the process-wide one stays untouched), the
+/// previous one back afterwards, also on a panic.
+#[cfg(test)]
+pub(crate) fn with_hud_layout<R>(l: crate::hud_layout::HudLayout, f: impl FnOnce() -> R) -> R {
+    struct Restore(Option<std::sync::Arc<crate::hud_layout::HudLayout>>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            TEST_LAYOUT.set(self.0.take());
+        }
+    }
+    let _restore = Restore(TEST_LAYOUT.replace(Some(std::sync::Arc::new(l))));
+    f()
+}
+
 /// A mod pack's HUD layout changes for this package's objects, by object index (`ob_assets::hud_layout`). Empty with
 /// no layout in force, so the native path reads nothing.
 struct Adjusts(Vec<Option<crate::hud_layout::Adjust>>);
 
 impl Adjusts {
     fn of(package: &Package) -> Adjusts {
-        let Some(layout) = crate::hud_layout::current() else { return Adjusts(Vec::new()) };
+        let Some(layout) = in_force() else { return Adjusts(Vec::new()) };
         let Some(entries) = layout.of(package.name.trim_end_matches(".fng")) else { return Adjusts(Vec::new()) };
         let ids: Vec<u32> = package.objects.iter().map(|o| o.guid).collect();
         crate::hud_layout::report_unknown(&package.name, entries, &ids);

@@ -85,7 +85,7 @@ fn preset_name(p: Preset) -> &'static str {
 /// The preset row's value: the preset, "60 FPS (High)" after the 60 fps
 /// entry picked it, or Custom.
 pub fn preset_value(s: &Settings) -> String {
-    let fps = FPS60.load(Ordering::Relaxed);
+    let fps = session(|x| x.fps60.load(Ordering::Relaxed));
     match s.enh.preset() {
         Some(p) if fps != 0 && PAGE_PRESETS.get(usize::from(fps - 1)) == Some(&p) => {
             format!("{} ({})", text(Text::Fps60), preset_name(p))
@@ -100,7 +100,7 @@ pub fn preset_value(s: &Settings) -> String {
 pub fn step_preset(s: &mut Settings, right: bool) {
     let list = offered_presets();
     let n = list.len() + 1;
-    let fps = FPS60.load(Ordering::Relaxed);
+    let fps = session(|x| x.fps60.load(Ordering::Relaxed));
     let at = match s.enh.preset() {
         Some(p) if fps != 0 && PAGE_PRESETS.get(usize::from(fps - 1)) == Some(&p) => Some(list.len()),
         Some(p) => list.iter().position(|&q| q == p),
@@ -125,10 +125,11 @@ pub fn step_preset(s: &mut Settings, right: bool) {
     if next == list.len() {
         let (p, _) = fps60_pick(qol::gpu_class(), qol::output_size_or(s.resolution));
         p.apply(&mut s.enh);
-        FPS60.store(PAGE_PRESETS.iter().position(|&q| q == p).map_or(0, |i| i as u8 + 1), Ordering::Relaxed);
+        let pick = PAGE_PRESETS.iter().position(|&q| q == p).map_or(0, |i| i as u8 + 1);
+        session(|x| x.fps60.store(pick, Ordering::Relaxed));
     } else {
         list[next].apply(&mut s.enh);
-        FPS60.store(0, Ordering::Relaxed);
+        session(|x| x.fps60.store(0, Ordering::Relaxed));
     }
     if s.enh.preset() == Some(Preset::Original) {
         // Original: Customize Display as the original at the World Detail level.
@@ -154,12 +155,12 @@ pub(super) fn preset_help(s: &Settings) -> String {
         .enh
         .preset()
         .and_then(|p| PRESET_COSTS.iter().find(|c| c.preset == p))
-        .filter(|_| FPS60.load(Ordering::Relaxed) == 0)
+        .filter(|_| session(|x| x.fps60.load(Ordering::Relaxed)) == 0)
     {
         let ms = preset_ms(c, class, out);
         t.push_str(&format!(" ~{ms:.1} ms of GPU time at {size} in the heaviest scene."));
     }
-    if FPS60.load(Ordering::Relaxed) != 0 && s.enh.preset().is_some() {
+    if session(|x| x.fps60.load(Ordering::Relaxed)) != 0 && s.enh.preset().is_some() {
         let (p, ms) = fps60_pick(class, out);
         t = if ms <= FPS60_BUDGET_MS {
             format!(
