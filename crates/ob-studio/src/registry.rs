@@ -555,6 +555,19 @@ pub const COMMANDS: &[Command] = &[
         args: &[RUN_NAME, f("race", TEXT, Req::No, "The race of the test (default: the run's own; `-` for free roam)")],
     },
     Command {
+        name: "runs.race",
+        kind: CommandKind::Edit,
+        summary: "Make a race from a run's driven line: the start, checkpoints at the road's junctions (or every --every metres) and the finish, in the direction the run went, as one step (the race is then edited like any other)",
+        args: &[
+            RUN_NAME,
+            f("id", TEXT, Req::No, "Id (default from-<run>)"),
+            f("name", TEXT, Req::No, "The race's name (default From <run>)"),
+            f("track", U16, Req::No, "Base track (default: the run's race's)"),
+            f("kind", RACE_KIND, Req::No, "Mode (default: a circuit when the run came back to its start, else a sprint)"),
+            f("every", F32, Req::No, "A checkpoint every this many metres, 50 to 2000 (default: at the road's junctions)"),
+        ],
+    },
+    Command {
         name: "runs.rename",
         kind: CommandKind::Run,
         summary: "Rename a run (never over another run)",

@@ -24,6 +24,48 @@ pub(super) fn run(name: &str, line: &args::Line, m: &Mod) -> Done {
     }
 }
 
+/// `runs race`: the edit that makes the race of the run's line (one group, one step).
+pub(super) fn race_request(line: &args::Line, env: &super::Env, m: &Mod, map: &ob_map::tools::map::format::MapMod) -> Result<Value, Done> {
+    use crate::runs::line_race::{self, Choice};
+    let name = arg(line, "run");
+    let text = read_text(&m.edir.join("runs"), name, "run")?;
+    let text_of = |k: &str| line.args.get(k).and_then(Value::as_str).map(String::from);
+    let kind = match text_of("kind") {
+        None => None,
+        Some(k) => Some(
+            ob_map::tools::map::format::RaceKind::ALL
+                .into_iter()
+                .find(|r| r.name() == k)
+                .ok_or_else(|| fail(USAGE, format!("--kind: `{k}` is not a mode")))?,
+        ),
+    };
+    let c = Choice {
+        id: text_of("id"),
+        name: text_of("name"),
+        track: line.args.get("track").and_then(Value::as_u64).map(|t| t as u16),
+        kind,
+        every: line.args.get("every").and_then(Value::as_f64).map(|e| e as f32),
+    };
+    // The road comes from the game's files when they are known; without them only `--every` works.
+    let assets = super::game_root(line, env).ok().map(|root| (env.assets)(&root));
+    let net = |t: u16| assets.as_ref().and_then(|a| a.road_net(t));
+    let made = line_race::make(&text, name, map, &net, &c).map_err(|e| {
+        let mut d = fail(FAILED, format!("no race from {name}: {e}"));
+        d.doc["error"]["reason"] = json!("no_race");
+        d
+    })?;
+    serde_json::to_value(ob_map::tools::map::sim::to_race::op(&made)).map_err(|e| fail(FAILED, e.to_string()))
+}
+
+fn read_text(dir: &std::path::Path, name: &str, key: &str) -> Result<String, Done> {
+    library::check_name(name).map_err(|e| fail(USAGE, format!("--{key}: {e}")))?;
+    std::fs::read_to_string(library::path(dir, name)).map_err(|_| {
+        let mut d = fail(FAILED, format!("no run called {name} (see `runs list`)"));
+        d.doc["error"]["reason"] = json!("no_run");
+        d
+    })
+}
+
 fn arg<'a>(line: &'a args::Line, key: &str) -> &'a str {
     line.args.get(key).and_then(Value::as_str).unwrap_or_default()
 }

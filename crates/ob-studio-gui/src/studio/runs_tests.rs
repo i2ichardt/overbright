@@ -411,3 +411,39 @@ fn a_recorded_drive_shows_gear_and_inputs_and_compares_by_tick() {
         }
     }
 }
+
+/// A race from a run's line: Make a race asks for it (a run that is not complete is refused with its reasons), the
+/// editor makes the race in one undo step, opens it in Races, and Undo takes it back.
+#[test]
+fn make_a_race_from_a_run_is_one_undo_step_and_refuses_an_incomplete_run() {
+    use crate::editor::run_race::{RaceAsk, take};
+    use ob_studio::runs::fixtures;
+    let sc = Scratch::new("runs-make-race");
+    let mut s = studio(&sc);
+    enter(&mut s);
+    let (d, ctx) = (dir(&s), s.ctx.clone());
+    // The fixtures' recordings have no look: not complete, refused with the reasons, nothing asked.
+    s.runs.make_race(&d, &ctx, "seed1");
+    let note = s.runs.note.clone().unwrap_or_default();
+    assert!(note.starts_with("Cannot make a race from seed1"), "{note}");
+    assert_eq!(take(&ctx), None);
+    let whole: String = fixtures::line(700.0, 1).iter().map(|l| l.write() + "\n").collect();
+    std::fs::write(library::path(&d, "whole"), whole).unwrap();
+    s.runs.make_race(&d, &ctx, "whole");
+    assert_eq!(s.runs.note, None, "{:?}", s.runs.note);
+    let ask = take(&ctx).expect("the editor is asked");
+    assert_eq!(ask, RaceAsk { path: library::path(&d, "whole"), name: "whole".into() });
+    let st = s.editor.as_mut().unwrap().app.state.as_mut().unwrap();
+    let before = st.session.map.races.len();
+    crate::editor::run_race::make(st, &ask);
+    assert_eq!(st.session.map.races.len(), before + 1, "{}", st.status);
+    let made = st.session.map.races.last().unwrap();
+    assert_eq!((made.id.as_str(), made.track), ("from-whole", 1));
+    let xs: Vec<f32> = made.checkpoints.iter().map(|c| c.x).collect();
+    assert_eq!(xs, vec![0.0, 200.0, 400.0, 600.0, 700.0], "no road in this test: every 200 m, and the end");
+    assert_eq!(st.race, Some(before), "it is open in Races");
+    assert!(st.status.starts_with("Made race From whole from whole: 5 checkpoints"), "{}", st.status);
+    // One step: a single undo takes the whole race back.
+    assert!(crate::editor::undo::undo(st), "one step");
+    assert_eq!(st.session.map.races.len(), before);
+}

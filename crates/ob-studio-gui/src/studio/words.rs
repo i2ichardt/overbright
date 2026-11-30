@@ -325,10 +325,23 @@ pub const MOVE_AND_LOOK_IN_THE_3D: &str = "Move and look in the 3D view while it
 pub const THAT_RUN_IS_THE_ONE_SHOWN: &str = "That run is the one shown: pick another to compare it with";
 pub const DRIVE_TO_RECORD: &str = "Drive to record";
 pub const START_THE_GAME_ON_THE_CHOSEN: &str = "Start the game on the chosen race (or from the camera's spot), drive it yourself, and keep the drive here as a run";
-pub const ENTER_OPEN_IT_C_COMPARE_WITH: &str = "Enter: open it · C: compare with the run shown · G: race against it · F2: rename · Delete: delete";
+pub const ENTER_OPEN_IT_C_COMPARE_WITH: &str = "Enter: open it · C: compare with the run shown · G: race against it · M: make a race from it · F2: rename · Delete: delete";
 pub const RACE_AGAINST_IT: &str = "Race against it";
 pub const START_A_TEST_RACE_WITH_THIS_RUN: &str = "Start a test race in the game with this run as a see-through car (G)";
 pub const CANNOT_RACE_AGAINST: &str = "Cannot race against";
+/// A race made from a driven line (Runs, `runs race`).
+pub const MAKE_A_RACE_FROM_THIS_RUN: &str = "Make a race from the line this run drove: its start, checkpoints at the road's junctions and its finish, in the direction it went; edit it in Races (M)";
+pub const CANNOT_MAKE_A_RACE: &str = "Cannot make a race from";
+pub const NO_MOD_TO_MAKE_A_RACE_IN: &str = "Open a mod to make a race in";
+/// "Made race <name> from <run>: <n> checkpoints, <m> m".
+pub fn made_a_race(name: &str, run: &str, checkpoints: usize, metres: f32) -> String {
+    format!("Made race {name} from {run}: {checkpoints} checkpoints, {metres:.0} m (Races to edit it, Ctrl+Z takes it back)")
+}
+/// Live telemetry (Runs, `--telemetry`).
+pub const SEND_TELEMETRY: &str = "Send telemetry";
+pub const SEND_TELEMETRY_HOVER: &str = "While a test run is open the game sends each tick's speed, position, gear, rpm, pedals and state hash as one JSON line over UDP to this port on this computer (not beyond it). Off unless you turn it on; it changes nothing in the run";
+pub const TELEMETRY_PORT: &str = "Port";
+pub const TELEMETRY_PORT_BAD: &str = "A port is 1 to 65535";
 pub const RENAME: &str = "Rename";
 pub const CANCEL: &str = "Cancel";
 /// The Validation tab while the placement and collision checks run, and after one was cancelled.
@@ -811,6 +824,13 @@ pub const ALL: &[&str] = &[
     RACE_AGAINST_IT,
     START_A_TEST_RACE_WITH_THIS_RUN,
     CANNOT_RACE_AGAINST,
+    MAKE_A_RACE_FROM_THIS_RUN,
+    CANNOT_MAKE_A_RACE,
+    NO_MOD_TO_MAKE_A_RACE_IN,
+    SEND_TELEMETRY,
+    SEND_TELEMETRY_HOVER,
+    TELEMETRY_PORT,
+    TELEMETRY_PORT_BAD,
     RENAME,
     CANCEL,
     CHECKING_PLACEMENT,

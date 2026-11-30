@@ -1,0 +1,11 @@
+{
+  "command": "runs.race",
+  "error": {
+    "kind": "failed",
+    "message": "no race from short: the line is 60 m; a race needs 100 m or more",
+    "reason": "no_race"
+  },
+  "exit": 1,
+  "format": 1,
+  "ok": false
+}

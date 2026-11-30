@@ -270,6 +270,7 @@ pub(crate) fn apply(
     game.end_recording("restart");
     game.ghost_restart();
     game.restart_map_test(&t).map_err(|e| format!("{e:#}"))?;
+    game.start_telemetry(&t).map_err(|e| format!("{e:#}"))?;
     *test = t;
     *known = current_mod().map(|m| m.1);
     *done = why.map_or_else(|| "reloaded".to_string(), |w| format!("reloaded: {w}"));

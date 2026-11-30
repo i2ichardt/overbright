@@ -177,6 +177,7 @@ pub(crate) fn run(command: &Command, args: &[String]) -> Result<()> {
         if let Some(path) = &t.record {
             game.start_recording(t, path, boot_seed)?;
         }
+        game.start_telemetry(t)?;
         if let Some(path) = &t.ghost {
             game.start_ghost(t, path)?;
         }
@@ -267,10 +268,14 @@ pub(crate) struct MapTest {
     pub(crate) ghost: Option<std::path::PathBuf>,
     /// `--run-channels drive,hash`: the run file's opt-in channels (a simulation's or a recording's).
     pub(crate) channels: crate::enh::sim_stream::Channels,
+    /// `--telemetry <port>`: each tick's channels as a JSON line over UDP to this machine's port (a local address
+    /// only; off unless asked, and the run is the same with it on).
+    pub(crate) telemetry: Option<std::net::SocketAddr>,
 }
 
 /// The test-run flags; each takes one value.
-pub(crate) const MAP_FLAGS: [&str; 16] = [
+pub(crate) const MAP_FLAGS: [&str; 17] = [
+    "--telemetry",
     "--record",
     "--ghost",
     "--run-channels",
@@ -424,6 +429,10 @@ impl MapTest {
                             return Err("--record needs a file".into());
                         }
                         t.record = Some(v.into());
+                    }
+                    "--telemetry" => {
+                        twice(t.telemetry.is_some())?;
+                        t.telemetry = Some(nfsu2::tools::map::sim::live::parse_target(&v)?);
                     }
                     "--ghost" => {
                         twice(t.ghost.is_some())?;
@@ -688,6 +697,21 @@ mod map_test_tests {
 
     fn args(a: &[&str]) -> Vec<String> {
         a.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn telemetry_takes_a_local_port_only_and_is_off_unless_asked() {
+        let base = ["--map-mod", "m", "--map-race", "r"];
+        let with = |extra: &[&str]| MapTest::parse(&args(&[&base[..], extra].concat()));
+        assert_eq!(with(&[]).unwrap().unwrap().telemetry, None);
+        assert_eq!(with(&["--telemetry", "9000"]).unwrap().unwrap().telemetry, Some("127.0.0.1:9000".parse().unwrap()));
+        assert_eq!(with(&["--telemetry", "[::1]:9"]).unwrap().unwrap().telemetry, Some("[::1]:9".parse().unwrap()));
+        assert!(with(&["--simulate", "--telemetry", "localhost:9"]).is_ok());
+        for bad in ["192.168.0.2:9000", "0.0.0.0:9", "example.org:9", "0", "70000", "abc"] {
+            assert!(with(&["--telemetry", bad]).is_err(), "{bad}");
+        }
+        assert!(with(&["--telemetry"]).is_err() && with(&["--telemetry", "9", "--telemetry", "10"]).is_err());
+        assert_eq!(MapTest::strip(&args(&["--telemetry", "9", "--no-boot"])), args(&["--no-boot"]));
     }
 
     #[test]

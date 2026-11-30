@@ -19,6 +19,7 @@ use nfsu2::tools::map::sim::format::{
     CarInfo, CarKind, CarLook, CarSample, Drive, Event, EventKind, Frame, Header, LIGHT_BRAKE, LIGHT_HEAD, Line,
     ResultRow, SCHEMA, SCHEMA_DRIVE, SimMode, StateHash, VERSION, Wheels,
 };
+use nfsu2::tools::map::sim::live;
 
 /// The stream's ids: the player's slot 0, opponents from 1, traffic from
 /// 100, street racers from 200 (by their place in the game's lists).
@@ -109,15 +110,23 @@ pub(crate) struct Streamer<W: std::io::Write> {
     raced: bool,
     /// Written by the window's test run: a pause menu is not the end of the run (only the results are).
     windowed: bool,
+    /// Live telemetry (`--telemetry`): the player's car each tick as a JSON line to a local port.
+    telemetry: Option<live::Sender>,
 }
 
 impl<W: std::io::Write> Streamer<W> {
     pub(crate) fn new(out: W) -> Streamer<W> {
-        Streamer { out, tick: 0, named: Default::default(), looks: HashMap::new(), seen: HashMap::new(), road: None, green: false, hash: StateHash::default(), unwritten: None, lines: 0, channels: Channels::default(), raced: false, windowed: false }
+        Streamer { out, tick: 0, named: Default::default(), looks: HashMap::new(), seen: HashMap::new(), road: None, green: false, hash: StateHash::default(), unwritten: None, lines: 0, channels: Channels::default(), raced: false, windowed: false, telemetry: None }
     }
 
     pub(crate) fn with_channels(out: W, channels: Channels) -> Streamer<W> {
         Streamer { channels, ..Streamer::new(out) }
+    }
+
+    /// Send each tick's telemetry line to `to` as well (a local address; the run is read, never changed).
+    pub(crate) fn with_telemetry(mut self, to: Option<std::net::SocketAddr>) -> Result<Streamer<W>> {
+        self.telemetry = to.map(live::Sender::new).transpose().map_err(anyhow::Error::msg)?;
+        Ok(self)
     }
 
     fn put(&mut self, l: &Line) -> Result<()> {
@@ -151,6 +160,8 @@ impl<W: std::io::Write> Streamer<W> {
         let mut cars: Vec<(CarSample, String, CarLook, Exact)> = Vec::new();
         let mut events = Vec::new();
         let drive_on = self.channels.drive;
+        // The drive channels are read for the telemetry too; the file gets them only when asked for.
+        let drive_read = drive_on || self.telemetry.is_some();
         let sample = |id: u32, kind: CarKind, car: &Car, st: &CarState| {
             (
                 CarSample {
@@ -163,7 +174,7 @@ impl<W: std::io::Write> Streamer<W> {
                     checkpoint: 0,
                     place: 0,
                     wheels: Some(wheels(kind, car, st)),
-                    drive: drive_on.then(|| drive(st)),
+                    drive: drive_read.then(|| drive(st)),
                 },
                 look(id, car),
                 (st.velocity, st.spin),
@@ -294,7 +305,17 @@ impl<W: std::io::Write> Streamer<W> {
         }
         self.hash.tick(self.tick);
         self.unwritten = Some(self.tick);
-        let frame = Frame { tick: self.tick, time, cars: cars.into_iter().map(|c| c.0).collect() };
+        let mut frame = Frame { tick: self.tick, time, cars: cars.into_iter().map(|c| c.0).collect() };
+        if let Some(t) = self.telemetry.as_mut() {
+            if let Some(me) = frame.cars.iter().find(|c| c.id == 0) {
+                t.send(&live::line(self.tick, time, me, self.hash));
+            }
+            if !drive_on {
+                for c in &mut frame.cars {
+                    c.drive = None;
+                }
+            }
+        }
         self.put(&Line::Frame(frame))?;
         for e in events {
             self.put(&Line::Event(e))?;
@@ -475,10 +496,25 @@ impl Game {
     /// (`record_tick`; the same file as a simulation's, the player's slot driven by its player).
     pub(crate) fn start_recording(&mut self, t: &crate::shell::cli::MapTest, path: &std::path::Path, seed: u64) -> Result<()> {
         let file = std::fs::File::create(path).with_context(|| format!("--record {}", path.display()))?;
-        let mut s = Streamer::with_channels(Box::new(std::io::LineWriter::new(file)) as Box<dyn std::io::Write>, t.channels);
+        let mut s = Streamer::with_channels(Box::new(std::io::LineWriter::new(file)) as Box<dyn std::io::Write>, t.channels)
+            .with_telemetry(t.telemetry)?;
         s.windowed = true;
         let mode = if t.race.is_some() { SimMode::Race } else { SimMode::World };
         s.header(self.run_header(t, mode, seed, t.channels))?;
+        self.recorder = Some(Recorder { out: s, mode });
+        Ok(())
+    }
+
+    /// `--telemetry <port>` without `--record`: the window's run sends its lines and writes no file (a recording
+    /// that is open sends them itself). Also after a restart, which ended the recording.
+    pub(crate) fn start_telemetry(&mut self, t: &crate::shell::cli::MapTest) -> Result<()> {
+        if t.telemetry.is_none() || self.recorder.is_some() {
+            return Ok(());
+        }
+        let mut s = Streamer::with_channels(Box::new(std::io::sink()) as Box<dyn std::io::Write>, t.channels)
+            .with_telemetry(t.telemetry)?;
+        s.windowed = true;
+        let mode = if t.race.is_some() { SimMode::Race } else { SimMode::World };
         self.recorder = Some(Recorder { out: s, mode });
         Ok(())
     }
@@ -550,7 +586,7 @@ pub(crate) fn run(game: &mut Game, t: &crate::shell::cli::MapTest, run: &SimRun)
             Box::new(std::io::BufWriter::new(std::fs::File::create(path).with_context(|| format!("--stream {path}"))?))
         }
     };
-    let mut s = Streamer::with_channels(sink, t.channels);
+    let mut s = Streamer::with_channels(sink, t.channels).with_telemetry(t.telemetry)?;
     // Studio's link (`--studio-link`): the run answers a probe and ends on a
     // stop command, besides `quit` on standard input.
     let link = std::cell::RefCell::new(t.link.clone().map(|d| crate::shell::studio_link::Link::new(d).with_cap(t.mem_cap)));
@@ -869,6 +905,135 @@ mod tests {
             assert!(n > 300, "{fps} fps: {n} lines");
             assert!(a[..n] == b[..n], "{fps} fps: the same frames and hashes as at 60");
         }
+    }
+
+    /// The window's run of `seconds` at 60 fps, recorded (the drive channels and the hash of every tick) and/or
+    /// sending its telemetry to a local port: the run file's text, the lines received, and the player's car at the
+    /// end (exact bits).
+    fn telemetered(seconds: f32, record: bool, send: bool) -> (String, Vec<String>, [u32; 6]) {
+        sprint_mod_with(&Game::new().unwrap(), "rec-run", Vec::new(), Vec::new());
+        let rx = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        rx.set_nonblocking(true).unwrap();
+        let mut game = Game::new().unwrap();
+        game.profile = None;
+        let c = Channels { drive: true, hash: true };
+        let telemetry = send.then(|| rx.local_addr().unwrap());
+        let t = crate::shell::cli::MapTest { folder: "rec-run".into(), race: Some("short".into()), channels: c, telemetry, ..Default::default() };
+        game.rng = nfsu2::opponents::GameRng::boot(5);
+        game.boot_draws();
+        game.start_map_test(&t).unwrap();
+        let path = std::env::temp_dir().join(format!("ob-telemetry-{}-{record}-{send}.obrun", std::process::id()));
+        if record {
+            game.start_recording(&t, &path, 5).unwrap();
+        } else {
+            game.start_telemetry(&t).unwrap();
+        }
+        let mut got = Vec::new();
+        let mut buf = [0u8; 2048];
+        for _ in 0..(seconds * 60.0) as usize {
+            game.advance(1.0 / 60.0).unwrap();
+            while let Ok(n) = rx.recv(&mut buf) {
+                got.push(String::from_utf8(buf[..n].to_vec()).unwrap());
+            }
+        }
+        game.end_recording("quit");
+        let st = &game.sim.drive.as_ref().expect("the player's car").state;
+        let bits = [st.position.x, st.position.y, st.position.z, st.velocity.x, st.velocity.y, st.velocity.z].map(f32::to_bits);
+        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        let _ = std::fs::remove_file(&path);
+        (text, got, bits)
+    }
+
+    /// Live telemetry: every tick's line parses and has the run file's channels for that tick (position, speed,
+    /// gear, rpm, the pedals, the state hash); the run is the same, bit for bit, with it on and off, and the file
+    /// written with it is the file written without it; a telemetry-only run writes no file.
+    #[test]
+    #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
+    fn telemetry_lines_match_the_run_file_tick_for_tick_and_change_nothing() {
+        let (file, lines, on_bits) = telemetered(10.0, true, true);
+        let (plain, none, off_bits) = telemetered(10.0, true, false);
+        assert!(none.is_empty(), "no flag, nothing sent");
+        assert_eq!(on_bits, off_bits, "the player's car is the same with telemetry on and off");
+        assert_eq!(file, plain, "the run file is the same with telemetry on and off");
+        let frames: Vec<CarSample> = Vec::new();
+        let _ = frames;
+        let mut run: std::collections::BTreeMap<u64, (f32, CarSample)> = Default::default();
+        let mut hashes: std::collections::BTreeMap<u64, String> = Default::default();
+        for l in file.lines().filter_map(|l| Line::parse(l).unwrap()) {
+            match l {
+                Line::Frame(f) => {
+                    if let Some(c) = f.cars.iter().find(|c| c.id == 0) {
+                        run.insert(f.tick, (f.time, *c));
+                    }
+                }
+                Line::Hash { tick, hash } => {
+                    hashes.insert(tick, format!("{:016x}", hash.0));
+                }
+                _ => {}
+            }
+        }
+        assert!(lines.len() > 300 && lines.len() == run.len(), "{} lines for {} ticks", lines.len(), run.len());
+        for (k, l) in lines.iter().enumerate() {
+            assert!(l.ends_with('\n'), "one line a datagram");
+            let v: serde_json::Value = serde_json::from_str(l.trim_end()).unwrap();
+            let tick = v["tick"].as_u64().unwrap();
+            assert_eq!(tick, k as u64, "the lines come tick by tick");
+            let (time, c) = &run[&tick];
+            let d = c.drive.expect("the file has the drive channels");
+            let num = |key: &str| v[key].as_f64().unwrap();
+            let same = |got: f64, want: String| assert_eq!(format!("{got}").parse::<f64>().unwrap(), want.parse::<f64>().unwrap(), "{key_} at tick {tick}", key_ = want);
+            same(num("time"), format!("{time:.3}"));
+            same(num("x"), format!("{:.2}", c.position.x));
+            same(num("y"), format!("{:.2}", c.position.y));
+            same(num("z"), format!("{:.2}", c.position.z));
+            same(num("speed"), format!("{:.2}", c.speed));
+            assert_eq!(v["gear"].as_i64(), Some(i64::from(d.gear)), "gear at tick {tick}");
+            same(num("rpm"), format!("{:.0}", d.rpm));
+            same(num("throttle"), format!("{:.3}", d.throttle));
+            same(num("brake"), format!("{:.3}", d.brake));
+            same(num("handbrake"), format!("{:.3}", d.handbrake));
+            same(num("steer"), format!("{:.3}", d.steer));
+            assert_eq!(v["nitrous"].as_u64(), Some(u64::from(d.nitrous)), "nitrous at tick {tick}");
+            assert_eq!(v["hash"].as_str(), hashes.get(&tick).map(String::as_str), "state hash at tick {tick}");
+        }
+        // Telemetry alone: the lines come and the run's car is the same; the file channels stay as asked.
+        let (nofile, only, only_bits) = telemetered(10.0, false, true);
+        assert!(nofile.is_empty() && only.len() == lines.len());
+        assert_eq!(only_bits, off_bits, "telemetry without a recording changes nothing either");
+        assert_eq!(only, lines, "the same lines with and without the file");
+    }
+
+    /// Telemetry on a file that does not ask for the drive channels still sends them, and leaves the file as it is
+    /// without them.
+    #[test]
+    #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
+    fn telemetry_reads_the_drive_channels_without_putting_them_in_the_file() {
+        sprint_mod_with(&Game::new().unwrap(), "rec-run", Vec::new(), Vec::new());
+        let rx = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        rx.set_nonblocking(true).unwrap();
+        let mut texts = Vec::new();
+        for send in [None, Some(rx.local_addr().unwrap())] {
+            let mut game = Game::new().unwrap();
+            game.profile = None;
+            let t = crate::shell::cli::MapTest { folder: "rec-run".into(), race: Some("short".into()), telemetry: send, ..Default::default() };
+            game.rng = nfsu2::opponents::GameRng::boot(5);
+            game.boot_draws();
+            game.start_map_test(&t).unwrap();
+            let path = std::env::temp_dir().join(format!("ob-telemetry-plain-{}-{}.obrun", std::process::id(), send.is_some()));
+            game.start_recording(&t, &path, 5).unwrap();
+            for _ in 0..300 {
+                game.advance(1.0 / 60.0).unwrap();
+            }
+            game.end_recording("quit");
+            texts.push(std::fs::read_to_string(&path).unwrap());
+            let _ = std::fs::remove_file(&path);
+        }
+        assert_eq!(texts[0], texts[1], "the file does not change");
+        assert!(texts[0].lines().next().unwrap().contains("schema=ob.run/1.0"), "and stays the plain file");
+        let mut buf = [0u8; 2048];
+        let n = rx.recv(&mut buf).unwrap();
+        let v: serde_json::Value = serde_json::from_slice(&buf[..n]).unwrap();
+        assert!(v["gear"].is_i64() && v["rpm"].is_number(), "{v}");
     }
 
     /// The window run of `seconds` at `fps` frames a second with the hash of every tick written, with the ghost of
