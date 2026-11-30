@@ -42,6 +42,12 @@ pub struct Applied {
     pub added: HashMap<usize, (String, String)>,
     /// The first added placement (all after it are added).
     pub first_added: Option<usize>,
+    /// What the knock-over props of the placements an edit moved, hid or
+    /// added are made from: an original's props as loaded, an added one's
+    /// the prop it copies. A move places these (so the result does not
+    /// depend on the moves before it), and an add that takes after a
+    /// deleted original is still a knock-over prop (`World::add_placement`).
+    pub prop_roots: HashMap<usize, Vec<crate::world::Prop>>,
     pub moved: usize,
     pub deleted: usize,
     /// Edits naming a placement or solid the world does not have.

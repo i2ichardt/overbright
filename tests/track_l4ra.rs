@@ -1245,3 +1245,115 @@ fn car_car_contacts_take_the_last_querys_points() {
     }
     assert_eq!(contacts, 2);
 }
+
+/// A light prop with no break impulse on a road with room to drive at it
+/// along x: its index among the knock-over props.
+fn open_road_props(world: &nfsu2::world::World) -> Vec<usize> {
+    (0..world.smackables.len())
+        .filter(|&k| {
+            let p = &world.smackables[k];
+            let at = p.rest.w_axis.truncate();
+            p.info.break_impulse == 0.0
+                && p.info.mass < 0.3
+                && (0..=8).all(|i| {
+                    let q = at - glam::Vec3::X * i as f32 + glam::Vec3::Z * 2.0;
+                    world.road_height_below(q).is_some_and(|z| (z - at.z).abs() < 0.3)
+                })
+        })
+        .collect()
+}
+
+/// The placements a car at 12 m/s along x from 8 m short of `at` moves
+/// within 3 s (each knocked prop's).
+fn knocked_driving_at(world: &nfsu2::world::World, car: &nfsu2::car::Car, at: glam::Vec3) -> std::collections::BTreeSet<usize> {
+    let mut state = car_on_road(world, car, at - glam::Vec3::X * 8.0 + glam::Vec3::Z * 2.0, 0.0);
+    state.velocity = glam::Vec3::X * 12.0;
+    state.publish_forward_speed();
+    let mut props = nfsu2::smackable::Props::new(world);
+    let mut moved = std::collections::BTreeSet::new();
+    let dt = 0.004;
+    for _ in 0..(3.0 / dt) as u32 {
+        for (placement, _) in state.step_with_props(car, world, &mut props, nfsu2::drive::Controls::default(), dt, &mut Default::default()) {
+            moved.insert(placement);
+        }
+    }
+    moved
+}
+
+/// A knock-over prop added by a map mod, or an original moved by one, is
+/// hit and knocked over where it now stands, as the original prop is where
+/// it stood (the unhit body's world box goes with it); a delete takes it,
+/// and moving it back gives the original's box again.
+#[test]
+#[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
+fn an_added_or_moved_knock_over_prop_is_knocked_over_where_it_stands() {
+    use nfsu2::tools::map::{MapMod, PropEdit};
+    let root = common::game_root();
+    let root = std::path::Path::new(&root);
+    let world = nfsu2::world::World::load(root, "L4RA").unwrap();
+    let car = nfsu2::car::Car::load(root, "240SX").unwrap();
+    let open = open_road_props(&world);
+    // The prop to copy, and a free spot on open road far from it: another
+    // such prop's, which the mod deletes.
+    let a = &world.smackables[open[0]];
+    let (pa, from) = (a.placement, a.rest);
+    let sa = world.placements[pa].solid;
+    let b = open
+        .iter()
+        .map(|&k| &world.smackables[k])
+        .find(|p| {
+            world.placements[p.placement].solid != sa
+                && world.placements.iter().filter(|q| q.solid == sa).all(|q| q.transform.w_axis.distance(p.rest.w_axis) > 50.0)
+                // The car reaches it there.
+                && knocked_driving_at(&world, &car, p.rest.w_axis.truncate()) == [p.placement].into()
+        })
+        .expect("a prop of another kind on open road, far from every placement of the first");
+    let (pb, to) = (b.placement, b.rest.w_axis.truncate());
+    let solid = world.solids[sa].name.clone();
+    assert_eq!(knocked_driving_at(&world, &car, from.w_axis.truncate()), [pa].into(), "the original where it stands");
+    // Every original's box is kept as stored when it is not moved.
+    for p in &world.smackables {
+        let s = &world.solids[world.placements[p.placement].solid];
+        let q = p.placed_at(s, p.rest);
+        assert_eq!((q.world_min, q.world_max, q.radius), (p.world_min, p.world_max, p.radius));
+    }
+    let rotation = nfsu2::world::parts_of(from).1;
+    let delete_b = PropEdit::Delete { target: world.placement_ref("L4RA", pb).unwrap() };
+    // Added (the game's load of a map mod).
+    let mut added = nfsu2::world::World::load(root, "L4RA").unwrap();
+    let add = PropEdit::Add { id: "a1".into(), region: "L4RA".into(), solid: solid.clone(), position: to, rotation };
+    added.apply_map_mods("L4RA", &[("t".into(), MapMod { props: vec![delete_b.clone(), add], ..Default::default() })]);
+    let new = *added.map_overlay.added.keys().next().expect("added");
+    let prop = added.smackables.iter().find(|p| p.placement == new).expect("the added copy is a knock-over prop");
+    let centre = (prop.world_min + prop.world_max) * 0.5;
+    assert!(centre.truncate().distance(to.truncate()) < prop.radius + 1.0, "its box {centre} is where it stands {to}");
+    assert_eq!(knocked_driving_at(&added, &car, to), [new].into(), "the added copy");
+    assert_eq!(knocked_driving_at(&added, &car, from.w_axis.truncate()), [pa].into(), "the original stays");
+    // Added after deleting the placement it takes after (its nearest of
+    // the same solid): still a knock-over prop.
+    let mut again = nfsu2::world::World::load(root, "L4RA").unwrap();
+    let solid_b = world.solids[world.placements[pb].solid].name.clone();
+    let add_b = PropEdit::Add { id: "b1".into(), region: "L4RA".into(), solid: solid_b, position: to + glam::Vec3::X * 0.5, rotation };
+    again.apply_map_mods("L4RA", &[("t".into(), MapMod { props: vec![delete_b.clone(), add_b], ..Default::default() })]);
+    let new_b = *again.map_overlay.added.keys().next().expect("added");
+    assert!(again.smackables.iter().any(|p| p.placement == new_b), "a copy of a deleted prop is a knock-over prop");
+    assert_eq!(knocked_driving_at(&again, &car, to + glam::Vec3::X * 0.5), [new_b].into(), "the copy of the deleted prop");
+    // Moved (a turn-free move carries the stored box along exactly).
+    let mut moved = nfsu2::world::World::load(root, "L4RA").unwrap();
+    let mv = PropEdit::Move { target: world.placement_ref("L4RA", pa).unwrap(), position: to, rotation };
+    moved.apply_map_mods("L4RA", &[("t".into(), MapMod { props: vec![delete_b, mv], ..Default::default() })]);
+    let m = moved.smackables.iter().find(|p| p.placement == pa).unwrap();
+    let d = to - from.w_axis.truncate();
+    assert!((m.world_min - (a.world_min + d)).abs().max_element() < 1e-3 && (m.world_max - (a.world_max + d)).abs().max_element() < 1e-3);
+    assert_eq!(knocked_driving_at(&moved, &car, to), [pa].into(), "the moved original");
+    assert!(knocked_driving_at(&moved, &car, from.w_axis.truncate()).is_empty(), "nothing left where it stood");
+    // Moved back (the editor's undo): the stored box again.
+    moved.set_placement_transform(pa, from);
+    let m = moved.smackables.iter().find(|p| p.placement == pa).unwrap();
+    assert!((m.world_min - a.world_min).abs().max_element() < 1e-3 && (m.world_max - a.world_max).abs().max_element() < 1e-3);
+    // Deleted: gone.
+    let mut deleted = nfsu2::world::World::load(root, "L4RA").unwrap();
+    deleted.hide_placement(pa);
+    assert!(knocked_driving_at(&deleted, &car, from.w_axis.truncate()).is_empty(), "the deleted prop");
+    println!("{solid}: added at {to}, {:.0} m from the original", d.length());
+}
