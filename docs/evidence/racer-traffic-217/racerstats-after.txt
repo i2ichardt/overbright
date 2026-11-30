@@ -1,0 +1,35 @@
+== ours, before the fix (master): 12 runs
+  car contacts per run: median 15.0 range 7-24  [7, 12, 12, 13, 14, 15, 15, 15, 17, 20, 21, 24]
+  wall contacts per run: median 11.5 range 5-26  [5, 8, 8, 10, 10, 11, 12, 16, 17, 17, 21, 26]
+  car contact seconds per run: median 12.6 range 7.2-22.8
+  avoid episodes per rival-minute: median 3.15 range 1.22-5.49
+  lap time: median 24.5 s (n 252), p25 23.8, p75 25.2
+  speed at 1 s: median 5.8 m/s range 4.5-7.1
+  speed at 2 s: median 9.5 m/s range 8.4-11.8
+  speed at 3 s: median 13.9 m/s range 12.6-16.2
+== ours, after the fix: 12 runs
+  car contacts per run: median 16.0 range 5-26  [5, 7, 8, 10, 15, 16, 16, 17, 18, 21, 24, 26]
+  wall contacts per run: median 9.5 range 6-18  [6, 7, 8, 8, 8, 9, 10, 11, 12, 18, 18, 18]
+  car contact seconds per run: median 15.1 range 6.3-26.5
+  avoid episodes per rival-minute: median 2.39 range 1.12-4.67
+  lap time: median 24.4 s (n 252), p25 23.8, p75 25.2
+  speed at 1 s: median 5.8 m/s range 4.5-7.0
+  speed at 2 s: median 9.5 m/s range 8.4-11.8
+  speed at 3 s: median 13.9 m/s range 12.6-16.2
+== original (fixed 1/60 s, all frame guards valid): 10 runs
+  car contacts per run: median 3.0 range 2-7  [2, 2, 2, 3, 3, 3, 3, 3, 4, 7]
+  wall contacts per run: median 12.5 range 4-25  [4, 10, 10, 11, 12, 13, 17, 18, 19, 25]
+  car contact seconds per run: median 7.3 range 2.5-17.0
+  avoid episodes per rival-minute: median 1.17 range 0.30-2.44
+  lap time: median 23.8 s (n 206), p25 23.0, p75 24.3
+  speed at 1 s: median 6.7 m/s range 4.5-8.9
+  speed at 2 s: median 11.5 m/s range 8.5-14.6
+  speed at 3 s: median 15.4 m/s range 13.3-17.2
+
+contact episodes with a car (all runs; duration first to last sample, re-touch gap to the same rival's previous car episode, largest summed push imp):
+ours before n 185 dur med 0.67 p75 0.90 gap<1s 56 gap<3s 100 of 151
+ours after n 183 dur med 0.87 p75 1.10 gap<1s 43 gap<3s 95 of 149
+original n 32 dur med 1.95 p75 3.17 gap<1s 1 gap<3s 2 of 10
+ours before 185 imp med 6.7 p25 2.9 p75 11.6 time<15s 122 actions at the start (1 AvoidAvoidable, 6 JustDrive, 11 IJustGotHit) {'1': 147, '6': 14, '11': 22, '0': 2}
+ours after 183 imp med 7.8 p25 3.7 p75 15.2 time<15s 115 actions at the start (1 AvoidAvoidable, 6 JustDrive, 11 IJustGotHit) {'1': 136, '6': 15, '11': 26, '0': 6}
+original 32 imp med 29.9 p25 11.5 p75 58.0 time<15s 19 actions at the start (1 AvoidAvoidable, 6 JustDrive, 11 IJustGotHit) {'1': 22, '6': 2, '11': 7, '0': 1}

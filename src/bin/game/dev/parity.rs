@@ -342,6 +342,31 @@ fn car_value(c: &CarView, accessor: &str) -> Vec<f64> {
         "ai_look" => c.look.map_or(vec![f64::NAN; 3], |p| vec![p.x as f64, p.y as f64, f64::NAN]),
         "ai_catch" => vec![c.catch.map_or(f64::NAN, f64::from)],
         "ai_path_n" => vec![c.path_n.map_or(f64::NAN, |n| n as f64)],
+        // The path the racers' sweeps read (car +0x30 → +0x10, point k at
+        // +0x10 + 0x10·k): the clone's last driven path.
+        a if a.starts_with("ai_pt") => {
+            let k: usize = a[5..].parse().unwrap_or(usize::MAX);
+            c.ai.and_then(|(_, a)| a)
+                .and_then(|a| a.last_path.get(k))
+                .map_or(vec![f64::NAN; 3], |p| vec![p.x as f64, p.y as f64, p.z as f64])
+        }
+        // 0x404EF0 on that path from the car (+0x60 / +0x70): the first
+        // point ahead along the velocity and over 0.02 m away, else the last
+        // (a zero vector is +x, 0x43CE50).
+        "ai_pfirst" => vec![c.ai.and_then(|(_, a)| a).map_or(f64::NAN, |a| {
+            let unit = |v: Vec2| if v.length() == 0.0 { Vec2::X } else { v / v.length() };
+            let (at, dir) = (s.position.truncate(), unit(s.velocity.truncate()));
+            let p = &a.last_path;
+            if p.is_empty() {
+                return 0.0;
+            }
+            p.iter()
+                .position(|q| {
+                    let d = q.truncate() - at;
+                    unit(d).dot(dir) > 0.0 && d.length_squared() > 0.02 * 0.02
+                })
+                .unwrap_or(p.len() - 1) as f64
+        })],
         // Car +0x390..+0x393, one byte per wheel (0x592050), read as one
         // little-endian dword.
         "wheels" => {
@@ -1524,7 +1549,7 @@ mod tests {
             let acc = line.split("clone = \"").nth(1).and_then(|r| r.split('"').next()).unwrap();
             let car = line.contains("scope = \"car\"");
             let known = if car {
-                const CAR: [&str; 145] = [
+                const CAR: [&str; 152] = [
                     "lock_fl",
                     "lock_fr",
                     "lock_rr",
@@ -1646,6 +1671,13 @@ mod tests {
                     "ai_catch",
                     "ai_look",
                     "ai_path_n",
+                    "ai_pt0",
+                    "ai_pt1",
+                    "ai_pt2",
+                    "ai_pt3",
+                    "ai_pt4",
+                    "ai_pt5",
+                    "ai_pfirst",
                     "ai_target",
                     "wheels",
                     "context",

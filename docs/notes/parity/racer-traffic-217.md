@@ -8,12 +8,17 @@ so both were measured again in both games, many runs each, and compared by media
 **Result.** Drag with traffic: no real difference (no traffic hits on our side, a few native
 touches; nobody totaled; lane keeping, pace and finish the same within the spread). Street X: the
 rivals hit walls as often as the original's (the reported "too sharp" corners do not show), but
-**they bump into each other about four times as often** (median 15 against 3.5 car contacts per
-race, ranges 7–24 against 2–8, not overlapping), take AvoidAvoidable about twice as often and lap
-about 2 % slower. The launch is not the cause (it matches frame by frame); the first observed
-divergence is that our rivals take AvoidAvoidable against each other at the start about half a
-second before the original's do. Its cause is **open** (see "Street X: where it starts"); no
-simulation change was made.
+**they bump into each other about five times as often** (median 16 against 3 car contacts per
+race; in contact seconds about twice as long, 15 against 7 a race), take AvoidAvoidable about
+twice as often and lap about 2.5 % slower. The first divergence at the start was traced and
+fixed: a racer's path planned afresh started at the first walk point past the car's distance,
+the original's at the point after the one its own road entry is filed at (0x41D530, entry +0x28
++ 1), so our grid rivals had a path point beside them and their first sweeps met the grid
+neighbour half a second early. The start now matches the original frame for frame (two parity
+boots), avoid episodes dropped from 3.15 to 2.39 per rival-minute, but the contacts did not
+change: they are short, light touches repeated every few seconds while the original's rivals
+lean on each other for seconds at a time (see "Street X: the contacts"). Their cause is
+**open**; the next observed divergence is a physics one (the upgraded COROLLA rivals' launch).
 
 ## Method
 
@@ -56,19 +61,24 @@ Free Run).
 rivals' launch speeds at 1–3 s match model for model (e.g. Peugeot 206 rival 10.7 / 15.1 m/s at
 2 / 3 s in both). "Rivals finished" is lower on our side only because our drag bot sometimes ends
 the race before the rivals cross (the table stops with the race). The earlier fix (racers sweep
-only placed, active traffic, first-drag.md "Open") holds.
+only placed, active traffic, first-drag.md "Open") holds. After the Street X path fix below the 16
+seeds give the same table to the last digit (a drag race's rivals drive the lane path, which
+the fix does not touch).
 
-## Street X: wall hits alike, car contacts four times as many
+## Street X: wall hits alike, car contacts five times as many
 
-| per race (to 200 s) | ours (12) | original (8) |
-|---|---|---|
-| rival contact episodes with a car (a racer or the player) | **15 [7–24]** | **3.5 [2–8]** |
-| rival contact episodes with a wall | 11.5 [5–26] | 10 [6–21] |
-| AvoidAvoidable episodes per rival-minute | 3.15 [1.22–5.49] | 1.83 [1.02–2.95] |
-| lap time, median (p25–p75) | 24.5 s (23.8–25.2) | 24.0 s (23.2–24.7) |
+| per race (to 200 s) | ours before (12) | ours after (12) | original (10) |
+|---|---|---|---|
+| rival contact episodes with a car (a racer or the player) | **15 [7–24]** | **16 [5–26]** | **3 [2–7]** |
+| rival car contact seconds | 12.6 [7.2–22.8] | 15.1 [6.3–26.5] | 7.3 [2.5–17.0] |
+| rival contact episodes with a wall | 11.5 [5–26] | 9.5 [6–18] | 12.5 [4–25] |
+| AvoidAvoidable episodes per rival-minute | 3.15 [1.22–5.49] | 2.39 [1.12–4.67] | 1.17 [0.30–2.44] |
+| lap time, median (p25–p75) | 24.5 s (23.8–25.2) | 24.4 s (23.8–25.2) | 23.8 s (23.0–24.3) |
 
-(median [range]; `racerstats.txt`.) The wall contacts fall on the same hairpin (road fraction
-0.6–0.8) in both games at similar counts, so the rivals do not take corners worse than the
+"Before" is the clone before the path fix below, "after" with it; the original's 10 boots are new
+(all with a valid frame guard; the first measurement's 8 gave 3.5 [2–8] car contacts, 1.83
+avoid episodes a minute). Median [range]; `racerstats-after.txt`, the first measurement
+`racerstats.txt`. The wall contacts fall on the same hairpin (road fraction 0.6–0.8) in both games at similar counts, so the rivals do not take corners worse than the
 original's. The car contacts are mostly rival against rival (ours 17.6 a race, the player 1.4;
 the original 2 and 2 in the first runs) and bunch in the first 12 s, when the field is packed.
 Our rivals also keep an offset plan far more often: in Pass against a rival 91 % of the samples
@@ -77,10 +87,19 @@ parity run (the original 7 %).
 
 ## Street X: where it starts
 
-* **The launch matches.** With the same grid and cars the parity run keeps every rival within
-  0.1 m for 2 s; speed, gear, rpm, clutch and wheel slip agree frame by frame (MIATA: 10.3 / 10.2
-  m/s at 2 s, slip 5.07 / 4.90 at 1 s; `streetx_qr-aistats.txt`). The trafh tables' lower launch
-  speeds on our side come from different neighbours and the avoid steering, not from the car.
+* **The launch matches for most cars.** With the same grid and cars the parity runs keep the
+  rivals within 0.1 m for 2 s; speed, gear, rpm, clutch and wheel slip agree frame by frame
+  (MIATA: 10.3 / 10.2 m/s at 2 s, slip 5.07 / 4.90 at 1 s; `streetx_qr-aistats.txt`; 240SX and
+  FOCUS alike). The COROLLA rivals (the only upgraded model in these boots, upgrade state
+  0.99 / 0.34 / 0.45 / 0.6) do not: 0.5 m/s faster at 1.7 s, 2.5–2.9 m ahead at 4 s, in both
+  boots (`streetx_qr-parity-report-after.txt`). Their engine leaves the limiter one frame early
+  at the green (frame 0: limiter cut 1 against 0, 776.8 against 779.2 rad/s) and their rear
+  wheel loads take the clutch's bite one frame late and stay about 0.09 high (frame 11: the
+  original's move to the front, ours at frame 12); their wheels then spin down later and the
+  car pulls ahead from the wheel lock at 1.4 s. **Open** (a physics divergence, not traced).
+  The trafh tables' launch speeds (ours 9.5 m/s at 2 s, the original's 11.5) disagree with the
+  parity runs for the same cars, so they are taken as a difference of the tables' time base,
+  not of the cars (**inferred**).
 * **The car set-up matches.** Rival ratings (MIATA 179.8, COROLLA 189.2 …) as the parity flow
   logs them; their body half extents read under Wine (car +0x3C → body +0xE0 / +0xF0: COROLLA
   2.152 × 0.837, 240SX 2.210 × 0.877) equal the hull boxes the racers' entries take since #304;
@@ -94,30 +113,61 @@ parity run (the original 7 %).
   other's |v| by 0x60BE40, boxes 0x4040A0 from 0x5EC260 / 0x614850, 1.3 for moving traffic, the
   step to whichever car reaches its point first) agree with the clone's port step by step
   (verified against the disassembly and the decompile).
-* **The first divergence (observed, two parity runs).** Our rivals take AvoidAvoidable against
-  each other at frames 15–32 (run 1: 30 / 15 / 32; run 2: 17 / 18 / 19), the original's at
-  32–49 (run 1: 46 / 47 / 32; run 2: 49 / – / 44), on the same objects (the neighbour on the grid
-  row) and on the same think residues (frames mod 8). The original recorded **no refusal**
-  (controller +0x798 stayed 0 through frame 60, new parity fields `ai_refused` / `ai_refused_t`),
-  so at those earlier thinks its sweep found nothing to avoid where ours found the neighbour.
-  The driver paths both sweep exist on both sides (14–15 points from frame 4). What makes our
-  sweep hit earlier is **open**: the remaining inputs not compared are the path points
-  themselves (car +0x30 → +0x10, the driver's path the sweep takes for both racers) and the
-  first-point choice 0x404EF0. Its first argument (the speed) is unused (**verified**, the
-  decompile), but it keeps its answer per path for the world tick: the index at path +0x1B4,
-  the tick 0x865188 at +0x1B8, recomputed only on a new tick. An index taken earlier in the tick
-  stays when the path is rebuilt later in the same tick; the clone recomputes it on every call.
-  Whether that changes the start's sweeps is **open** (not measured).
-* From there the fields diverge: more avoid and offset plans, the pack rubs, about 2 % slower laps.
+* **The first divergence and its cause (observed, traced, fixed).** Before the fix our rivals
+  took AvoidAvoidable against each other at frames 15–36 (three boots: 30 / 15 / 32, 17 / 18 /
+  19, 18 / 19 / 36), the original's at 32–100 (46 / 47 / 32, 49 / – / 44, 50 / 51 / 100), on the
+  same objects (the neighbour on the grid row) and with no refusal on the original's side
+  (controller +0x798 stayed 0), so its sweeps found nothing where ours found the neighbour. The
+  driver paths, read per frame under Wine (new parity fields `ai_pt0`…`ai_pt5`, car +0x30 →
+  +0x20 + 0x10·k, and `ai_pfirst` / `ai_pfirst_t`, path +0x1B4 / +0x1B8), differ from the first
+  frame: a rival 0.06 m short of the walk point at (−337.5, −183.6) kept it as its path's first
+  point in the clone (15 points), the original's path starts at the next one (−345.6, −184.2;
+  14 points); one 0.9 m short and 2 m to the side likewise; one 5.4 m short keeps it in both.
+  0x41D530 with an empty path starts at the walk point after the car's own road entry's +0x28
+  (0x41D568..0x41D593), which is 0x419C10's nearest walk point (formats/ai.md "Where the path
+  starts"; the traffic's port already did this), with the offset at the entry's own (0x60BFB0,
+  entry +0x14); the racers' `RacerRoute::line_path` started at the first point past the car's
+  distance instead. With the point beside the car, 0x404EF0 took it as the first point ahead and
+  the swept box stepped sideways towards the neighbour. Fixed: the paths agree to 0.1 m and the
+  AvoidAvoidable onsets frame for frame in both parity boots after the fix (50 / 51 / 100 and
+  34 / 35 / 36 in both games; `streetx_qr-start-paths.txt`).
+* **0x404EF0's cache as the cause is refuted.** It keeps its answer per path for the world tick
+  (index +0x1B4, tick 0x865188 at +0x1B8), but every caller passes the car's own +0x60 / +0x70
+  (a road object's +0x0C / +0x10 point there, 0x60BD00 from 0x5FBA4E), every change of a path
+  clears the tick (0x404CD0, 0x405120, 0x40F7A0, 0x41D160, 0x420B40), copies carry it with the
+  points (0x403FC0, 0x401D40), and in the world update 0x609CF0 every controller thinks
+  (0x609F1E / 0x609F5E / 0x609F9D) and every driver runs (0x609FD2) before any car moves (the
+  cars' frames 0x60A027, collision 0x60A06B). So a kept answer always equals a fresh one;
+  observed: `ai_pfirst` is the same in both games (13 standing, the last point of a path facing
+  −x, 0 once rolling). The speed argument is unused (both thresholds 0x7837C4 / 0x7837C8 are 0).
+  Not ported (no effect).
+* From there the fields diverge: more avoid and offset plans, the pack rubs, about 2.5 % slower
+  laps.
+
+## Street X: the contacts
+
+The fix did not move the contact counts (15 → 16, contact seconds 12.6 → 15.1; the original 3
+and 7.3). What differs is their shape (`racerstats-after.txt`, all runs): ours are short and light
+— a median episode of 0.87 s with summed pushes (record +0x60) of 7.8, two thirds of them
+followed by another with the same pair within 3 s — the original's long and hard, 1.95 s and
+29.9, almost never repeated (2 of 10). Both start mostly while the rival runs AvoidAvoidable
+against the car it touches (ours 74 %, the original's 69 %), which in Street X against a racer
+neither offsets (0x428FD0 fails for a racer object) nor caps the speed, so both games' rivals
+converge on the racing line side by side; in the first parity boot the original's two COROLLAs
+then rode in contact 2.55 m apart for seconds. Ours part after each touch for more than the
+record's 0.3 s (0x7FBEE0) and close again. Whether that is the car-car contact response or the
+steering after a touch is **open**.
 
 ## What is open
 
-* Why our rivals' sweep finds a grid neighbour about half a second earlier than the original's
-  (above). Next step: read the driver paths of two neighbouring rivals per frame under Wine at
-  the start (car +0x30 → +0x10 count, points at +0x10 + 0x10·k, and the cached first index
-  +0x1B4 / tick +0x1B8) against the clone's.
-* The Street X measurement has 8 native boots, not 10 (a release run's quiet-machine pause);
-  the car-contact ranges do not overlap, so the difference stands.
+* Street X rivals touch each other in many short, light contacts where the original's lean on
+  each other in few long ones (above): the car-car contact response and the steering while in
+  contact are the next things to compare, two rivals side by side under Wine per frame.
+* The upgraded COROLLA rivals' launch (above): the limiter phase at the green and the rear
+  loads at the clutch's bite.
+* The drag lane path (`RacerRoute::lane_path`) still takes the points past the car's distance;
+  whether 0x41D530's start rule reaches it there is not traced (the drag numbers are unchanged
+  by this fix and match the original's).
 
 ## Tools added
 
@@ -126,5 +176,7 @@ parity run (the original 7 %).
 * `traffic_harness`: `TRAFH_TRACK_ID` (a Quick Race track by id, opened if locked), `TRAFH_SAVE`
   (a native save as the profile), `# rival` lines (model, rating, class, mass, upgrade state,
   hull half box).
-* `racerstats.py`; the parity scenario `streetx_qr.toml`; parity fields `ai_refused`,
-  `ai_refused_t` (controller +0x798 / +0x79C).
+* `racerstats.py` (with the car contact seconds per run); the parity scenario `streetx_qr.toml`;
+  parity fields `ai_refused`, `ai_refused_t` (controller +0x798 / +0x79C), `ai_pt0`…`ai_pt5`,
+  `ai_pfirst`, `ai_pfirst_t` (the driver path's points and 0x404EF0's kept index and tick).
+* `trafh.py run` no longer stops when a boot is refused before its table (a lost menu key).

@@ -3775,7 +3775,7 @@ CarDriver_t+0x1D9	struct-field	CarDriver_t.keep_path	0x420D40 keeps the path's f
 0x4043F0	function	AI_AxisInterval	time interval a projection p+v·t lies within ±r	verified	formats.md:Racer actions
 0x404240	function	AI_IntervalOverlap	overlap of two time intervals	verified	formats.md:Racer actions
 0x4040A0	function	AI_PathBoxes	oriented box per path point (half extents × scale)	verified	formats.md:Racer actions
-0x404EF0	function	AI_PathFirstAhead	first path point ahead of the car along its velocity	verified	formats.md:Racer actions
+0x404EF0	function	AI_PathFirstAhead	first path point ahead of the car along its velocity; the answer kept per world tick (path +0x1B4 index, +0x1B8 tick 0x865188), cleared by every path change	verified	formats.md:Racer actions
 0x420B80	function	AI_PredictPath	traffic path from velocity and acceleration, 0.1 s steps	verified	formats.md:Racer actions
 0x420A60	function	AI_LinePath	five points along the velocity or heading	verified	formats.md:Racer actions
 0x425A40	function	AI_PredictObjectPath	an object's predicted path for the sweep (0x420B80)	verified	formats.md:Racer actions
@@ -3927,3 +3927,7 @@ CarDriver_t+0x1D9	struct-field	CarDriver_t.keep_path	0x420D40 keeps the path's f
 0x537D50	function	FEPackage_IsScriptPlaying	whether a package object runs the named script now (the shop handlers' FORWARD guard)	verified	notes/front-end/shop-animations.md
 0x5671DA	label	UI_GenericParts_Browser_Back	0x5664A0's 0x911AB364 case: in a list 0x55EF90(1) (ASS); on the strip in a career shop the exit question with MENUFADEOUT; else FORWARD (0xE1FDE1D1 at 0 ms)	verified	notes/front-end/shop-animations.md
 0x79D7A4	const	str_ASS	"ASS": the parts browser's column fade-out script (fe_hash 0x9326) played by 0x55EF90(1)	verified	notes/front-end/shop-animations.md
+0x401D40	function	AIPath_Assign	copies a driver path (count, points, per-point arrays, the 0x404EF0 cache +0x1B4 / +0x1B8)	verified	formats/ai.md (Racer paths, 0x404EF0)
+0x403FC0	function	AIPath_Copy	copy-constructs a driver path (0x4275E0 copies both cars' paths), the 0x404EF0 cache included	verified	formats/ai.md (Racer paths, 0x404EF0)
+0x40F7A0	function	AIPath_DropFront	drops the path points before an index (0x420D40 after 0x404EF0); clears the 0x404EF0 cache	inferred	formats/ai.md (Racer paths, 0x404EF0)
+0x60BD00	function	RoadObject_SetPointers	a road-object node's +0x0C position, +0x10 velocity, +0x14 acceleration, +0x18 forward pointers (car +0x60 / +0x70 / +0x80 / +0x90 from 0x5FBA4E)	verified	formats/ai.md (Road entries)

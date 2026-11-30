@@ -961,6 +961,30 @@ mod tests {
         assert!(edge.iter().all(|q| (q.y.abs() - 7.5).abs() < 1e-3), "no margin at the jump rate: {edge:?}");
     }
 
+    /// A path planned afresh starts at the list point after the one the
+    /// car's own road entry is filed at (0x41D530 with a count of 0: entry
+    /// +0x28 + 1, the nearest point of 0x419C10), whatever the car's
+    /// distance: a car 0.2 m short of a point drops it, so no path point
+    /// lies beside the car (under Wine, the Street X grid's rivals plan
+    /// from the second point on; the clone's kept the point beside them,
+    /// and their first sweeps met the grid neighbour half a second early).
+    /// The offset starts at the entry's off the line (0x60BFB0).
+    #[test]
+    fn a_fresh_path_starts_past_the_point_the_car_is_filed_at() {
+        let routes = straight_road();
+        let at = Vec3::new(19.8, 3.0, 0.0);
+        let mut route = RacerRoute::from_node(&routes, at, 0, 0, false);
+        for _ in 0..3 {
+            route.update(&routes, at, 0.0, Vec2::X, 0, false, &|_| 1.0);
+        }
+        assert_eq!(route.nearest_index(&routes, at).map(|k| route.points[k].s.round()), Some(20.0));
+        let path = route.line_path(&routes, 0.2, at, Vec3::X, 0.0, false, true, 0.0);
+        let first = path.first().expect("a path");
+        assert!((first.x - 30.0).abs() < 1e-3, "{path:?}");
+        // 3 m off the line less 0.2 per metre over the 10 m step.
+        assert!((first.y - 1.0).abs() < 1e-3, "{path:?}");
+    }
+
     fn outrun_speed_fixture() -> (AiTuning, RacerRoute) {
         let mut tuning = AiTuning { data: vec![0; 0xAE0] };
         for skill in 0..10 {
