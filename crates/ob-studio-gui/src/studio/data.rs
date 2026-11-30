@@ -50,6 +50,10 @@ pub enum Ask {
     Export,
     /// Bring the table's file back as edits.
     Import,
+    /// The Strings tab's Add language dialog.
+    AddLanguage,
+    /// The Strings tab's Add string dialog.
+    AddString,
     /// Show the row's entry on the Changes page.
     Changes { kind: &'static str, key: String },
     /// The page's own state moved (nothing for the shell to do).
@@ -495,7 +499,15 @@ impl Page {
         let table_buttons: Vec<(&str, Ask)> = if self.on_dyno() {
             vec![(words::t(words::TABLE_VIEW), Ask::Moved)]
         } else {
-            vec![(words::t(words::IMPORT_TABLE), Ask::Import), (words::t(words::EXPORT_TABLE), Ask::Export)]
+            let mut v =
+                vec![(words::t(words::IMPORT_TABLE), Ask::Import), (words::t(words::EXPORT_TABLE), Ask::Export)];
+            if grid.kind == ob_studio::strings::KIND {
+                v.extend([
+                    (words::t(words::ADD_STRING), Ask::AddString),
+                    (words::t(words::ADD_LANGUAGE), Ask::AddLanguage),
+                ]);
+            }
+            v
         };
         for (label, what) in table_buttons {
             let w = p.layout_no_wrap(label.into(), font(LABEL, 14.0), rgb(t.ink)).size().x + 20.0;

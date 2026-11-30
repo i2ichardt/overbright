@@ -220,6 +220,24 @@ pub const NOT_SET: &str = "Not set";
 
 /// Making a mod: Home's "Start something new", File ▸ New mod… and its dialog.
 pub const NEW_MOD: &str = "New mod…";
+pub const ADD_LANGUAGE: &str = "Add language";
+pub const ADD_STRING: &str = "Add string";
+pub const ADD: &str = "Add";
+pub const LANGUAGE_NAME: &str = "Language name";
+pub const LANGUAGE_NAME_HINT: &str = "Klingon";
+pub const ADD_LANGUAGE_LINE: &str =
+    "A new language starts on the English strings; translate them in the Strings table.";
+pub const ADD_STRING_LINE: &str = "A string the game does not have: its label and its text in each language you write.";
+pub const STRING_LABEL: &str = "Label or hash";
+pub const STRING_LABEL_HINT: &str = "MY_NEW_LABEL";
+pub const STRING_LANGUAGE: &str = "Language";
+pub const STRING_TEXT: &str = "Text";
+pub const STRING_TYPE_FIRST: &str = "Type the label of the string";
+pub const STRING_NOT_A_LABEL: &str = "Not a label: letters, digits and _, or 0x and the hash";
+pub const STRING_NEEDS_TEXT: &str = "Type the text in at least one language";
+pub const LANGUAGE_GOES: &str = "Goes in the mod as";
+pub const STRING_GOES: &str = "Written in";
+pub const ADD_LANGUAGE_FIRST: &str = "Choose the Strings table first";
 pub const NEW_MOD_TITLE: &str = "New mod";
 pub const NEW_MOD_LINE: &str = "Move, add and hide props and make races. The game's own files stay as they are.";
 pub const NAME: &str = "Name";
@@ -430,6 +448,8 @@ pub const ALT_2: &str = "Alt+→";
 pub const CTRL_L: &str = "Ctrl+L";
 pub const SHOW_THE_ADDRESS_TO_EDIT_OR: &str = "Show the address to edit or paste; Enter goes there";
 pub const CTRL_SHIFT_C: &str = "Ctrl+Shift+C";
+pub const CTRL_SHIFT_L: &str = "Ctrl+Shift+L";
+pub const CTRL_SHIFT_N: &str = "Ctrl+Shift+N";
 pub const COPY_THE_FOCUSED_ITEM_S_ADDRESS: &str = "Copy the focused item's address";
 pub const CTRL_D: &str = "Ctrl+D";
 pub const WHAT_THE_OPEN_MOD_CHANGES_VALUE: &str = "What the open mod changes, value by value, and which mod wins";
@@ -1178,6 +1198,23 @@ pub fn dyno_was(v: &str) -> String {
     HIDE,
     NOT_SET,
     NEW_MOD,
+    ADD_LANGUAGE,
+    ADD_STRING,
+    ADD,
+    LANGUAGE_NAME,
+    LANGUAGE_NAME_HINT,
+    ADD_LANGUAGE_LINE,
+    ADD_STRING_LINE,
+    STRING_LABEL,
+    STRING_LABEL_HINT,
+    STRING_LANGUAGE,
+    STRING_TEXT,
+    STRING_TYPE_FIRST,
+    STRING_NOT_A_LABEL,
+    STRING_NEEDS_TEXT,
+    LANGUAGE_GOES,
+    STRING_GOES,
+    ADD_LANGUAGE_FIRST,
     NEW_MOD_TITLE,
     NEW_MOD_LINE,
     NAME,
@@ -1393,6 +1430,8 @@ pub fn dyno_was(v: &str) -> String {
     CTRL_L,
     SHOW_THE_ADDRESS_TO_EDIT_OR,
     CTRL_SHIFT_C,
+    CTRL_SHIFT_L,
+    CTRL_SHIFT_N,
     COPY_THE_FOCUSED_ITEM_S_ADDRESS,
     CTRL_D,
     WHAT_THE_OPEN_MOD_CHANGES_VALUE,

@@ -319,3 +319,21 @@ fn a_change_that_would_not_read_is_refused_and_nothing_is_written() {
     let h = open(s.path());
     assert!(h.steps().is_empty() && h.pending().is_none());
 }
+
+/// A document the mod gains after the history opened (a language's manifest) is written and taken back like the others.
+#[test]
+fn a_document_added_after_opening_is_written_and_undone() {
+    let s = Scratch::new("history-add-doc");
+    std::fs::write(s.path().join(store::FILE), map("a", &[])).unwrap();
+    let mut h = open(s.path());
+    let doc = "text/klingon/language.toml";
+    h.add_doc(doc);
+    h.add_doc(doc);
+    let docs: BTreeMap<String, Option<String>> = [(doc.to_string(), Some("name = \"Klingon\"\n".to_string()))].into();
+    assert_eq!(h.commit(STUDIO, "Add language Klingon", docs).unwrap(), Outcome::Made(1));
+    h.save().unwrap();
+    assert!(s.path().join(doc).is_file());
+    h.undo(STUDIO).unwrap();
+    h.save().unwrap();
+    assert!(!s.path().join(doc).exists());
+}

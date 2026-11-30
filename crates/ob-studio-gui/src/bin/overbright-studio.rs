@@ -9,7 +9,7 @@
 //!                   [--workspace home|world|races|looks|browser|runs|hud|mod|settings|changes|data|agents|automation|conflicts|extensions] [--input mouse|keyboard|xbox|playstation|deck]
 //!                   [--focus rail|address|toolbar|left|view|right|bottom] [--drawer] [--access high-contrast,reduced-motion,perf,ui=150] [--files] [--warning] [--find] [--address]
 //!                   [--run NAME] [--compare NAME] [--car ID] [--at SECONDS] [--dyno CAR]
-//!                   [--select N] [--preview N] [--collision off|invisible|all] [--search WORDS] [--kind models|textures|sounds|strings (Browser) | placement|race|car|part|preset (Data)] [--row N] [--places] [--job WORDS] [--right-tab inspector|history|help|browser|agents] [--bottom-tab agents] [--install-from PATH] [--editor-tab telemetry|performance] [--shading game|textured|unlit|vertex|wire] [--popout runs|log|browser|view] [--open-row] [--new-mod NAME]
+//!                   [--select N] [--preview N] [--collision off|invisible|all] [--search WORDS] [--kind models|textures|sounds|strings (Browser) | placement|race|car|part|preset (Data)] [--row N] [--places] [--job WORDS] [--right-tab inspector|history|help|browser|agents] [--bottom-tab agents] [--install-from PATH] [--editor-tab telemetry|performance] [--shading game|textured|unlit|vertex|wire] [--popout runs|log|browser|view] [--open-row] [--new-mod NAME] [--add-language NAME | --add-string LABEL (with --kind strings)]
 //!                                   the whole window drawn off-screen into a PNG (no window)
 //! ```
 //! A `--shot` prints one line "studio layout: fits …" or "studio layout: clipped: …" (the clip and overlap check).
@@ -36,7 +36,7 @@ use winit::event::WindowEvent;
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::window::{Window, WindowId};
 
-const USAGE: &str = "usage: overbright-studio [--mod <folder>] [--maps <dir>]\n       overbright-studio --shot out.png [--size WxH] [--scale F] [--mod <folder>] [--maps <dir>] [--workspace home|world|races|looks|browser|runs|hud|mod|settings|changes|data|agents|automation|conflicts|extensions] [--input mouse|keyboard|xbox|playstation|deck] [--focus rail|address|toolbar|left|view|right|bottom] [--drawer] [--access high-contrast,reduced-motion,perf,ui=150] [--files] [--warning] [--find] [--address] [--select N] [--preview N] [--row N] [--places] [--job WORDS] [--right-tab inspector|history|help|browser|agents] [--bottom-tab agents] [--install-from PATH] [--open-row] [--new-mod NAME] [--tutorial 1-6] [--race-tutorial 1-7] [--dyno CAR]";
+const USAGE: &str = "usage: overbright-studio [--mod <folder>] [--maps <dir>]\n       overbright-studio --shot out.png [--size WxH] [--scale F] [--mod <folder>] [--maps <dir>] [--workspace home|world|races|looks|browser|runs|hud|mod|settings|changes|data|agents|automation|conflicts|extensions] [--input mouse|keyboard|xbox|playstation|deck] [--focus rail|address|toolbar|left|view|right|bottom] [--drawer] [--access high-contrast,reduced-motion,perf,ui=150] [--files] [--warning] [--find] [--address] [--select N] [--preview N] [--row N] [--places] [--job WORDS] [--right-tab inspector|history|help|browser|agents] [--bottom-tab agents] [--install-from PATH] [--open-row] [--new-mod NAME] [--add-language NAME] [--add-string LABEL] [--tutorial 1-6] [--race-tutorial 1-7] [--dyno CAR]";
 
 #[derive(Default)]
 struct Cli {
@@ -76,6 +76,9 @@ struct Cli {
     at: Option<f32>,
     /// The New mod dialog open with this name typed (a `--shot`).
     new_mod: Option<String>,
+    /// The Strings tab's Add language (the name typed) or Add string (the label typed) dialog open (a `--shot`).
+    add_language: Option<String>,
+    add_string: Option<String>,
     /// The first tutorial ("Your first mod") at this step (1 … 5, 6: the last card) on the open mod (a `--shot`).
     tutorial: Option<usize>,
     /// The race tutorial at this step (1 … 6, 7: the last card) on the open mod (a `--shot`).
@@ -195,6 +198,8 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Cli> {
             "--car" => c.car = Some(val("--car")?.parse()?),
             "--at" => c.at = Some(val("--at")?.parse()?),
             "--new-mod" => c.new_mod = Some(val("--new-mod")?),
+            "--add-language" => c.add_language = Some(val("--add-language")?),
+            "--add-string" => c.add_string = Some(val("--add-string")?),
             "--race-tutorial" => {
                 let n: usize = val("--race-tutorial")?.parse()?;
                 if !(1..=7).contains(&n) {
@@ -550,6 +555,21 @@ fn run_shot(cli: &Cli) -> Result<()> {
         s.open_new_mod();
         if let Some(d) = s.new_mod.as_mut() {
             d.name = name.clone();
+        }
+    }
+    for (mode, text) in [
+        (ob_studio_gui::studio::strings_form::Mode::Language, &cli.add_language),
+        (ob_studio_gui::studio::strings_form::Mode::String, &cli.add_string),
+    ] {
+        if let Some(text) = text {
+            // The Strings tab is the one shown (the dialogs belong to it).
+            s.data.kind = ob_studio::strings::KIND;
+            s.data.kind_pick = None;
+            s.data_reload();
+            s.strings_form_open(mode);
+            if let Some(d) = s.strings_form.as_mut() {
+                d.name = text.clone();
+            }
         }
     }
     let gpu = pollster::block_on(Gpu::new(None, Gpu::new_instance()))?;

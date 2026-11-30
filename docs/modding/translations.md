@@ -35,7 +35,8 @@ changes English only.
 
 ### A language of your own
 
-1. `strings addlanguage --name Klingon` (command line, [studio-cli.md](studio-cli.md)) or, by hand, a
+1. **Add language** on Studio's Data page, Strings tab ([studio.md](studio.md), "Strings"), or
+   `strings addlanguage --name Klingon` (command line, [studio-cli.md](studio-cli.md)) or, by hand, a
    `text/klingon/language.toml`:
 
    ```toml
@@ -45,7 +46,7 @@ changes English only.
    role = "player"
    ```
 
-2. Put the strings in `text/klingon/strings.toml`. A string you leave out reads English.
+2. Put the strings in `text/klingon/strings.toml`: in Studio's Strings table (a string you change is written there), or **Add string** for a string the game does not have, with its text in each language you write. A string you leave out reads English.
 3. For a script the game's fonts do not cover, add fonts in `text/klingon/fonts/` and their glyph pages as UI textures
    ([HUD layout](hud-layout.md), "UI art"). A language that uses the game's letters needs nothing more.
 

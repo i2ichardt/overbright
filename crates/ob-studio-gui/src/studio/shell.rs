@@ -82,6 +82,8 @@ enum DataKey {
     All,
     Export,
     Import,
+    AddLanguage,
+    AddString,
 }
 
 pub struct Studio {
@@ -171,6 +173,8 @@ pub struct Studio {
     pub runs: super::runs::Page,
     /// The New mod dialog, while it is open.
     pub new_mod: Option<new_mod::Dialog>,
+    /// The Strings tab's Add language / Add string dialog, while it is open.
+    pub strings_form: Option<super::strings_form::Dialog>,
     /// Home's focused control (keyboard and pad): an index into [`Studio::home_targets`].
     pub home_focus: usize,
     /// How many of Home's mod rows the last frame had room for.
@@ -278,6 +282,7 @@ impl Studio {
             player: None,
             runs: Default::default(),
             new_mod: None,
+            strings_form: None,
             home_focus: 0,
             home_rows: 6,
             home_more: false,
@@ -647,6 +652,19 @@ impl Studio {
 
     /// A pad button.
     pub fn pad(&mut self, b: Pad, kind: InputKind) {
+        if self.strings_form.is_some() {
+            self.nav.input = kind;
+            match b {
+                Pad::Up => self.strings_form_key(egui::Key::ArrowUp, false),
+                Pad::Down => self.strings_form_key(egui::Key::ArrowDown, false),
+                Pad::Left => self.strings_form_key(egui::Key::ArrowLeft, false),
+                Pad::Right => self.strings_form_key(egui::Key::ArrowRight, false),
+                Pad::A => self.strings_form_key(egui::Key::Enter, false),
+                Pad::B => self.strings_form_key(egui::Key::Escape, false),
+                _ => {}
+            }
+            return;
+        }
         if self.new_mod.is_some() {
             self.nav.input = kind;
             match b {
@@ -1869,10 +1887,134 @@ impl Studio {
             Some(data::Ask::Copy(text)) => self.ctx.copy_text(text),
             Some(data::Ask::Export) => self.data_export(),
             Some(data::Ask::Import) => self.data_import(),
+            Some(data::Ask::AddLanguage) => self.strings_form_open(super::strings_form::Mode::Language),
+            Some(data::Ask::AddString) => self.strings_form_open(super::strings_form::Mode::String),
             Some(data::Ask::Dyno { edits, label }) => self.dyno_edits(&edits, &label),
             Some(data::Ask::Beyond(on)) => self.dyno_beyond(on),
             Some(data::Ask::TestDrive) => self.command(Command::Test, None),
             Some(data::Ask::Moved) | None => {}
+        }
+    }
+
+    /// Open Add language or Add string on the Strings tab (a key or the X menu; the page's buttons ask the same).
+    pub fn strings_form_open(&mut self, mode: super::strings_form::Mode) {
+        use super::strings_form::{Dialog, Mode};
+        if self.data.kind != ob_studio::strings::KIND {
+            self.data.note = Some(words::t(words::ADD_LANGUAGE_FIRST).into());
+            return;
+        }
+        let (Some(folder), Some(root)) = (
+            self.open_mod().map(|m| m.folder.clone()),
+            self.game.get_or_insert_with(ob_assets::qol::setup::game_root).clone(),
+        ) else {
+            self.data.note = Some(words::t(words::GAME_FOLDER_NOT_SET).into());
+            return;
+        };
+        let dir = self.maps.join(folder);
+        self.nav.find_open = false;
+        self.nav.address_text = false;
+        self.verdict = None;
+        self.strings_form = Some(match mode {
+            Mode::Language => Dialog::language(ob_assets::qol::setup::game_languages(&root), dir),
+            Mode::String => {
+                let first = self.texts_of().map(|t| t.0).unwrap_or_default();
+                Dialog::string(ob_studio::strings::known_languages(&root, &dir), &first)
+            }
+        });
+    }
+
+    /// A key in the Add language / Add string dialog: Tab / arrows move, Enter takes, Esc cancels.
+    fn strings_form_key(&mut self, key: egui::Key, shift: bool) {
+        let Some(d) = self.strings_form.as_mut() else { return };
+        let ask = match key {
+            egui::Key::Tab => {
+                d.step(if shift { -1 } else { 1 });
+                None
+            }
+            egui::Key::ArrowDown => {
+                d.step(1);
+                None
+            }
+            egui::Key::ArrowUp => {
+                d.step(-1);
+                None
+            }
+            egui::Key::ArrowLeft => {
+                d.pick(-1);
+                None
+            }
+            egui::Key::ArrowRight => {
+                d.pick(1);
+                None
+            }
+            egui::Key::Enter => d.activate(),
+            egui::Key::Escape => Some(super::strings_form::Ask::Cancel),
+            _ => None,
+        };
+        if let Some(a) = ask {
+            self.strings_form_ask(a);
+        }
+    }
+
+    /// What the dialog asked: write it as one step, or say why not and keep the dialog.
+    fn strings_form_ask(&mut self, a: super::strings_form::Ask) {
+        use super::strings_form::Ask;
+        let Some(folder) = self.open_mod().map(|m| m.folder.clone()) else { return };
+        let session = self.editor.as_mut().and_then(|h| h.app.state.as_mut()).map(|s| &mut s.session);
+        let done = match a {
+            Ask::Cancel => {
+                self.strings_form = None;
+                return;
+            }
+            Ask::AddLanguage(added) => {
+                let label = format!("{} {}", words::t(words::ADD_LANGUAGE), added.name);
+                self.changes.add_language(session, &folder, &added, &label)
+            }
+            Ask::AddString { label, texts } => {
+                let Some(root) = self.game.clone().flatten() else {
+                    return self.strings_form_failed(words::t(words::GAME_FOLDER_NOT_SET).into());
+                };
+                let mut sets = Vec::new();
+                for (language, text) in texts {
+                    let originals = match ob_studio::strings::originals(&root, &language) {
+                        Ok(o) => o,
+                        // The game's strings, read once for the tab's own language (a test gives them).
+                        Err(_) => match self.text_originals.as_ref().filter(|(r, l, _)| *r == root && *l == language) {
+                            Some((_, _, v)) => v.to_vec(),
+                            None => {
+                                return self.strings_form_failed(format!(
+                                    "{language}: {}",
+                                    words::t(words::GAME_FOLDER_NOT_SET)
+                                ));
+                            }
+                        },
+                    };
+                    let edit = ob_studio::data::CellEdit {
+                        key: format!("{}:{label}", ob_studio::strings::KIND),
+                        field: "text",
+                        text,
+                    };
+                    sets.push((language, originals, vec![edit]));
+                }
+                let step = format!("{} {label}", words::t(words::ADD_STRING));
+                let session = self.editor.as_mut().and_then(|h| h.app.state.as_mut()).map(|s| &mut s.session);
+                self.changes.edit_strings_in(session, &folder, &sets, &step)
+            }
+        };
+        match done {
+            Ok(l) => {
+                self.strings_form = None;
+                self.data.note = Some(format!("{l} · {}", words::t(words::TAKES_IT_BACK)));
+                self.changes.load(&folder);
+                self.data_reload();
+            }
+            Err(e) => self.strings_form_failed(e),
+        }
+    }
+
+    fn strings_form_failed(&mut self, why: String) {
+        if let Some(d) = self.strings_form.as_mut() {
+            d.failed = Some(why);
         }
     }
 
@@ -2014,6 +2156,49 @@ impl Studio {
 
     /// The keys of this frame's input that are the shell's: taken out of the input, run.
     fn take_keys(&mut self, raw: &mut egui::RawInput) {
+        if self.strings_form.is_some() {
+            // The dialog has the keys: Tab, the arrows up and down (left and right on the language), Enter and Esc
+            // are its own; the rest types.
+            let on_language =
+                self.strings_form.as_ref().is_some_and(|d| d.part() == super::strings_form::Part::Language);
+            let mut keys = vec![];
+            raw.events.retain(|e| match e {
+                egui::Event::Key { key, pressed: true, modifiers, .. }
+                    if !modifiers.command
+                        && !modifiers.alt
+                        && (matches!(
+                            key,
+                            egui::Key::Tab
+                                | egui::Key::ArrowUp
+                                | egui::Key::ArrowDown
+                                | egui::Key::Enter
+                                | egui::Key::Escape
+                        ) || on_language && matches!(key, egui::Key::ArrowLeft | egui::Key::ArrowRight)) =>
+                {
+                    keys.push((*key, modifiers.shift));
+                    false
+                }
+                egui::Event::Key { modifiers, key, .. }
+                    if modifiers.command
+                        && !matches!(
+                            key,
+                            egui::Key::A | egui::Key::C | egui::Key::V | egui::Key::X | egui::Key::Z | egui::Key::Y
+                        ) =>
+                {
+                    false
+                }
+                egui::Event::PointerButton { pressed: true, .. } => {
+                    self.nav.mouse();
+                    true
+                }
+                _ => true,
+            });
+            for (key, shift) in keys {
+                self.nav.input = InputKind::Keyboard;
+                self.strings_form_key(key, shift);
+            }
+            return;
+        }
         if self.new_mod.is_some() {
             // The dialog has the keys: Tab, the arrows up and down, Enter and Esc are its own; the rest types.
             let mut keys = vec![];
@@ -2129,6 +2314,16 @@ impl Studio {
                     egui::Key::E => DataKey::Export,
                     _ => DataKey::Import,
                 });
+                false
+            }
+            egui::Event::Key { key, pressed: true, modifiers, .. }
+                if data_rows
+                    && modifiers.command
+                    && modifiers.shift
+                    && !modifiers.alt
+                    && matches!(key, egui::Key::L | egui::Key::N) =>
+            {
+                data_acts.push(if *key == egui::Key::L { DataKey::AddLanguage } else { DataKey::AddString });
                 false
             }
             egui::Event::Key { key, pressed: true, .. } if places_menu && *key == egui::Key::Escape => {
@@ -2381,6 +2576,8 @@ impl Studio {
                 }
                 DataKey::Export => Some(data::Ask::Export),
                 DataKey::Import => Some(data::Ask::Import),
+                DataKey::AddLanguage => Some(data::Ask::AddLanguage),
+                DataKey::AddString => Some(data::Ask::AddString),
             };
             self.data_ask(ask);
         }
@@ -2755,6 +2952,13 @@ impl Studio {
         if self.controls {
             self.controls_window(ui);
         }
+        if self.strings_form.is_some() {
+            let focused = self.nav.legend();
+            let ask = self.strings_form.as_mut().and_then(|d| d.draw(ui, screen, focused));
+            if let Some(a) = ask {
+                self.strings_form_ask(a);
+            }
+        }
         if self.new_mod.is_some() {
             let maps = self.maps.clone();
             let focused = self.nav.legend();
@@ -2810,6 +3014,22 @@ impl Studio {
                     } else {
                         let _ = ui.add_enabled(false, egui::Button::new(ob_look::words::t(ob_look::words::UNDO)).shortcut_text(words::CTRL_Z));
                         let _ = ui.add_enabled(false, egui::Button::new(ob_look::words::t(ob_look::words::REDO)).shortcut_text(words::CTRL_Y));
+                    }
+                    if self.nav.workspace == Workspace::Data && self.data.kind == ob_studio::strings::KIND {
+                        ui.separator();
+                        if ui
+                            .add(egui::Button::new(words::t(words::ADD_LANGUAGE)).shortcut_text(words::CTRL_SHIFT_L))
+                            .clicked()
+                        {
+                            self.strings_form_open(super::strings_form::Mode::Language);
+                        }
+                        if ui
+                            .add(egui::Button::new(words::t(words::ADD_STRING)).shortcut_text(words::CTRL_SHIFT_N))
+                            .clicked()
+                        {
+                            self.strings_form_open(super::strings_form::Mode::String);
+                        }
+                        ui.separator();
                     }
                     if ui.add(egui::Button::new(words::t(words::COPY_ADDRESS)).shortcut_text(words::CTRL_SHIFT_C)).clicked() {
                         self.command(Command::CopyAddress, None);
@@ -4443,6 +4663,7 @@ impl Studio {
         let mut take: Option<(bool, (usize, usize))> = None;
         let mut pick_runs = None;
         let mut pick_stack: Option<super::stack::Key> = None;
+        let mut pick_form: Option<super::strings_form::Mode> = None;
         egui::Area::new(egui::Id::unique("focus-menu"))
             .fixed_pos(at)
             .fade_in(false)
@@ -4503,6 +4724,22 @@ impl Studio {
                             pick_stack = stack;
                         }
                     }
+                    if self.nav.workspace == Workspace::Data && self.data.kind == ob_studio::strings::KIND {
+                        ui.separator();
+                        if ui
+                            .add(egui::Button::new(words::t(words::ADD_LANGUAGE)).shortcut_text(words::CTRL_SHIFT_L))
+                            .clicked()
+                        {
+                            pick_form = Some(super::strings_form::Mode::Language);
+                        }
+                        if ui
+                            .add(egui::Button::new(words::t(words::ADD_STRING)).shortcut_text(words::CTRL_SHIFT_N))
+                            .clicked()
+                        {
+                            pick_form = Some(super::strings_form::Mode::String);
+                        }
+                        ui.separator();
+                    }
                     if ui.add(egui::Button::new(words::t(words::COPY_ADDRESS)).shortcut_text(words::CTRL_SHIFT_C)).clicked() {
                         pick = Some(Command::CopyAddress);
                     }
@@ -4512,6 +4749,10 @@ impl Studio {
         if let Some(c) = pick {
             self.command(c, None);
             self.nav.level = Level::Row;
+        }
+        if let Some(m) = pick_form {
+            self.nav.level = Level::Row;
+            self.strings_form_open(m);
         }
         if pick_runs.is_some() {
             self.runs.key = pick_runs;

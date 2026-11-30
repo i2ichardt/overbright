@@ -476,6 +476,15 @@ impl History {
         Ok(made)
     }
 
+    /// Keep the document `doc` too (a file the mod gains after the history opened, such as a language's manifest):
+    /// its steps are written to the disk and taken back like the others'.
+    pub fn add_doc(&mut self, doc: &str) {
+        if !self.docs.iter().any(|d| d == doc) {
+            self.docs.push(doc.to_string());
+            self.stamps.insert(doc.to_string(), stamp(&self.dir.join(doc)));
+        }
+    }
+
     /// The mod is open for writing.
     pub fn writable(&self) -> bool {
         matches!(self.access, Access::Write(_))
