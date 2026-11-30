@@ -492,6 +492,31 @@ pub enum Action {
     Reset,
     Remove,
     ShowInClashes,
+    /// Give the whole item to the mod that wins it: this mod's edit of it is taken out.
+    TakeTheirs,
+    /// Let this mod win: it moves below no mod that beats it (the load order changes).
+    KeepYours,
+}
+
+impl Action {
+    /// The button's word.
+    pub fn word(&self) -> &'static str {
+        match self {
+            Action::Reset => words::RESET,
+            Action::Remove => words::REMOVE,
+            Action::ShowInClashes => words::SHOW_IN_CLASHES,
+            Action::TakeTheirs => words::TAKE_THEIRS,
+            Action::KeepYours => words::KEEP_YOURS,
+        }
+    }
+}
+
+/// One action the page made, for its Ctrl+Z / Ctrl+Y: a step of the mod's history, or a change of the load order
+/// (`enabled.txt`'s text before and after, kept as it was so undo restores the file byte for byte).
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Act {
+    Step,
+    Order { before: Option<Vec<u8>>, after: Option<Vec<u8>>, label: String },
 }
 
 /// What the page asks the shell to do.
@@ -501,6 +526,10 @@ pub enum Ask {
     Go(String),
     /// The page's own mode changed: the window's address changes.
     Moved,
+    /// Take theirs on value row (group, value): made by the shell in the editor session that writes the mod.
+    TakeTheirs(usize, usize),
+    /// Keep yours on value row (group, value).
+    KeepYours(usize, usize),
 }
 
 /// The page's state in one window.
@@ -523,6 +552,9 @@ pub struct Page {
     pub last: Drawn,
     /// The textures' thumbnails, loaded once.
     thumbs: Thumbs,
+    /// What the page made, oldest first (undo takes the last), and what it took back (redo).
+    acts: Vec<Act>,
+    undone: Vec<Act>,
     /// The city's section lists, for what an item touches (from the region World has loaded).
     vis: Option<std::sync::Arc<ob_formats::formats::visibility::Visibility>>,
 }
@@ -598,6 +630,8 @@ impl Page {
             inspector_open: false,
             last: Drawn::default(),
             thumbs: Thumbs::default(),
+            acts: vec![],
+            undone: vec![],
             vis: None,
         }
     }
@@ -739,8 +773,14 @@ impl Page {
         } else if v.yours.is_some() && !v.loses() {
             a.push(Action::Reset);
         }
-        if v.loses() && self.mode != Mode::Clashes {
-            a.push(Action::ShowInClashes);
+        if v.loses() {
+            if self.data().is_some_and(|d| d.in_game) {
+                a.push(Action::TakeTheirs);
+                a.push(Action::KeepYours);
+            }
+            if self.mode != Mode::Clashes {
+                a.push(Action::ShowInClashes);
+            }
         }
         a
     }
@@ -854,11 +894,75 @@ impl Page {
             None => reset(&self.maps, &folder, &picks, &label),
         };
         self.note = Some(match done {
-            Ok(l) => format!("{l} · Ctrl+Z takes it back"),
+            Ok(l) => {
+                self.acts.push(Act::Step);
+                self.undone.clear();
+                format!("{l} · Ctrl+Z takes it back")
+            }
             Err(e) => format!("{e:#}"),
         });
         self.picked.clear();
         self.load(&folder);
+    }
+
+    /// "Take theirs" for the item of value row `(g, v)`: the mod that wins it gets it whole, this mod's edit of it
+    /// is taken out in one step.
+    pub fn take_theirs(&mut self, g: usize, v: usize, session: Option<&mut MapSession>) {
+        let rows = self.rows();
+        let Some(r) = rows.get(g) else { return };
+        let Some(val) = r.values.get(v) else { return };
+        if !val.loses() || !self.data().is_some_and(|d| d.in_game) {
+            return;
+        }
+        let who = self.data().map_or(String::new(), |d| who_text(&val.from, &d.stack));
+        let item = self.data().map_or(r.key.clone(), |d| item_words(d, full(d, r)).0);
+        let picks = vec![(r.kind.to_string(), r.key.clone(), "*".to_string())];
+        self.reset_picks_with(session, picks, Some(format!("Took {item} from {who}")));
+    }
+
+    /// "Keep yours" for value row `(g, v)`: this mod goes just above the mod that wins the value in the load order,
+    /// so its values win. One undoable change of `enabled.txt`.
+    pub fn keep_yours(&mut self, g: usize, v: usize) {
+        let rows = self.rows();
+        let Some(val) = rows.get(g).and_then(|r| r.values.get(v)) else { return };
+        let (From::Other(other), Some(d)) = (&val.from, self.data()) else { return };
+        let (folder, other) = (d.folder.clone(), other.clone());
+        let name = who_text(&val.from, &d.stack);
+        let mine = d.name.clone();
+        let before = std::fs::read(self.maps.join("enabled.txt")).ok();
+        let mut order = store::enabled(&self.maps);
+        let (Some(i), Some(j)) = (order.iter().position(|f| *f == folder), order.iter().position(|f| *f == other))
+        else {
+            return;
+        };
+        if i > j {
+            return;
+        }
+        let me = order.remove(i);
+        order.insert(j, me);
+        let label = format!("{mine} now loads after {name}");
+        self.note = Some(match store::set_order(&self.maps, &order) {
+            Ok(()) => {
+                let after = std::fs::read(self.maps.join("enabled.txt")).ok();
+                self.acts.push(Act::Order { before, after, label: label.clone() });
+                self.undone.clear();
+                format!("{label} · Ctrl+Z takes it back")
+            }
+            Err(e) => format!("{e:#}"),
+        });
+        self.load(&folder);
+    }
+
+    /// Put `enabled.txt` back to `text` (None: no file).
+    fn write_order(&self, text: Option<&[u8]>) -> std::io::Result<()> {
+        let path = self.maps.join("enabled.txt");
+        match text {
+            Some(t) => std::fs::write(path, t),
+            None => match std::fs::remove_file(path) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+                _ => Ok(()),
+            },
+        }
     }
 
     /// A cell of the Data page written as one undo step: in `session` when it is the one that writes the mod, else
@@ -920,6 +1024,27 @@ impl Page {
     /// [`undo`](Self::undo), made in `session` when it is the one that writes the mod.
     pub fn undo_with(&mut self, redo: bool, session: Option<&mut MapSession>) {
         let Some(folder) = self.data().map(|d| d.folder.clone()) else { return };
+        // The page's own last action was a change of the load order: it is what Ctrl+Z takes back.
+        let next = if redo { self.undone.last() } else { self.acts.last() };
+        if let Some(Act::Order { before, after, label }) = next.cloned() {
+            let r = self.write_order(if redo { after.as_deref() } else { before.as_deref() });
+            self.note = Some(match r {
+                Ok(()) => {
+                    if redo {
+                        self.undone.pop();
+                        self.acts.push(Act::Order { before, after, label: label.clone() });
+                    } else {
+                        self.acts.pop();
+                        self.undone.push(Act::Order { before, after, label: label.clone() });
+                    }
+                    format!("{}: {label}", if redo { words::REDONE } else { words::UNDONE })
+                }
+                Err(e) => format!("{e}"),
+            });
+            self.load(&folder);
+            return;
+        }
+        let was = if redo { self.undone.pop() } else { self.acts.pop() };
         let done = match writer(session, &folder) {
             Some(s) => {
                 let looks = s.history.as_ref().and_then(|h| h.doc(ob_studio::looks::FILE).map(str::to_string));
@@ -939,12 +1064,23 @@ impl Page {
             }
             None => undo(&self.maps, &folder, redo),
         };
+        if matches!(done, Ok(Some(_))) && was.is_some() {
+            if redo { self.acts.push(Act::Step) } else { self.undone.push(Act::Step) }
+        }
         self.note = Some(match done {
             Ok(Some(l)) => format!("{}: {l}", if redo { words::REDONE } else { words::UNDONE }),
             Ok(None) => words::NOTHING_TO_TAKE_BACK.into(),
             Err(e) => format!("{e:#}"),
         });
         self.load(&folder);
+    }
+
+    /// The focused value row's group and value, when it loses to another mod (what Take theirs and Keep yours act on).
+    pub fn focused_loser(&self) -> Option<(usize, usize)> {
+        let (g, v) = *self.lines().get(self.focus)?;
+        let rows = self.rows();
+        let val = rows.get(g)?.values.get(v)?;
+        (self.actions(&rows[g], val).contains(&Action::TakeTheirs)).then_some((g, v))
     }
 
     /// The focused item's address (Show in World / Races; a texture's: the step that last painted it).
@@ -1381,7 +1517,11 @@ impl Page {
                         let shown = v.game.as_ref().or(v.yours.as_ref());
                         let main = shown.map_or("-".to_string(), |x| value_text(&v.field, x));
                         let acts = self.actions(r, v);
-                        let act_w = if acts.is_empty() { 0.0 } else { 124.0 };
+                        let act_w = if acts.is_empty() {
+                            0.0
+                        } else {
+                            acts.iter().map(|a| a.word().chars().count() as f32 * 7.5 + 34.0).sum::<f32>().max(124.0)
+                        };
                         let mut vclip = clip.clone();
                         vclip.set_clip_rect(clip.clip_rect().intersect(Rect::from_min_max(
                             pos2(value_x, line.top()),
@@ -1432,11 +1572,7 @@ impl Page {
                         }
                         let mut bx = line.right() - 4.0;
                         for a in acts.iter().rev() {
-                            let word = match a {
-                                Action::Reset => words::RESET,
-                                Action::Remove => words::REMOVE,
-                                Action::ShowInClashes => words::SHOW_IN_CLASHES,
-                            };
+                            let word = a.word();
                             let g = p.layout_no_wrap(word.into(), font(LABEL, 14.0), rgb(t.ink));
                             let br = Rect::from_min_size(
                                 pos2(bx - g.size().x - 28.0, line.top() + 3.0),
@@ -1457,6 +1593,11 @@ impl Page {
                                         self.set_mode(Mode::Clashes);
                                         ask = Some(Ask::Moved);
                                     }
+                                    Action::TakeTheirs => {
+                                        self.picked.clear();
+                                        return (Some(Ask::TakeTheirs(gi, vi)), drawn);
+                                    }
+                                    Action::KeepYours => return (Some(Ask::KeepYours(gi, vi)), drawn),
                                 }
                             }
                             bx = br.left() - 6.0;

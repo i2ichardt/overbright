@@ -2043,6 +2043,11 @@ impl Studio {
                 }
                 let (ask, _) = self.changes.draw(ui, inner, focused, self.time());
                 match ask {
+                    Some(Ask::TakeTheirs(g, v)) => {
+                        let session = self.editor.as_mut().and_then(|h| h.app.state.as_mut()).map(|s| &mut s.session);
+                        self.changes.take_theirs(g, v, session);
+                    }
+                    Some(Ask::KeepYours(g, v)) => self.changes.keep_yours(g, v),
                     Some(Ask::Go(a)) if a == "back" => self.command(Command::LastPlace, None),
                     Some(Ask::Go(a)) => match Address::parse(&a) {
                         Ok(a) => self.verdict = self.go(&a).err(),
@@ -3140,6 +3145,7 @@ impl Studio {
         };
         let mut pick = None;
         let mut pick_changes = None;
+        let mut take: Option<(bool, (usize, usize))> = None;
         let mut pick_runs = None;
         egui::Area::new(egui::Id::unique("focus-menu"))
             .fixed_pos(at)
@@ -3157,6 +3163,13 @@ impl Studio {
                         let can = !self.changes.reset_picks().is_empty();
                         if ui.add_enabled(can, egui::Button::new(words::RESET_TO_ORIGINAL)).clicked() {
                             pick_changes = Some(true);
+                        }
+                        let loser = self.changes.focused_loser();
+                        if ui.add_enabled(loser.is_some(), egui::Button::new(words::TAKE_THEIRS)).clicked() {
+                            take = loser.map(|l| (true, l));
+                        }
+                        if ui.add_enabled(loser.is_some(), egui::Button::new(words::KEEP_YOURS)).clicked() {
+                            take = loser.map(|l| (false, l));
                         }
                         // Show only where the row leads somewhere, in its own words (a race in Races, a
                         // texture in History).
@@ -3192,6 +3205,15 @@ impl Studio {
         }
         if pick_runs.is_some() {
             self.runs.key = pick_runs;
+            self.nav.level = Level::Row;
+        }
+        if let Some((theirs, (g, v))) = take {
+            if theirs {
+                let session = self.editor.as_mut().and_then(|h| h.app.state.as_mut()).map(|s| &mut s.session);
+                self.changes.take_theirs(g, v, session);
+            } else {
+                self.changes.keep_yours(g, v);
+            }
             self.nav.level = Level::Row;
         }
         match pick_changes {
