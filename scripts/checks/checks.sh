@@ -112,6 +112,19 @@ explain_rc() {
 }
 
 say "checks $SET $(date -Is) repo $REPO target $CARGO_TARGET_DIR profile $CK_PROFILE jobs $JOBS det $DET local env $CK_LOCAL_ENV"
+# Affected tests (scope.py, docs/developing/checks.md "Affected tests"): the fast set with a base (CHECKS_BASE, which gate.sh sets
+# to its base) runs the tests of the changed crates and of the crates that depend on them, and the parts that read them;
+# CHECKS_SCOPE=all, a safety trigger (manifest, lock file, build script, shader, fixture, script or doc), or no base runs everything.
+# The full set (the nightly, the release gates) is never scoped.
+SCOPE_MODE=all; SCOPE_RUN=""; SCOPE_TEST=""; SCOPE_LINE="scope: all (no base given)"
+if [ "$SET" = fast ] && [ -n "${CHECKS_BASE:-}" ] && [ "${CHECKS_SCOPE:-}" != all ]; then
+  SCOPE_OUT=$(python3 -I "$HERE/scope.py" --repo "$REPO" --base "$CHECKS_BASE") && eval "$SCOPE_OUT" || { SCOPE_MODE=all; SCOPE_LINE="scope: all (scope.py failed)"; }
+elif [ "$SET" != fast ]; then SCOPE_LINE="scope: all ($SET set)"
+elif [ "${CHECKS_SCOPE:-}" = all ]; then SCOPE_LINE="scope: all (CHECKS_SCOPE=all)"; fi
+say "$SCOPE_LINE"
+part_on() { [ "$SCOPE_MODE" = all ] || case " $SCOPE_RUN " in *" $1 "*) return 0 ;; esac; return 1; }
+BIN_ON=0; part_on bin && BIN_ON=1
+NSHOTS=0; NBAD=0; NDIFF=0; NEWNONDET=""; NPREV=""
 # bad_log NAME: fail the step when its log has a panic / validation-error line (render workers' panics do
 # not end the process, so rc 0 alone is not enough).
 bad_log() { local n; n=$(ck_bad "$O/$1.log"); [ "$n" = 0 ] || { say "  $1: $n panic/validation lines"; fail "$1 (panic/validation)"; }; }
@@ -119,15 +132,21 @@ bad_log() { local n; n=$(ck_bad "$O/$1.log"); [ "$n" = 0 ] || { say "  $1: $n pa
 # ---- build -------------------------------------------------------------------
 if [ -z "${SKIP_BUILD:-}" ]; then
   BL=$(step_limit 3600)
-  run build "$BL" cargo build --profile "$CK_PROFILE" --bins --examples --features dev-harness
+  if [ "$SCOPE_MODE" = all ] || [ -z "$SCOPE_TEST" ]; then BARGS=(--bins --examples --features dev-harness)
+  else
+    BARGS=(--bins --examples); for c in $SCOPE_TEST; do BARGS+=(-p "$c"); done
+    [ "$BIN_ON" = 0 ] || BARGS+=(--features nfsu2/dev-harness)
+  fi
+  run build "$BL" cargo build --profile "$CK_PROFILE" "${BARGS[@]}"
   say "build rc=$RC ${STEP_S[build]} s"; explain_rc build "$BL"
   if [ $RC != 0 ]; then grep -E '^error' -A8 "$O/build.log" | head -40 | tee -a "$OUT"; fail build; say "BUILD FAILED, stopping"; fi
 fi
-[ -x "$BIN" ] || { fail "no binary $BIN"; }
+[ "$BIN_ON" = 0 ] || [ -x "$BIN" ] || { fail "no binary $BIN"; }
 if [ ${#FAIL[@]} -gt 0 ]; then
   echo "{\"set\":\"$SET\",\"date\":\"$(date -Is)\",\"ok\":false,\"failed\":[\"build\"]}" | tee "$O/summary.json" >> "${HISTORY:-$O/../checks-history.jsonl}"
   exit 1
 fi
+if [ "$BIN_ON" = 1 ]; then
 say "binary md5 $(md5sum < "$BIN" | cut -c1-32)"
 # The binary under test has the developer harness (`dev-harness`, off by default): a shipping build would
 # answer every check's flag with the usage error, and a missed `--features` must fail here, not later.
@@ -138,6 +157,7 @@ if [ $HRC != 0 ] || [ "$HARNESS" != "dev-harness: on" ]; then
   echo "{\"set\":\"$SET\",\"date\":\"$(date -Is)\",\"ok\":false,\"failed\":[\"harness\"]}" | tee "$O/summary.json" >> "${HISTORY:-$O/../checks-history.jsonl}"
   exit 1
 fi
+fi
 
 # ---- cargo test --------------------------------------------------------------
 # --no-fail-fast: every test binary runs. The total counts every "test result" line; a binary that
@@ -146,12 +166,14 @@ if [ -z "${SKIP_TESTS:-}" ] && [ "$SET" != shots ]; then
   # The tests run with the player's own folders hidden behind empty ones (home_mask.sh: a user + mount namespace),
   # so a test that resolves them anyway writes nothing real, and the step fails when anything landed there.
   TL=$(step_limit 3600)
-  run tests "$TL" "$HERE/home_mask.sh" run "$O/home-mask" cargo test --profile "$CK_PROFILE" --no-fail-fast --features dev-harness
+  if [ "$SCOPE_MODE" = all ] || [ -z "$SCOPE_TEST" ]; then TARGS=(--features dev-harness)
+  else TARGS=(); for c in $SCOPE_TEST; do TARGS+=(-p "$c"); done; case " $SCOPE_TEST " in *" nfsu2 "*) TARGS+=(--features nfsu2/dev-harness) ;; esac; fi
+  run tests "$TL" "$HERE/home_mask.sh" run "$O/home-mask" cargo test --profile "$CK_PROFILE" --no-fail-fast "${TARGS[@]}"
   # A SIGTERM/SIGKILL below the limit came from outside (a stray kill, not a failing test): say so and run the step
   # once more (the first log is kept as tests.killed.log); a second kill, or any other rc, stands.
   if { [ "$RC" = 143 ] || [ "$RC" = 137 ]; } && [ "${STEP_S[tests]}" -lt "$TL" ]; then
     explain_rc tests "$TL"; mv "$O/tests.log" "$O/tests.killed.log"; say "  tests: running the step once more"
-    run tests "$TL" "$HERE/home_mask.sh" run "$O/home-mask" cargo test --profile "$CK_PROFILE" --no-fail-fast --features dev-harness
+    run tests "$TL" "$HERE/home_mask.sh" run "$O/home-mask" cargo test --profile "$CK_PROFILE" --no-fail-fast "${TARGS[@]}"
   fi
   explain_rc tests "$TL"
   # A test that runs the game's own test binary as a child prints the child's "test result" lines too:
@@ -177,6 +199,7 @@ if [ -z "${SKIP_TESTS:-}" ] && [ "$SET" != shots ]; then
 fi
 
 # ---- selftest ----------------------------------------------------------------
+if [ "$BIN_ON" = 1 ]; then
 if [ "$SET" != shots ]; then
   run selftest 1200 "$BIN" --selftest
   say "selftest rc=$RC ${STEP_S[selftest]} s: $(tail -1 "$O/selftest.log" | cut -c1-160)"
@@ -297,6 +320,8 @@ if [ "$SET" != shots ]; then
   flow_start playthrough 900 "$BIN" --playthrough
   for f in firstrace firstdrag postrace playthrough; do flow_end $f; done
 fi
+else say "selftest, prepare, shots, flows: skipped (scope: no affected crate reads the game binary)"
+fi
 if [ "$SET" = full ]; then
   NFSU2_INTRO_WAIT=90 NFSU2_AUDIO_STALL=1 NFSU2_AUDIO_WAV="$O/intro_gps.wav" run intro_gps 900 "$BIN" --shot intro_gps "$O/intro_gps.png"
   say "intro_gps rc=$RC: $(grep -E 'intro: GPS|Error' "$O/intro_gps.log" | tail -2 | tr '\n' ' ' | cut -c1-160)"; [ $RC = 0 ] || fail intro_gps; bad_log intro_gps
@@ -323,7 +348,7 @@ fi
 # The map editor's shot matrix (editor_shots.sh, docs/developing/checks.md "Editor shots"): `overbright-editor --shot` headless on
 # three screens at one size per aspect family and two display scales (EDITOR_SET=all: every size of the resolution
 # matrix); full, or EDITOR_SHOTS=1 in fast; EDITOR_SHOTS=off skips it. A failing cell fails the set.
-if [ "$SET" = full ] || [ -n "${EDITOR_SHOTS:-}" ]; then
+if [ "$SET" = full ] || { [ -n "${EDITOR_SHOTS:-}" ] && part_on editor_shots; }; then
   if [ "${EDITOR_SHOTS:-}" = off ]; then
     say "editor_shots: SKIP (EDITOR_SHOTS=off)"; SKIPPED+=(editor_shots)
   else
@@ -502,14 +527,14 @@ fi
 # ---- summary -----------------------------------------------------------------
 TOTAL=$(( $(date +%s) - T0 ))
 OK=true; [ ${#FAIL[@]} -gt 0 ] && OK=false
-md5=$(md5sum < "$BIN" | cut -c1-12)
-python3 - "$O" "$SET" "$OK" "$TOTAL" "$md5" "${TESTS:-skipped}" "$NSHOTS" "$NBAD" "$NDIFF" "${NEWNONDET# }" "${NPREV% }" "$(printf '%s|' "${FAIL[@]}")" "$(printf '%s|' "${SKIPPED[@]}")" "$(for k in "${!STEP_S[@]}"; do echo -n "$k=${STEP_S[$k]} "; done)" <<'EOF' | tee -a "$OUT"
+md5=none; [ "$BIN_ON" = 0 ] || md5=$(md5sum < "$BIN" | cut -c1-12)
+python3 - "$O" "$SET" "$OK" "$TOTAL" "$md5" "${TESTS:-skipped}" "$NSHOTS" "$NBAD" "$NDIFF" "${NEWNONDET# }" "${NPREV% }" "$(printf '%s|' "${FAIL[@]}")" "$(printf '%s|' "${SKIPPED[@]}")" "$(for k in "${!STEP_S[@]}"; do echo -n "$k=${STEP_S[$k]} "; done)" "$SCOPE_LINE" <<'EOF' | tee -a "$OUT"
 import json, sys, datetime
-o, st, ok, total, md5, tests, n, bad, nd, newnd, prev, fails, skipped, steps = sys.argv[1:]
+o, st, ok, total, md5, tests, n, bad, nd, newnd, prev, fails, skipped, steps, scope = sys.argv[1:]
 d = {"set": st, "date": datetime.datetime.now().astimezone().isoformat(timespec="seconds"), "ok": ok == "true",
      "seconds": int(total), "bin_md5": md5, "tests": tests, "shots": int(n), "shots_failed": int(bad),
      "nondeterministic_new": newnd.split(), "changed_vs_prev": prev.split(),
-     "failed": [f for f in fails.split("|") if f], "skipped": [f for f in skipped.split("|") if f], "steps_s": {k: int(v) for k, v in (x.split("=") for x in steps.split())}}
+     "scope": scope, "failed": [f for f in fails.split("|") if f], "skipped": [f for f in skipped.split("|") if f], "steps_s": {k: int(v) for k, v in (x.split("=") for x in steps.split())}}
 line = json.dumps(d, separators=(",", ":"))
 open(f"{o}/summary.json", "w").write(line + "\n")
 md = (f"| {d['date']} | {st} | {'PASS' if d['ok'] else 'FAIL'} | {total} s | {md5} | tests {tests} | shots {n} ({bad} failed, "
@@ -521,5 +546,5 @@ EOF
 cat "$O/summary.json" >> "${HISTORY:-$O/../checks-history.jsonl}"
 rm -rf "$TMPDIR"
 SK=""; [ ${#SKIPPED[@]} -gt 0 ] && SK=" skipped: ${SKIPPED[*]};"
-say "$([ "$OK" = true ] && echo "CHECKS: PASS" || echo "CHECKS: FAIL (${FAIL[*]})") ($SET,$SK $TOTAL s)"
+say "$([ "$OK" = true ] && echo "CHECKS: PASS" || echo "CHECKS: FAIL (${FAIL[*]})") ($SET,$SK $TOTAL s; $SCOPE_LINE)"
 [ "$OK" = true ]

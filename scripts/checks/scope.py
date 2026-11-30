@@ -1,0 +1,162 @@
+#!/usr/bin/env python3
+"""Affected-test scope of a diff (docs/developing/checks.md "Affected tests").
+
+  scope.py [--repo DIR] (--base COMMIT | --files FILE|-) [--all]
+
+Prints shell-evaluable lines: SCOPE_MODE (scoped|all), SCOPE_CRATES (the affected crates), SCOPE_TEST (the crates whose
+tests run), SCOPE_RUN (the parts that run, scope-parts.txt; `tests` and the cheap lint steps always), SCOPE_SKIP (the
+parts left out), SCOPE_LINE (the line the checks and the GATE line show).
+
+The changed files are the working tree against BASE (committed, staged, unstaged and untracked), or the lines of FILE.
+Safety: anything that is not a `.rs` file inside a crate's src/, tests/ or examples/ (a manifest, the lock file, a build
+script, a shader, a fixture, a script, a doc) runs everything, as does an empty diff, `--all` or CHECKS_SCOPE=all.
+"""
+import json, os, shlex, subprocess, sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+PARTS = ["bin", "parity.images", "parity.window", "parity.enhanced", "parity.shots", "parity.audio", "parity.sim",
+         "parity.rate", "editor_shots"]
+
+
+def sh(cmd, cwd):
+    return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, check=True).stdout
+
+
+def metadata(repo):
+    m = json.loads(sh(["cargo", "metadata", "--no-deps", "--format-version", "1", "--offline"], repo))
+    ws = set(m["workspace_members"])
+    pk = {}
+    for p in m["packages"]:
+        if p["id"] in ws:
+            pk[p["name"]] = {"dir": os.path.relpath(os.path.dirname(p["manifest_path"]), repo),
+                             "deps": {d["name"] for d in p["dependencies"]}}
+    default = {p["name"] for p in m["packages"] if p["id"] in set(m["workspace_default_members"])}
+    for v in pk.values():
+        v["deps"] &= set(pk)
+    return pk, default
+
+
+def changed_files(repo, base):
+    out = sh(["git", "diff", "--name-only", "--no-renames", base], repo).splitlines()
+    out += sh(["git", "ls-files", "--others", "--exclude-standard"], repo).splitlines()
+    return sorted({f for f in out if f})
+
+
+def owner(path, pk):
+    """The crate a .rs file under src/, tests/ or examples/ belongs to, else None."""
+    best = None
+    for n, v in pk.items():
+        d = v["dir"]
+        rel = path if d == "." else (path[len(d) + 1:] if path.startswith(d + "/") else None)
+        if rel is None or not path.endswith(".rs"):
+            continue
+        if rel.split("/")[0] not in ("src", "tests", "examples"):
+            continue
+        if best is None or len(v["dir"]) > len(pk[best]["dir"]):
+            best = n
+    return best
+
+
+def closure(pk, name):
+    seen, todo = set(), [name]
+    while todo:
+        n = todo.pop()
+        if n in seen or n not in pk:
+            continue
+        seen.add(n)
+        todo += pk[n]["deps"]
+    return seen
+
+
+def part_crates(pk, spec):
+    cs = []
+    for w in spec:
+        if w.startswith("@"):
+            cs = sorted(set(cs) | closure(pk, w[1:]))
+        elif w.startswith("-"):
+            cs = [c for c in cs if c != w[1:]]
+        else:
+            cs = sorted(set(cs) | {w})
+    return set(cs)
+
+
+def parts_table():
+    t = {}
+    for line in open(os.path.join(HERE, "scope-parts.txt")):
+        w = line.split("#")[0].split()
+        if w:
+            t[w[0]] = w[1:]
+    return t
+
+
+def decide(pk, default, files, force_all=False, force_why=""):
+    """-> (mode, why, affected)"""
+    if force_all:
+        return "all", force_why, set()
+    if not files:
+        return "all", "no changed file found", set()
+    changed = set()
+    for f in files:
+        base = os.path.basename(f)
+        if base in ("Cargo.toml", "Cargo.lock") or base == "build.rs" or f.startswith("build_support/"):
+            return "all", f"{f} (manifest, lock file or build script)", set()
+        c = owner(f, pk)
+        if c is None:
+            return "all", f"{f} (not a Rust file in a crate's src/tests/examples)", set()
+        changed.add(c)
+    aff, todo = set(), sorted(changed)
+    while todo:
+        n = todo.pop()
+        if n in aff:
+            continue
+        aff.add(n)
+        todo += [k for k, v in pk.items() if n in v["deps"]]
+    return "scoped", "", aff
+
+
+def main():
+    a = sys.argv[1:]
+    repo, base, files_from, force = os.getcwd(), None, None, False
+    while a:
+        k = a.pop(0)
+        if k == "--repo": repo = a.pop(0)
+        elif k == "--base": base = a.pop(0)
+        elif k == "--files": files_from = a.pop(0)
+        elif k == "--all": force = True
+        else: sys.exit(f"scope.py: unknown argument {k}")
+    pk, default = metadata(repo)
+    why = "CHECKS_SCOPE=all" if force or os.environ.get("CHECKS_SCOPE") == "all" else ""
+    if files_from:
+        files = [l.strip() for l in (sys.stdin if files_from == "-" else open(files_from)) if l.strip()]
+    elif base:
+        files = changed_files(repo, base)
+        br = sh(["git", "rev-parse", "--abbrev-ref", "HEAD"], repo).strip()
+        if not why and (br in ("master", "main") or br.startswith("release")):
+            why = f"branch {br}"
+    else:
+        sys.exit("scope.py: --base or --files needed")
+    mode, why2, aff = decide(pk, default, files, bool(why), why)
+    why = why or why2
+    table = parts_table()
+    if mode == "all":
+        run, skip, tests, crates = PARTS, [], sorted(default), sorted(default)
+        line = f"scope: all ({why})"
+    else:
+        run = [p for p in PARTS if part_crates(pk, table[p]) & aff]
+        skip = [p for p in PARTS if p not in run]
+        tests = sorted(aff & default)
+        crates = sorted(aff)
+        shown = ", ".join(c for c in crates if c in default) or "none"
+        sk = []
+        if "bin" in skip: sk.append("game binary checks (selftest, prepare, shots, flows)")
+        par = [p for p in skip if p.startswith("parity.")]
+        if len(par) == 7: sk.append("parity")
+        elif par: sk.append("parity " + ", ".join(p[7:] for p in par))
+        line = f"scope: {shown} (affected)" + ("".join(f" - {s} skipped: no affected crate" for s in sk) if sk else "")
+        if not tests: line = f"scope: no tested crate affected ({', '.join(crates)})"
+    for k, v in (("SCOPE_MODE", mode), ("SCOPE_CRATES", " ".join(crates)), ("SCOPE_TEST", " ".join(tests)),
+                 ("SCOPE_RUN", " ".join(run)), ("SCOPE_SKIP", " ".join(skip)), ("SCOPE_LINE", line)):
+        print(f"{k}={shlex.quote(v)}")
+
+
+main()

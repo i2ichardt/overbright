@@ -569,6 +569,44 @@ expect fail player-game-with-own-data-not-seen player_game own-data
 expect fail player-game-under-a-fake-home-not-seen player_game fake-home
 expect fail player-studio-with-own-data-not-seen player_game own-data overbright-studio
 
+# ---- scope.py: the affected tests of a diff (docs/developing/checks.md "Affected tests") -----------------------------
+# scope_case FILES… -- CHECK…: the scope of a diff that touches FILES (a line per file on stdin); passes when every CHECK
+# (a grep -E pattern) matches the printed lines, a pattern starting with ! must match none.
+scope_case() {
+  local files=() pats=() out; while [ "${1:-}" != -- ]; do files+=("$1"); shift; done; shift
+  out=$(printf '%s\n' "${files[@]}" | python3 -I "$HERE/scope.py" --repo "$REPO" --files -) || return 1
+  for p in "$@"; do
+    case $p in !*) grep -qE -- "${p#!}" <<< "$out" && { echo "unexpected: $p"; return 1; } ;;
+      *) grep -qE -- "$p" <<< "$out" || { echo "missing: $p"; return 1; } ;; esac
+  done
+  return 0
+}
+# Studio only: its tests, the Studio checks; no game binary, no parity, and the line says so.
+expect pass scope-studio-only scope_case crates/ob-studio/src/lib.rs crates/ob-studio-gui/src/editor/mod.rs -- \
+  '^SCOPE_MODE=scoped' "^SCOPE_TEST='ob-studio ob-studio-gui'" '^SCOPE_SKIP=.*bin.*parity.images' '!^SCOPE_RUN=.*(bin|parity)' \
+  "scope: ob-studio, ob-studio-gui \(affected\) - game binary checks .*skipped: no affected crate - parity skipped: no affected crate"
+# The simulation: everything that reads it, up to the game and Studio; the parity runs.
+expect pass scope-sim-reaches-game scope_case crates/ob-sim/src/drive.rs -- \
+  '^SCOPE_MODE=scoped' '^SCOPE_TEST=.*nfsu2.*ob-sim' '^SCOPE_RUN=.*bin.*parity.sim' '!^SCOPE_TEST=.*ob-core'
+# The bottom crate: everything.
+expect pass scope-core-everything scope_case crates/ob-core/src/lib.rs -- '^SCOPE_TEST=.*nfsu2.*ob-core' '^SCOPE_RUN=.*bin.*parity.images.*parity.rate'
+# The game library's own file: the game and what stands on it.
+expect pass scope-game-src scope_case src/launcher/mod.rs -- '^SCOPE_TEST=.*nfsu2' '!^SCOPE_TEST=.*ob-sim' '^SCOPE_RUN=.*bin'
+# Safety triggers: a lock file, a manifest, a build script, a shader, a fixture, a script, a doc, a file outside every crate.
+expect pass scope-cargo-lock-all scope_case Cargo.lock crates/ob-studio/src/lib.rs -- '^SCOPE_MODE=all' 'scope: all \(Cargo.lock'
+expect pass scope-manifest-all scope_case crates/ob-studio/Cargo.toml -- '^SCOPE_MODE=all'
+expect pass scope-build-script-all scope_case crates/ob-sim/build.rs -- '^SCOPE_MODE=all'
+expect pass scope-shader-all scope_case crates/ob-render/src/shaders/x.wgsl -- '^SCOPE_MODE=all'
+expect pass scope-fixture-all scope_case tests/fixtures/a.bin -- '^SCOPE_MODE=all'
+expect pass scope-checks-script-all scope_case scripts/checks/checks.sh crates/ob-studio/src/lib.rs -- '^SCOPE_MODE=all'
+expect pass scope-doc-all scope_case docs/testing.md -- '^SCOPE_MODE=all'
+expect pass scope-unknown-file-all scope_case somewhere/else.rs -- '^SCOPE_MODE=all'
+expect pass scope-empty-diff-all scope_case -- '^SCOPE_MODE=all'
+# CHECKS_SCOPE=all forces the full run, whatever the diff.
+expect pass scope-env-forces-all env CHECKS_SCOPE=all bash -c "echo crates/ob-studio/src/lib.rs | python3 -I '$HERE/scope.py' --repo '$REPO' --files - | grep -q '^SCOPE_MODE=all'"
+# A check that expects the wrong scope fails (the case itself is tested).
+expect fail scope-wrong-expectation scope_case crates/ob-studio/src/lib.rs -- '^SCOPE_RUN=.*parity.images'
+
 echo
 if [ ${#BAD[@]} = 0 ]; then echo "SELFCHECK: PASS ($N cases)"; exit 0; fi
 echo "SELFCHECK: FAIL (${#BAD[@]} of $N cases: ${BAD[*]})"; exit 1
