@@ -6,6 +6,7 @@ address	kind	name	description	confidence	doc_ref
 0x4016B0	function	Tracker_Init	value tracker (update 0x576BC0)	verified	formats.md
 0x401C40	function	AIRoute_LaneLateral	lane lateral position at control point	verified	formats.md:7086
 0x402ED0	function	AI_FindObjectAhead	nearest object in side window ahead	verified	formats.md:7345
+0x4039F0	function	AI_BrakeRate	−(|v|·(H +0x264 + +0x268)/2 + 9.8·m)·(H +0xDC + +0xFC)/2 / m: the braking deceleration 0x40DEE0 applies	verified	formats/ai.md (Racer actions)
 0x405410	function	AI_SetLane	move car to lane	verified	formats.md:7354
 0x409840	function	Traffic_DistToPlayers	least distance to players	verified	formats.md:7699
 0x40AA90	function	AIRoute_LaneEnd	lane end along list	verified	formats.md:7365
@@ -2739,7 +2740,7 @@ RenderInfo_t+0x2D44	struct-field	RenderInfo_t.part_anims	part animations	verifie
 0x401990	function	AIAction_IsDone	status ends the action	verified	formats.md:Racer actions
 0x4234A0	function	AIAction_Ctor	base action ctor (type, priority, limit)	verified	formats.md:Racer actions
 0x403820	function	AI_EntryNotBehind	road entry not the car and not wholly behind	verified	formats.md:Racer actions
-0x419E10	function	AI_ListBend	bend of the FuturePoint list ahead	verified	formats.md:Racer actions
+0x419E10	function	AI_ListBend	bend of the FuturePoint list ahead: −(u × v).z of the unit chords A − B, B − C (A the car's point, B at current + (count − current)/2, C the last); positive bending right	verified	formats/ai.md (Racer actions)
 0x403320	function	AI_GotHitTest	IJustGotHit proposal (priority 400)	verified	formats.md:Racer actions
 0x403380	function	Car_IsUpright	body up axis z above a bound	verified	formats.md:Racer actions
 0x42BA20	function	AI_AvoidableTest	AvoidAvoidable proposal (priority 300)	verified	formats.md:Racer actions
@@ -2778,7 +2779,7 @@ RenderInfo_t+0x2D44	struct-field	RenderInfo_t.part_anims	part animations	verifie
 0x593950	function	CarBody_OnContact	car collision body slot +0x48: the other body's car (0 for a non-car) to 0x5F4970	verified	formats.md:Driving vs the original, round 12
 0x5920C0	function	CarState_SetWheelFlag	per-wheel flag byte +0x3B4+i (car +0x40 object): on change zeroes that wheel's arrays incl. bump-stop total +0x330+4i	inferred	formats.md:Driving vs the original, round 12
 0x408280	function	AIVehicleRacer_WillTake	controller vt+0x9C: pass/avoid odds with a 1 s refusal memory	verified	formats.md:Racer actions
-0x423E20	label	AIActionIJustGotHit_Update	IJustGotHit slot 2 (no Ghidra function)	verified	formats.md:Racer actions
+0x423E20	label	AIActionIJustGotHit_Update	IJustGotHit slot 2 (no Ghidra function; traced in the disassembly 0x423E20–0x4241AE): plan away from the hitter, lane path, then off its road and not moving forward (0x40DF50(car, 0) = 1) with the hitter ahead the speed of 0x40DEE0(car, 0.2), else the hitter's speed; 20 m/s floor after 10 s	verified	formats/ai.md (Racer actions)
 0x428FD0	function	AIAvoid_PlanRoad	avoid plan for goal type 1	verified	formats.md:Racer actions
 0x5ECF30	function	Car_SetDebugTint	car +0x97C/+0x980 debug colour	verified	formats.md:Racer actions
 0x4054A0	function	AIDriver_SetSpeed	driver slot +0x38: +0x230..+0x23C	verified	formats.md:Racer actions
@@ -2787,7 +2788,7 @@ RenderInfo_t+0x2D44	struct-field	RenderInfo_t.part_anims	part animations	verifie
 0x42BA80	function	AIActionAvoidAvoidable_Done	slot 6	verified	formats.md:Racer actions
 0x4033D0	function	AIActionAccidentRecovery_Done	slot 6	verified	formats.md:Racer actions
 0x402940	function	AIAction_FollowSpeed	+0x1F0 = target speed less a, +0x1F4 = time	verified	formats.md:Racer actions
-0x40DEE0	function	AIAction_BrakeSpeed	+0x1F0 = speed less k s of braking	verified	formats.md:Racer actions
+0x40DEE0	function	AIAction_BrakeSpeed	+0x1F0 = |v| − t·(|v|·(H +0x264 + +0x268)/2 + 9.8·m)·(H +0xDC + +0xFC)/2 / m, +0x1F4 = t (the braking of 0x4039F0)	verified	formats/ai.md (Racer actions)
 0x6148F0	function	AIPlanner_BuildRoadEntries	road entries builder	verified	formats.md:Racer actions
 0x408740	function	TrafficMover_Ctor	TrafficMover (0x24 bytes): x, y from car +0x60, heading from +0x40C, speed from +0x430	verified	formats.md (Traffic: Probe, resolved 2026-10-31)
 0x41D8D0	function	AIDriver_SpeedControl	gas and brake for the target speed (tracker PID by mode, pedal rate table 0x7E9D10)	verified	formats.md (Traffic: Probe, resolved 2026-10-31)
@@ -3947,7 +3948,7 @@ CarDriver_t+0x1D9	struct-field	CarDriver_t.keep_path	0x420D40 keeps the path's f
 0x40D200	function	FuturePointB_SegmentLength	backward vt+0x40: the previous control point's length	verified	formats/ai.md (Corner apex)
 0x40D080	function	FuturePoint_Lane	forward vt+0x08: the lane as is	verified	formats/ai.md (Corner apex)
 0x40D3A0	function	FuturePointB_Lane	backward vt+0x08: lane 0 → 1, 2–5 → 6–9	verified	formats/ai.md (Corner apex)
-0x41A090	function	AIWalk_TurnsFull	0x41EE20 with five turns registered already (not traced)	inferred	formats/ai.md (Corner apex)
+0x41A090	function	AIWalk_DebugPoints	diagnostic walk over the list (0x4122C0 position, 0x5D43D0 junctions per point), every result discarded; its only store is Perf_Class's lazy set-up; called by 0x41EE20 with five turns registered and by 0x41CFA0 on a full junction cache	verified	formats/ai.md (Corner apex)
 0x784A48	vtable	FuturePoint_vtable	forward FuturePoint class (0x411B50)	verified	formats/ai.md (Corner apex)
 0x784AA0	vtable	FuturePointB_vtable	backward FuturePoint class (0x411B50)	verified	formats/ai.md (Corner apex)
 0x5E2DB0	function	RoutePoint_LaneOffset	ECX = a control point, arg the lane (2–9): a float that 0x42C950 hands 0x5FBEE0 as the placed car's lateral offset (role inferred from that one caller)	inferred	formats/ai.md (Placement lane and the first think)

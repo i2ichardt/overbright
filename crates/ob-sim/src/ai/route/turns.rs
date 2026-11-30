@@ -161,7 +161,8 @@ impl RacerRoute {
                 spans: [(-1, -1); 4],
             });
         }
-        // Five registered already: 0x41A090 (**open**, not ported).
+        // Five registered already: 0x41A090 runs, a diagnostic walk whose
+        // results are all discarded (traced), so nothing more happens.
     }
 
     /// 0x41F8E0 mode 1 for turn `k`: the corner point (s_t + d/2, 8 m to

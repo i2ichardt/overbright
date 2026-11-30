@@ -427,7 +427,10 @@ Everything above the low-level driver; verified except where noted.
   sits at +0x58 = that along + 3 with +0x54 = total + 3. A full list (40)
   drops q but still registers. The turn is registered while +0xD0 < 5
   (+0x148 = count − 2, s_t, side, apex, its s, the lane points), else
-  0x41A090 runs (**open**, not ported). Ported as `RacerRoute::add_turn`,
+  0x41A090 runs: a diagnostic walk over the list (each point's position
+  0x4122C0 and its two junctions 0x5D43D0, all discarded; its only store is
+  Perf_Class's lazy set-up 0x5B5340, already done for a racer at race load), so
+  the sixth turn changes nothing; not needed. Ported as `RacerRoute::add_turn`,
   `turns`, `turn_lines` (the human walk's 0x428030 runs 0x422780 too; its
   speeds are not kept, so it gets the bend only) in `ai/route/turns.rs`.
   Before this port the clone kept the target at its control point, took the
@@ -793,13 +796,15 @@ Everything above the low-level driver; verified except where noted.
   0.333 × itself + 0.667 × (Δ progress +0x14) / dt (0x7A5694), laps a
   second — so the mean is metres of race a second (`Laps::rate`; the
   clone treats every race as a coordinate race, **inferred**). 0x40DF50's
-  third caller is GetUnstuck's own vt+0x38 (0x423E20, after its lane path
-  0x420D40, not in drift or Street X, once +0x218 is set): when 0x40DF50
-  (car, 0) = 1 (reversing out past an edge) and the car's lane place is
-  ahead of its slot's (0x60C000 > 0) the target speed becomes 0x40DEE0
-  (car, 0.2) — |v| − 0.2 × a braking rate from the car's specs (+0x20 →
-  +0x264/+0x268/+0xDC/+0xFC/+0x110) — and the rest of that update
-  (0x424083 …) is skipped; not ported.
+  third caller is IJustGotHit's update (slot 2, 0x423E20, after its lane
+  path 0x420D40, not in drift or Street X, with the hitter's entry and
+  +0x218 set): when 0x40DF50(car, 0) = 1 (off its road and not moving
+  forward) and the hitter's place on the list is ahead of the car's
+  (0x60C000: entry +0x10 less the car's > 0) the target speed becomes
+  0x40DEE0(car, 0.2) — |v| − 0.2 × a braking rate from the car's specs
+  (+0x20 → +0x264/+0x268/+0xDC/+0xFC/+0x110) — and the hitter's speed
+  (0x424083 …) is skipped; the 20 m/s floor after 10 s still applies.
+  Ported (`ai::actions::hit_inputs`, `braked_speed`; see IJustGotHit).
 * **Target speed** (0x41C5E0 offline): skill = the entry's difficulty byte;
   every +0xAD4 (5 s) the offset is redrawn as rand(2j) − j with j the row's
   +0x584 (40 … 20 m) using the racer's random numbers; v = speed_at(s_car +
@@ -1035,9 +1040,22 @@ Everything above the low-level driver; verified except where noted.
   (−280, 295) or (−190, 180), and two rivals did not finish), and
   probing the wheels' ground with the native no-car query (0x5F4A00 →
   0x5E72F0(point, 0, 0) from each wheel's point, not 3 m above) did not
-  change that. So the hand-back stays out (**open**): why the clone's
-  belt paths cross race barriers / walls where the original's do not is
-  not traced. **Measured** (first lap, s, rows and cars forced, human parked;
+  change that. The hand-back was ported later (track, car and prop
+  contacts, `drive::off_belt`; it no longer puts a car back into the same
+  barrier, since unloaded bodies meet nothing). **Measured** in this game
+  (traffic harness, Quick Race, the player on the throttle, 3 rivals, six
+  seeds × 300 s; `mv` / `blk` / `ld` in the rival rows): 4014 forward 15
+  hand-backs of a loaded belt car (9 at a traffic car within 7 m, 6 at a
+  wall, near (−430, −312) and (−400, 15)) in 33,700 loaded mode-4 samples;
+  4001 25; the first sprint 37–43. **Observed** in the original with the
+  same columns (4014 forward, fixed 1/60, 6 valid boots × 300 s, its frame
+  guard passed, machine load 8–22 at the start): 24 hand-backs (2–8 a
+  race, 4.0 on average; 5 at a rival, 5 at a traffic car within 11 m, the
+  rest with no car near, mostly at (−63, 98) and (−303, 86)) and one drop
+  block (0x59EA30) in 1,320 s of loaded mode-4 time, 1.1 a minute,
+  against this game's 0.8 a minute and 2.5 a race (0–5). The ranges
+  overlap, but the walls are met at other places in the two games:
+  where the belt lines differ is **open**. **Measured** (first lap, s, rows and cars forced, human parked;
   original / clone over six seeds × 3 cars, median (mean)): row 1 109.4 /
   110.0 (110.8); row 4 98.5 / 98.9 (98.6); row 6 90.6 (91.6 in a second
   run, 2026-11-01) / 92.1 (93.0); row 8 88.0 / 88.6 (89.6). Before the
@@ -1142,9 +1160,12 @@ Everything above the low-level driver; verified except where noted.
     sides 1/2 with no room on the minus side go to 3 when there is room on
     the plus side and ahead; sides 1/3 with no room on the plus side go to
     2 when there is room on the minus side and ahead. 0x419E10 takes the
-    racing line at the car's point, the list's middle point and its last
-    (0x4122C0 each); the value made of them (0x419F39 on) is **inferred**
-    (the clone: the cross product of the two unit chords, `bend`).
+    racing line at the car's point A, the point B at index current +
+    (count − current) / 2 and the last C (0x4122C0 each) and returns
+    −(u × v)'s z for the unit chords u = A − B, v = B − C (0x43CE50 x/y
+    unit, 0x43D1E0 cross; traced): positive when the road bends right.
+    The clone (`bend`) had the sign the other way round and B one point
+    nearer for an even count, so on a bend it picked the outside to pass.
   * **Pass update** (slot 2 0x42B940): with the target's entry
     (0x60C130 on +0x218) at a centre gap > 0 (0x7D7D3C), 0x429890 on a
     copy of the plan (0x40FBE0), taken when it succeeds; else the path on
@@ -1299,10 +1320,20 @@ Everything above the low-level driver; verified except where noted.
     No entry: offset 0, rate 0.25. The path (0x420D40). Speed, outside
     Street X and drift (0x89E7E3 / 0x89010C / 0x89E7D9 / 0x890104) with
     the entry: 0x40DF50(car, 0) = 1 (the car's road-edge state: off its
-    node's widths +0x14 / +0x16 or leaving within 1 s, 0x783660; **open**,
-    the clone takes it as never) with the hitter ahead → 0x40DEE0(car,
-    0.2): +0x1F0 = speed − 0.2·(braking: (|v|·(+0x264 + +0x268)/2 + 9.8·m)
-    ·(+0xDC + +0xFC)/2 / m), +0x1F4 = 0.2. Else, the hitter the human
+    node's widths +0x14 / +0x16 or leaving within 1 s, 0x783660, and not
+    moving forward; `driver::leaving_road` without the look-point check)
+    with the hitter ahead (0x60C000 > 0) → 0x40DEE0(car, 0.2) (0x783704):
+    +0x1F0 = |v| − 0.2·(braking: (|v|·(+0x264 + +0x268)/2 + 9.8·m)
+    ·(+0xDC + +0xFC)/2 / m; H +0x264 / +0x268 the downforce, record
+    +0x374 / +0x378, +0xDC / +0xFC the tyre grips, record +0x1EC / +0x20C),
+    +0x1F4 = 0.2 (ported; the time is not carried, as 0x402940's).
+    **Observed** (the harness's `hs` / `ht`, 4014, 3 boots): a rival hit
+    by a rival had +0x1F4 = 0.2 and +0x1F0 = 20 (the floor) while moving
+    forward at 13 m/s, so natively this branch is taken (2 of 28
+    episodes over 6 boots, both in one boot, at 13–22 m/s, both right after the 30 s
+    belt start); this game's 0x40DF50 gives 1 only when +0x42C ≤ 0, and
+    its runs never take it (66 episodes). What +0x42C reads there
+    (a car just off mode 3 / 4) is **open**. Else, the hitter the human
     (0x614890) and the car not class 3: with the gap > both +0x0C − 2.8
     (ahead), 0x402940(…, 0, 0.2): +0x1F0 = max(|v_human| − 0, 0), +0x1F4 =
     bumper gap / closing (99999 under 0.01, 0x78425C; at least 0.1);
@@ -1395,8 +1426,9 @@ Everything above the low-level driver; verified except where noted.
     `RacerRoute::rooms_between` since the racer-traffic parity; **not ported**: +0x220's test
     (never set in the races seen), the nitrous ask; the contact kind is
     any car contact, **inferred**).
-  * **0x419E10** (the bend in 0x41D2D0) stays **open**: the clone's
-    `bend` is inferred. 0x4275E0 is traced (see 0x428DF0).
+  * **0x419E10** (the bend in 0x41D2D0) is traced (see 0x41D2D0 above)
+    and ported (`bend`, lane 0 for its lane argument). 0x4275E0 is traced
+    (see 0x428DF0).
   * **Checked under Wine** (2026-10-31, a private Wine copy with wined3d: DXVK
     wedged the Xvfb; Quick Race circuit with the defaults, the player left
     on the grid, 3 rivals; controllers found by their vtable 0x785370,

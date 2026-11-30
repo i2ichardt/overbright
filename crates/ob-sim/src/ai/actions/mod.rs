@@ -411,4 +411,18 @@ mod tests {
         let t = swept(&me, &path, &driven, 3.0).expect("met along its driver's path");
         assert!((t - (55.0 - 2.2 - 2.2 * 1.3) / 20.0).abs() < 0.1, "{t}");
     }
+
+    #[test]
+    fn braking_off_the_road_takes_0x40dee0_s_rate() {
+        // 0x40DEE0(car, 0.2): v − 0.2·(|v|·(df + dr)·0.5 + g·m)·(grip f + r)·0.5 / m.
+        let mut h = ob_assets::handling::parse_handling(&[0; 0x900]);
+        h.mass = 1.2;
+        h.downforce = [0.3, 0.5];
+        h.tyres[0].grip = 1.1;
+        h.tyres[1].grip = 1.3;
+        let rate = (10.0 * 0.8 * 0.5 + 9.8 * 1.2) * 1.2 / 1.2;
+        assert!((braked_speed(&h, 10.0, 0.2) - (10.0 - 0.2 * rate)).abs() < 1e-5);
+        // At rest the target goes below zero (backwards), by g·grip·0.2.
+        assert!((braked_speed(&h, 0.0, 0.2) + 0.2 * 9.8 * 1.2).abs() < 1e-5);
+    }
 }

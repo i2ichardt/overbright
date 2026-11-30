@@ -1,15 +1,12 @@
 # Provenance registry (docs/developing/provenance.md): id	kind	doc	summary. Checked by scripts/checks/provenance.py.
-ai.actions.predicted	open	docs/formats.md,docs/notes/parity/world-systems-parity.md	125 m): the traffic path's length (0x60BF20 → 0x404910: the reach's vt+0x60 term open).
 ai.actions.swept	inferred	docs/formats.md,docs/notes/parity/world-systems-parity.md	keep, is taken as a traffic car's prediction, inferred): the human's path in 0x4275E0.
 ai.actions.done	open	docs/formats.md	when 0x4140E0 passes it (open; the clone takes none) and
 ai.actions.done-2	open	docs/formats.md	(0x409320 / 0x409360 / 0x5D5CE0, open; the clone takes
 ai.actions.drag_avoid	open	docs/formats.md	0x4140E0 is open, see `done`), so the chooser sweeps again each
 ai.actions.drag_avoid-2	open	docs/formats.md,docs/notes/parity/world-systems-parity.md	0x42F330's near / far for a racer object (0x60BF80 open,
 ai.actions.entries	open	docs/formats.md	speed × planner vt+0x60), the second term open) or 0x403A40 finds
-ai.actions.got_hit	open	docs/formats.md	it is 20 once the race has run 10 s. Open: 0x40DF50(car, 0) =
 ai.actions.module	inferred	docs/formats.md	the right, the side `Located::lateral` grows to (inferred).
 ai.gps.FRAME_WORK	choice	docs/formats.md	the route search's frame budget is a fixed count of work units (700000, the median of what the original's 0.6 ms of real time bought on the reference desktop), not real time: the original's budget makes the frame a search ends on depend on the machine and its load, a work budget makes it the same on every machine and run.
-ai.route.bend	inferred	docs/formats.md	value made of them (0x419F39 on) is inferred: the cross product
 ai.route.facing_point	inferred	docs/formats.md,docs/notes/parity/world-systems-parity.md	during which the game runs that action instead; inferred: that
 ai.route.locate	inferred	docs/formats.md,docs/notes/parity/world-systems-parity.md	to the one at or before it; inferred for other objects: 0x419C10
 ai.route.node_edges	inferred	docs/formats.md,docs/notes/parity/world-systems-parity.md	edges themselves (+0x18 / +0x2C, inferred as the half widths).

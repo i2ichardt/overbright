@@ -396,6 +396,8 @@ fn racer_drag_actions_step(
                 up_z,
                 forward_speed: state.speed(),
                 odds: ai.tuning.pass_odds(r.speed.skill()),
+                road_state: 0,
+                braked: 0.0,
             };
             // The chooser, the running action's done test and its update
             // run on the controller's full think only (0x42AE2F → 0x42B1CB
@@ -514,6 +516,7 @@ fn racer_line_actions_step(
             // 0x5EF000: the start hold (the route's branch hold).
             let held = route.clock <= route.branch_hold;
             let up_z = (glam::Mat3::from_quat(state.orientation) * Vec3::Z).z;
+            let (road_state, braked) = ob_sim::ai::actions::hit_inputs(route, routes, state, h);
             let scene = ob_sim::ai::actions::Scene {
                 routes,
                 me: a.me,
@@ -532,6 +535,8 @@ fn racer_line_actions_step(
                 up_z,
                 forward_speed: state.speed(),
                 odds: ai.tuning.pass_odds(r.speed.skill()),
+                road_state,
+                braked,
             };
             // The full think (0x42ABD0 → 0x42AF40 …) chooses and
             // updates the action; between full thinks the

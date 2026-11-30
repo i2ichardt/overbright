@@ -949,6 +949,8 @@ fn goal9_think(r: &mut EncounterCar, i: usize, f: &EncounterFrame, field: &mut o
                     let partners = field.partners(i as u64 + 1);
                     let hits: Vec<usize> = partners.iter().filter(|&&id| id < TRAFFIC_ID).map(|&id| id as usize).collect();
                     let skill = r.speed.skill();
+                    let (road_state, braked) =
+                        ob_sim::ai::actions::hit_inputs(route, routes, &r.state, &r.car.car_type.handling);
                     let scene = Scene {
                         routes,
                         me,
@@ -967,6 +969,8 @@ fn goal9_think(r: &mut EncounterCar, i: usize, f: &EncounterFrame, field: &mut o
                         up_z: (glam::Mat3::from_quat(r.state.orientation) * Vec3::Z).z,
                         forward_speed: r.state.speed(),
                         odds: ai.tuning.pass_odds(skill),
+                        road_state,
+                        braked,
                     };
                     let actions = r.controller.actions.as_mut().unwrap();
                     r.controller.output = Some(actions.think(route, &scene, &ai.tuning, &mut field.rng, false, f.sample_dt));
