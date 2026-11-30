@@ -9,7 +9,7 @@ use tiny_skia::{FillRule, Paint, PathBuilder, Pixmap, Stroke, Transform};
 use super::font::{Face, Fonts, Style};
 use super::ui::Rect;
 
-pub use crate::launch::theme::{Rgb, Rgba, THEME_A, Theme};
+pub use crate::theme::{Rgb, Rgba, THEME_A, Theme};
 
 /// The colour as tiny-skia takes it.
 fn color(c: Rgba) -> tiny_skia::Color {

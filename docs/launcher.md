@@ -12,7 +12,7 @@ Sofia Sans Semi Condensed (SIL OFL 1.1, `crates/ob-look/fonts/`, OFL.txt beside 
 This section describes the launcher as it is now; the dated parts below record how it got there, and
 where they disagree this one holds.
 
-**When the launcher appears** (`src/bin/overbright.rs`, decided before any window is mapped):
+**When the launcher appears** (`crates/ob-launcher/src/bin/overbright.rs`, decided before any window is mapped):
 1. `--launcher` given (also the Steam launch option for "always show the launcher") → the main screen.
 2. Shift or Ctrl held, or a pad's View (Back / Select; LB where Steam takes View) held at start
    (`platform_deck::held_at_start`; `OB_HELD_AT_START=0/1` answers for the start tests) → the main screen.
@@ -138,7 +138,7 @@ focus rings at least 3 px and never in the primary style. Sizes follow the mocku
 **Checks** (`launcher::tests`): every screen and state laid out at 640×480 … 3840×2160 with 1280×800 and
 1366×768 among them; `rendered_text_contrast` (WCAG 2 ≥ 4.5:1 and APCA Lc ≥ 60, reading text ≥ 75, measured
 against the rendered pixels under each text); `smallest_glyphs` (at 1280×800 a capital ≥ 9 px and a line ≥ 12 px,
-at 1920×1080 every text ≥ 18 px of em); the arrows reach every control; tests/launcher_render.rs compares the
+at 1920×1080 every text ≥ 18 px of em); the arrows reach every control; crates/ob-launcher/tests/launcher_render.rs compares the
 renders at the eight sizes. Start tests: tests/launcher_start.sh (also: Save support file… on the failure
 screen; under Wine the system folder dialog opened and cancelled), tests/launcher_fresh.sh (the pages:
 Settings › Advanced for the game folder and the shaders, Settings for the display rows, kept at once),
@@ -147,7 +147,7 @@ lists each legend as `[button legend:<button> …]`.
 
 ## Saves
 
-The fourth page (`screens::Screen::Saves`, `src/launcher/saves_page.rs`; the file work in `src/launcher/saves/`).
+The fourth page (`screens::Screen::Saves`, `crates/ob-launcher/src/launcher/saves_page.rs`; the file work in `crates/ob-launcher/src/launcher/saves/`).
 Settings › Advanced › Import saves opens it too. Not native: SPEED2.EXE has no such screen; what the page writes
 is the original's own layout and format, so the original reads it.
 
@@ -254,7 +254,7 @@ shows a busy line and greys the actions meanwhile; the page takes no input while
   else the kept texture-pack folder, else `texture-pack` beside the exe;
   `is_complete(root)` for the launcher.
 
-**The launcher core** (`src/bin/overbright.rs`, `src/launcher/`)
+**The launcher core** (`crates/ob-launcher/src/bin/overbright.rs`, `crates/ob-launcher/src/launcher/`)
 - winit window + softbuffer (CPU pixel buffer; no wgpu on its path, so it
   opens with no Vulkan driver: checked under Xvfb with
   `VK_ICD_FILENAMES=/nonexistent`), tiny-skia shapes, ab_glyph text.
@@ -293,7 +293,7 @@ shows a busy line and greys the actions meanwhile; the page takes no input while
   `unreadable-folder`, the Saves page's `saves-*`, the Dev page's `dev-studio-*` and the Mods page's
   `mods-empty`, `mods-busy`, `mods-results`, `mods-remove`, `mods-hud-complete`,
   `mods-hud-incomplete`.
-- Folders: `src/launcher/dirs.rs`, through `platform::dirs` (the home folder and the game's executable
+- Folders: `crates/ob-launcher/src/launcher/dirs.rs`, through `platform::dirs` (the home folder and the game's executable
   beside the program are `platform::dirs::{home, game_exe}`, which the map editor and the support file use too)
   (docs/playing/platform-dirs.md): Overbright's folder (options.txt, game-root.txt,
   texture-pack-root.txt, `launcher.lock`), `logs/`, the profiles folder,
@@ -309,8 +309,8 @@ only after a change.
 ## Part two (2026-11-12)
 
 **`game --probe`** (`src/bin/game/shell/probe.rs`; the format in
-`src/launch/probe.rs` in the library, one definition for both sides; the launcher runs it from
-`src/launcher/probe.rs`). Handled before the
+`crates/ob-menus/src/launch/probe.rs`, one definition for both sides; the launcher runs it from
+`crates/ob-launcher/src/launcher/probe.rs`). Handled before the
 command-line check and the game-folder search: no game files, no window, no
 device, no log file. `key=value` lines, unknown keys ignored, exit 0 (or 1
 with `error=` and `ok=0` without an adapter):
@@ -359,7 +359,7 @@ ok=1
   `first_run_display` in its own process, which read the table from the
   current folder and ended the launcher with a panic on a fresh machine.
 
-**Screens, second part** (`src/launcher/screens.rs`)
+**Screens, second part** (`crates/ob-launcher/src/launcher/screens.rs`)
 - `main`: the Resolution row walks the list of the display path chosen,
   as the game's Options do (`display::modes_for` on the monitor: windowed
   sizes up to the desktop, the monitor's own modes in exclusive full
@@ -419,7 +419,7 @@ ok=1
   folder), the save import's "Choose folder…" and the HUD mod folder's
   "Choose folder…" open the **system's folder dialog**:
   - Windows: `IFileOpenDialog` with `FOS_PICKFOLDERS`
-    (`src/launcher/win_dialog.rs`, the COM interfaces declared by hand),
+    (`crates/ob-launcher/src/launcher/win_dialog.rs`, the COM interfaces declared by hand),
     on the window's thread (it runs its own message loop). Show's
     `ERROR_CANCELLED` is a cancel; any other failure means no dialog.
     Opened and cancelled by mouse under Wine, where it is Wine's own
@@ -459,7 +459,7 @@ ok=1
   - a folder that cannot be read is refused as such.
 - The check screen, **Game folder**, is described in "The game check" below.
 
-**The game check** (`src/launcher/check.rs`, `screens::build_check`)
+**The game check** (`crates/ob-launcher/src/launcher/check.rs`, `screens::build_check`)
 - What the player learns, in this order: can I play (one verdict), what
   will be different (one or two sentences), what to do (the focused
   button is the fix, or Use this folder), and on demand the proof
@@ -516,7 +516,7 @@ ok=1
 - docs/troubleshooting.md, "What the game check says", lists every title
   with its meaning and fix (test `troubleshooting_table_matches_the_check_screen`).
 
-**The state line is true** (`src/bin/overbright.rs`, `screens::game_state`)
+**The state line is true** (`crates/ob-launcher/src/bin/overbright.rs`, `screens::game_state`)
 - Before the window opens, the folder found (`setup::find`: NFSU2_ROOT,
   the kept folder, the current folder, the usual places) gets the same
   full check as the check screen (files, sizes, checksums and the
@@ -554,8 +554,8 @@ ok=1
   | no-program | The game could not be started | Try again |
   | other | The game stopped (during its start) | Try again |
 
-**Start and watch** (`src/launcher/run.rs`, `window.rs`,
-`src/bin/overbright.rs`)
+**Start and watch** (`crates/ob-launcher/src/launcher/run.rs`, `window.rs`,
+`crates/ob-launcher/src/bin/overbright.rs`)
 - `overbright [--launcher] [--screen <name>] [-- game args]`: arguments it
   does not know and all after `--` go to the game; the environment passes
   through.
@@ -591,8 +591,8 @@ ok=1
 - Windows: `overbright.exe` is a window program (no console); a start from
   a terminal attaches to it.
 
-**When the launcher does not open** (`src/launcher/start_log.rs`,
-`src/bin/overbright.rs`)
+**When the launcher does not open** (`crates/ob-launcher/src/launcher/start_log.rs`,
+`crates/ob-launcher/src/bin/overbright.rs`)
 - `launcher.log` in Overbright's folder, next to options.txt (Windows
   `%LOCALAPPDATA%\Overbright\launcher.log`, Linux
   `~/.local/share/overbright/launcher.log`; `NFSU2_DATA_DIR` and portable mode
@@ -633,7 +633,7 @@ for players, the shipped program names per system (`overbright` /
 (NFSU2_ROOT, "the clone").
 
 ## Tests
-- `src/launcher/tests.rs`: every screen at 640×480, 1280×720,
+- `crates/ob-launcher/src/launcher/tests.rs`: every screen at 640×480, 1280×720,
   1920×1080, 2560×1080, 3840×2160 (and 2560×1440 at 200 %): every text
   inside its widget and off the marks/arrows, measured width = box, widgets
   inside the window and not overlapping, no two texts overlapping, every
@@ -650,13 +650,13 @@ for players, the shipped program names per system (`overbright` /
   game (shell script) printing a panic and exiting 101 → a failed start,
   the tail, the log; log pruning; the lock refusing a second holder.
   `qol::setup::tests::help_is_worded_for_each_system`.
-- `tests/launcher_render.rs`: the 66 renders (11 screens × 6 sizes) and the
+- `crates/ob-launcher/tests/launcher_render.rs`: the 66 renders (11 screens × 6 sizes) and the
   31 states at 1366 × 768 with 150 % scaling (`state-<name>-1366x768@150.png`)
   against `tests/launcher/*.png` (the Saves page's `saves-*` and the Dev page's `dev-*` states also at every
   size; our own images; at most 0.05 % of pixels off by
   more than 2), and a self-check that a changed screen fails. The Mods renders (7 sizes, 19 states) were re-blessed for the
   "affects play" mark under a mod pack's name and the Look inside tag line; no other page changed. Re-bless:
-  `OB_LAUNCHER_BLESS=1 cargo test --release --test launcher_render`, look
+  `OB_LAUNCHER_BLESS=1 cargo test --release -p ob-launcher --test launcher_render`, look
   at the PNGs, `optipng -o2`.
 - `tests/launcher_fresh.sh <dir with game and overbright> <X display|auto>
   <work dir>`: the first run on a fresh machine with the shipping

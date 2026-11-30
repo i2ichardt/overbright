@@ -607,7 +607,7 @@ expect pass scope-sim-reaches-game scope_case crates/ob-sim/src/drive.rs -- \
 # The bottom crate: everything.
 expect pass scope-core-everything scope_case crates/ob-core/src/lib.rs -- '^SCOPE_TEST=.*nfsu2.*ob-core' '^SCOPE_RUN=.*bin.*parity.images.*parity.rate'
 # The game library's own file: the game and what stands on it.
-expect pass scope-game-src scope_case src/launcher/mod.rs -- '^SCOPE_TEST=.*nfsu2' '!^SCOPE_TEST=.*ob-sim' '^SCOPE_RUN=.*bin'
+expect pass scope-game-src scope_case crates/ob-launcher/src/launcher/mod.rs -- '^SCOPE_TEST=.*nfsu2' '!^SCOPE_TEST=.*ob-sim' '^SCOPE_RUN=.*bin'
 # Safety triggers: a lock file, a manifest, a build script, a shader, a fixture, a script, a doc, a file outside every crate.
 expect pass scope-cargo-lock-all scope_case Cargo.lock crates/ob-studio/src/lib.rs -- '^SCOPE_MODE=all' 'scope: all \(Cargo.lock'
 expect pass scope-manifest-all scope_case crates/ob-studio/Cargo.toml -- '^SCOPE_MODE=all'

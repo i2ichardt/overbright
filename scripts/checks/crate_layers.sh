@@ -21,10 +21,12 @@ HERE=scripts/checks
 fail=0
 python3 "$HERE/crate_layers.py" "$REPO" || fail=1
 
-meta=$(cargo metadata --format-version 1 --no-deps --locked 2>/dev/null) || { echo "CRATE LAYERS: cargo metadata failed"; exit 2; }
+# The metadata goes to the script through a file: as one argument it passed the kernel's 128 KB limit for a single argument.
+meta=$(mktemp) && trap 'rm -f "$meta"' EXIT
+cargo metadata --format-version 1 --no-deps --locked > "$meta" 2>/dev/null || { echo "CRATE LAYERS: cargo metadata failed"; exit 2; }
 out=$(python3 -c '
 import json, sys
-meta = json.loads(sys.argv[1]); order = []; forbid = {}
+meta = json.load(open(sys.argv[1], encoding="utf-8")); order = []; forbid = {}
 for line in open(sys.argv[2], encoding="utf-8"):
     w = line.split("#")[0].split()
     if len(w) == 2 and w[0] == "package": order.append(w[1])

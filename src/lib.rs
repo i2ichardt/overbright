@@ -45,11 +45,15 @@ mod render_tests;
 pub mod tools;
 // Overbright's own texture-pack format (docs/modding/texture-packs.md).
 // Quality tooling (docs/playing/mark-spot.md).
-/// The launcher (`overbright`, docs/launcher.md).
-pub mod launcher;
+// The launcher (`overbright`, docs/launcher.md), crates/ob-launcher, at its old path.
+pub use ob_launcher::launcher;
 /// The game↔launcher contract (probe and prepare formats, the error
 /// kinds, the shared look's tokens): what the game names of the launcher.
-pub mod launch;
+pub mod launch {
+    pub use ob_menus::launch::*;
+    // The look's colour tokens are the shared look's (crates/ob-look), at their old path.
+    pub use ob_look::theme;
+}
 
 /// The library's build id (build_support/build_id.rs): the asset caches its
 /// code makes are named and checked by it.
@@ -104,7 +108,7 @@ pub mod cache {
 /// Diagnostics (`ob_core::diag`) and the support file.
 pub mod diag {
     pub use ob_core::diag::*;
-    pub mod support;
+    pub use ob_menus::diag::support;
 }
 
 /// Operating-system specifics (`ob_core::platform`) and the winit parts:

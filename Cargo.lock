@@ -1763,7 +1763,6 @@ dependencies = [
 name = "nfsu2"
 version = "0.7.1"
 dependencies = [
- "ab_glyph",
  "anyhow",
  "block_compression",
  "bytemuck",
@@ -1783,6 +1782,7 @@ dependencies = [
  "ob-audio",
  "ob-core",
  "ob-formats",
+ "ob-launcher",
  "ob-look",
  "ob-map",
  "ob-menus",
@@ -1794,18 +1794,14 @@ dependencies = [
  "profiling",
  "proptest",
  "rayon",
- "rfd",
  "semver",
  "serde",
  "serde_json",
  "sha2",
- "softbuffer",
- "tiny-skia",
  "toml",
  "wgpu",
  "windows",
  "winit",
- "x11-dl",
  "xxhash-rust",
 ]
 
@@ -1974,6 +1970,37 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-launcher"
+version = "0.7.1"
+dependencies = [
+ "ab_glyph",
+ "cpal",
+ "env_logger",
+ "gilrs",
+ "image",
+ "libc",
+ "log",
+ "ob-asset-format",
+ "ob-assets",
+ "ob-core",
+ "ob-formats",
+ "ob-look",
+ "ob-map",
+ "ob-menus",
+ "ob-render",
+ "ob-settings",
+ "ob-testkit",
+ "rfd",
+ "semver",
+ "sha2",
+ "softbuffer",
+ "tiny-skia",
+ "windows",
+ "winit",
+ "x11-dl",
+]
+
+[[package]]
 name = "ob-look"
 version = "0.7.1"
 
@@ -2010,6 +2037,7 @@ dependencies = [
  "ob-settings",
  "ob-sim",
  "ob-testkit",
+ "pollster 0.4.0",
  "wgpu",
 ]
 

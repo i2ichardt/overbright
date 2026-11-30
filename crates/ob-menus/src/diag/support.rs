@@ -326,7 +326,7 @@ fn default_game_exe(origin: Origin) -> PathBuf {
     }
 }
 
-pub(crate) fn system() -> String {
+pub fn system() -> String {
     let mut v = Vec::new();
     #[cfg(windows)]
     match crate::console::windows_version() {
@@ -549,7 +549,7 @@ fn ask(exe: &Path, args: &[&str]) -> String {
     run_limited(cmd, CHILD_LIMIT, &format!("{} {}", exe.display(), args.join(" ")))
 }
 
-pub(crate) fn no_window(cmd: &mut std::process::Command) {
+pub fn no_window(cmd: &mut std::process::Command) {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -560,7 +560,7 @@ pub(crate) fn no_window(cmd: &mut std::process::Command) {
     let _ = cmd;
 }
 
-pub(crate) fn run_limited(mut cmd: std::process::Command, limit: Duration, what: &str) -> String {
+pub fn run_limited(mut cmd: std::process::Command, limit: Duration, what: &str) -> String {
     let mut child = match cmd.spawn() {
         Ok(c) => c,
         Err(e) => return format!("{what}: could not start: {e}"),

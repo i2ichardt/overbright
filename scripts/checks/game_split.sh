@@ -109,7 +109,7 @@ def long_fns(path):
 
 for p in ("src/bin/game.rs", "crates/ob-render/src/render/mod.rs"):
     print(f"lines {p}: {lines_of(p) if os.path.exists(os.path.join(repo, p)) else 'missing'}")
-files = [f for root in ("src", "crates/ob-settings/src", "crates/ob-assets/src", "crates/ob-sim/src", "crates/ob-audio/src", "crates/ob-render/src", "crates/ob-menus/src") for f in rs_files(root)]
+files = [f for root in ("src", "crates/ob-settings/src", "crates/ob-assets/src", "crates/ob-sim/src", "crates/ob-audio/src", "crates/ob-render/src", "crates/ob-menus/src", "crates/ob-launcher/src") for f in rs_files(root)]
 big = [(lines_of(f), f) for f in files]
 big = [(n, f) for n, f in big if n > FILE_MAX]
 print(f"files over {FILE_MAX} lines: {len(big)}")
