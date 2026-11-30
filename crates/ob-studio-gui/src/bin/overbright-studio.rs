@@ -8,7 +8,7 @@
 //! overbright-studio --shot out.png [--size WxH] [--scale F] [--mod <folder>] [--maps <dir>]
 //!                   [--workspace home|world|races|looks|browser|runs|hud|mod|settings|changes|data|agents] [--input mouse|keyboard|xbox|playstation|deck]
 //!                   [--focus rail|address|toolbar|left|view|right|bottom] [--drawer] [--access high-contrast,reduced-motion,perf,ui=150] [--files] [--warning] [--find] [--address]
-//!                   [--run NAME] [--compare NAME] [--car ID] [--at SECONDS]
+//!                   [--run NAME] [--compare NAME] [--car ID] [--at SECONDS] [--dyno CAR]
 //!                   [--select N] [--preview N] [--collision off|invisible|all] [--search WORDS] [--kind models|textures|sounds|strings (Browser) | placement|race|car|part|preset (Data)] [--row N] [--places] [--job WORDS] [--right-tab inspector|history|help|browser] [--editor-tab telemetry|performance] [--shading game|textured|unlit|vertex|wire] [--popout runs|log|browser|view] [--new-mod NAME]
 //!                                   the whole window drawn off-screen into a PNG (no window)
 //! ```
@@ -36,7 +36,7 @@ use winit::event::WindowEvent;
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::window::{Window, WindowId};
 
-const USAGE: &str = "usage: overbright-studio [--mod <folder>] [--maps <dir>]\n       overbright-studio --shot out.png [--size WxH] [--scale F] [--mod <folder>] [--maps <dir>] [--workspace home|world|races|looks|browser|runs|hud|mod|settings|changes|data|agents] [--input mouse|keyboard|xbox|playstation|deck] [--focus rail|address|toolbar|left|view|right|bottom] [--drawer] [--access high-contrast,reduced-motion,perf,ui=150] [--files] [--warning] [--find] [--address] [--select N] [--preview N] [--row N] [--places] [--job WORDS] [--right-tab inspector|history|help|browser] [--new-mod NAME] [--tutorial 1-6] [--race-tutorial 1-7]";
+const USAGE: &str = "usage: overbright-studio [--mod <folder>] [--maps <dir>]\n       overbright-studio --shot out.png [--size WxH] [--scale F] [--mod <folder>] [--maps <dir>] [--workspace home|world|races|looks|browser|runs|hud|mod|settings|changes|data|agents] [--input mouse|keyboard|xbox|playstation|deck] [--focus rail|address|toolbar|left|view|right|bottom] [--drawer] [--access high-contrast,reduced-motion,perf,ui=150] [--files] [--warning] [--find] [--address] [--select N] [--preview N] [--row N] [--places] [--job WORDS] [--right-tab inspector|history|help|browser] [--new-mod NAME] [--tutorial 1-6] [--race-tutorial 1-7] [--dyno CAR]";
 
 #[derive(Default)]
 struct Cli {
@@ -66,6 +66,7 @@ struct Cli {
     search: Option<String>,
     collision: Option<ob_studio_gui::editor::collision::Show>,
     kind: Option<String>,
+    dyno: Option<String>,
     /// Runs: the run opened, the run compared with it, the car whose telemetry shows, the time shown (a `--shot`).
     run: Option<String>,
     compare: Option<String>,
@@ -140,6 +141,7 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Cli> {
             "--drawer" => c.drawer = true,
             "--access" => c.access = Some(val("--access")?),
             "--row" => c.row = Some(val("--row")?.parse()?),
+            "--dyno" => c.dyno = Some(val("--dyno")?),
             "--places" => c.places = true,
             "--editor-tab" => c.editor_tab = Some(val("--editor-tab")?),
             "--job" => c.job = Some(val("--job")?),
@@ -322,6 +324,8 @@ fn run_shot(cli: &Cli) -> Result<()> {
             s.data_enter();
             // `--kind placement|race|car|part|preset`: the Data page's tab.
             s.data.kind_pick = cli.kind.as_deref().and_then(|k| ob_studio::data::all_kinds().into_iter().find(|x| *x == k));
+            // `--dyno CAR` (with `--kind car`): the Cars table's Dyno view on that car.
+            s.data.dyno_open = cli.dyno.clone();
         }
         if w == Workspace::Agents {
             let folder = s.open_mod().map(|m| m.folder.clone());

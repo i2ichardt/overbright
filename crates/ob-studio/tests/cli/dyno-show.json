@@ -1,0 +1,248 @@
+{
+  "beyond_limits": false,
+  "car": "ALPHA",
+  "command": "dyno.show",
+  "curve": [
+    {
+      "hp": 15.799,
+      "nm": 125.0,
+      "original_hp": 15.799,
+      "original_nm": 125.0,
+      "rpm": 900.0
+    },
+    {
+      "hp": 90.403,
+      "nm": 250.0,
+      "original_hp": 90.403,
+      "original_nm": 250.0,
+      "rpm": 2575.0
+    },
+    {
+      "hp": 223.813,
+      "nm": 375.0,
+      "original_hp": 223.813,
+      "original_nm": 375.0,
+      "rpm": 4250.0
+    },
+    {
+      "hp": 416.028,
+      "nm": 500.0,
+      "original_hp": 416.028,
+      "original_nm": 500.0,
+      "rpm": 5925.0
+    },
+    {
+      "hp": 667.049,
+      "nm": 625.0,
+      "original_hp": 667.049,
+      "original_nm": 625.0,
+      "rpm": 7600.0
+    }
+  ],
+  "exit": 0,
+  "format": 1,
+  "gears": [
+    {
+      "gear": 1,
+      "mph_at_shift": 48.105,
+      "original_mph_at_shift": 48.105,
+      "original_shift_rpm": 6900.0,
+      "shift_rpm": 6900.0
+    },
+    {
+      "gear": 2,
+      "mph_at_shift": 72.158,
+      "original_mph_at_shift": 72.158,
+      "original_shift_rpm": 6900.0,
+      "shift_rpm": 6900.0
+    },
+    {
+      "gear": 3,
+      "mph_at_shift": 169.414,
+      "original_mph_at_shift": 169.414,
+      "original_shift_rpm": 8100.0,
+      "shift_rpm": 8100.0
+    }
+  ],
+  "ok": true,
+  "peak": {
+    "original_power_hp": 667.049,
+    "original_torque_nm": 625.0,
+    "power_hp": 667.049,
+    "power_rpm": 7600.0,
+    "torque_nm": 625.0,
+    "torque_rpm": 7600.0
+  },
+  "values": [
+    {
+      "beyond": false,
+      "field": "engine.torque.0",
+      "label": "Torque 1",
+      "max": 187.5,
+      "min": 125.0,
+      "original": 125.0,
+      "unit": "N m",
+      "value": 125.0
+    },
+    {
+      "beyond": false,
+      "field": "engine.torque.1",
+      "label": "Torque 2",
+      "max": 281.25,
+      "min": 187.5,
+      "original": 187.5,
+      "unit": "N m",
+      "value": 187.5
+    },
+    {
+      "beyond": false,
+      "field": "engine.torque.2",
+      "label": "Torque 3",
+      "max": 375.0,
+      "min": 250.0,
+      "original": 250.0,
+      "unit": "N m",
+      "value": 250.0
+    },
+    {
+      "beyond": false,
+      "field": "engine.torque.3",
+      "label": "Torque 4",
+      "max": 468.75,
+      "min": 312.5,
+      "original": 312.5,
+      "unit": "N m",
+      "value": 312.5
+    },
+    {
+      "beyond": false,
+      "field": "engine.torque.4",
+      "label": "Torque 5",
+      "max": 562.5,
+      "min": 375.0,
+      "original": 375.0,
+      "unit": "N m",
+      "value": 375.0
+    },
+    {
+      "beyond": false,
+      "field": "engine.torque.5",
+      "label": "Torque 6",
+      "max": 656.25,
+      "min": 437.5,
+      "original": 437.5,
+      "unit": "N m",
+      "value": 437.5
+    },
+    {
+      "beyond": false,
+      "field": "engine.torque.6",
+      "label": "Torque 7",
+      "max": 750.0,
+      "min": 500.0,
+      "original": 500.0,
+      "unit": "N m",
+      "value": 500.0
+    },
+    {
+      "beyond": false,
+      "field": "engine.torque.7",
+      "label": "Torque 8",
+      "max": 843.75,
+      "min": 562.5,
+      "original": 562.5,
+      "unit": "N m",
+      "value": 562.5
+    },
+    {
+      "beyond": false,
+      "field": "engine.torque.8",
+      "label": "Torque 9",
+      "max": 937.5,
+      "min": 625.0,
+      "original": 625.0,
+      "unit": "N m",
+      "value": 625.0
+    },
+    {
+      "beyond": false,
+      "field": "engine.idle_rpm",
+      "label": "Idle",
+      "max": 900.0,
+      "min": 900.0,
+      "original": 900.0,
+      "unit": "rpm",
+      "value": 900.0
+    },
+    {
+      "beyond": false,
+      "field": "engine.redline_rpm",
+      "label": "Redline",
+      "max": 10500.0,
+      "min": 7000.0,
+      "original": 7000.0,
+      "unit": "rpm",
+      "value": 7000.0
+    },
+    {
+      "beyond": false,
+      "field": "engine.max_rpm",
+      "label": "Maximum",
+      "max": 11400.0,
+      "min": 7600.0,
+      "original": 7600.0,
+      "unit": "rpm",
+      "value": 7600.0
+    },
+    {
+      "beyond": false,
+      "field": "gearbox.ratio.1",
+      "label": "Gear 1",
+      "max": 3.0,
+      "min": 3.0,
+      "original": 3.0,
+      "unit": "",
+      "value": 3.0
+    },
+    {
+      "beyond": false,
+      "field": "gearbox.ratio.2",
+      "label": "Gear 2",
+      "max": 2.0,
+      "min": 2.0,
+      "original": 2.0,
+      "unit": "",
+      "value": 2.0
+    },
+    {
+      "beyond": false,
+      "field": "gearbox.ratio.3",
+      "label": "Gear 3",
+      "max": 1.0,
+      "min": 1.0,
+      "original": 1.0,
+      "unit": "",
+      "value": 1.0
+    },
+    {
+      "beyond": false,
+      "field": "gearbox.final_drive_front",
+      "label": "Final drive front",
+      "max": 0.0,
+      "min": 0.0,
+      "original": 0.0,
+      "unit": "",
+      "value": 0.0
+    },
+    {
+      "beyond": false,
+      "field": "gearbox.final_drive_rear",
+      "label": "Final drive rear",
+      "max": 3.5,
+      "min": 3.5,
+      "original": 3.5,
+      "unit": "",
+      "value": 3.5
+    }
+  ]
+}

@@ -6,7 +6,7 @@ gearbox, aero, brakes, nitrous), the performance packages' prices and gains, and
 game's own records with the original's value as a guard ([records.md](records.md); Studio's Data page and the
 `data` commands edit them). The whole-record files below (`ob.car-type`, `ob.car-presets`, `ob.part-db`,
 `ob.performance`, car units) and their importer are the design of the full format and are **not implemented**; the
-overlays take the place of the merges of §4.2 for the fields records.md lists. Part of the [Overbright asset format](README.md); rules from [conventions.md](conventions.md),
+overlays take the place of the merges of §4.2 for the fields records.md lists. A car's engine curve, gears and shift points are edited as curves on Studio's Dyno ([studio.md](../studio.md#dyno)); the values stay inside the range the game's own cars use unless the mod sets `beyond_limits` ([records.md](records.md)). Part of the [Overbright asset format](README.md); rules from [conventions.md](conventions.md),
 [layout.md](layout.md), [layering.md](layering.md) and [residual.md](residual.md) apply and are not repeated.
 
 Rule prefix: `CRS`. Field meanings and their tags (**verified**, **inferred**, **open**) come from

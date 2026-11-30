@@ -21,6 +21,7 @@ pub mod browser;
 pub mod collision;
 pub mod data;
 pub mod diff;
+pub mod dyno;
 pub mod find;
 pub mod hud;
 pub mod looks;
@@ -230,6 +231,8 @@ fn dispatch(line: &args::Line, env: &Env) -> Done {
         "runs.replay" => with_mod(line, |m| runs::replay_check(line, env, m)),
         "data.kinds" | "data.show" => with_mod(line, |m| data::run(cmd.name, line, env, m)),
         "data.set" | "data.import" if data::is_record_edit(line) => with_mod(line, |m| data::edit_records(line, env, m)),
+        "dyno.show" => with_mod(line, |m| dyno::show(line, env, m)),
+        "dyno.set" | "dyno.beyond" => with_mod(line, |m| data::edit_records(line, env, m)),
         "data.export" => with_mod(line, |m| data::export(line, env, m)),
         "collision.show" => collision::show(line, env),
         "browser.search" | "browser.used" | "browser.export" | "browser.sounds" | "browser.strings" | "browser.wav"

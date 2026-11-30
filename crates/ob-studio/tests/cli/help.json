@@ -1412,6 +1412,66 @@
       "words": "data set"
     },
     {
+      "command": "dyno.show",
+      "flags": [
+        {
+          "flag": "--car",
+          "label": "The car type's name, as `data show --kind car` gives it (350Z)",
+          "needed": true,
+          "type": "text"
+        },
+        {
+          "flag": "--steps",
+          "label": "Points of the curve over idle to maximum rpm (default 16)",
+          "needed": false,
+          "type": "u8"
+        }
+      ],
+      "kind": "read",
+      "summary": "One car's engine and gearbox as the dyno shows them: the torque and power curves over rpm, the shift points and speeds per gear, the original's values beside the mod's, and the range each value may take",
+      "words": "dyno show"
+    },
+    {
+      "command": "dyno.set",
+      "flags": [
+        {
+          "flag": "--car",
+          "label": "The car type's name",
+          "needed": true,
+          "type": "text"
+        },
+        {
+          "flag": "--field",
+          "label": "The value: engine.torque.0 to engine.torque.8, engine.idle_rpm, engine.redline_rpm, engine.max_rpm, gearbox.ratio.1 to gearbox.ratio.6, gearbox.final_drive_front, gearbox.final_drive_rear",
+          "needed": true,
+          "type": "text"
+        },
+        {
+          "flag": "--value",
+          "label": "The value in the field's own unit (a torque point in kN m), as `data set` takes it",
+          "needed": true,
+          "type": "text"
+        }
+      ],
+      "kind": "edit",
+      "summary": "Change one value of a car's engine or gearbox as one undo step, held to the range the game's own records use unless the mod opted in with `dyno beyond`; torque in N m, rpm, ratios as typed on the dyno page",
+      "words": "dyno set"
+    },
+    {
+      "command": "dyno.beyond",
+      "flags": [
+        {
+          "flag": "--state",
+          "label": "on or off",
+          "needed": true,
+          "type": "text"
+        }
+      ],
+      "kind": "edit",
+      "summary": "Turn the mod's opt-in to values beyond the original's limits on or off (one undo step); with it off, `dyno set` and the dyno page refuse values outside the range the game's own records use",
+      "words": "dyno beyond"
+    },
+    {
       "command": "data.export",
       "flags": [
         {

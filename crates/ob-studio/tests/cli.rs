@@ -1409,6 +1409,59 @@ fn car_env() -> Env {
     Env { records: Box::new(move |_, kind| Ok(if kind == rec::CAR { records.clone() } else { Vec::new() })), ..env() }
 }
 
+fn dyno_env() -> Env {
+    use ob_asset_format::records as rec;
+    let car = |name: &str, k: f64| {
+        let mut r = vec![0u8; rec::CAR_SIZE];
+        r[..name.len()].copy_from_slice(name.as_bytes());
+        let mut set = |key: &str, v: f64| rec::write(rec::field(rec::CAR, key).unwrap(), &mut r, v);
+        set("engine.idle_rpm", 900.0);
+        set("engine.redline_rpm", 7000.0 * k);
+        set("engine.max_rpm", 7600.0 * k);
+        for i in 0..9 {
+            set(&format!("engine.torque.{i}"), (0.125 + 0.0625 * i as f64) * k);
+        }
+        set("gearbox.gears", 3.0);
+        for g in 1..=3 {
+            set(&format!("gearbox.ratio.{g}"), 4.0 - g as f64);
+        }
+        set("gearbox.final_drive_rear", 3.5);
+        set("gearbox.rear_split", 1.0);
+        set("wheel.rr.radius", 0.3125);
+        r
+    };
+    let records = vec![car("ALPHA", 1.0), car("BRAVO", 1.5)];
+    Env { records: Box::new(move |_, kind| Ok(if kind == rec::CAR { records.clone() } else { Vec::new() })), ..env() }
+}
+
+#[test]
+fn the_dyno_reads_a_car_and_holds_edits_to_the_games_range_until_the_mod_opts_in() {
+    let (s, dir) = fixture("cli-dyno", false);
+    let e = dyno_env();
+    let set = |v: &'static str| ["dyno", "set", "--mod", "<mod>", "--car", "ALPHA", "--field", "engine.torque.4", "--value", v];
+    let cases: &[(&str, &[&str], i32)] = &[
+        ("dyno-show", &["dyno", "show", "--mod", "<mod>", "--car", "ALPHA", "--steps", "4"], cli::OK),
+        ("dyno-show-no-car", &["dyno", "show", "--mod", "<mod>", "--car", "NOPE"], cli::USAGE),
+        ("dyno-set-dry-run", &[&set("0.4")[..], &["--dry-run"]].concat(), cli::OK),
+        ("dyno-set", &set("0.4"), cli::OK),
+        ("dyno-set-beyond-the-cars", &set("0.9"), cli::FAILED),
+        ("dyno-set-bad-field", &["dyno", "set", "--mod", "<mod>", "--car", "ALPHA", "--field", "mass", "--value", "1"], cli::USAGE),
+        ("dyno-beyond-on", &["dyno", "beyond", "--mod", "<mod>", "--state", "on"], cli::OK),
+        ("dyno-set-after-opt-in", &set("0.9"), cli::OK),
+        ("dyno-show-beyond", &["dyno", "show", "--mod", "<mod>", "--car", "ALPHA", "--steps", "4"], cli::OK),
+        ("dyno-beyond-off", &["dyno", "beyond", "--mod", "<mod>", "--state", "off"], cli::OK),
+        ("dyno-beyond-bad-state", &["dyno", "beyond", "--mod", "<mod>", "--state", "maybe"], cli::USAGE),
+    ];
+    for (case, words, code) in cases {
+        assert_eq!(golden(case, words, &s, &dir, &e), *code, "{case}");
+    }
+    let file = std::fs::read_to_string(dir.join("records/car.toml")).unwrap();
+    assert!(file.contains("engine.torque.4") && !file.contains("beyond_limits"), "{file}");
+    let (_, out, _) = run(&["history", "show", "--mod", "<mod>", "--json"], &dir, &e);
+    assert!(out.contains("Beyond the original's limits on") && out.contains("ALPHA engine.torque.4 0.4"), "{out}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn the_car_records_are_data_rows_whose_edits_are_overlay_steps() {
     let (s, dir) = fixture("cli-cars", false);

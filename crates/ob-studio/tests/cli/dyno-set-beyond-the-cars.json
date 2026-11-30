@@ -1,0 +1,12 @@
+{
+  "command": "dyno.set",
+  "error": {
+    "detail": "Torque point 4 of row car:ALPHA: 0.9 is beyond the game's own values (0.375 to 0.5625) for ALPHA; turn on Beyond the original's limits to go further",
+    "kind": "failed",
+    "message": "Torque point 4 of row car:ALPHA: 0.9 is beyond the game's own values (0.375 to 0.5625) for ALPHA; turn on Beyond the original's limits to go further",
+    "reason": "bad_value"
+  },
+  "exit": 1,
+  "format": 1,
+  "ok": false
+}

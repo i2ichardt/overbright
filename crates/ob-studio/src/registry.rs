@@ -729,6 +729,31 @@ pub const COMMANDS: &[Command] = &[
         ],
     },
     Command {
+        name: "dyno.show",
+        kind: CommandKind::Read,
+        summary: "One car's engine and gearbox as the dyno shows them: the torque and power curves over rpm, the shift points and speeds per gear, the original's values beside the mod's, and the range each value may take",
+        args: &[
+            f("car", TEXT, Req::Yes, "The car type's name, as `data show --kind car` gives it (350Z)"),
+            f("steps", Ty::Int { min: 4, max: 200 }, Req::No, "Points of the curve over idle to maximum rpm (default 16)"),
+        ],
+    },
+    Command {
+        name: "dyno.set",
+        kind: CommandKind::Edit,
+        summary: "Change one value of a car's engine or gearbox as one undo step, held to the range the game's own records use unless the mod opted in with `dyno beyond`; torque in N m, rpm, ratios as typed on the dyno page",
+        args: &[
+            f("car", TEXT, Req::Yes, "The car type's name"),
+            f("field", TEXT, Req::Yes, "The value: engine.torque.0 to engine.torque.8, engine.idle_rpm, engine.redline_rpm, engine.max_rpm, gearbox.ratio.1 to gearbox.ratio.6, gearbox.final_drive_front, gearbox.final_drive_rear"),
+            f("value", TEXT, Req::Yes, "The value in the field's own unit (a torque point in kN m), as `data set` takes it"),
+        ],
+    },
+    Command {
+        name: "dyno.beyond",
+        kind: CommandKind::Edit,
+        summary: "Turn the mod's opt-in to values beyond the original's limits on or off (one undo step); with it off, `dyno set` and the dyno page refuse values outside the range the game's own records use",
+        args: &[f("state", TEXT, Req::Yes, "on or off")],
+    },
+    Command {
         name: "data.export",
         kind: CommandKind::Run,
         summary: "Write one kind's table as a CSV file, as `data show` narrows it: a `row` column with each row's key, then the columns by field",

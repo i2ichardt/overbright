@@ -52,6 +52,13 @@ pub enum Ask {
     Changes { kind: &'static str, key: String },
     /// The page's own state moved (nothing for the shell to do).
     Moved,
+    /// The Dyno view's edits of one car, as one undo step named `label` (held to the game's own range unless the mod
+    /// opted in).
+    Dyno { edits: Vec<CellEdit>, label: String },
+    /// Turn the mod's "Beyond the original's limits" on or off.
+    Beyond(bool),
+    /// Start the game on this mod (the F5 target).
+    TestDrive,
 }
 
 /// What the page drew where (the tests' clip check).
@@ -80,6 +87,12 @@ pub struct Page {
     pub searching: bool,
     release: bool,
     pub note: Option<String>,
+    /// The last input was a pad (the Dyno's hint names its buttons).
+    pub pad_hint: bool,
+    /// Open the Dyno on this car when the Cars table is next shown (`--dyno`).
+    pub dyno_open: Option<String>,
+    /// Asks the page made outside a draw (a key step in the Dyno); the shell takes them each frame.
+    pub queued: Vec<Ask>,
     /// A kind tab was clicked (the shell loads it: the rows are the Changes page's).
     pub kind_pick: Option<&'static str>,
     scroll: f32,
@@ -88,6 +101,8 @@ pub struct Page {
     pub last: Drawn,
     /// Which values more than one mod changes (the Stack chip), from the Changes page's data.
     pub index: super::stack::Index,
+    /// The Dyno view of the Cars table.
+    pub dyno: super::dyno::State,
 }
 
 impl Default for Page {
@@ -103,11 +118,15 @@ impl Default for Page {
             searching: false,
             release: false,
             note: None,
+            pad_hint: false,
+            dyno_open: None,
+            queued: Vec::new(),
             kind_pick: None,
             scroll: 0.0,
             shown: 10,
             last: Drawn::default(),
             index: Default::default(),
+            dyno: Default::default(),
         }
     }
 }
@@ -129,6 +148,48 @@ impl Page {
         if rows == 0 {
             self.row = None;
         }
+    }
+
+    /// The Dyno view has the page (the Cars table's other view).
+    pub fn on_dyno(&self) -> bool {
+        self.dyno.on && self.kind == ob_studio::records::CAR
+    }
+
+    /// Opens the Dyno on the focused car (the Cars table only).
+    pub fn open_dyno(&mut self) -> bool {
+        if self.kind != ob_studio::records::CAR {
+            return false;
+        }
+        let Some(key) = self.row.and_then(|r| self.grid.as_ref()?.key(r).map(str::to_string)) else { return false };
+        let name = key.strip_prefix("car:").unwrap_or(&key).to_string();
+        self.dyno.open(&name);
+        self.editing = None;
+        self.note = Some(words::t(if self.pad_hint { words::DYNO_PAD } else { words::DYNO_KEYS }).into());
+        true
+    }
+
+    /// Dyno: up and down change the focused value one step (up: more).
+    fn dyno_step(&mut self, d: i32) {
+        match self.dyno.nudge(-d) {
+            Ok(a) => self.queued.push(a),
+            Err(e) => self.note = Some(e),
+        }
+    }
+
+    /// Dyno: Enter keeps the typed value, or starts typing over the focused one.
+    fn dyno_activate(&mut self) -> Option<Ask> {
+        if let Some(text) = self.editing.take() {
+            return match self.dyno.typed(&text) {
+                Ok(a) => Some(a),
+                Err(e) => {
+                    self.note = Some(e);
+                    self.editing = Some(text);
+                    None
+                }
+            };
+        }
+        self.editing = self.dyno.text_of_focused();
+        None
     }
 
     pub fn typing(&self) -> bool {
@@ -184,6 +245,11 @@ impl Page {
 
     /// ↑ ↓: a row on (the header above the first); false past the ends. With `extend` (Shift) the selection grows.
     pub fn step_row(&mut self, d: i32, extend: bool) -> bool {
+        if self.on_dyno() {
+            self.dyno.coarse = extend || self.extend;
+            self.dyno_step(d);
+            return true;
+        }
         let n = self.grid.as_ref().map_or(0, |g| g.counts().1) as i32;
         let cur = self.row.map_or(-1, |r| r as i32);
         let on = self.start_extending(extend);
@@ -194,6 +260,11 @@ impl Page {
 
     /// ← →: a column on (with `extend`, the selection grows).
     pub fn step_col(&mut self, d: i32, extend: bool) -> bool {
+        if self.on_dyno() {
+            let _ = extend;
+            self.dyno.move_focus(d);
+            return true;
+        }
         let n = self.grid.as_ref().map_or(0, |g| g.columns.len()) as i32;
         self.start_extending(extend);
         let to = (self.col as i32 + d).clamp(0, (n - 1).max(0)) as usize;
@@ -217,6 +288,10 @@ impl Page {
     /// Pad View: the directions extend the selection, or stop doing so.
     pub fn toggle_extend(&mut self) {
         self.extend = !self.extend;
+        if self.on_dyno() {
+            self.note = Some((if self.extend { words::t(words::DYNO_COARSE_ON) } else { words::t(words::DYNO_COARSE_OFF) }).into());
+            return;
+        }
         self.note = Some((if self.extend { words::t(words::SELECT_MODE_ON) } else { words::t(words::SELECT_MODE_OFF) }).into());
         if !self.extend {
             self.anchor = None;
@@ -273,6 +348,12 @@ impl Page {
 
     /// Enter / pad A: sort on the header, start editing a cell, keep what is typed.
     pub fn activate(&mut self) -> Option<Ask> {
+        if self.on_dyno() {
+            return self.dyno_activate();
+        }
+        if self.kind == ob_studio::records::CAR && self.editing.is_none() && self.col == 0 && self.row.is_some() {
+            return self.open_dyno().then_some(Ask::Moved);
+        }
         let g = self.grid.as_ref()?;
         if let Some(text) = self.editing.take() {
             if let Some(span) = self.span().filter(|s| s.cells() > 1) {
@@ -303,6 +384,13 @@ impl Page {
 
     /// Esc / pad B: leave an edit or the search; false when there was none.
     pub fn back(&mut self) -> bool {
+        if self.on_dyno() {
+            if self.editing.take().is_none() {
+                self.dyno.on = false;
+                self.note = None;
+            }
+            return true;
+        }
         let was = self.editing.take().is_some() || self.searching || self.anchor.take().is_some();
         self.extend = false;
         if self.searching {
@@ -402,11 +490,34 @@ impl Page {
         let mut top = y0 + 40.0;
         // The line under the title: the note, and the table's file buttons.
         let mut bx = inner.right();
-        for (label, what) in [(words::t(words::IMPORT_TABLE), Ask::Import), (words::t(words::EXPORT_TABLE), Ask::Export)] {
+        let table_buttons: Vec<(&str, Ask)> = if self.on_dyno() {
+            vec![(words::t(words::TABLE_VIEW), Ask::Moved)]
+        } else {
+            vec![(words::t(words::IMPORT_TABLE), Ask::Import), (words::t(words::EXPORT_TABLE), Ask::Export)]
+        };
+        for (label, what) in table_buttons {
             let w = p.layout_no_wrap(label.into(), font(LABEL, 14.0), rgb(t.ink)).size().x + 20.0;
             let br = Rect::from_min_size(pos2(bx - w, top), vec2(w, 22.0));
             if ui.put(br, super::changes::small_button(label, false)).clicked() {
+                if matches!(what, Ask::Moved) {
+                    self.dyno.on = false;
+                    self.editing = None;
+                }
                 ask = Some(what);
+            }
+            bx = br.left() - 6.0;
+        }
+        if grid.kind == ob_studio::records::CAR && !self.on_dyno() {
+            let label = words::t(words::DYNO);
+            let w = p.layout_no_wrap(label.into(), font(LABEL, 14.0), rgb(t.ink)).size().x + 20.0;
+            let br = Rect::from_min_size(pos2(bx - w, top), vec2(w, 22.0));
+            if ui.put(br, super::changes::small_button(label, false)).on_hover_text(words::t(words::DYNO_OPEN_HELP)).clicked() && self.row.is_some() {
+                if let Some(k) = self.row.and_then(|r| grid.key(r)) {
+                    let name = k.strip_prefix("car:").unwrap_or(k).to_string();
+                    self.dyno.open(&name);
+                    self.editing = None;
+                }
+                ask = Some(Ask::Moved);
             }
             bx = br.left() - 6.0;
         }
@@ -416,6 +527,14 @@ impl Page {
             clip.text(pos2(inner.left(), top + 11.0), Align2::LEFT_CENTER, n, font("body", 13.0), rgb(t.lime));
         }
         top += 26.0;
+        if self.on_dyno() {
+            let body = Rect::from_min_max(pos2(inner.left(), top), inner.max);
+            self.grid = Some(grid);
+            let mut editing = self.editing.take();
+            let a = self.dyno.draw(ui, body, focused, &mut editing);
+            self.editing = editing;
+            return (a.or(ask), drawn);
+        }
         let mut sort_to = None;
         let width = (inner.width() - SHOW_W - 8.0).max(200.0);
         let n = grid.columns.len().max(1) as f32;

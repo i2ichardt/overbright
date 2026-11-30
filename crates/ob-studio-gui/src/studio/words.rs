@@ -799,7 +799,67 @@ pub const PREVIEW_HIDDEN: &str = "Hidden prop: where it stood";
 pub const PREVIEW_ROUTE: &str = "Race route: the original's against yours";
 pub const PREVIEW_ROUTE_ADDED: &str = "Race route: no original";
 
-pub const ALL: &[&str] = &[
+/// The Dyno view of the Cars table (docs/modding/studio.md, "Dyno").
+pub const DYNO: &str = "Dyno";
+pub const DYNO_OPEN_HELP: &str = "Show this car's torque and power curves, gears and shift points";
+pub const TABLE_VIEW: &str = "Table";
+pub const DYNO_TORQUE: &str = "Torque";
+pub const DYNO_POWER: &str = "Power";
+pub const DYNO_SHIFT: &str = "Shift up";
+pub const DYNO_BEYOND: &str = "Beyond the original's limits";
+pub const DYNO_BEYOND_HELP: &str =
+    "Off: every value stays inside the range the game's own cars use. On: this mod may go past it (up to what the record can hold).";
+pub const DYNO_BEYOND_ON: &str = "On: values may go past every original car";
+pub const DYNO_TEST: &str = "Test drive";
+pub const DYNO_TEST_HELP: &str = "Start the game on this mod and drive the car (F5)";
+pub const DYNO_NO_CAR: &str = "No car to show: the game folder is not set or has no car records.";
+pub const DYNO_AT_LIMIT: &str = "Already at the limit of the game's own cars";
+pub const DYNO_PREVIOUS_CAR: &str = "Previous car";
+pub const DYNO_NEXT_CAR: &str = "Next car";
+pub const DYNO_NM: &str = "N m";
+pub const DYNO_BEYOND_IS_ON: &str = "Beyond the original's limits: on";
+pub const DYNO_BEYOND_IS_OFF: &str = "Beyond the original's limits: off";
+pub const DYNO_STEP_ON: &str = "Beyond the original's limits on";
+pub const DYNO_STEP_OFF: &str = "Beyond the original's limits off";
+pub const DYNO_RANGE: &str = "Range";
+pub const DYNO_COARSE_ON: &str = "Big steps on";
+pub const DYNO_COARSE_OFF: &str = "Big steps off";
+pub const DYNO_KEYS: &str = "Arrows: choose and change a value (Shift: big steps) · Enter: type a value";
+pub const DYNO_PAD: &str = "D-pad: choose and change · A: type · View: big steps";
+/// "Range 150 to 320 N m".
+pub fn dyno_range(lo: &str, hi: &str, unit: &str) -> String {
+    format!("{} {lo}-{hi} {unit}", t(DYNO_RANGE))
+}
+/// "was 160".
+pub fn dyno_was(v: &str) -> String {
+    format!("was {v}")
+} pub const ALL: &[&str] = &[
+    DYNO,
+    DYNO_OPEN_HELP,
+    TABLE_VIEW,
+    DYNO_TORQUE,
+    DYNO_POWER,
+    DYNO_SHIFT,
+    DYNO_BEYOND,
+    DYNO_BEYOND_HELP,
+    DYNO_BEYOND_ON,
+    DYNO_TEST,
+    DYNO_TEST_HELP,
+    DYNO_NO_CAR,
+    DYNO_AT_LIMIT,
+    DYNO_PREVIOUS_CAR,
+    DYNO_NEXT_CAR,
+    DYNO_NM,
+    DYNO_BEYOND_IS_ON,
+    DYNO_BEYOND_IS_OFF,
+    DYNO_STEP_ON,
+    DYNO_STEP_OFF,
+    DYNO_RANGE,
+    DYNO_COARSE_ON,
+    DYNO_COARSE_OFF,
+    DYNO_KEYS,
+    DYNO_PAD,
+
     PREVIEW_MOVED,
     PREVIEW_ADDED,
     PREVIEW_HIDDEN,

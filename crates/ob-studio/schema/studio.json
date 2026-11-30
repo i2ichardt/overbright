@@ -2421,6 +2421,69 @@
       ]
     },
     {
+      "name": "dyno.show",
+      "kind": "read",
+      "summary": "One car's engine and gearbox as the dyno shows them: the torque and power curves over rpm, the shift points and speeds per gear, the original's values beside the mod's, and the range each value may take",
+      "args": [
+        {
+          "key": "car",
+          "type": "text",
+          "required": "yes",
+          "merge": false,
+          "label": "The car type's name, as `data show --kind car` gives it (350Z)"
+        },
+        {
+          "key": "steps",
+          "type": "u8",
+          "required": "no",
+          "merge": false,
+          "label": "Points of the curve over idle to maximum rpm (default 16)"
+        }
+      ]
+    },
+    {
+      "name": "dyno.set",
+      "kind": "edit",
+      "summary": "Change one value of a car's engine or gearbox as one undo step, held to the range the game's own records use unless the mod opted in with `dyno beyond`; torque in N m, rpm, ratios as typed on the dyno page",
+      "args": [
+        {
+          "key": "car",
+          "type": "text",
+          "required": "yes",
+          "merge": false,
+          "label": "The car type's name"
+        },
+        {
+          "key": "field",
+          "type": "text",
+          "required": "yes",
+          "merge": false,
+          "label": "The value: engine.torque.0 to engine.torque.8, engine.idle_rpm, engine.redline_rpm, engine.max_rpm, gearbox.ratio.1 to gearbox.ratio.6, gearbox.final_drive_front, gearbox.final_drive_rear"
+        },
+        {
+          "key": "value",
+          "type": "text",
+          "required": "yes",
+          "merge": false,
+          "label": "The value in the field's own unit (a torque point in kN m), as `data set` takes it"
+        }
+      ]
+    },
+    {
+      "name": "dyno.beyond",
+      "kind": "edit",
+      "summary": "Turn the mod's opt-in to values beyond the original's limits on or off (one undo step); with it off, `dyno set` and the dyno page refuse values outside the range the game's own records use",
+      "args": [
+        {
+          "key": "state",
+          "type": "text",
+          "required": "yes",
+          "merge": false,
+          "label": "on or off"
+        }
+      ]
+    },
+    {
       "name": "data.export",
       "kind": "run",
       "summary": "Write one kind's table as a CSV file, as `data show` narrows it: a `row` column with each row's key, then the columns by field",

@@ -30,6 +30,7 @@ pub mod browser;
 mod browser_views;
 pub mod changes;
 pub mod data;
+pub mod dyno;
 pub mod draw;
 pub mod focus;
 pub mod guide;

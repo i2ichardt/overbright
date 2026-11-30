@@ -402,6 +402,9 @@ pub struct Entry {
 pub struct File {
     pub kind: String,
     pub entries: Vec<Entry>,
+    /// The mod's opt-in to values beyond the range the game's own records use (`beyond_limits = true`): Studio's
+    /// dyno and the command line hold edits to that range unless it is set. The game applies every entry either way.
+    pub beyond_limits: bool,
 }
 
 fn number(f: &Field, v: &toml::Value) -> Result<f64, Refusal> {
@@ -428,10 +431,15 @@ pub fn parse(kind: &str, bytes: &[u8]) -> Result<File, Refusal> {
         return Err(Refusal::new(Rule::Rec1, format!("the file is `records/{kind}.toml` but its kind is `{file_kind}`")));
     }
     for k in doc.keys() {
-        if !["schema", "kind", "set"].contains(&k.as_str()) {
+        if !["schema", "kind", "set", "beyond_limits"].contains(&k.as_str()) {
             return Err(Refusal::new(Rule::Conv4, format!("unknown key `{k}`")));
         }
     }
+    let beyond_limits = match doc.get("beyond_limits") {
+        None => false,
+        Some(toml::Value::Boolean(b)) => *b,
+        Some(_) => return Err(Refusal::new(Rule::Conv6, "`beyond_limits` must be true or false").in_field("beyond_limits")),
+    };
     let mut entries = Vec::new();
     let mut seen = BTreeSet::new();
     let sets = match doc.get("set") {
@@ -466,12 +474,15 @@ pub fn parse(kind: &str, bytes: &[u8]) -> Result<File, Refusal> {
         }
         entries.push(Entry { record: record.into(), field: key.into(), value, guard });
     }
-    Ok(File { kind: kind.into(), entries })
+    Ok(File { kind: kind.into(), entries, beyond_limits })
 }
 
 /// The file's text, as Studio writes it: entries in order, floats with the shortest digits that read back the same.
 pub fn render(file: &File) -> String {
     let mut out = format!("schema = \"{SCHEMA}\"\nkind = {}\n", text::toml_string(&file.kind));
+    if file.beyond_limits {
+        out += "beyond_limits = true\n";
+    }
     for e in &file.entries {
         let Some(f) = field(&file.kind, &e.field) else { continue };
         out += &format!(
@@ -489,7 +500,7 @@ pub fn render(file: &File) -> String {
 
 impl File {
     pub fn new(kind: &str) -> File {
-        File { kind: kind.into(), entries: Vec::new() }
+        File { kind: kind.into(), entries: Vec::new(), beyond_limits: false }
     }
 
     /// The entry for a record's field.
@@ -643,6 +654,23 @@ pub fn observed(kind: &str, records: &[Vec<u8>]) -> Vec<(f64, f64)> {
         .collect()
 }
 
+/// The range a value of `key` may take while it stays inside what the game's own records use: the smallest and
+/// largest value any of `records` has, held to the range the record's layout allows. None: no such field, or no
+/// record. The dyno and `dyno set` keep to it unless the mod opts in (`File::beyond_limits`).
+pub fn limits(kind: &str, key: &str, records: &[Vec<u8>]) -> Option<(f64, f64)> {
+    let f = field(kind, key)?;
+    let (lo, hi) = records
+        .iter()
+        .filter(|r| r.len() >= record_size(kind))
+        .map(|r| read(f, r))
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| (lo.min(v), hi.max(v)));
+    if !lo.is_finite() {
+        return None;
+    }
+    let (flo, fhi) = f.range();
+    Some((lo.max(flo), hi.min(fhi)))
+}
+
 /// What Studio says about a file next to the original's records: a value beyond what any original record has is a
 /// warning (going beyond the game's own limits is a separate opt-in), a record this install lacks is `REC.6`.
 pub fn warnings(file: &File, records: &[Vec<u8>]) -> Vec<String> {
@@ -657,7 +685,7 @@ pub fn warnings(file: &File, records: &[Vec<u8>]) -> Vec<String> {
         let Some(i) = catalog(&file.kind).iter().position(|f| f.key == e.field) else { continue };
         let f = &catalog(&file.kind)[i];
         let (lo, hi) = obs[i];
-        if lo.is_finite() && (e.value < lo || e.value > hi) {
+        if !file.beyond_limits && lo.is_finite() && (e.value < lo || e.value > hi) {
             out.push(format!(
                 "{} {}: {} is beyond the game's own values ({} to {})",
                 e.record,
