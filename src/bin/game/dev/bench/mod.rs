@@ -7,6 +7,8 @@ pub(crate) mod latency;
 pub(crate) mod menus;
 pub(crate) mod rims;
 pub(crate) mod scene;
+#[cfg(feature = "mimalloc")]
+pub(crate) mod soak;
 pub(crate) mod transitions;
 
 use env::BenchEnv;
@@ -37,7 +39,8 @@ use env::BenchEnv;
 ///   screen ([`boot::bench_boot`]); `transitions`: each kind of load from
 ///   free roam and from the menus ([`transitions::bench_transitions`]);
 ///   `menu`: the main menu's frame times while the loads and programs
-///   made ahead run ([`menus::bench_menus`]).
+///   made ahead run ([`menus::bench_menus`]); `soak`: the memory over
+///   cycles of shops, car changes and races (`soak::bench_soak`).
 ///
 /// `NFSU2_BENCH_EVENT=n` races event n instead. The frames repeat run to
 /// run, so `NFSU2_BENCH_DUMP=dir` writes every `NFSU2_BENCH_DUMP_EVERY`-th
@@ -67,6 +70,13 @@ pub(crate) fn bench(game: &mut Game, what: &str, frames: usize) -> Result<()> {
     }
     if what == "rims" {
         return bench_rims(game, bench_step, frames);
+    }
+    // `soak`: the memory over cycles of shops, cars and races
+    // ([`soak::bench_soak`]; the process's figures come from the game's
+    // allocator, the default `mimalloc` feature).
+    #[cfg(feature = "mimalloc")]
+    if what == "soak" {
+        return soak::bench_soak(game, bench_step, frames);
     }
     if what == "menu" {
         return menus::bench_menus(game, bench_step, frames);

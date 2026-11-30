@@ -97,12 +97,21 @@ game's log:
 - when the main thread has not turned for 10 s (a hang, or a very long load), or no frame was drawn for 10 s
   while the window is shown; the end of such a stall is an event too;
 - when the GPU device is lost (a driver reset, a removed GPU);
-- when the window cannot be made.
+- when the window cannot be made;
+- when the game runs out of memory (an allocation that fails).
 
 Reading it for a black screen: `images shown 0` and `no image: …` lines mean the display never took a frame
 (a driver, compositor or full-screen problem: try windowed, update the driver); images shown with a screen
 that stays the same mean the game is drawing a black picture (report the screen named in the list); a
 `stall` line means the game stopped working.
+
+Out of memory: before the game ends with `memory allocation of … bytes failed`, it writes one line to its error
+output (the launcher keeps it among the game's last lines, and the support file shows it), the same line and the
+recent events to its log, and a crash report while Crash Reports is on: `out of memory: an allocation of N bytes
+failed; the game: resident … MB (peak … MB), private … MB; the machine: … MB, … MB available; screen: …; last
+load: …`. On Windows "resident" is the working set and "private" the memory the commit limit counts. Each
+`drive:` line of the log ends with the same figures (`; memory resident … MB …`), so a long session's log shows
+how the game's memory went from drive to drive.
 
 On Windows a crash that is no Rust panic (an access violation in a driver or an overlay that injects itself)
 adds one line to the game's log, `native crash: exception 0x… (…) at <module>+0x…`, before Windows ends the
