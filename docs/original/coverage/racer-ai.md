@@ -25,10 +25,10 @@ this map and have their own section.
 
 | Status | Rows |
 |---|---|
-| PORTED | 47 |
-| SIMPLIFIED | 9 |
-| GUESSED | 8 |
-| MISSING | 5 |
+| PORTED | 50 |
+| SIMPLIFIED | 8 |
+| GUESSED | 7 |
+| MISSING | 4 |
 | NOT NEEDED | 6 |
 | **Total** | **75** |
 
@@ -36,7 +36,7 @@ Launches, the countdown, the racing line, catch-up, the think schedule, Pass, Bl
 AvoidAvoidable, GetUnstuck and the junction odds (shortcuts) are traced and match the original in the
 harness runs, and so do the drag race's own hit and wall actions, the actions' nitrous asks and how
 free-roam encounter cars get past traffic. The corner apex of a turn junction is ported and
-matches the original's turn record; the largest gap left is the BeltMover's hand-back to physics.
+matches the original's turn record; the largest gap left is when IJustGotHit's off-road braking fires for a moving car.
 
 The original's AI counts frames, so its think rate and per-frame tests change with its frame rate.
 Native numbers marked "fixed 1/60" come from runs of the original at a fixed 1/60 s frame, this
@@ -64,7 +64,7 @@ rate"); older real-time runs on wined3d at an unknown frame rate are indicative 
 |---|---|---|---|---|---|---|
 | 0x42CDC0, 0x413590, 0x5E2E50 | — | road node search: race records by mask, coordinate range first | `ai/route/walk.rs:find`, `restart` | **SIMPLIFIED** | traced; the old-node direction blend is not used and the walk's start passes no race coordinate (the record decides in a race) | low |
 | 0x422220, 0x41EC20, 0x418C50, 0x418DA0, 0x41A180 | AIRoute_Walk, … | the racer's walk: points, 8 m fill points, Hermite bend of the lane offsets | `ai/route/walk.rs` | **PORTED** | traced; read under Wine (record 476 and 655 fill points) | low |
-| 0x41EE20, 0x418A50, 0x40B0B0 | AIWalk_AddTurn | corner apex at a bit-26 junction: the list cut at the corner and filled every 3 m, the apex 3.54 m inside the edge, the target walked on to 3 m past it | `ai/route/turns.rs:add_turn` | **PORTED** | traced (disassembled end to end); observed under Wine, Quick Race 4014 forward: the rivals' turn record at 423 / 33 → 435 / 22 has the apex (−338.73, −315.53), inside right, the point before at +0x58 8.0 and the target at 1.5 in both games (test `the_4014_turn_matches_the_original`); 0x41A090 with five turns registered is **open** | low |
+| 0x41EE20, 0x418A50, 0x40B0B0 | AIWalk_AddTurn | corner apex at a bit-26 junction: the list cut at the corner and filled every 3 m, the apex 3.54 m inside the edge, the target walked on to 3 m past it | `ai/route/turns.rs:add_turn` | **PORTED** | traced (disassembled end to end); observed under Wine, Quick Race 4014 forward: the rivals' turn record at 423 / 33 → 435 / 22 has the apex (−338.73, −315.53), inside right, the point before at +0x58 8.0 and the target at 1.5 in both games (test `the_4014_turn_matches_the_original`); with five turns registered 0x41A090 runs, a diagnostic walk whose results are discarded (traced; its no-store result observed in a live snapshot, docs/notes/outrun/follow-ups.md), so nothing is ported | low |
 | 0x422780, 0x41F8E0, 0x419000 | AIWalk_TurnSpeedLimits, AIWalk_TurnCornerPoints, AIWalk_BendTurnLanes | on every list update after the smoothing: the corner points at s_t ∓ 37.5 / ∓ 75, the racing line bent through them and the apex on four Hermite spans, the speed from the circle K1 – apex – K3, traffic lanes 6 m/s at the turn | `ai/route/turns.rs:turns`, `turn_lines` | **PORTED** | traced; observed: knots, spans and the bent line (+0x04 of the point before 10.88 natively, 10.87 here) match the original's turn record. Rivals taking the 4014 turn pass the apex at p50 1.9 m [0.5–7.0] (9 passes) against the original's 2.3 m [1.2–3.5] (4 passes, wined3d real time, indicative), 9.4 m [3.2–9.8] before | low |
 | 0x40A8C0, 0x411DD0 | — | lane speed bytes per point; speed at s | `ai/route/lane_speeds.rs`, `ai/route/query.rs` | **PORTED** | traced | low |
 | 0x5E9E90, 0x5DDFD0, 0x5E8790 | — | racing-line speeds rewritten at race load (50 rounds), by speed mode and class | `ai/route/lane_speeds.rs:racing_speeds` | **SIMPLIFIED** | traced; observed career class 0 at load; the writer of that 0 is **open** and taken as observed | low |
@@ -74,7 +74,7 @@ rate"); older real-time runs on wined3d at an unknown frame rate are indicative 
 | 0x40F690, 0x5EB210 | — | the human's line-speed mean for the catch-up | `sim/race/step.rs:race_ai_pass`, `ai/route/target_speed.rs` | **SIMPLIFIED** | traced; the human's road node uses the human-mask search, which is still partly **open** (racer +0x8FC) | low |
 | 0x415F80, 0x404EF0 | AIDriver_LookAhead, AI_PathFirstAhead | look-ahead point on the path, corner excess × 7 in the first 5 s | `ai/driver/car.rs` | **PORTED** | traced; observed look-ahead within 0.25 m in Street X | low |
 | 0x415F80 curve 0x7E9DE4 | — | look-ahead class curve on movers 3 / 4 | — | **NOT NEEDED** | traced: no racer car takes it in the retail data | none |
-| 0x419E10 | AI_ListBend | the bend used by the pass side | `ai/route/query.rs:bend` | **GUESSED** | the value from three line points (0x419F39 on) is **inferred** | low |
+| 0x419E10 | AI_ListBend | the bend used by the pass side: −(u × v) of the unit chords from the car's point to the middle one (current + (count − current) / 2) to the last | `ai/route/query.rs:bend` | **PORTED** | traced (decompiled and the cross 0x43D1E0 read in the disassembly); before, the sign was the other way round and the middle point one nearer on an even count, so on a bend the rivals took the outside to pass; the lane argument is taken as 0; not observed under Wine | low |
 
 ## Low-level driver
 
@@ -103,10 +103,10 @@ rate"); older real-time runs on wined3d at an unknown frame rate are indicative 
 | 0x414130, 0x423A10, 0x41CC40, 0x40E5D0 | — (Block) | block a faster racer behind; offset onto it | `ai/actions/plans.rs:find_block`, `ai/actions/manager.rs:block` | **PORTED** | traced; rows 200 / 200 / 400 by racer row (observed 1 for every rival); not seen under Wine (no follower close enough) | low |
 | 0x428DF0, 0x428CE0, 0x4275E0, 0x420B80 | — (clear test, sweep) | sweep the car along its path against the others' paths for 3 s | `ai/actions/sweep.rs:clear`, `sweep`, `predicted` | **SIMPLIFIED** | traced; a traffic car on its road (vt+0x2C 0x40D4F0 ≤ −0.25) swept along its driver's path; not ported: a car going backwards (0x425910 / 0x425980), the human's path (taken as a traffic car's prediction, `ai.actions.swept`) | low |
 | 0x6148F0 | AIPlanner_BuildRoadEntries | the objects around the car | `ai/actions/entries.rs:entries` | **SIMPLIFIED** | traced; extents from the handling dimensions (**inferred**), no race-coordinate window and object filter (0x5EC070, car +0x550) | low |
-| 0x404910 | AI_EntryReach | the reach max(125 m, speed × vt+0x60) | `ai/actions/entries.rs:reach` | **SIMPLIFIED** | the vt+0x60 term is **open** (`ai.actions.predicted`) | low |
+| 0x404910 | AI_EntryReach | the reach max(125 m, the speed +0x430 × vt+0x60): 3.0 s for a racer (0x408240), 4.0 s for traffic (0x408C70), 2.0 s for the human (0x40A240) | `ai/actions/entries.rs:reach`, `ai/actions/sweep.rs:predicted` | **PORTED** | traced; a traffic car's predicted path took 125 m before (the same below 31 m/s) | low |
 | 0x42BA20, 0x4243B0, 0x42F330, 0x428FD0, 0x42BA80 | — (AvoidAvoidable) | step the offset in the room, else the 999 fallback; near / far speed | `ai/actions/manager.rs:avoid`, `ai/actions/plans.rs:avoid_plan` | **SIMPLIFIED** | traced; observed rate 999 and −6.5 m; not ported: +0x220's road-section test (never set in races seen), the nitrous ask; contact kind taken as any car contact (**inferred**) | low |
-| 0x423CC0, 0x403320, 0x402AE0, 0x423E20, 0x41CC90 | — (IJustGotHit) | move off the hitter at rate 0.25; speed by who hit | `ai/actions/manager.rs:got_hit` | **SIMPLIFIED** | traced; observed type 0xB at 400, rates 0.25 / 0.05; 0x40DF50's road-edge state is taken as never (**open**) | low |
-| 0x423E20 tail (0x424083 …) | — | reversing out past an edge: target from 0x40DEE0, rest skipped | — | **MISSING** | traced, not ported | low |
+| 0x423CC0, 0x403320, 0x402AE0, 0x423E20, 0x41CC90 | — (IJustGotHit) | move off the hitter at rate 0.25; speed by who hit | `ai/actions/manager.rs:got_hit` | **SIMPLIFIED** | traced; observed type 0xB at 400, rates 0.25 / 0.05; the off-road branch is ported (row below); the speed's time +0x1F4 is not carried | low |
+| 0x423E20 (0x424046 …), 0x40DEE0, 0x4039F0 | — | off its road and not moving forward (0x40DF50(car, 0) = 1) with the hitter ahead: the speed after 0.2 s of braking instead of the hitter's | `ai/actions/manager.rs:got_hit`, `ai/actions/entries.rs:hit_inputs`, `braked_speed` | **PORTED** | traced in the disassembly (Ghidra has no function there); observed natively in 2 of 28 IJustGotHit episodes (4014, 6 boots: +0x1F4 = 0.2, speed floored to 20, at 13–22 m/s forward), never in this game's 66 (18 races on 4014, 4001, a sprint): when 0x40DF50 gives 1 for a moving car is **open** | low |
 | 0x4241C0, 0x424210, 0x4033D0, 0x6012C0 | — (AccidentRecovery) | a rolled racer waits 5 s, then the reset on its road node | `ai/actions/manager.rs:recover`, `sim/race/frame.rs:reset_rival` | **GUESSED** | traced; the node is the walk's current FuturePoint (**inferred**); a drag lane's lateral (0x403DB0 / 0x5E2DB0) not ported | low |
 | 0x5ECF30 | Car_SetDebugTint | debug colour from Block and AvoidAvoidable | — | **NOT NEEDED** | traced: a debug tint | none |
 
@@ -125,7 +125,7 @@ rate"); older real-time runs on wined3d at an unknown frame rate are indicative 
 | Address | Name | What it does | Ours | Status | Evidence | Risk |
 |---|---|---|---|---|---|---|
 | 0x42C0C7–0x42C2DE, 0x402450, 0x5F4410 | —, RacerCtl_OnContact | physics hold 5 s, then MeloMvr (3) or BeltMover (4) by the world loaded | `sim/ai/mover.rs:racer_mover`, `belt_wanted`, `leave_belt` | **PORTED** | traced; observed rivals on mode 3 after the hold, 4 out of the loaded world | low |
-| 0x5A9040, 0x59EC90 | — (BeltMover) | belt line with constant acceleration | `ai/belt.rs:build`, `step` | **SIMPLIFIED** | traced; the hand-back to physics on a belt contact stays out (**open**: the clone's belt lines cross race barriers); lap times within 0.5–1.5 s by row | med: a rival on a belt can lose time against a barrier |
+| 0x5A9040, 0x59EC90 | — (BeltMover) | belt line with constant acceleration; any resolved contact hands the car back (0x402450) | `ai/belt.rs:build`, `step`, `drive::off_belt` | **SIMPLIFIED** | traced; the hand-back is ported (track, car and prop contacts); observed at fixed 1/60 on 4014 (300 s races): the original's loaded belt cars are handed back 4.0 times a race (6 boots, 2–8; 1.1 a minute of loaded belt time), this game's 2.5 (6 seeds, 0–5; 0.8 a minute); the walls they meet lie elsewhere in the two games (**open**); 0x59DBC0 per wheel not ported; lap times within 0.5–1.5 s by row | med: a rival on a belt can lose time against a barrier |
 
 ## Per race type
 
@@ -179,9 +179,9 @@ in its latest boots).
 | # | Gap | Rows | What a player sees | How to verify |
 |---|---|---|---|---|
 | 1 | Closed: the corner apex at turn junctions (apex, list cut, bend, turn speeds) | 0x41EE20, 0x422780, 0x41F8E0, 0x419000 (PORTED) | rivals took turn junctions on the lane line instead of the apex | done: the turn record against the original's memory (4014 forward) and the apex distance of the rivals' passes |
-| 2 | BeltMover hand-back to physics | 0x5A9040 / 0x59EC90 (SIMPLIFIED) | a rival far away can lose time on a barrier | first-lap times by row against the original (six seeds × 3 cars); belt contact records |
-| 3 | Reversing out past an edge (IJustGotHit and GetUnstuck tails) | 0x423E20 tail (MISSING), IJustGotHit (SIMPLIFIED) | a hit rival recovers differently off the road | Wine: target +0x1F0 after a hit near an edge |
-| 4 | Small untraced parts: start-hold number in career, the bend 0x419E10, reach term vt+0x60, sweep of a reversing car | GUESSED / SIMPLIFIED rows | rare differences in passes and start behaviour | harness Pass offsets and action counts per 20 s |
+| 2 | BeltMover hand-backs: ported; 4.0 a race natively against 2.5 here (4014, ranges overlap), at other walls | 0x5A9040 / 0x59EC90 (SIMPLIFIED) | a rival far away can lose time on a barrier | the harness's `mv` / `blk` / `ld` columns on both sides (hand-backs per loaded mode-4 sample), first-lap times by row |
+| 3 | Braking off the road after a hit (IJustGotHit, 0x40DEE0): ported, but the original takes it for moving cars (2 of 28 episodes) and this game never | 0x423E20 (PORTED), 0x40DF50 | a hit rival keeps chasing where the original brakes | `ht` = 0.2 in IJustGotHit rows on both sides; what 0x40DF50's +0x42C reads right after a mover switch |
+| 4 | Small untraced parts: start-hold number in career, sweep of a reversing car (the bend 0x419E10 and the reach term vt+0x60 are closed) | GUESSED / SIMPLIFIED rows | rare differences in passes and start behaviour | harness Pass offsets and action counts per 20 s |
 | 5 | Helpers named in this map without a value-by-value check | Functions with no earlier trace (GUESSED, MISSING rows) | none expected | decompile each against its inlined port |
 
 Closed: encounter cars passing traffic (the fallback path from the car), the drag race's own hit and

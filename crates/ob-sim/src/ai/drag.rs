@@ -474,6 +474,8 @@ mod tests {
             up_z: 1.0,
             forward_speed: 30.0,
             odds: 1.0,
+            road_state: 0,
+            braked: 0.0,
         };
         let mut rng = GameRng::default();
         let mut a = Actions::default();

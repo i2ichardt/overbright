@@ -202,12 +202,14 @@ impl RacerRoute {
     }
 
     /// 0x419E10(lane, from the car's point, −1): how the list bends ahead
-    /// of the car, from the racing line at the car's point, the middle one
-    /// and the last (0x4122C0 on each). The three points are traced; the
-    // prov: inferred ai.route.bend
-    /// value made of them (0x419F39 on) is **inferred**: the cross product
-    /// of the two unit chords, positive when the road bends left (the
-    /// side test of 0x41D2D0 reads its sign, |value| < 0.12 as straight).
+    /// of the car, from the racing line (0x4122C0) at the car's point A,
+    /// the point B halfway, at index current + (count − current) / 2, and
+    /// the last C; 0 when fewer than two points are left. u = A − B and
+    /// v = B − C, each made unit in x/y (0x43CE50; (1, 0) for a zero one), and the value is −(u ×
+    /// v)'s z (0x43D1E0: −|z| when z ≥ 0, else |z|): positive when the
+    /// road bends right, negative to the left (traced, 0x419E10–0x41A02A;
+    /// the side test 0x41D2D0 takes ≤ 0 as side 2). Lane 0 is taken for
+    /// the lane argument (the racers' plan lane).
     pub fn bend(&self, routes: &AiRoutes) -> f32 {
         let n = self.points.len();
         if n < self.current + 2 {
@@ -215,10 +217,12 @@ impl RacerRoute {
         }
         let f = &routes.file;
         let a = self.racing_point(f, &self.points[self.current]).truncate();
-        let b = self.racing_point(f, &self.points[self.current + (n - 1 - self.current) / 2]).truncate();
+        let b = self.racing_point(f, &self.points[self.current + (n - self.current) / 2]).truncate();
         let c = self.racing_point(f, &self.points[n - 1]).truncate();
-        let (u, v) = ((b - a).normalize_or_zero(), (c - b).normalize_or_zero());
-        u.x * v.y - u.y * v.x
+        // 0x43CE50 makes a zero chord (1, 0).
+        let unit = |d: Vec2| if d.length() == 0.0 { Vec2::X } else { d / d.length() };
+        let (u, v) = (unit(a - b), unit(b - c));
+        -(u.x * v.y - u.y * v.x)
     }
 
     /// Whether a forward traffic lane (2–5) exists on the record of the

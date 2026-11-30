@@ -283,14 +283,21 @@ impl Table {
                     active: !r.state.contacts.is_empty(),
                     brake: r.state.brake_lights(false),
                     note: format!(
-                        "frac={:.4},imp={imp:.2},po={:.2},pr={:.3},pl={:.1},pn={},rc={:.2},{}{fin}",
+                        "frac={:.4},imp={imp:.2},po={:.2},pr={:.3},pl={:.1},pn={},rc={:.2},{},mv={},blk={:.3},ld={},hs={:.2}{fin}",
                         r.progress.locator.fraction,
                         r.actions.plan.offset,
                         r.actions.plan.rate,
                         r.actions.last_path.last().map_or(f32::NAN, |q| (*q - r.state.position).truncate().length()),
                         r.actions.last_path.len(),
                         r.actions.reach,
-                        r.route.as_ref().map_or_else(|| "tn=-1,tt=".to_string(), |w| w.turn_note())
+                        r.route.as_ref().map_or_else(|| "tn=-1,tt=".to_string(), |w| w.turn_note()),
+                        // The mover (car +0x28: 1 physics, 3 MeloMvr, 4 BeltMover), the
+                        // controller's +0x730 block in s and the world under the car loaded.
+                        if r.belt.belt.is_some() { 4 } else if r.state.melo.is_some() { 3 } else { 1 },
+                        r.belt.block,
+                        u8::from(r.state.streamed),
+                        // The action's speed (+0x1F0; NaN: none, the line speed).
+                        r.retained.as_ref().and_then(|s| s.cap).unwrap_or(f32::NAN)
                     ),
                 },
             );

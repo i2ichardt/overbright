@@ -198,6 +198,40 @@ pub struct Scene<'a> {
     /// The skill row's odds of taking a pass or an avoid (0x408280: the
     /// AI tuning +0x530 + 0x68·row).
     pub odds: f32,
+    /// The car's road-edge state 0x40DF50(car, 0) (`driver::leaving_road`
+    /// without the look-point check): 1 when it runs off its road and is
+    /// not moving forward (IJustGotHit reads it, 0x42404B).
+    pub road_state: u8,
+    /// 0x40DEE0(car, 0.2): the speed after 0.2 s of braking
+    /// ([`braked_speed`]).
+    pub braked: f32,
+}
+
+/// IJustGotHit's two car readings ([`Scene::road_state`],
+/// [`Scene::braked`]): 0x40DF50(car, 0) on the route's current point (0
+/// without one) and 0x40DEE0(car, 0.2). Kept out of line: the race
+/// step's frame is deep already.
+#[inline(never)]
+pub fn hit_inputs(
+    route: &crate::ai::route::RacerRoute,
+    routes: &AiRoutes,
+    car: &crate::drive::CarState,
+    h: &ob_assets::handling::Handling,
+) -> (u8, f32) {
+    let state = route.edge(routes).map_or(0, |e| crate::ai::driver::leaving_road(car, &e, None, false));
+    (state, braked_speed(h, car.velocity.length(), HIT_BRAKE_TIME))
+}
+
+/// 0x783704: IJustGotHit's braking time off the road, s.
+const HIT_BRAKE_TIME: f32 = 0.2;
+
+/// 0x40DEE0(car, t) (as 0x4039F0's rate): the speed (+0x430) after `t`
+/// seconds of full braking, |v| − t·(|v|·(downforce front + rear)·0.5 +
+/// g·mass)·(tyre grip front + rear)·0.5 / mass (H +0x264 / +0x268, +0x110,
+/// +0xDC / +0xFC: record +0x374 / +0x378, +0x220, the tyre blocks' +0x0C).
+pub fn braked_speed(h: &ob_assets::handling::Handling, speed: f32, t: f32) -> f32 {
+    let load = speed.abs() * (h.downforce[0] + h.downforce[1]) * 0.5 + crate::ai::belt::G * h.mass;
+    speed - t * load * (h.tyres[0].grip + h.tyres[1].grip) * 0.5 / h.mass
 }
 
 /// The racer controller's reach (0x404910, ECX = car +0x2C): max(125 m

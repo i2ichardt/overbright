@@ -343,6 +343,7 @@ fn encounter_actions_step(
     }
     let held = f64::from(world_clock.tick.wrapping_sub(race_start_tick) as i32) * f64::from(0.00025f32)
         <= f64::from(ob_sim::ai::route::start_hold(100 + slot));
+    let (road_state, braked) = ob_sim::ai::actions::hit_inputs(route, routes, r.state, h);
     let scene = Scene {
         routes,
         me,
@@ -363,6 +364,8 @@ fn encounter_actions_step(
         up_z: (glam::Mat3::from_quat(r.state.orientation) * Vec3::Z).z,
         forward_speed: r.state.speed(),
         odds: ai.tuning.pass_odds(r.speed.skill()),
+        road_state,
+        braked,
     };
     if full {
         let actions = r.controller.actions.as_mut().unwrap();

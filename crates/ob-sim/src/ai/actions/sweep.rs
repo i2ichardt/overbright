@@ -180,17 +180,26 @@ pub fn human_path(position: Vec3, velocity: Vec3, forward: Vec2, speed: f32, for
 const HUMAN_LINE_SPEED: f32 = 10.0;
 /// The human controller's reach time (vt+0x60 = 0x40A240: 2.0 s).
 const HUMAN_REACH_TIME: f32 = 2.0;
+/// The traffic controller's reach time (vt+0x60 = 0x408C70: 4.0 s).
+const TRAFFIC_REACH_TIME: f32 = 4.0;
 
 /// 0x425A40 → 0x420B80: a traffic car's path for the sweep, from its place
 /// (+0x60), velocity (+0x70) and acceleration (+0x80): 0x420A60's line
 /// when |a| > 0.75 |v|, else a point every 0.1 s (v += a·0.1, p += v·0.1)
 /// until its velocity turns against the first, the length is run or 20
 /// points. The length is 0x60BF20: the controller's reach 0x404910,
-/// max(125 m, speed × vt+0x60; the second term **open**, the clone takes
-// prov: open ai.actions.predicted
-/// 125 m).
+/// max(125 m, |v| (+0x430) × vt+0x60): 4.0 s for the traffic controller
+/// (vtable 0x785428, slot +0x60 0x408C70 → 0x783B80), 2.0 s for the
+/// human's (0x40A240), 3.0 s for a racer's (0x408240); traced.
 pub(super) fn predicted(c: &RoadCar) -> Vec<Vec2> {
-    let length = REACH;
+    let time = if c.traffic {
+        TRAFFIC_REACH_TIME
+    } else if c.human {
+        HUMAN_REACH_TIME
+    } else {
+        REACH_TIME
+    };
+    let length = REACH.max(time * c.velocity.length());
     let (v0, a) = (c.velocity.truncate(), c.acceleration.truncate());
     if v0.length() * PREDICT_LINE < a.length() {
         return line_points(c.position.truncate(), v0, c.forward, length);
