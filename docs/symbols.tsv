@@ -3725,13 +3725,13 @@ CarDriver_t+0x1D9	struct-field	CarDriver_t.keep_path	0x420D40 keeps the path's f
 0x40AA20	function	AIWalk_DecayLaneZeroOffset	FuturePoint lane-0 offset decays to 0 by 0.04 m/m (0.2 in some modes) over a step	verified	world-systems-parity.md
 0x570A70	function	Mover_WorldNoticeTrue	mover slot +0x10 (TrafficMover, MeloMvr): returns 1, so 0x4022D0 puts an unloaded car on mode 4	verified	world-systems-parity.md
 0x40A620	function	AIWalk_TrimUnanchored	route manager pass start: drops the walk's trailing points with +0x58 ≠ 0 (8 m points, a turn's corner and target) and the turns (+0xD0) past the count	verified	world-systems-parity.md
-0x41EE20	function	AIWalk_AddTurn	a taken turn junction (bit 26): cuts the corner (drops points within it, one at corner + 3 m), moves the target on, registers the turn (+0xD0, at most 5)	verified	world-systems-parity.md
+0x41EE20	function	AIWalk_AddTurn	a taken turn junction (bit 26): edges of the last point and the target, inside side, s_t; list cut at total − 3 and filled every 3 m to total − 6; apex 3.54 m inside the edge at s_t + 3.54; target walked on to 3 m past the apex; turn registered (+0xD0 < 5)	verified	formats/ai.md (Corner apex)
 0x418AE0	function	AIWalk_FindIntersection	walk +0xC4 = the first walk point (from +0xAD) whose control point carries a usable intersection (0x5D8930); +0xCC the first with a junction of low nibble 9	verified	world-systems-parity.md
 0x413BB0	function	TrafficGoal_TakeBranch	traffic goal slot +0x28: high nibble 2 always, 4 with odds 1/2 (0 for a turn unless the target has the car's lane and it is the car record's highest), 5/7/10 never	verified	world-systems-parity.md
 0x4149E0	function	TrafficGoal_ProposeObey	"Obey traffic intersections" (type 0x11) at priority 600 while walk +0xC4 is set	verified	world-systems-parity.md
 0x41CE30	function	ObeyIntersections_Done	done when walk +0xC4 is -1; a new intersection restarts the action (+0x210, +0x214, +0x218)	verified	world-systems-parity.md
 0x5D8930	function	RoutePoint_HasIntersection	control point flags bits 19..24 an intersection index whose roads both carry record bit 6 (0x410BF0)	verified	world-systems-parity.md
-0x422780	function	AIWalk_TurnSpeedLimits	per registered turn (walk +0xD0): lane speed limits on the points around it (+0x40..+0x50)	inferred	world-systems-parity.md
+0x422780	function	AIWalk_TurnSpeedLimits	per registered turn (walk +0xD0): corner points (0x41F8E0), bend (0x419000), v_t from the circle K1–apex–K3, the points before / after held, traffic lanes 6 m/s ∓ 0.2/m, spread both ways	verified	formats/ai.md (Corner apex)
 0x419670	function	AIWalk_DropBehind	drops the walk points before the car's and takes their s off every point and off +0x354	verified	world-systems-parity.md
 0x783C7C	global	AIWalk_MinStep	3.0: 0x422220 passes over a new walk point less than this on from the last (outside drag races)	verified	world-systems-parity.md
 0x45DB40	label	SFXCTL_Tunnel_Fields	vtable 0x78A064 slot 6: f0..f3 = 0; inside a zone (+0x70) f3 = 1 and f1 (kind 6/7), f2 (kind 0x14) or f0 (else) by +0x78	verified	internal notes
@@ -3878,7 +3878,7 @@ CarDriver_t+0x1D9	struct-field	CarDriver_t.keep_path	0x420D40 keeps the path's f
 0x4242D0	function	AIActionDriveTrafficLane_Update	Drive Traffic Lane (type 7) update: lane path and target speed	verified	original/coverage/traffic-ai.md (Controller)
 0x41CD10	function	AIActionTrafficAvoid_Done	Avoid Cars as a traffic car, slot +0x18: done once the tracked object is gone or pulls away	verified	original/coverage/traffic-ai.md (Avoidance)
 0x412170	function	Intersection_WaitLine	the line 12 m before the crossing road's edge less the car's place on the walk	verified	original/coverage/traffic-ai.md (Intersections)
-0x419000	function	AIWalk_BendTurnLanes	bends the walk points' lane offsets (+0x04) of one turn record (+0xD0, 0x80 bytes) on Hermite curves; from 0x422780	verified	original/coverage/racer-ai.md (Route)
+0x419000	function	AIWalk_BendTurnLanes	bends the walk points' racing line (+0x04) over a turn's four spans on Hermite curves through K0, K1, apex, K3, K4 (lanes 2–5 not bent); from 0x422780	verified	formats/ai.md (Corner apex)
 0x40D980	function	AICtl_HumanSpeedJitter	controller +0x790 = 1 + rand(0.2) − 0.1 every 1 s for a human-class car with car +0x9A8 set, else 1	verified	original/coverage/racer-ai.md (Controller)
 0x4259C0	function	AI_PredictOwnPath	the car's own predicted path (0x420B80) over max(125 m, reach × speed)	inferred	original/coverage/racer-ai.md (No earlier trace)
 0x5C9160	function	FF_PlaySpring	condition slot 0 GUID_Spring (offset, coefficient, saturation): upload when changed, start when not playing; nothing while the puddle damper plays or suspended	verified	formats/front-end.md (Force feedback)
@@ -3935,3 +3935,18 @@ CarDriver_t+0x1D9	struct-field	CarDriver_t.keep_path	0x420D40 keeps the path's f
 0x411DD0	function	AIWalk_SpeedAt	lane speed along the walk at a distance (lane 0 +0x40, lanes 2-5 +0x3C+4*lane), interpolated to the next control point	verified	docs/notes/parity/racer-traffic-217.md (What is open)
 0x437160	function	NIS_PickRaceStartScene	the race start scene pick (0x57FAB1, ECX 0x827E88): 0x436840 case 0/3 into +8 (the scene hash), +0xC / +0x14 / +0x18	verified	racer-traffic-217.md
 0x827E90	global	g_NISRaceSceneHash	g_NISManager +8: the picked race start scene's hash (BinHash("IntroNis<nn>")); read under Wine	verified	racer-traffic-217.md
+0x41F8E0	function	AIWalk_TurnCornerPoints	mode 1 (∓75): corner point at s_t ∓ 37.5 8 m to the outside (5 m inside the edge), plain lane-0 line at s_t ∓ 75, knot s and span indices; mode 2 (∓10) fills only a local array	verified	formats/ai.md (Corner apex)
+0x418A50	function	AIWalk_AppendPointOn	appends a FuturePoint on a given record / control point with s, +0x58 and adjusts (count < 40)	verified	formats/ai.md (Corner apex)
+0x40B0B0	function	FuturePoint_HighestLane	the highest lane 2–5 the point's record has (record +0x82 + vt+8(lane)), else −1	verified	formats/ai.md (Corner apex)
+0x40B2A0	function	FuturePoint_LeftRoom	forward vt+0x0C(lane): −half width +0x14 − (lane place + adjust)	verified	formats/ai.md (Corner apex)
+0x40B1F0	function	FuturePoint_RightRoom	forward vt+0x10(lane): half width +0x16 − (lane place + adjust)	verified	formats/ai.md (Corner apex)
+0x40B840	function	FuturePointB_LeftRoom	backward vt+0x0C(lane): −half width +0x16 − (mapped lane place + adjust)	verified	formats/ai.md (Corner apex)
+0x40B780	function	FuturePointB_RightRoom	backward vt+0x10(lane): the +0x14 half width less the mapped lane place + adjust	inferred	formats/ai.md (Corner apex)
+0x411B50	function	FuturePoint_New	allocates a FuturePoint, forward class 0x784A48 (arg 0) or backward 0x784AA0	verified	formats/ai.md (Corner apex)
+0x40D110	function	FuturePoint_SegmentLength	forward vt+0x40: the control point's length (+0x10)	verified	formats/ai.md (Corner apex)
+0x40D200	function	FuturePointB_SegmentLength	backward vt+0x40: the previous control point's length	verified	formats/ai.md (Corner apex)
+0x40D080	function	FuturePoint_Lane	forward vt+0x08: the lane as is	verified	formats/ai.md (Corner apex)
+0x40D3A0	function	FuturePointB_Lane	backward vt+0x08: lane 0 → 1, 2–5 → 6–9	verified	formats/ai.md (Corner apex)
+0x41A090	function	AIWalk_TurnsFull	0x41EE20 with five turns registered already (not traced)	inferred	formats/ai.md (Corner apex)
+0x784A48	vtable	FuturePoint_vtable	forward FuturePoint class (0x411B50)	verified	formats/ai.md (Corner apex)
+0x784AA0	vtable	FuturePointB_vtable	backward FuturePoint class (0x411B50)	verified	formats/ai.md (Corner apex)

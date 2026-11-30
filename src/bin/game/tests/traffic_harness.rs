@@ -229,7 +229,8 @@ impl Table {
     /// live contact record (a wall or a car), the note `frac=<road fraction>`
     /// (car +0x8F8), `imp=<the largest summed pushes (record +0x60) of its
     /// live contact records with a racer>`, the lane record's `po=<offset>,pr=<rate>`, the
-    /// driven path's `pl=<reach from the car>,pn=<points>`, AvoidAvoidable's `rc=<reach time>` and,
+    /// driven path's `pl=<reach from the car>,pn=<points>`, AvoidAvoidable's `rc=<reach time>`, the walk's turn records
+    /// `tn=<count>,tt=…` (`RacerRoute::turn_note`) and,
     /// once over, `fin=<race clock>`.
     fn rivals(&mut self, t: f32, rivals: &[Rival], cars: &nfsu2::drive::CarField) {
         let records = cars.records();
@@ -264,13 +265,14 @@ impl Table {
                     active: !r.state.contacts.is_empty(),
                     brake: r.state.brake_lights(false),
                     note: format!(
-                        "frac={:.4},imp={imp:.2},po={:.2},pr={:.3},pl={:.1},pn={},rc={:.2}{fin}",
+                        "frac={:.4},imp={imp:.2},po={:.2},pr={:.3},pl={:.1},pn={},rc={:.2},{}{fin}",
                         r.progress.locator.fraction,
                         r.actions.plan.offset,
                         r.actions.plan.rate,
                         r.actions.last_path.last().map_or(f32::NAN, |q| (*q - r.state.position).truncate().length()),
                         r.actions.last_path.len(),
-                        r.actions.reach
+                        r.actions.reach,
+                        r.route.as_ref().map_or_else(|| "tn=-1,tt=".to_string(), |w| w.turn_note())
                     ),
                 },
             );

@@ -20,18 +20,19 @@ rows measured again with the original at a fixed 1/60 s frame.
 
 | Status | Rows |
 |---|---|
-| PORTED | 80 |
+| PORTED | 81 |
 | SIMPLIFIED | 10 |
 | GUESSED | 8 |
-| MISSING | 4 |
+| MISSING | 3 |
 | NOT NEEDED | 11 |
 | **Total** | **113** |
 
 The behaviour the harness measures in free roam is within the original's spread for density,
 placements, speeds, lane keeping, lane changes, Avoid Cars, jams, freezes while standing, brake
-lights, horns and models. Four things differ, each with its row and its place in the gap list at the end. Encounter cars hit
-traffic far more often (8.4 contacts per 5-minute run against 1.4, with the original at a fixed 1/60 s frame;
-measured before the racer fixes of #141, and no later measurement is in the notes; #141 is open). In a Quick
+lights, horns and models. Three things differ, each with its row and its place in the gap list at the end. Encounter cars hit
+traffic as often as the original's since AvoidAvoidable's fallback path starts at the car (1.4 contacts per
+5-minute run against the original's 1.3 at a fixed 1/60 s frame, 8.4 before; see the encounter row of
+[racer-ai.md](racer-ai.md)). In a Quick
 Race circuit, traffic is within the original's range on both circuits measured (4014 and 4001). The racers'
 touches with traffic are within the original's range on both circuits in the latest measurement (4001 4.9 a run
 against 7.1, 4014 5.1 against 5.0, [circuit-traffic-206.md](../../notes/parity/circuit-traffic-206.md)), but an
@@ -217,7 +218,7 @@ unknown frame rate: they are indicative only until they are measured again.
 
 | Address | Name | What it does | Ours | Status | Evidence | Risk |
 |---|---|---|---|---|---|---|
-| — (encounter racers' driving near traffic) | — | how free-roam encounter cars pass traffic | racer map: AvoidAvoidable, Pass | **MISSING**, in change | observed at fixed 1/60 (16 vs 12 bot runs): encounter car–traffic contacts 8.38 [3–14] per 5 min vs 1.42 [0–4], over 30: 3.06 vs 0.58, traffic stops for good 4.38 vs 3.17. The cause is in the racers' AI (racer map, gap 1), not in traffic; a fix in change reaches 1.38 / 0.38 | med: queues behind stopped cars |
+| — (encounter racers' driving near traffic) | — | how free-roam encounter cars pass traffic | racer map: AvoidAvoidable, Pass | **PORTED** | observed at fixed 1/60 (bot runs): encounter car–traffic contacts per 5 min 1.4 against the original's 1.3 once AvoidAvoidable's fallback path started at the car (racer map, "Encounter racers in free roam"); before, 8.38 [3–14] vs 1.42 [0–4], over 30: 3.06 vs 0.58, traffic stops for good 4.38 vs 3.17 | med: queues behind stopped cars |
 
 ## Not needed
 
@@ -236,7 +237,7 @@ Each gap with what a player would notice and how to check a fix. "Harness" means
 
 | # | Gap | Rows | What a player sees | How to verify | Issue |
 |---|---|---|---|---|---|
-| 1 | Encounter cars hit traffic about six times as often | Encounter cars meeting traffic (MISSING, in change) | traffic cars stopped for good after a racer hits them, with queues behind | harness `bot` at fixed 1/60 with the contact census against the original: encounter–traffic contacts per 5 min 8.4 → about 1.4, over 30: 3.1 → about 0.6 | #141 (racer side) |
+| 1 | Closed: encounter cars hit traffic as the original's (1.4 against 1.3 contacts per 5 min, 8.4 before) | Encounter cars meeting traffic (PORTED in [racer-ai.md](racer-ai.md)) | — | harness `bot` at fixed 1/60 with the contact census against the original | #141 (racer side) |
 | 2 | The wait line's lane-object term is taken as 0 (head-on stands at junctions, once listed here, match the original at the fixed step) | 0x412170 (SIMPLIFIED) | where a car waiting at one of the 38 intersections stops, if the term is not 0 | trace 0x412170's +0x0C shape types; harness `bot` / `stand`: `act_obey`, `jam_share` | later |
 | 3 | Racers pass traffic going their way closer than the original's and cut back in sooner | Quick Race circuits 4014 and 4001 (PORTED; traffic rules equal) | racers brushing past slowing traffic a few more times a race, most on 4001's long roads | harness `qr:circuit` 120 s at fixed 1/60: racer–traffic touches per run (earlier boots: 4001 8.1 vs 3.2, 4014 5.3 vs 3.8; latest, [circuit-traffic-206.md](../../notes/parity/circuit-traffic-206.md): 4001 4.9 vs 7.1, 4014 5.1 vs 5.0) at the same share of time near the player and about the same passes per run (4001 23 vs 19). Measured on 4001 (16 runs against the original's 5): passes with the racer's centre within 3 m of the traffic car's beside it 0.39 vs 0.22 of passes; the passer enters the traffic car's lane window (within 2.3 m of its line, ahead) at a median 14 m ahead against 31 m, most while still in AvoidAvoidable (10 m against 23 m), so the traffic car takes it up (Avoid Cars, the passer in both games in about half the passes) 17 m ahead against 31 m and its slow rule gives 0 (gap within 15 m) where the original's gives 6 m/s: median low speed after a pass 4.7 against 12.1 m/s. Rivals also stay paired longer (a pair within 40 m for a median 19 s against 9 s), so a following racer meets the braked car. The traffic's side (think every 2 × the pool's 12 frames, 0x402ED0's window, 0x424CB0's slow rule, 0x4275E0's box scales) reads as ported; the racers' cut-in rule is not found yet. The harness once named a traffic car's tracked rival one too low (`R<k>` for row `R<k+1>`), which read as "braking for the next racer" | #304 (open) |
 | 4 | A traffic car's race coordinate steps from an observation; the writer is not traced | 0x8FC writer (GUESSED) | more or fewer cars in races when the rule differs off the measured cases | trace the store; harness `qr:drag` and `qr:circuit` `placed`, `within100`, `despawn/min` | #146 follow-up / point release |
