@@ -643,4 +643,29 @@ mod tests {
         assert_eq!(notes.first(), Some(&Note::Disconnected(0)));
         assert_eq!(connected(&notes), [ID_BASE + 2]);
     }
+
+    /// No Windows.Gaming.Input at all (Windows Server): an XInput pad is
+    /// attached and drives, with a silent first pad out of the way.
+    #[test]
+    fn an_xinput_only_pad_drives() {
+        use crate::pad::{driving, host::Host};
+        let slots = Fake::default();
+        let pads = slots.pads.clone();
+        pads.lock().unwrap()[0] = Some((XPad { lx: 20000, ..Default::default() }, None));
+        let make: crate::pad::worker::Make = Box::new(move || Some(Box::new(Merged::new(None, Box::new(slots))) as Box<dyn Backend>));
+        let lookup: crate::pad::host::Lookup = Arc::new(|_| None);
+        let mut h = Host::with_backend(make, lookup, Duration::from_millis(10));
+        let t0 = Instant::now();
+        let mut steer = 0.0;
+        while t0.elapsed() < Duration::from_secs(5) {
+            h.poll(t0.elapsed().as_secs_f32());
+            steer = driving(h.held(), h.analog(), false).steer;
+            if steer != 0.0 {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(h.devices.len(), 1);
+        assert!(steer != 0.0, "the XInput pad's stick reaches the driving");
+    }
 }
