@@ -15,7 +15,8 @@
 //!   [`run`]: starting and watching the game, the lock, the skip rule's
 //!   Shift check; [`saves`] / [`saves_page`]: the Saves page (profiles,
 //!   backups, importing the original's saves, export);
-//!   [`start_log`]: the launcher's own log (`launcher.log`) and panic hook.
+//!   [`start_log`]: the launcher's own log (`launcher.log`) and panic hook;
+//!   [`update_check`]: the seam for "check releases" (empty).
 
 pub mod anim;
 pub mod backdrop;
@@ -44,6 +45,7 @@ pub use ob_assets::studio_seen;
 pub mod transfer;
 pub mod trial;
 pub mod ui;
+pub mod update_check;
 #[cfg(windows)]
 mod win_dialog;
 pub mod window;

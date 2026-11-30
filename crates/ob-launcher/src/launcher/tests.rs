@@ -606,7 +606,7 @@ fn first_write_uses_the_probes_card() {
     use crate::frontend::options::Settings;
     let p = super::probe::Probe::parse(include_str!(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/tests/launcher/probe-sample.txt"
+        "/../../tests/launcher/probe-sample.txt"
     )))
     .unwrap();
     let card = p.card().unwrap();
@@ -3223,7 +3223,7 @@ fn check_summary_release_and_text() {
 fn troubleshooting_table_matches_the_check_screen() {
     use super::check;
     // Read at run time (the public tree's docs, not built into the test).
-    let doc = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs").join("troubleshooting.md"))
+    let doc = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs").join("troubleshooting.md"))
         .expect("docs/troubleshooting.md");
     let at = doc.find("## What the game check says").expect("the game check section");
     let section = &doc[at..];

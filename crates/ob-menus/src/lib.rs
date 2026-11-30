@@ -4,9 +4,12 @@
 //! re-exports both modules at their old paths.
 
 // The lower layers' modules at the paths these files name (`crate::…`).
-pub(crate) use ob_core::{draw, fxhash, game_clock, game_fs, game_root, input, region};
+pub(crate) use ob_core::{build_info, cache, console, draw, fxhash, game_clock, game_fs, game_root, input, region};
 #[cfg(test)]
-pub(crate) use ob_core::{fingerprint, frame_clock, unique_tag};
+pub(crate) use ob_core::unique_tag;
+pub(crate) use ob_core::fingerprint;
+#[cfg(test)]
+pub(crate) use ob_core::frame_clock;
 pub(crate) use ob_core::platform;
 
 /// Timings (`ob_core::prof`) and the GPU's (crates/ob-render).
@@ -35,5 +38,12 @@ mod testkit {
 
 pub mod frontend;
 pub mod overlay;
+/// The game and the launcher's contract (`game --probe`, `--prepare`, the `error.kind=` line); the library adds `theme`.
+pub mod launch;
+/// Diagnostics (`ob_core::diag`) and the support file the game and the launcher write.
+pub mod diag {
+    pub use ob_core::diag::*;
+    pub mod support;
+}
 // What the map editor and Studio read of the career data (`tools::map::assets`; the library re-exports it at its old path).
 pub mod tools;

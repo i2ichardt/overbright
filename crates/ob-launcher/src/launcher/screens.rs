@@ -173,8 +173,8 @@ pub const FREE: &str = "Overbright is free software: you can share and change it
 Public License, version 3 or (at your option) any later version. It comes with no warranty.";
 
 /// The licence and the third-party notices, built in.
-pub const LICENCE: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/LICENSE"));
-pub const NOTICES: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/THIRD-PARTY-NOTICES.md"));
+pub const LICENCE: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../LICENSE"));
+pub const NOTICES: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../THIRD-PARTY-NOTICES.md"));
 
 pub struct App<'e> {
     pub env: &'e dyn Env,

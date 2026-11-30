@@ -26,7 +26,7 @@ src/bin/car_inspect.rs	1	a developer tool or an override folder from the environ
 src/bin/game/shell/first_run.rs	2	the game-folder check (size and hash of key files before an import)
 src/bin/game/sim/session/replay.rs	1	the program's own data: settings, saves, logs, launcher state, the player's folders
 src/cache/verify.rs	3	the asset cache, shader cache and cache verification (own data)
-src/diag/support.rs	15	system files (/proc, /sys, /dev, /etc) and the program's own files
+crates/ob-menus/src/diag/support.rs	15	system files (/proc, /sys, /dev, /etc) and the program's own files
 crates/ob-settings/src/extras.rs	2	the player's packs, mods and importers (user-chosen paths)
 crates/ob-menus/src/frontend/enh/map_pack.rs	1	the player's packs, mods and importers (user-chosen paths)
 crates/ob-menus/src/frontend/profiles/store.rs	6	the program's own data: settings, saves, logs, launcher state, the player's folders
@@ -35,18 +35,18 @@ crates/ob-menus/src/frontend/settings/options_txt.rs	1	the program's own data: s
 crates/ob-assets/src/game_assets.rs	1	SPEED2.EXE, which the set does not keep, read from the folder
 crates/ob-assets/src/hud_mod.rs	5	the player's packs, mods and importers (user-chosen paths)
 crates/ob-sim/src/latency.rs	5	system files (/proc, /sys, /dev, /etc) and the program's own files
-src/launcher/crash_report.rs	3	the program's own data: settings, saves, logs, launcher state, the player's folders
-src/launcher/game_data.rs	5	the program's own data: settings, saves, logs, launcher state, the player's folders
-src/launcher/model.rs	10	the program's own data: settings, saves, logs, launcher state, the player's folders
-src/launcher/platform_deck.rs	1	system files (/proc, /sys, /dev, /etc) and the program's own files
-src/launcher/run.rs	5	the program's own data: settings, saves, logs, launcher state, the player's folders; /proc: the started game's resident memory for the opt-in memory cap
-src/launcher/saves/jobs.rs	1	the program's own data: settings, saves, logs, launcher state, the player's folders
-src/launcher/saves/mod.rs	4	the program's own data: settings, saves, logs, launcher state, the player's folders
-src/launcher/saves/sources.rs	1	the program's own data: settings, saves, logs, launcher state, the player's folders
-src/launcher/saves/summary.rs	4	the program's own data: settings, saves, logs, launcher state, the player's folders
-src/launcher/start_log.rs	2	the program's own data: settings, saves, logs, launcher state, the player's folders
-src/launcher/transfer.rs	8	the program's own data: settings, saves, logs, launcher state, the player's folders
-src/launcher/trial.rs	1	the program's own data: settings, saves, logs, launcher state, the player's folders
+crates/ob-launcher/src/launcher/crash_report.rs	3	the program's own data: settings, saves, logs, launcher state, the player's folders
+crates/ob-launcher/src/launcher/game_data.rs	5	the program's own data: settings, saves, logs, launcher state, the player's folders
+crates/ob-launcher/src/launcher/model.rs	10	the program's own data: settings, saves, logs, launcher state, the player's folders
+crates/ob-launcher/src/launcher/platform_deck.rs	1	system files (/proc, /sys, /dev, /etc) and the program's own files
+crates/ob-launcher/src/launcher/run.rs	5	the program's own data: settings, saves, logs, launcher state, the player's folders; /proc: the started game's resident memory for the opt-in memory cap
+crates/ob-launcher/src/launcher/saves/jobs.rs	1	the program's own data: settings, saves, logs, launcher state, the player's folders
+crates/ob-launcher/src/launcher/saves/mod.rs	4	the program's own data: settings, saves, logs, launcher state, the player's folders
+crates/ob-launcher/src/launcher/saves/sources.rs	1	the program's own data: settings, saves, logs, launcher state, the player's folders
+crates/ob-launcher/src/launcher/saves/summary.rs	4	the program's own data: settings, saves, logs, launcher state, the player's folders
+crates/ob-launcher/src/launcher/start_log.rs	2	the program's own data: settings, saves, logs, launcher state, the player's folders
+crates/ob-launcher/src/launcher/transfer.rs	8	the program's own data: settings, saves, logs, launcher state, the player's folders
+crates/ob-launcher/src/launcher/trial.rs	1	the program's own data: settings, saves, logs, launcher state, the player's folders
 crates/ob-assets/src/mod_packs/content.rs	3	the player's packs, mods and importers (user-chosen paths)
 crates/ob-assets/src/mod_packs/convert.rs	5	the player's packs, mods and importers (user-chosen paths)
 crates/ob-assets/src/mod_packs/credits.rs	1	the player's mod credits file (a user-chosen folder)

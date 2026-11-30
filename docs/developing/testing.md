@@ -165,7 +165,7 @@ overlap by the kit, not by a loop of its own:
   Studio page at those sizes with the mouse, the keys and the pad, adds the layout's own problems, and hands the
   page's drawn rows to `check`. A window under Studio's smallest (960 x 600 logical) is checked for its one line
   only.
-* The launcher: `every_screen_fits_the_standard_matrix` (src/launcher/tests.rs).
+* The launcher: `every_screen_fits_the_standard_matrix` (crates/ob-launcher/src/launcher/tests.rs).
 
 A new page adds a call, not a size list.
 

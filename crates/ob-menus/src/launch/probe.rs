@@ -283,7 +283,7 @@ mod tests {
     use super::*;
 
     /// The output of a real `game --probe` (Xvfb, lavapipe), kept as text.
-    const CAPTURED: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/launcher/probe-sample.txt"));
+    const CAPTURED: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/launcher/probe-sample.txt"));
 
     #[test]
     fn a_captured_probe_parses() {

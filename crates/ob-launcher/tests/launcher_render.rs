@@ -7,7 +7,7 @@
 //! is re-blessed with `OB_LAUNCHER_BLESS=1 cargo test --release --test
 //! launcher_render` and the PNGs looked at before they are committed.
 
-use nfsu2::launcher::{headless, screens::Screen};
+use ob_launcher::launcher::{headless, screens::Screen};
 
 const SIZES: [(u32, u32); 7] =
     [(640, 480), (1280, 720), (1280, 800), (1366, 768), (1920, 1080), (2560, 1080), (3840, 2160)];
@@ -30,7 +30,7 @@ const CRASH_STATES: [&str; 5] =
 const STATE_SIZE: (u32, u32, f32) = (1366, 768, 1.5);
 
 fn dir() -> std::path::PathBuf {
-    std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/launcher")).to_path_buf()
+    std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/launcher")).to_path_buf()
 }
 
 /// Pixels whose largest channel difference is over 2, and the largest.

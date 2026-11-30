@@ -16,9 +16,9 @@ license.workspace = true
 # here builds only the game, the editor, their tools and the public examples; `cargo check --release
 # -p devprobes` (scripts/checks/devprobes.sh) keeps the probes compiling.
 [workspace]
-members = [".", "crates/ob-core", "crates/ob-formats", "crates/ob-asset-format", "crates/ob-map", "crates/ob-settings", "crates/ob-assets", "crates/ob-sim", "crates/ob-audio", "crates/ob-render", "crates/ob-menus", "crates/ob-look", "crates/ob-studio", "crates/ob-studio-gui", "crates/ob-testkit"]
+members = [".", "crates/ob-core", "crates/ob-formats", "crates/ob-asset-format", "crates/ob-map", "crates/ob-settings", "crates/ob-assets", "crates/ob-sim", "crates/ob-audio", "crates/ob-render", "crates/ob-menus", "crates/ob-launcher", "crates/ob-look", "crates/ob-studio", "crates/ob-studio-gui", "crates/ob-testkit"]
 exclude = ["fuzz"]
-default-members = [".", "crates/ob-core", "crates/ob-formats", "crates/ob-asset-format", "crates/ob-map", "crates/ob-settings", "crates/ob-assets", "crates/ob-sim", "crates/ob-audio", "crates/ob-render", "crates/ob-menus", "crates/ob-look", "crates/ob-studio", "crates/ob-studio-gui"]
+default-members = [".", "crates/ob-core", "crates/ob-formats", "crates/ob-asset-format", "crates/ob-map", "crates/ob-settings", "crates/ob-assets", "crates/ob-sim", "crates/ob-audio", "crates/ob-render", "crates/ob-menus", "crates/ob-launcher", "crates/ob-look", "crates/ob-studio", "crates/ob-studio-gui"]
 
 # The versions every package of the workspace takes (`dep.workspace = true` in its manifest), so the
 # library's crates, the game and the leaf crates build against one copy of each.
@@ -73,6 +73,8 @@ ob-audio = { path = "crates/ob-audio" }
 ob-render = { path = "crates/ob-render" }
 # The menus layer (crates/ob-menus: the front end, the career, the performance overlay), re-exported at its old paths.
 ob-menus = { path = "crates/ob-menus" }
+# The launcher (crates/ob-launcher: the `launcher` module and the `overbright` program), re-exported at its old path.
+ob-launcher = { path = "crates/ob-launcher" }
 # The look shared by the launcher, the map editor and Studio (crates/ob-look), re-exported at `launch::theme`.
 ob-look = { path = "crates/ob-look" }
 # The asset format: the base set the game reads through by default once a verified import exists
@@ -138,7 +140,6 @@ features = [
     "Win32_Devices_HumanInterfaceDevice",
     "Win32_Foundation",
     "Win32_System_LibraryLoader",
-    "Win32_System_ProcessStatus",
     "Win32_UI_WindowsAndMessaging",
 ]
 
@@ -162,7 +163,7 @@ mimalloc = ["dep:mimalloc"]
 # error. The checks, the gate, perf.sh and pgo.sh build with it:
 # `cargo build --release --features dev-harness`; the game's tests need it
 # too (`cargo test --release --features dev-harness`).
-dev-harness = ["ob-core/dev-harness", "ob-formats/dev-harness", "ob-map/dev-harness", "ob-settings/dev-harness", "ob-assets/dev-harness", "ob-sim/dev-harness", "ob-audio/dev-harness", "ob-render/dev-harness", "ob-menus/dev-harness", "ob-look/dev-harness"]
+dev-harness = ["ob-core/dev-harness", "ob-formats/dev-harness", "ob-map/dev-harness", "ob-settings/dev-harness", "ob-assets/dev-harness", "ob-sim/dev-harness", "ob-audio/dev-harness", "ob-render/dev-harness", "ob-menus/dev-harness", "ob-launcher/dev-harness", "ob-look/dev-harness"]
 
 # Integration tests that use the developer harness's library aids
 # (`frontend::drawn_texts`): built only with `dev-harness`.
@@ -185,39 +186,6 @@ codegen-units = 1
 
 [target.'cfg(target_os = "linux")'.dependencies]
 cpal = { version = "0.18", features = ["pulseaudio"] }
-# The launcher's system folder dialog (docs/launcher.md "Choosing the game
-# folder"): the desktop's file chooser through the XDG portal (libdbus is
-# opened at run time), else zenity. MIT.
-rfd = { version = "0.18", default-features = false, features = ["xdg-portal"] }
-
-
-# The launcher (`overbright`, src/launcher/, docs/launcher.md): a CPU-drawn
-# window (no GPU needed, so it can report a broken driver). softbuffer: the
-# window's pixel buffer, MIT OR Apache-2.0 (no KMS backend). tiny-skia
-# (BSD-3-Clause) and ab_glyph (Apache-2.0) were already in the tree through
-# winit's sctk-adwaita; the font is Go (BSD-3-Clause, crates/ob-look/fonts/).
-[[bin]]
-name = "overbright"
-path = "src/bin/overbright.rs"
-
-[dependencies.softbuffer]
-version = "0.4.8"
-default-features = false
-features = ["x11", "x11-dlopen", "wayland", "wayland-dlopen"]
-
-[dependencies.tiny-skia]
-version = "0.11.4"
-default-features = false
-features = ["std", "simd"]
-
-[dependencies.ab_glyph]
-workspace = true
-
-# The launcher's "Shift held at start" check on X11 / XWayland
-# (XQueryKeymap; libX11 loaded at run time): x11-dl 2.21, MIT, already in
-# the tree through winit (no new crate).
-[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies.x11-dl]
-version = "2.21"
 
 # Development and pre-merge builds (docs/developing/build-times.md): the release
 # settings without LTO, 16 codegen units, incremental. Same results (no

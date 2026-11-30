@@ -1,0 +1,85 @@
+[package]
+name = "ob-launcher"
+version.workspace = true
+edition.workspace = true
+description = "Overbright's launcher (the `overbright` program): the game-folder search and check, the settings, the Mods page, the saves page, the start."
+license.workspace = true
+publish = false
+build = "build.rs"
+# Hands its build id to the crates above it (build_support/build_id.rs).
+links = "ob_launcher"
+
+# The launcher (`launcher`, docs/launcher.md) and its program, `overbright` (src/bin/overbright.rs): a CPU-drawn window (no GPU
+# needed, so it can report a broken driver). On the layers below it only; the game library (`nfsu2`) re-exports the
+# module at its old path (`nfsu2::launcher`). What it really uses of the layers: ob-core (folders, logs, console),
+# ob-formats (zip, texwizard, native saves), ob-settings (the settings store), ob-assets (texture mods, packs, HUD mod,
+# the game data), ob-asset-format (the importer), ob-map (map mods), ob-menus (the profiles, the options, the game/launcher
+# contract, the support file) and ob-render (display facts, the window icon, the monitors). It names no ob-sim or ob-audio item itself (they come in through ob-menus).
+# Checked by scripts/checks/crate_layers.sh.
+[dependencies]
+ob-core = { path = "../ob-core" }
+ob-formats = { path = "../ob-formats" }
+ob-asset-format = { path = "../ob-asset-format" }
+ob-map = { path = "../ob-map" }
+ob-settings = { path = "../ob-settings" }
+ob-assets = { path = "../ob-assets" }
+ob-render = { path = "../ob-render" }
+ob-menus = { path = "../ob-menus" }
+# The look shared with the game, the editor and Studio (colour tokens, type, lamps, legends).
+ob-look = { path = "../ob-look" }
+log.workspace = true
+env_logger.workspace = true
+image.workspace = true
+winit.workspace = true
+ab_glyph.workspace = true
+sha2.workspace = true
+semver.workspace = true
+# Gamepads and joysticks (the launcher's pad navigation and its #309 filter).
+gilrs = "0.11"
+# The window's pixel buffer, MIT OR Apache-2.0 (no KMS backend). tiny-skia (BSD-3-Clause) and ab_glyph (Apache-2.0)
+# were already in the tree through winit's sctk-adwaita; the font is Go (BSD-3-Clause, crates/ob-look/fonts/).
+softbuffer = { version = "0.4.8", default-features = false, features = ["x11", "x11-dlopen", "wayland", "wayland-dlopen"] }
+tiny-skia = { version = "0.11.4", default-features = false, features = ["std", "simd"] }
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
+# The launcher's "Shift held at start" check on X11 / XWayland (XQueryKeymap; libX11 loaded at run time): x11-dl 2.21, MIT,
+# already in the tree through winit (no new crate).
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies.x11-dl]
+version = "2.21"
+
+# The launcher's menu sounds: the audio output through cpal (the PulseAudio host first on Linux, as the game).
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+cpal = "0.18"
+[target.'cfg(target_os = "linux")'.dependencies]
+cpal = { version = "0.18", features = ["pulseaudio"] }
+# The launcher's system folder dialog (docs/launcher.md "Choosing the game folder"): the desktop's file chooser through the
+# XDG portal (libdbus is opened at run time), else zenity. MIT.
+rfd = { version = "0.18", default-features = false, features = ["xdg-portal"] }
+
+# The run-memory cap's process counters on Windows (`run.rs`: GetProcessMemoryInfo), Microsoft's `windows` bindings,
+# MIT OR Apache-2.0, already in the tree through cpal and gilrs (no new crate).
+[target.'cfg(windows)'.dependencies.windows]
+version = "0.62"
+features = ["Win32_Foundation", "Win32_System_ProcessStatus"]
+
+[dev-dependencies]
+# The test kit (crates/ob-testkit, docs/developing/testing.md).
+ob-testkit = { path = "../ob-testkit" }
+# The lower crates' test helpers (their `dev-harness` hooks), on for this crate's own test build only.
+ob-core = { path = "../ob-core", features = ["dev-harness"] }
+ob-formats = { path = "../ob-formats", features = ["dev-harness"] }
+ob-map = { path = "../ob-map", features = ["dev-harness"] }
+ob-settings = { path = "../ob-settings", features = ["dev-harness"] }
+ob-assets = { path = "../ob-assets", features = ["dev-harness"] }
+ob-render = { path = "../ob-render", features = ["dev-harness"] }
+ob-menus = { path = "../ob-menus", features = ["dev-harness"] }
+
+[features]
+# The developer harness's hooks (the root package's `dev-harness` turns it on).
+dev-harness = ["ob-core/dev-harness", "ob-formats/dev-harness", "ob-settings/dev-harness", "ob-assets/dev-harness", "ob-render/dev-harness", "ob-menus/dev-harness", "ob-map/dev-harness", "ob-look/dev-harness"]
+
+[[bin]]
+name = "overbright"
+path = "src/bin/overbright.rs"

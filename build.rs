@@ -2,7 +2,7 @@
 //! (build_support/build_id.rs, `nfsu2::BUILD_ID`): a hash of its sources,
 //! so any change to a parser makes the caches stale. Also the version
 //! stamp (`OB_VERSION`, `OB_COMMIT`) and, for Windows targets, the icon, version resource and manifest of the two player
-//! programs in this package (`game.exe`, `overbright.exe`; the map editor's
+//! programs in this package (`game.exe`; `overbright.exe` is crates/ob-launcher/build.rs's; the map editor's
 //! are made by crates/ob-studio-gui/build.rs).
 
 #[path = "build_support/build_id.rs"]
@@ -21,6 +21,6 @@ fn main() {
     let (version, commit) = stamp::version_stamp();
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").expect("OUT_DIR"));
-        windows_res::build(&out, &version, &commit, &["game", "overbright"]);
+        windows_res::build(&out, &version, &commit, &["game"]);
     }
 }

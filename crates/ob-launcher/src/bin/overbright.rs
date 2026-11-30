@@ -31,7 +31,7 @@
 
 use std::process::ExitCode;
 
-use nfsu2::launcher::{
+use ob_launcher::launcher::{
     dirs, headless, model, run,
     screens::{Outcome, Screen},
     start_log, window,
@@ -70,7 +70,7 @@ fn list_folder(dir: &str, kind: Option<&str>) -> Result<(), String> {
 /// packs in it.
 fn add_packages(paths: &[String]) -> Result<(), String> {
     let paths = model::expand_packages(paths.iter().map(std::path::PathBuf::from).collect());
-    let root = nfsu2::qol::setup::find();
+    let root = ob_assets::qol::setup::find();
     let out = model::import_paths(&paths, root.as_deref(), &|t| eprintln!("{t}"));
     let mut ok = !out.is_empty();
     for o in &out {
@@ -83,15 +83,15 @@ fn add_packages(paths: &[String]) -> Result<(), String> {
 /// `--add-hud-mod`: the HUD mod's downloads converted; the result kept
 /// as the HUD mod folder, as the window does.
 fn add_hud_mod(paths: &[String]) -> Result<(), String> {
-    let mut parts = nfsu2::hud_mod::Parts::default();
+    let mut parts = ob_assets::hud_mod::Parts::default();
     for p in paths {
-        nfsu2::hud_mod::add(&mut parts, std::path::Path::new(p));
+        ob_assets::hud_mod::add(&mut parts, std::path::Path::new(p));
         for n in parts.notes.drain(..) {
             println!("error: {n}");
         }
     }
     if !parts.complete() {
-        if let Some(t) = nfsu2::hud_mod::waiting_line(&parts) {
+        if let Some(t) = ob_assets::hud_mod::waiting_line(&parts) {
             println!("info: {t}");
         }
         return Err("both parts of the HUD mod are needed".into());
@@ -100,27 +100,27 @@ fn add_hud_mod(paths: &[String]) -> Result<(), String> {
     let mut ok = true;
     for (mark, line) in &out.lines {
         let word = match mark {
-            nfsu2::launcher::ui::Mark::Ok => "ok:",
-            nfsu2::launcher::ui::Mark::Warn => "warning:",
-            nfsu2::launcher::ui::Mark::Info | nfsu2::launcher::ui::Mark::Busy => "info:",
-            nfsu2::launcher::ui::Mark::Error => "error:",
+            ob_launcher::launcher::ui::Mark::Ok => "ok:",
+            ob_launcher::launcher::ui::Mark::Warn => "warning:",
+            ob_launcher::launcher::ui::Mark::Info | ob_launcher::launcher::ui::Mark::Busy => "info:",
+            ob_launcher::launcher::ui::Mark::Error => "error:",
         };
-        ok &= *mark == nfsu2::launcher::ui::Mark::Ok;
+        ok &= *mark == ob_launcher::launcher::ui::Mark::Ok;
         println!("{word} {line}");
     }
     if let Some(dir) = &out.dir {
-        nfsu2::qol::setup::save_texture_pack(Some(dir)).map_err(|e| format!("the HUD mod folder was not kept: {e}"))?;
+        ob_assets::qol::setup::save_texture_pack(Some(dir)).map_err(|e| format!("the HUD mod folder was not kept: {e}"))?;
         println!("folder: {}", dir.display());
     }
     if ok { Ok(()) } else { Err("the HUD mod was not set up".into()) }
 }
 
 fn main() -> ExitCode {
-    nfsu2::console::attach();
+    ob_core::console::attach();
     let args: Vec<String> = std::env::args().skip(1).collect();
     // `--support-file [folder]`: the support file, before any window or
     // graphics work (it must work when those fail).
-    if let Some(code) = nfsu2::diag::support::cli(&args, Some(dirs::game_exe())) {
+    if let Some(code) = ob_menus::diag::support::cli(&args, Some(dirs::game_exe())) {
         return ExitCode::from(code);
     }
     // The launcher's log from the first line (`start_log`, docs/launcher.md
@@ -144,7 +144,7 @@ fn main() -> ExitCode {
         match got {
             Ok(Some(l)) => Some(l),
             Ok(None) => {
-                nfsu2::console::fatal("Overbright is already running.");
+                ob_core::console::fatal("Overbright is already running.");
                 return ExitCode::SUCCESS;
             }
             Err(e) => {
@@ -166,7 +166,7 @@ fn main() -> ExitCode {
     start_log::install_panic_hook();
     // A crash of native code (Windows: an exception the panic hook never
     // sees) written to launcher.log.
-    nfsu2::diag::native_crash::install(|text: &str| start_log::line(text));
+    ob_core::diag::native_crash::install(|text: &str| start_log::line(text));
     let result = std::panic::catch_unwind(|| run_cli(&args));
     let log = start_log::path();
     let told = |what: &str| if logged { start_log::failure_text(what, &log) } else { what.to_string() };
@@ -177,13 +177,13 @@ fn main() -> ExitCode {
         }
         Ok(Err(e)) => {
             start_log::line(&format!("end: the launcher stopped: {e}"));
-            nfsu2::console::fatal(&told(&format!("overbright: {e}")));
+            ob_core::console::fatal(&told(&format!("overbright: {e}")));
             ExitCode::from(2)
         }
         Err(_) => {
             let what = start_log::panic_message().unwrap_or_else(|| "(no message)".into());
             start_log::line("end: the launcher stopped after an internal error");
-            nfsu2::console::fatal(&told(&format!("The launcher stopped after an internal error: {what}")));
+            ob_core::console::fatal(&told(&format!("The launcher stopped after an internal error: {what}")));
             ExitCode::from(101)
         }
     }
@@ -209,7 +209,7 @@ fn run_cli(args: &[String]) -> Result<(), String> {
     let mut out = None;
     let mut force = false;
     let mut picture_from: Option<String> = None;
-    let mut input: Option<nfsu2::launcher::platform_deck::InputKind> = None;
+    let mut input: Option<ob_launcher::launcher::platform_deck::InputKind> = None;
     let mut it = ours.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
@@ -233,7 +233,7 @@ fn run_cli(args: &[String]) -> Result<(), String> {
             }
             "--launcher" => force = true,
             "--input" if render.is_some() => {
-                use nfsu2::launcher::platform_deck::InputKind as K;
+                use ob_launcher::launcher::platform_deck::InputKind as K;
                 input = Some(match it.next().map(String::as_str) {
                     Some("pad" | "xbox") => K::Xbox,
                     Some("deck") => K::Deck,
@@ -249,10 +249,10 @@ fn run_cli(args: &[String]) -> Result<(), String> {
             "--version" => {
                 // The about screen's two facts (the release check reads the
                 // second: a published build names its source).
-                println!("{}", nfsu2::build_info::version_line());
+                println!("{}", ob_core::build_info::version_line());
                 match model::source_url() {
                     Some(u) => println!("source: {u}"),
-                    None => println!("{}", nfsu2::launcher::screens::UNOFFICIAL),
+                    None => println!("{}", ob_launcher::launcher::screens::UNOFFICIAL),
                 }
                 return Ok(());
             }
@@ -289,7 +289,7 @@ fn run_cli(args: &[String]) -> Result<(), String> {
     if let Some(s) = render {
         let (w, h) = size.ok_or(format!("--render needs --size WxH\n{USAGE}"))?;
         let out = out.ok_or(format!("--render needs an output file\n{USAGE}"))?;
-        let fonts = nfsu2::launcher::font::Fonts::new();
+        let fonts = ob_launcher::launcher::font::Fonts::new();
         let env = model::FakeEnv;
         let mut app =
             headless::named_app(&env, &fonts, &s, w, h, scale).ok_or(format!("{s}: no such screen or state"))?;
@@ -299,7 +299,7 @@ fn run_cli(args: &[String]) -> Result<(), String> {
         }
         let picture = match &picture_from {
             Some(root) => Some(
-                nfsu2::launcher::backdrop::load(std::path::Path::new(root))
+                ob_launcher::launcher::backdrop::load(std::path::Path::new(root))
                     .ok_or(format!("{root}: no title picture found"))?,
             ),
             None => None,
@@ -311,7 +311,7 @@ fn run_cli(args: &[String]) -> Result<(), String> {
     // (One launcher at a time: `main` holds the lock.)
     // The full check of the folder found (the check screen's), so the
     // first screen says what is true; a refused folder opens on the check.
-    let check = nfsu2::qol::setup::find().map(|r| model::Env::check(&model::RealEnv, &r));
+    let check = ob_assets::qol::setup::find().map(|r| model::Env::check(&model::RealEnv, &r));
     let usable = check.as_ref().is_some_and(|c| c.usable);
     let root = check.as_ref().map(|c| c.root.clone());
     log::info!(
@@ -342,7 +342,7 @@ fn run_cli(args: &[String]) -> Result<(), String> {
         failure = Some(window::studio_failure(bad, None, None));
     }
     if screen.is_none() && usable && !unfinished && failure.is_none() && model::load_choices().0.skip && !force {
-        if nfsu2::launcher::platform_deck::held_at_start() {
+        if ob_launcher::launcher::platform_deck::held_at_start() {
             log::info!("Shift / Ctrl / View held: the launcher window");
         } else {
             match game.start() {

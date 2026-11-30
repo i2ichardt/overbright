@@ -12,6 +12,7 @@ crate ob-sim crates/ob-sim/src
 crate ob-audio crates/ob-audio/src
 crate ob-render crates/ob-render/src
 crate ob-menus crates/ob-menus/src
+crate ob-launcher crates/ob-launcher/src
 crate nfsu2 src
 
 # MODULE-PATH CRATE        the module and everything under it (longest prefix wins; <root> = the crate root's
@@ -173,6 +174,13 @@ platform::monitor ob-render
 
 frontend ob-menus
 overlay ob-menus
+# The game and launcher's shared contract and the support file name the menus' option table, the renderer's adapters and the
+# profiles, so they sit with the menus (the launcher crate above it uses them).
+launch ob-menus
+diag::support ob-menus
+
+# The launcher (it names the menus' profiles and options, the renderer's display facts and the lower layers; nothing names it).
+launcher ob-launcher
 
 # Every other module: nfsu2 (the top layer).
 
@@ -191,6 +199,7 @@ package ob-sim
 package ob-audio
 package ob-render
 package ob-menus
+package ob-launcher
 package nfsu2
 package ob-studio
 package ob-studio-gui
@@ -207,6 +216,9 @@ forbid ob-sim winit cpal egui
 forbid ob-audio winit egui
 forbid ob-render cpal egui
 forbid ob-menus egui
+# The launcher draws on the CPU; it names neither the simulation nor the audio layer itself (they are in its tree only through
+# ob-menus; its own menu sounds use cpal directly).
+forbid ob-launcher egui
 forbid ob-look wgpu winit cpal egui
 forbid nfsu2 egui
 forbid ob-studio egui nfsu2

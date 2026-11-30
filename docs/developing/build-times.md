@@ -21,7 +21,7 @@ baseline for splitting the code into several crates: later measurements are comp
   | render | `crates/ob-render/src/render/atmosphere.rs` |
   | sim / AI | `src/ai/drag.rs` |
   | frontend | `crates/ob-menus/src/frontend/cheats.rs` |
-  | launcher | `src/launcher/font.rs` |
+  | launcher | `crates/ob-launcher/src/launcher/font.rs` |
   | editor | `crates/ob-studio-gui/src/editor/camera.rs` |
   | game binary | `src/bin/game/state.rs` |
 
