@@ -122,6 +122,11 @@ pub(crate) struct RaceClock {
     /// Wine, raceflow: 0.889 on Resort Loop, 0.989 on a sprint, the green
     /// three steps after the cut).
     pub(crate) countdown_step: f32,
+    /// The countdown's start (race status +0x08): the world tick 0x865188
+    /// when a start scene passed its cut; the green follows by
+    /// `shop_scene::countdown_light`. None before the cut and without a
+    /// scene.
+    pub(crate) countdown_start: Option<u32>,
     /// A drift race's time-out (race status +0x1C / +0x20): the race
     /// clock when the first racer to finish, an AI racer, did (armed by
     /// 0x606CC0 at 0x607004; the length is [`HURRY_TIME`]).
@@ -271,6 +276,7 @@ impl Race {
                 clock: -COUNTDOWN,
                 origin: -COUNTDOWN,
                 countdown_step: COUNTDOWN_STEP,
+                countdown_start: None,
                 hurry: None,
                 first_done: false,
                 hold: None,

@@ -24,8 +24,13 @@ the point's offsets, so on this track's start straight two rivals in contact ste
 other; the clone steered them apart. With the literal port the first minute of a race has
 4.5 [2–18] car contacts against the original's 2.5 [0–19] (before 11.5 [4–20]); over the
 whole 200 s 10 [4–18] against 3 [2–7] (before 16), so a gap later in the race is still **open**.
-The launch divergence (rivals that leave the rev limiter at the green in another phase) is
-traced to the countdown's first frame and **open** (see "The launch: where it starts"). The
+The launch divergence (rivals that leave the rev limiter at the green in another phase) was
+traced from the start scene's first frame and fixed (see "The launch: traced"): the harness drew
+the start scene per boot in each game (the countdown's length and tick phase then differ), the
+original scores a fitted upgrade preset on the race-tuned car (so its Street X COROLLA rival has
+a weaker engine than ours had), and its countdown goes green on the tick an update starts from
+(ours one update early when the phase fell so). With the same scene the rivals' engines, pedals,
+limiter and clutch now agree frame for frame from the countdown's first update through the green. The
 target speed's difference was the harness's unequal skill rows plus a real one, fixed: in Street X
 the original takes the route speed without the jitter and the row's +0x540 ("The target speed").
 The traffic's look-ahead (0x402CC0) reads 0x591FD0's outputs as literally as the pinned
@@ -281,6 +286,59 @@ Quick Race held at the start scene (race status 2) was refused by the harness's 
 (the throttle handler is not yet the player car's input in the scene), so that capture is
 left for the next round.
 
+## The launch: traced
+
+The harness now records the start scene (`streetx_qr_scene`, `arm = "scene"`; the original's
+scene handed to the clone; docs/developing/parity-harness.md). Why the input check refused the
+scene: in the start scene the throttle event 0x91 has no handler registered and the player's
+input object (car +0x30) still reads car 0 at +0x2A8; another input object takes the keys from
+the countdown on (observed: `throttle_self` unregistered in the scene, a new object bound at the
+first status-3 record). The keys are now bound there, with the same check, while the record runs
+in lockstep from the scene's first frame. Two boots (IntroNis12 and IntroNis13), frame by frame
+(`streetx_qr-scene.txt`):
+
+* **The engines in the scene.** The original's rival drivetrains read 0 (rpm, pedal, clutch,
+  shift state) through the whole scene and start in the countdown's first update, from idle
+  plus one step; ours idle through the scene and step in the same update. From there the
+  MIATA's and the 240SX's engines agree to five digits. The countdown's "one step ahead" and the
+  per-car factors of the last round (× 1.009 … 1.033) were the harness: each game had drawn its
+  own start scene (0x436840), so the countdown began in another phase of the 30 / 29 / 31 tick
+  pattern (a 31-tick step is 1.033 × a 30-tick one) and lasted another length. New field
+  `intro_nis` (0x827E90, the scene manager's pick; 0x57FAB1 → 0x437160 writes 0x436840's hash to
+  its +8); `parity.py` hands it over (`NFSU2_INTRO_NIS`).
+* **The upgraded rival (traced, fixed).** The COROLLA still revved 6.4 % faster: torque curve
+  0.109 against 0.103 at idle (×1.212 against ×1.140 of stock), the inertia equal. The racer
+  infos (+0x350) show the original fitted the COROLLA's 175.9 preset (parts 0x10, 0x12, 0x1E,
+  0x26, 0x30, 0x32), the clone the 189.2 one. 0x5B7580 → 0x5B6AE0 fits the preset nearest the
+  human's rating, then once more at rating + 150 × (human score − 0x5B54A0 of the fitted car);
+  0x5B4DD0 there ends with the race's tune (Street X 0x5A77D0) and 0x5B54A0 reads the tuned block,
+  and the human's block is tuned the same way (read under Wine: the player's racer info +0x50
+  holds the Street X grip and +0x270). The clone scored both on the untuned records. Ported
+  (`ai::route::fitted_score`, the race mode passed through `match_to_human` /
+  `fit_performance`): the clone now fits 175.9 and the COROLLA's engine agrees to five digits.
+  Test: `ai::route::tests::the_quick_race_match_scores_the_race_tuned_cars`.
+* **The green (traced, fixed).** 0x5EEA50 gives the light from the race status's start +0x08
+  (new field `cd_start`: the world tick 0x865188 of the first status-3 record) and step +0x0C:
+  green once (tick − start) · 0.00025 reaches three steps, read on the tick an update starts
+  from (boot 2: the update starting at 2.834 s after the start goes green, the one ending there
+  does not). The clone went green when the scene's frame passed its green mark, one update early
+  in boot 1 (the clutch released a frame before the original's). Ported
+  (`shop_scene::countdown_light`, the scene's countdown on the world tick from the update that
+  passes the cut; the racers' green release in the update the light turns): status 3 → 4 on the
+  same record in both boots, and pedals, brake, clutch and limiter agree through the green.
+  Test: `shop_scene::tests::the_countdown_goes_green_from_the_tick_an_update_starts_at`.
+* **The player.** The green applies to every racer in the original, the player included, so the
+  player's launch moves with it the same way (it comes on the original's update now). The
+  preset fit concerns AI racers only. In the scene record the player's pedal reaches the engine
+  one frame later in the original than the clone's (the keys bound at the countdown; a harness
+  input-path difference of the parity runs, as in the drag notes, not a game difference).
+* The first difference left in these boots is about 1 s after the green: a rival's wheel creep
+  and speed (0.06 against 0.03 m/s at frame 457 in boot 1, 5.5 against 6.5 m/s at 503), then
+  gears and contacts.
+
+Verified by the runs without the fixes (the same native records): the 189.2 preset and its
+6 % faster revs, and the green one update early.
+
 ## Measured again (the look-ahead and the Street X target speed)
 
 This game before (the master with the pinned steering) and after, the same seeds; the original's
@@ -307,11 +365,42 @@ original's, but stay above it within a wide spread: the look-ahead was not the m
 In the drag the traffic statistics move by at most 0.04 (traffic speed p10, standing braking),
 the rivals' not at all.
 
+## Measured again (the launch)
+
+This game before (master) and after, the same seeds; the original in 10 new boots (its code is
+unchanged; fixed 1/60 s frames, every boot's frame guard checked; drag: 10 new boots)
+(`racerstats-launch.txt`, `drag-trafh-stats-launch.txt`):
+
+| per race | before (16) | after (16) | original (10) |
+|---|---|---|---|
+| Street X, car contact episodes, 200 s | 6 [2–15] | 8.5 [0–16] | **8.5 [2–12]** |
+| … first 60 s | 4.5 [0–12] | 5 [0–14] | 6.5 [1–12] |
+| Street X, car contact seconds | 10.0 [3.5–16.5] | 10.3 [0.0–19.9] | 11.7 [5.5–28.9] |
+| Street X, wall contact episodes | 14 [6–21] | 13.5 [4–21] | 8.5 [4–17] |
+| Street X, AvoidAvoidable per rival-minute | 1.88 [0.41–3.86] | 2.13 [0.81–3.05] | 1.88 [0.41–3.96] |
+| Street X, lap time median | 24.2 s | 24.1 s | 24.3 s |
+| drag with traffic, rival car contacts, 50 s | 0 [0–14] | 0 [0–2] | 0 [0–2] |
+| … rival finish time mean | 42.2 s | 42.3 s | 41.2 s |
+| … off-lane p90 (m) / lane changes per car-minute | 0.63 / 0.48 | 0.62 / 0.50 | 0.74 / 0.60 |
+
+The Street X field now carries the original's presets (the COROLLAs at 175.9, not 189.2). The car
+contacts rise with it, to the original's median in this round's boots; the original's 10 earlier
+boots gave 3 [2–7] over the same 200 s, so its spread between rounds is wide and the two sets
+together (20 boots) put it at about 3–9 a race. Walls stay above the original's (13.5 against
+8.5). The launch speeds of these tables (ours 5.8 / 9.0 / 13.5 m/s at 1 / 2 / 3 s, the original's
+6.7 / 13.5 / 16.3) still differ by the tables' time base (the parity runs above agree frame for
+frame through the green), as noted earlier (**inferred**). The countdown change does not reach
+these tables (they are byte for byte the same with and without the racers' green release on
+the light): the harness's races take the countdown without a start scene, which is unchanged.
+
 ## What is open
 
-* The launch: the countdown's first frame (above). Not fixed.
-* Street X over a whole race: 6 car contacts against the original's 3 (was 10); the launch is
-  the first divergence left.
+* The launch now agrees through the green; the first difference left is the rivals' wheel
+  creep about 1 s after it ("The launch: traced").
+* Street X over a whole race: car contacts 8.5 against the original's 8.5 in this round's boots
+  (3 [2–7] in the earlier 10 boots, 8.5 [2–12] in these 10); the original's own spread between
+  samples is as wide as the difference, so the contact count is not chased further as a parity
+  measure; wall contacts 13.5 against 8.5 ("Measured again (the launch)").
 * The Quick Race circuit's rival–traffic touches: 4.9 against the original's 2.9 (#252).
 * The drag lane path (`RacerRoute::lane_path`) still takes the points past the car's distance;
   whether 0x41D530's start rule reaches it there is not traced (the drag numbers are unchanged
@@ -337,3 +426,6 @@ the rivals' not at all.
 * Parity fields `ai_row` (the skill row; `parity.py` hands the original's to the clone in a
   Quick Race) and `eng_cu` (engine +0x90); the clone side of `ai_jit` and of `ai_ent0_s` (its
   route distance); the scenario `streetx_qr_cd`.
+* The parity scenario `streetx_qr_scene` (`arm = "scene"` on both sides: the clone flow's scene
+  arm, the original's keys bound at the countdown, `bind_at_countdown`); fields `intro_nis`,
+  `cd_start`, `cd_step`; `parity.py` hands the original's start scene to the clone.

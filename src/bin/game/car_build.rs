@@ -41,6 +41,10 @@ impl Game {
     // prov: open game.human_perf-2
     /// against 0.6585 with it). The dyno tuning is left out (**open**).
     pub(crate) fn human_perf(&self, ai: &AiData) -> Option<nfsu2::ai::route::HumanPerf> {
+        self.human_perf_in(ai, nfsu2::race::RaceMode::FreeRoam)
+    }
+
+    pub(crate) fn human_perf_in(&self, ai: &AiData, race: nfsu2::race::RaceMode) -> Option<nfsu2::ai::route::HumanPerf> {
         let (car, perf) = match self.profile.as_ref() {
             _ if self.quick.car.is_some() => (self.quick.car.clone()?, std::collections::BTreeSet::new()),
             Some(p) if !p.car.is_empty() => {
@@ -62,7 +66,7 @@ impl Game {
         nfsu2::handling::setup_performance(&mut h, nfsu2::race::RaceMode::FreeRoam);
         Some(nfsu2::ai::route::HumanPerf {
             rating: h.performance_rating,
-            score: nfsu2::ai::route::handling_score(&record, &ai.bounds),
+            score: nfsu2::ai::route::fitted_score(&record, &self.game_data.career.packages, &all, &ai.bounds, race),
             nitrous: (nfsu2::performance::state_float(&self.game_data.career.packages, &|id| perf.contains(&id), 2) + 0.5) as u8,
         })
     }

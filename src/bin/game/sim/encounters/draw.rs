@@ -84,7 +84,7 @@ impl EncounterDraw {
         if let (Some(h), Some((_, rec))) =
             (human.as_ref(), records.iter().find(|(n, _)| n.eq_ignore_ascii_case(&ty.name)))
         {
-            fitted = nfsu2::ai::route::match_to_human(&ai.presets, &ai.bounds, p.0 as usize, h, rec, packages);
+            fitted = nfsu2::ai::route::match_to_human(&ai.presets, &ai.bounds, p.0 as usize, h, rec, packages, nfsu2::race::RaceMode::FreeRoam);
         }
         let mut ride = nfsu2::ai_looks::Ride { db: parts, car: ty, installed: std::mem::take(&mut p.1) };
         ride.dress(rng, nfsu2::performance::state_levels(packages, &|id| fitted.contains(&id)));

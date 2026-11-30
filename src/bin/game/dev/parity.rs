@@ -59,6 +59,9 @@ struct Plan {
     /// Frame 0 is the countdown's first frame (race status 3), not the
     /// green (scenario `arm = "countdown"`).
     countdown: bool,
+    /// Frame 0 is the start scene's first frame (race status 2; scenario
+    /// `arm = "scene"`).
+    scene: bool,
     /// Free roam (`[start] kind = "free_roam"`): no race; frame 0 is the
     /// first frame after the resume (and the optional `place`).
     free_roam: bool,
@@ -143,7 +146,10 @@ impl Plan {
                     p.quick =
                         Some((arg(1)?.to_string(), arg(2)? == "1", w.get(3).copied().unwrap_or("PEUGOT").to_string()))
                 }
-                "arm" => p.countdown = arg(1)? == "countdown",
+                "arm" => {
+                    p.countdown = arg(1)? == "countdown";
+                    p.scene = arg(1)? == "scene";
+                }
                 "free_roam" => p.free_roam = true,
                 "place" => {
                     p.place = Some((Vec3::new(arg(1)?.parse()?, arg(2)?.parse()?, arg(3)?.parse()?), arg(4)?.parse()?))
@@ -1376,7 +1382,10 @@ pub(crate) fn flow_parity(game: &mut Game, plan_path: &str) -> Result<()> {
             let Mode::Race(r) = &game.mode else {
                 anyhow::bail!("left the race before the green ({})", flow_mode(&game.mode))
             };
-            if r.timing.clock >= 0.0 || (plan.countdown && race_status(game, r) == 3) {
+            if r.timing.clock >= 0.0
+                || (plan.countdown && race_status(game, r) == 3)
+                || (plan.scene && race_status(game, r) == 2)
+            {
                 break;
             }
             game.advance(1.0 / 60.0)?;

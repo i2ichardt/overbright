@@ -511,6 +511,48 @@ pub fn handling_score(record: &[u8], bounds: &Bounds) -> f32 {
     W.iter().zip(f).map(|(w, f)| w * f).sum::<f32>().clamp(0.03, 1.0)
 }
 
+/// The handling score 0x5B6AE0 reads after a preset is fitted: 0x5B4DD0
+/// rebuilds the AI racer's tuning block from its parts (0x5AC500) and then
+/// applies the race's tune (by the race flags at 0x5B6B9F..0x5B6C0C: 3 for
+/// drift → 0x5A7760, 10 for Street X → 0x5A77D0, 2 for drag → 0x5A7840,
+/// else none), and 0x5B54A0 scores that tuned block, so in a drift, Street
+/// X or drag race the mass, grip, downforce, balance and drive split it
+/// weighs are the tuned ones. `upgraded` is the record with the parts
+/// fitted.
+pub fn fitted_score(
+    upgraded: &[u8],
+    packages: &[crate::performance::Package],
+    fitted: &BTreeSet<u8>,
+    bounds: &Bounds,
+    race: crate::race::RaceMode,
+) -> f32 {
+    let mut h = crate::handling::parse_handling(upgraded);
+    h.upgrade_state = crate::handling::upgrade_state(packages, &|id| fitted.contains(&id));
+    if !crate::race::apply_tune(&mut h, race) {
+        return handling_score(upgraded, bounds);
+    }
+    // The tuned values back at their record offsets (the tuning block is
+    // the record from +0x110 on, which 0x5B54A0 reads).
+    let mut r = upgraded.to_vec();
+    let mut put = |o: usize, v: f32| r[o..o + 4].copy_from_slice(&v.to_le_bytes());
+    put(0x374, h.downforce[0]);
+    put(0x378, h.downforce[1]);
+    put(0x270, h.unknown_270);
+    put(0x220, h.mass);
+    put(0x118, h.centre_of_mass[2]);
+    put(0x1EC, h.tyres[0].grip);
+    put(0x1F0, h.tyres[0].sliding);
+    put(0x20C, h.tyres[1].grip);
+    put(0x210, h.tyres[1].sliding);
+    put(0x38C, h.brake_balance);
+    put(0x2D0, h.gearbox.rear_split);
+    put(0x230, h.inertia[0]);
+    put(0x244, h.inertia[1]);
+    put(0x258, h.inertia[2]);
+    put(0x3B0, h.nitrous_capacity);
+    handling_score(&r, bounds)
+}
+
 /// An opponent's fitted performance parts from its skill (0x5260C0 for
 /// skill sources 0 and 3, offline → 0x5B6AE0): a rating between the
 /// player's car's first and last presets by skill / 10, the opponent car's
@@ -532,8 +574,9 @@ pub fn fit_performance(
     skill: f32,
     record: &[u8],
     packages: &[crate::performance::Package],
-    drag: bool,
+    race: crate::race::RaceMode,
 ) -> BTreeSet<u8> {
+    let drag = race.drag();
     let s = skill.clamp(0.0, 10.0) / 10.0;
     let Some(range) = presets.0.get(player_car).filter(|l| !l.is_empty()) else { return BTreeSet::new() };
     let (lo, hi) = (range[0].rating, range[range.len() - 1].rating);
@@ -546,7 +589,7 @@ pub fn fit_performance(
     }
     let mut upgraded = record.to_vec();
     crate::performance::upgrade(&mut upgraded, packages, &|id| fitted.contains(&id));
-    rating += (target - handling_score(&upgraded, bounds)) * 150.0;
+    rating += (target - fitted_score(&upgraded, packages, &fitted, bounds, race)) * 150.0;
     if let Some(p) = presets.nearest(car, rating) {
         fitted = p.parts.clone();
     }
@@ -582,12 +625,13 @@ pub fn match_to_human(
     human: &HumanPerf,
     record: &[u8],
     packages: &[crate::performance::Package],
+    race: crate::race::RaceMode,
 ) -> BTreeSet<u8> {
     let mut fitted = presets.nearest(car, human.rating).map(|p| p.parts.clone()).unwrap_or_default();
     if presets.nearest(car, human.rating).is_some() {
         let mut upgraded = record.to_vec();
         crate::performance::upgrade(&mut upgraded, packages, &|id| fitted.contains(&id));
-        let rating = (human.score - handling_score(&upgraded, bounds)) * 150.0 + human.rating;
+        let rating = (human.score - fitted_score(&upgraded, packages, &fitted, bounds, race)) * 150.0 + human.rating;
         if let Some(p) = presets.nearest(car, rating) {
             fitted = p.parts.clone();
         }
@@ -600,6 +644,44 @@ pub fn match_to_human(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 0x5B6AE0 scores a fitted preset on the race-tuned block (0x5B4DD0's
+    /// tune), and the human's block it is matched to is tuned as well (read
+    /// under Wine: the player's racer info +0x50 holds the Street X tune's
+    /// grip and +0x270 at the countdown). A Street X Quick Race in the stock
+    /// PEUGOT gave the original's COROLLA rival the 175.9 preset (racer info
+    /// +0x350: parts 0x10, 0x12, 0x1E, 0x26, 0x30, 0x32; streetx_qr_scene);
+    /// the untuned scores fit the 189.2 preset, whose engine revs the car
+    /// 6 % harder on the line.
+    #[test]
+    #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
+    fn the_quick_race_match_scores_the_race_tuned_cars() {
+        use crate::race::RaceMode;
+        let root = crate::testkit::game_root();
+        let globalb = std::fs::read(root.join("GLOBAL/GLOBALB.BUN")).unwrap();
+        let raw = crate::formats::jdlz::decompress(&std::fs::read(root.join("GLOBAL/GlobalB.lzc")).unwrap()).unwrap();
+        let career = chunks(&raw, 0).find(|c| c.id == 0x8003_4A10).unwrap();
+        let packages = crate::performance::parse(career.child(0x34A15).unwrap().body);
+        let presets = Presets::parse(&globalb);
+        let bounds = Bounds::parse(&globalb).unwrap();
+        let records = crate::car::car_type_records(&globalb).unwrap();
+        let index = |name: &str| records.iter().position(|(n, _)| n == name).unwrap();
+        let peugot = &records[index("PEUGOT")].1;
+        let mut h = crate::handling::parse_handling(peugot);
+        crate::handling::setup_performance(&mut h, RaceMode::FreeRoam);
+        let corolla = index("COROLLA");
+        let fit = |race: RaceMode| {
+            let human = HumanPerf {
+                rating: h.performance_rating,
+                score: fitted_score(peugot, &packages, &BTreeSet::new(), &bounds, race),
+                nitrous: 0,
+            };
+            match_to_human(&presets, &bounds, corolla, &human, &records[corolla].1, &packages, race)
+        };
+        assert_eq!(fit(RaceMode::StreetX), BTreeSet::from([0x10, 0x12, 0x1E, 0x26, 0x30, 0x32]));
+        // No tune outside the tuned modes: the 189.2 preset.
+        assert_eq!(fit(RaceMode::FreeRoam), BTreeSet::from([0x0F, 0x10, 0x11, 0x12, 0x1E, 0x28, 0x30, 0x32]));
+    }
 
     #[test]
     #[cfg_attr(not(ob_private), ignore = "needs OB_PRIVATE (private captures and saves)")]

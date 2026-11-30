@@ -540,6 +540,36 @@ pub fn crowds_off_marks(scene: u8) -> (u32, u32) {
     }
 }
 
+/// The countdown's light (0x5EEA50, the race status object): with its
+/// start +0x08 (the world tick 0x865188 when the countdown started) set,
+/// 3, 2, 1 for a step +0x0C each and 4 (the green) once
+/// `(tick − start) · 0.00025` reaches three steps. The status update that
+/// takes the green reads the tick as it stands before that update's world
+/// step advances it, so the green is the first update that starts three
+/// steps or more after the countdown's start (**observed** under Wine,
+/// `streetx_qr_scene`: start 29579, step 0.944444, green in the update that
+/// starts at tick 40915 = 2.834 s, not the one that ends there; start
+/// 32920, step 1.355556, green in the update starting at 49253).
+pub fn countdown_light(tick: u32, start: u32, step: f32) -> u8 {
+    let t = tick.wrapping_sub(start) as i32 as f32 * 0.00025;
+    if t < step {
+        3
+    } else if t < step + step {
+        2
+    } else if f64::from(t) < f64::from(step) * 3.0 {
+        1
+    } else {
+        4
+    }
+}
+
+/// The countdown's time left to the green at `tick` (seconds, negative
+/// before it), as [`countdown_light`] counts it.
+pub fn countdown_clock(tick: u32, start: u32, step: f32) -> f32 {
+    let t = tick.wrapping_sub(start) as i32 as f32 * 0.00025;
+    if countdown_light(tick, start, step) == 4 { (t - step * 3.0).max(0.0) } else { (t - step * 3.0).min(-f32::EPSILON) }
+}
+
 /// The DOOR_POSITION world messages of an event track (0x432D00): the
 /// time, then the message's two floats (+0x14, +0x18).
 pub fn parse_door_events(track: &str) -> Vec<DoorEvent> {
@@ -661,6 +691,25 @@ mod tests {
         assert!((a - b).truncate().length() < 0.2, "{a:?} vs {b:?}");
         assert!((x.car(x.length).0 - a).truncate().length() > 10.0);
         assert!(x.camera_track(&load_cameras(Path::new(&root))).is_some());
+    }
+
+    /// 0x5EEA50 as observed under Wine (`streetx_qr_scene`, two boots): the
+    /// green is the first update that starts three steps after the start.
+    #[test]
+    fn the_countdown_goes_green_from_the_tick_an_update_starts_at() {
+        // IntroNis13: start 29579, step 85 / 30 / 3; the update starting at
+        // 40848 is still light 1, the one starting at 40915 is green.
+        let step = (265.0f32 - 180.0) / FPS / 3.0;
+        assert_eq!(countdown_light(40848, 29579, step), 1);
+        assert_eq!(countdown_light(40915, 29579, step), 4);
+        assert!(countdown_clock(40848, 29579, step) < 0.0);
+        assert!(countdown_clock(40915, 29579, step) >= 0.0);
+        // IntroNis12: start 32920, step 122 / 30 / 3; green from 49253.
+        let step = (322.0f32 - 200.0) / FPS / 3.0;
+        assert_eq!(countdown_light(49184, 32920, step), 1);
+        assert_eq!(countdown_light(49253, 32920, step), 4);
+        assert_eq!(countdown_light(32920, 32920, step), 3);
+        assert_eq!(countdown_light(32920 + 6000, 32920, step), 2);
     }
 
     #[test]
