@@ -1,4 +1,5 @@
 use super::*;
+use crate::frontend::feng::layout::with_hud_layout;
 use crate::hud_layout;
 
 /// 0x4C6B80 → 0x4AA160: 104° at no boost, −14° (written 374°) at −1,
@@ -481,7 +482,8 @@ fn gps_ring_stops_when_the_gps_reads_off() {
     assert!(s.shown.contains(&fe_ids::GPS));
 }
 
-/// The HUD with a layout in force (`ob_assets::hud_layout`): the quads of a fixed scripted run over every mode.
+/// The HUD with a layout in force (`ob_assets::hud_layout`; the tests put theirs in force on their own thread with
+/// `with_hud_layout`, never process-wide, so the other HUD tests beside them draw the native layout): the quads of a fixed scripted run over every mode.
 fn layout_run(assets: &Assets) -> Vec<Vec<Quad>> {
     let mut out = Vec::new();
     let mut hud = Hud::default();
@@ -522,18 +524,14 @@ fn bits(q: &Quad) -> Vec<u32> {
 #[test]
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn the_native_layout_as_data_draws_as_the_package_alone() {
-    let _lock = crate::mod_packs::test_lock();
     let assets = Assets::load(&crate::testkit::game_root()).unwrap();
-    hud_layout::set(Default::default());
     let native = layout_run(&assets);
     let mut l = hud_layout::HudLayout::default();
     for name in ["HUD_SingleRace", "HUD_Drag", "HUD_Drift", "HUD_Short_Track"] {
         let p = assets.package(name).unwrap();
         l.objects.insert(name.into(), p.objects.iter().map(|o| (o.guid, hud_layout::Adjust::default())).collect());
     }
-    hud_layout::set(l);
-    let with_data = layout_run(&assets);
-    hud_layout::set(Default::default());
+    let with_data = with_hud_layout(l, || layout_run(&assets));
     assert_eq!(native.len(), with_data.len());
     for (a, b) in native.iter().zip(&with_data) {
         assert_eq!(a.len(), b.len());
@@ -549,18 +547,11 @@ fn the_native_layout_as_data_draws_as_the_package_alone() {
 #[test]
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn a_mod_layout_moves_hides_and_scales_an_element() {
-    let _lock = crate::mod_packs::test_lock();
     let assets = Assets::load(&crate::testkit::game_root()).unwrap();
-    hud_layout::set(Default::default());
     let native = layout_run(&assets);
     let package = assets.package("HUD_SingleRace").unwrap();
     // The first object whose change shows in the free-roam frames: try objects in order.
-    let frames = |l: hud_layout::HudLayout| {
-        hud_layout::set(l);
-        let r = layout_run(&assets);
-        hud_layout::set(Default::default());
-        r
-    };
+    let frames = |l: hud_layout::HudLayout| with_hud_layout(l, || layout_run(&assets));
     let one = |id: u32, a: hud_layout::Adjust| {
         let mut l = hud_layout::HudLayout::default();
         l.objects.entry("HUD_SingleRace".into()).or_default().insert(id, a);
