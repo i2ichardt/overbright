@@ -241,7 +241,33 @@ impl Game {
         // The NIS stream object's update after its kind-2 part (0x475330):
         // the button-through start of the backup line and its cleanups.
         a.streams.backup_update(&a.mixer, race_status);
-        if let Some(c) = a.streams.music_frame(&a.mixer, context, &trax, random, zone, music_levels, volumes_mb, dt) {
+        let caption = a.streams.music_frame(&a.mixer, context, &trax, random, zone, music_levels, volumes_mb, dt);
+        // The music's state for the support file, when it changed (no
+        // native counterpart): the volumes, the context, the mix map's
+        // music levels and what plays.
+        let state = (
+            [st.master, st.menu_music, st.game_music].map(f32::to_bits),
+            context,
+            music_levels,
+            a.streams.song(),
+            a.streams.score().map(|s| s.1),
+        );
+        if a.music_state != Some(state) {
+            a.music_state = Some(state);
+            nfsu2::qol::crash::set_music_state(format!(
+                "volumes: master {:.2}, menu music {:.2}, game music {:.2}; music now {context:?}; \
+                 mix map music levels {}; song {}; score {}; EA Trax songs on: menu {}, game {}",
+                st.master,
+                st.menu_music,
+                st.game_music,
+                music_levels.map_or_else(|| "none (option volumes)".to_string(), |l| format!("{l:?}")),
+                state.3.map_or_else(|| "none".to_string(), |i| i.to_string()),
+                state.4.map_or_else(|| "none".to_string(), |e| format!("event {e}")),
+                trax.iter().filter(|t| t.1 & 1 != 0).count(),
+                trax.iter().filter(|t| t.1 & 2 != 0).count(),
+            ));
+        }
+        if let Some(c) = caption {
             self.platform.chyron = Some(nfsu2::audio::music::Chyron::new(c.song, self.now(), self.real_now()));
         }
     }

@@ -42,6 +42,13 @@ pub struct Check {
     /// The full check's asset report: the edition, the movies and menu
     /// files the game will look for ([`crate::game_assets::scan`]).
     pub assets: Option<crate::game_assets::Report>,
+    /// Why the music cannot play, when it cannot
+    /// ([`crate::formats::viv::MusicFiles::problem`]): the game runs
+    /// without it, so a warning, not a missing file.
+    pub music: Option<String>,
+    /// Where the music comes from when it can play ("the game folder", "the
+    /// game disc in D:\", …).
+    pub music_source: Option<String>,
 }
 
 impl Check {
@@ -94,6 +101,12 @@ pub fn check_for(root: &Path, hash: bool, language: &str) -> Check {
     }
     if hash {
         c.assets = Some(crate::game_assets::scan_for(root, language));
+    }
+    // Not for a folder that is mostly not a game (its error line says it).
+    if c.missing.len() <= 3 {
+        let m = crate::formats::viv::music_files(root);
+        c.music = m.problem();
+        c.music_source = m.source().filter(|_| c.music.is_none()).map(str::to_string);
     }
     c
 }
@@ -365,6 +378,12 @@ pub fn check_lines(c: &Check, fp: Option<&crate::fingerprint::Fingerprint>) -> V
         && !f.mods.is_empty()
     {
         v.push((Mark::Info, format!("Mod files found next to the game: {} (Overbright ignores them)", f.mods.join(", "))));
+    }
+    if let Some(m) = &c.music {
+        v.push((Mark::Warn, format!("No music: {m}")));
+    }
+    if let Some(s) = c.music_source.as_deref().filter(|s| *s != "the game folder") {
+        v.push((Mark::Info, format!("Music: from {s} (not in the game folder)")));
     }
     // The edition and the movies (not for a folder that is mostly not a
     // game: its error line says it).

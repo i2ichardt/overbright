@@ -30,7 +30,8 @@ The game folder the launcher already knows (found by `qol::setup::candidates` or
 `game-root.txt`, docs/playing/platform-dirs.md). Names are found without regard to case, as today (`crates/ob-core/src/game_fs.rs`).
 
 The importer reads the **content folders** (`CARS`, `FRONTEND`, `GLOBAL`, `LANGUAGES`, `MOVIES`, `NIS`, `SDATA`,
-`SOUND`, `TRACKS`, `CREDITS`, `SUBTITLES`, `memcard`) and skips everything else ([residual.md](residual.md) §5).
+`SOUND`, `TRACKS`, `CREDITS`, `SUBTITLES`, `memcard`, and `pfdata` / `speech`: the streamed-audio archive's
+folders when an install has them unpacked at its top instead of `SDATA/sdat.viv`) and skips everything else ([residual.md](residual.md) §5).
 `SPEED2.EXE` is fingerprinted for the record only, as `crates/ob-core/src/fingerprint.rs` does today, and never read for content.
 
 ## 3. Editions

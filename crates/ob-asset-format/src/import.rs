@@ -33,8 +33,11 @@ pub const CONTENT_FOLDERS: &[&str] = &[
     "LANGUAGES",
     "MOVIES",
     "NIS",
+    // The archive's folders unpacked at the top (an install without SDATA).
+    "pfdata",
     "SDATA",
     "SOUND",
+    "speech",
     "SUBTITLES",
     "TRACKS",
     "memcard",
@@ -394,7 +397,7 @@ pub fn unit_of(path: &str) -> String {
     let upper = name.to_ascii_uppercase();
     let stem = |n: &str| n.split('.').next().unwrap_or(n).to_ascii_lowercase();
     match top.as_str() {
-        "GLOBAL" | "SDATA" => "global".into(),
+        "GLOBAL" | "SDATA" | "PFDATA" | "SPEECH" => "global".into(),
         "FRONTEND" => "frontend".into(),
         "NIS" => "scenes".into(),
         "MOVIES" | "SUBTITLES" => "movies".into(),

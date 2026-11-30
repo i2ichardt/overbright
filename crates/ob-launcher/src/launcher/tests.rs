@@ -3224,6 +3224,34 @@ fn check_summary_release_and_text() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A copy without its music archive (#413): usable, its own title, the
+/// files row and the details say it, and the sentence says what to copy.
+#[test]
+fn check_without_the_music_says_so() {
+    use super::check::{self, CheckState};
+    let mut r = super::headless::fake_check(&[], &[], &[], false);
+    let s = r.summary.as_mut().unwrap();
+    s.music = Some("SDATA/sdat.viv is not in the game folder".into());
+    assert_eq!(r.state(), CheckState::MoviesMissing);
+    let s = r.summary.as_ref().unwrap();
+    let v = check::verdict(s, false);
+    assert_eq!(v.title, check::MUSIC_MISSING);
+    assert_eq!(v.mark, super::ui::Mark::Warn);
+    assert!(v.text.contains("SDATA"), "{}", v.text);
+    let rows = s.rows();
+    assert!(
+        rows.iter().any(|r| r.0 == "sum_files" && r.1 == super::ui::Mark::Warn && r.3.ends_with("· no music")),
+        "{rows:?}"
+    );
+    assert!(s.details().iter().any(|(m, t)| *m == super::ui::Mark::Warn && t.starts_with("No music: SDATA/sdat.viv")));
+    // The file check finds it in a folder without the archive.
+    let dir = std::env::temp_dir().join(format!("ob-check-music-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let c = crate::qol::setup::check(&dir, false);
+    assert!(c.music.is_none(), "a folder that is not a game: its missing files say it");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// docs/troubleshooting.md's game check table names the screen's titles.
 #[test]
 fn troubleshooting_table_matches_the_check_screen() {
@@ -3243,6 +3271,7 @@ fn troubleshooting_table_matches_the_check_screen() {
         check::READY.to_string(),
         check::MOVIES_MISSING.to_string(),
         check::MENUS_MISSING.to_string(),
+        check::MUSIC_MISSING.to_string(),
         check::CHANGED.to_string(),
         check::UNKNOWN.to_string(),
         super::model::Issue::NoText { others: Vec::new() }.words().title,

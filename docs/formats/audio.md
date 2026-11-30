@@ -3272,7 +3272,11 @@ selftest's "streams" step, probe the maintainer's probe `speech_probe`.
   most 4), name) with 10 files: speech/UG2_Speech.{csi,evt,idx,big},
   speech/nisaudio.{csi,evt,idx,big}, pfdata/MusicSFx.{mus,mpf}. The audio
   start-up 0x486510 looks for `sdata/sdat.viv` in the install folder, else
-  under the CD path (0x458890), makes the big-file device (0x6F6750: one
+  under the CD path (0x458890: the realcore file settings 0x813AA0 +0x34,
+  set by 0x5B7A20 from 0x86E8B0 — the first CD-ROM drive (GetDriveTypeA 5)
+  with `X:\bin.dat` (0x5BF460 / 0x5BF3E0) as `X:\`, else HKLM
+  `Software\EA Games\Need for Speed Underground 2` `CD Drive` when
+  GetLongPathNameA accepts it, 0x5B7700; SetErrorMode(1) first, 0x5B7A80), makes the big-file device (0x6F6750: one
   archive slot of 0x120 bytes, 12 open files of 0x20), puts its name at
   the front of the search path (0x6F6E7A with 1: the vtable +0x30 call
   leaves its pushed 1 as the second argument; 0x6F6DB2 splits the path

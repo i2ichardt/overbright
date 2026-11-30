@@ -30,6 +30,14 @@ folder cannot be written, next to the program, then to the temporary folder. The
   Overbright, wgpu, Vulkan, Mesa, DXVK or Wine;
 - the game folder's check: each file Overbright needs with its size, the SHA-256 of the key files, the edition
   verdict and the mod files found (the same as `game --check-game`);
+- the music: where `SDATA/sdat.viv` (the EA Trax music and the cut scenes' speech) was looked for (the game
+  folder, then on Windows the game disc or the registry's `CD Drive`, then loose `pfdata` / `speech` folders at
+  the top of the game folder: the original's order) and where the music was found, the archive's size, every
+  entry and loose file with its size, and whether the music can play; made in the game, also the music
+  volumes (master, menu music, game music), where the music is (front end, game, score, paused), the mix
+  map's music levels and the song or score piece playing. The game's log has a `music:` line at the start
+  (the archive found, or why no music will play) and one when the first song starts or a song cannot start
+  or decode;
 - the graphics adapters and drivers and the one the game picks (`game --list-adapters`), and the launcher's
   hardware check (`game --probe`), each asked in a process of its own with a 20 s limit: a driver that crashes
   or hangs while listing shows up as that (with its exit code, e.g. `0xc0000005 (access violation)`);
@@ -111,6 +119,7 @@ is one of these:
 | Ready to play | Every file the game needs is there and is the original release (version 1.2). | Use this folder. |
 | Ready, some movies won't play | Some movies are not in the MOVIES folder. The game skips them, as the original does. | Use this folder; Details lists which ones. |
 | Ready, some menu files are missing | A menu file is missing; some menus may not load. | Use this folder; if a menu fails, save a support file. |
+| Ready, the music won't play | The music files are missing or damaged: `SDATA/sdat.viv` (the EA Trax music and the cut scenes' speech), or the same files unpacked at the top of the game folder (`pfdata/MusicSFx.mpf` and `pfdata/MusicSFx.mus`, `speech/…`). The game runs without them, with the sound effects only. Like the original, Overbright looks for the archive in the game folder, then on Windows on the game disc (a CD drive or mounted disc image with `bin.dat` at its root), else under the registry's `CD Drive`, and then for the loose files. | Copy the SDATA folder from the game disc or a full install into the game folder. |
 | Ready, with changed game files | Some game files are not the original ones (a mod or another release). The game may look or play differently. | Use this folder; attach a support file to any report. |
 | This copy isn't recognised | None of the game files match the release Overbright knows. Overbright asks before it uses the folder. | Choose another folder, or Use it anyway; a support file helps add the release. |
 | The game's text file is missing | The copy has no text file Overbright can show: no `LANGUAGES/English.bin` and no file of another supported language (for example a copy with Korean text only). The game reads its menus and text from such a file and does not start without one. | Choose a copy that has one. |

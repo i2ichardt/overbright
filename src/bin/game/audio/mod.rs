@@ -72,6 +72,9 @@ pub(crate) struct Audio {
     /// object's +0xCC and SFXObj_Ambience +0xD0, vtable +0x38(slot)):
     /// [EA Trax slot 0, slot 1, score slot 0, slot 1].
     pub(crate) music_levels: Option<[i32; 4]>,
+    /// The music's state last given to the support file
+    /// (`stream_sounds`): volumes' bits, context, mix levels, song, score event.
+    pub(crate) music_state: Option<MusicState>,
     /// SFXObj_Speech's mix-map slots 0 / 1 (section 0, class 1: masters 2
     /// / 3, −450 / −300 mB plus the speech volume's control 2).
     speech_levels: Option<[i32; 2]>,
@@ -266,6 +269,7 @@ impl Game {
             mix_slew: 0,
             levels: Default::default(),
             music_levels: None,
+            music_state: None,
             speech_levels: None,
             ai_levels: Vec::new(),
             traffic_levels: Vec::new(),
@@ -294,6 +298,10 @@ impl Game {
         }
     }
 }
+
+/// What [`Audio::music_state`] compares.
+pub(crate) type MusicState =
+    ([u32; 3], nfsu2::audio::streams::MusicContext, Option<[i32; 4]>, Option<usize>, Option<usize>);
 
 #[cfg(test)]
 mod tick_clock_tests {

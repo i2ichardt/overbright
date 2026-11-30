@@ -43,6 +43,10 @@ pub struct CheckSummary {
     pub text_unverified: bool,
     /// The language most movies play in, when it is one.
     pub movie_language: Option<String>,
+    /// Why the music will not play, when it will not ([`setup::Check::music`]).
+    pub music: Option<String>,
+    /// Where the music comes from ([`setup::Check::music_source`]).
+    pub music_source: Option<String>,
 }
 
 /// What the check screen shows for a folder.
@@ -90,6 +94,8 @@ pub fn summarize(c: &setup::Check, fp: Option<&crate::fingerprint::Fingerprint>)
         language: if c.language.is_empty() { crate::game_assets::DEFAULT_LANGUAGE.into() } else { c.language.clone() },
         text_unverified: !c.unverified.is_empty(),
         movie_language: a.and_then(Report::movie_language).filter(|l| crate::game_assets::language_suffix(l).is_some()),
+        music: c.music.clone(),
+        music_source: c.music_source.clone(),
     }
 }
 
@@ -200,9 +206,12 @@ impl CheckSummary {
             (0, m) => format!(" · {} missing", count(m, "menu file", "menu files")),
             (c, m) => format!(" · {c} changed · {} missing", count(m, "menu file", "menu files")),
         };
+        if self.music.is_some() {
+            files += " · no music";
+        }
         let files_mark = if found < n {
             Mark::Error
-        } else if changed + menus > 0 {
+        } else if changed + menus > 0 || self.music.is_some() {
             Mark::Warn
         } else {
             Mark::Ok
@@ -239,6 +248,12 @@ impl CheckSummary {
         }
         if self.files_missing.is_empty() && self.changed().is_empty() {
             v.push((Mark::Ok, format!("Game files: all {} there, the original ones", self.files_total)));
+        }
+        if let Some(m) = &self.music {
+            v.push((Mark::Warn, format!("No music: {m}")));
+        }
+        if let Some(s) = &self.music_source {
+            v.push((Mark::Ok, format!("Music: from {s}")));
         }
         if self.release == Release::Unknown {
             v.push((Mark::Warn, "Release: not one Overbright knows".into()));
@@ -286,7 +301,7 @@ impl CheckSummary {
         match self.release {
             Release::Unknown => CheckState::UnknownEdition,
             Release::Changed(_) => CheckState::Changed,
-            Release::Known if self.movies_missing() > 0 || !self.menus_missing().is_empty() => {
+            Release::Known if self.movies_missing() > 0 || !self.menus_missing().is_empty() || self.music.is_some() => {
                 CheckState::MoviesMissing
             }
             Release::Known => CheckState::Ready,
@@ -325,6 +340,13 @@ impl CheckSummary {
                 are(menus.len())
             );
         }
+        if self.music.is_some() {
+            if !s.is_empty() {
+                s.push(' ');
+            }
+            s += "The music files (SDATA/sdat.viv, or a pfdata folder with MusicSFx.mpf and MusicSFx.mus) are \
+                  missing or damaged, so no music will play. Copy them from the game disc or a full install.";
+        }
         s
     }
 }
@@ -345,6 +367,7 @@ pub struct Verdict {
 pub const READY: &str = "Ready to play";
 pub const MOVIES_MISSING: &str = "Ready, some movies won't play";
 pub const MENUS_MISSING: &str = "Ready, some menu files are missing";
+pub const MUSIC_MISSING: &str = "Ready, the music won't play";
 pub const CHANGED: &str = "Ready, with changed game files";
 pub const UNKNOWN: &str = "This copy isn't recognised";
 
@@ -365,7 +388,13 @@ pub fn verdict(s: &CheckSummary, details_open: bool) -> Verdict {
         },
         CheckState::MoviesMissing => Verdict {
             mark: Mark::Warn,
-            title: if s.movies_missing() > 0 { MOVIES_MISSING } else { MENUS_MISSING },
+            title: if s.movies_missing() > 0 {
+                MOVIES_MISSING
+            } else if !s.menus_missing().is_empty() {
+                MENUS_MISSING
+            } else {
+                MUSIC_MISSING
+            },
             text: movies,
             buttons: vec![("use", "Use this folder"), details, support],
             focus: "use",
