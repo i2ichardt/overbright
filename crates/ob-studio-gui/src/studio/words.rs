@@ -544,7 +544,19 @@ pub const EDIT_REPORT: &str = "Edit report";
 pub const EDIT_REPORT_NOT_MADE: &str = "The edit report could not be made";
 pub const BROWSER_TAB_HINT: &str = "Press Enter to search the game's models and textures here";
 
+/// The Changes preview strip over the 3D view (docs/modding/studio.md "Changes").
+pub const PREVIEW_MOVED: &str = "Moved prop: where it stood and where it is";
+pub const PREVIEW_ADDED: &str = "Added prop: no original";
+pub const PREVIEW_HIDDEN: &str = "Hidden prop: where it stood";
+pub const PREVIEW_ROUTE: &str = "Race route: the original's against yours";
+pub const PREVIEW_ROUTE_ADDED: &str = "Race route: no original";
+
 pub const ALL: &[&str] = &[
+    PREVIEW_MOVED,
+    PREVIEW_ADDED,
+    PREVIEW_HIDDEN,
+    PREVIEW_ROUTE,
+    PREVIEW_ROUTE_ADDED,
     REPAIR,
     REPAIR_TITLE,
     CANNOT_READ_TITLE,

@@ -11,7 +11,7 @@ overbright-studio [--mod <name|folder>] [--maps <dir>]
 overbright-studio --shot out.png [--size WxH] [--scale F] [--mod <folder>] [--maps <dir>]
                   [--workspace home|world|races|looks|browser|runs|mod|settings|changes|data] [--input mouse|keyboard|xbox|playstation|deck]
                   [--focus rail|address|toolbar|left|view|right|bottom] [--drawer] [--files] [--warning]
-                  [--find] [--address] [--select N] [--row N] [--places] [--job WORDS]
+                  [--find] [--address] [--select N] [--preview N] [--row N] [--places] [--job WORDS]
                   [--right-tab inspector|history|help|browser] [--new-mod NAME] [--tutorial N] [--race-tutorial N]
                   [--collision off|invisible|all]
                   [--search WORDS] [--kind models|textures|sounds|strings]
@@ -22,7 +22,8 @@ overbright-studio --version
 `--shot` draws the whole window off-screen into a PNG (no window opens) and prints `studio layout: fits …` or
 `studio layout: clipped: …`. The mods are the map editor's (`--maps`, default the map mods folder); `--mod` takes a
 mod's folder name there or the path of any mod's folder ([Getting started](studio-start.md#starting-it)). `--select N`
-selects placement N in World (on Changes: focuses value row N); `--new-mod NAME` shows the New mod dialog with NAME
+selects placement N in World (on Changes: focuses value row N); `--preview N` shows Changes row N in World or Races with its
+change drawn against the original; `--new-mod NAME` shows the New mod dialog with NAME
 typed. `--files` folds the Mod page's Files open, `--warning` shows its "Made from the original game" question.
 `--tutorial N` shows *Your first mod* at step N (1 to 5; 6 is the last card), `--race-tutorial N` *Make your first
 race* at step N (1 to 6; 7 is the last card). `--row N` focuses the focused
@@ -205,6 +206,18 @@ mod's history, so the other mod's value is the one in the game; *Keep yours* mov
 load order (`enabled.txt`), so its values win; that changes the load order for every value the two share, and the note
 says so. Both are one undo step: Ctrl+Z puts the history, or the load order file, back byte for byte, Ctrl+Y does it
 again. They are offered while the mod is on; looking at the page never changes a mod.
+
+**The change in 3D.** *Show in World* and *Show in Races* on a row that differs from the original (the button, or the
+row's menu on Shift+F10 / X, which the keys and the pad reach) open the item's place with its change drawn over the
+view, in the colours of the three marks: a moved prop's box where it stood (the original, dim ring colour) beside the
+box where it is now (yours, lime), a hidden prop's box where it stood, an added prop's box alone (it has no
+original), and where another enabled mod's value wins in your game, its version in the pink of the diamond. A race
+shows its route as lines through the checkpoints: the original's against yours (a race of your own has no original
+route). A strip over the view says what is drawn and has **Hide**; the drawing is the editor's own selection box and
+route line, in the same view, and it is redrawn from the mod as it is now, so Ctrl+Z in the view takes a moved
+prop's ghost away and Ctrl+Y brings it back. A row that changes nothing against the original (an item the mod only
+restates), and a texture, show nothing. A ghost keeps the heading the prop has now: a prop's original heading is in
+the game's files, which Changes does not read.
 
 The selected row's details show the step that last changed it, with *Show in History*; *Show in World* and
 *Show in Races* go to the item's address. The rows are the asset format's layering

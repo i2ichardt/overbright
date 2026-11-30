@@ -9,7 +9,7 @@
 //!                   [--workspace home|world|races|looks|browser|runs|mod|settings|changes|data] [--input mouse|keyboard|xbox|playstation|deck]
 //!                   [--focus rail|address|toolbar|left|view|right|bottom] [--drawer] [--files] [--warning] [--find] [--address]
 //!                   [--run NAME] [--compare NAME] [--car ID] [--at SECONDS]
-//!                   [--select N] [--collision off|invisible|all] [--search WORDS] [--kind models|textures|sounds|strings] [--row N] [--places] [--job WORDS] [--right-tab inspector|history|help|browser] [--new-mod NAME]
+//!                   [--select N] [--preview N] [--collision off|invisible|all] [--search WORDS] [--kind models|textures|sounds|strings] [--row N] [--places] [--job WORDS] [--right-tab inspector|history|help|browser] [--new-mod NAME]
 //!                                   the whole window drawn off-screen into a PNG (no window)
 //! ```
 //! A `--shot` prints one line "studio layout: fits …" or "studio layout: clipped: …" (the clip and overlap check).
@@ -34,7 +34,7 @@ use winit::event::WindowEvent;
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::window::{Window, WindowId};
 
-const USAGE: &str = "usage: overbright-studio [--mod <folder>] [--maps <dir>]\n       overbright-studio --shot out.png [--size WxH] [--scale F] [--mod <folder>] [--maps <dir>] [--workspace home|world|races|looks|browser|runs|mod|settings|changes|data] [--input mouse|keyboard|xbox|playstation|deck] [--focus rail|address|toolbar|left|view|right|bottom] [--drawer] [--files] [--warning] [--find] [--address] [--select N] [--row N] [--places] [--job WORDS] [--right-tab inspector|history|help|browser] [--new-mod NAME] [--tutorial 1-6] [--race-tutorial 1-7]";
+const USAGE: &str = "usage: overbright-studio [--mod <folder>] [--maps <dir>]\n       overbright-studio --shot out.png [--size WxH] [--scale F] [--mod <folder>] [--maps <dir>] [--workspace home|world|races|looks|browser|runs|mod|settings|changes|data] [--input mouse|keyboard|xbox|playstation|deck] [--focus rail|address|toolbar|left|view|right|bottom] [--drawer] [--files] [--warning] [--find] [--address] [--select N] [--preview N] [--row N] [--places] [--job WORDS] [--right-tab inspector|history|help|browser] [--new-mod NAME] [--tutorial 1-6] [--race-tutorial 1-7]";
 
 #[derive(Default)]
 struct Cli {
@@ -55,6 +55,8 @@ struct Cli {
     address: bool,
     /// The placement selected in World; on Changes, the focused value row (a `--shot`).
     select: Option<usize>,
+    /// The Changes row whose change World or Races draws against the original (a `--shot`).
+    preview: Option<usize>,
     /// The Browser's search text and kind (a `--shot`).
     search: Option<String>,
     collision: Option<ob_studio_gui::editor::collision::Show>,
@@ -142,6 +144,7 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Cli> {
             "--find" => c.find = true,
             "--address" => c.address = true,
             "--select" => c.select = Some(val("--select")?.parse()?),
+            "--preview" => c.preview = Some(val("--preview")?.parse()?),
             "--collision" => {
                 let v = val("--collision")?;
                 c.collision = Some(
@@ -348,6 +351,12 @@ fn run_shot(cli: &Cli) -> Result<()> {
         if let Some(a) = cli.focus {
             s.spots.set(a, i);
         }
+    }
+    if let Some(i) = cli.preview {
+        // The Changes row's Show: World or Races with the change drawn against the original, and frames for the
+        // mod to open and the pin to publish.
+        s.preview_row(i).map_err(anyhow::Error::msg)?;
+        shot::frames(&mut s, size, scale, 3);
     }
     if cli.find {
         s.nav.find_open = true;

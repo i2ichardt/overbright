@@ -36,6 +36,7 @@ pub mod looks;
 pub mod memory;
 pub mod mod_page;
 pub mod nav;
+pub mod preview;
 pub mod new_mod;
 pub mod runs;
 pub mod shell;
@@ -59,6 +60,8 @@ mod guide_tests;
 mod inside_tests;
 #[cfg(test)]
 mod parity_tests;
+#[cfg(test)]
+mod preview_tests;
 #[cfg(test)]
 mod looks_tests;
 #[cfg(test)]
