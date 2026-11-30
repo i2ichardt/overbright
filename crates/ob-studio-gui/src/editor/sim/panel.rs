@@ -17,6 +17,7 @@ use crate::editor::modes::{self, SIMULATE, SIMULATE_WORLD};
 use crate::editor::overlay::{Overlay, colour, label2d, line2d};
 use crate::editor::state::{EditorState, Issue, Level, Panel};
 use crate::editor::theme;
+use crate::studio::words;
 
 /// The bottom tab's key (`--tab simulate`).
 pub const TAB: &str = "simulate";
@@ -445,7 +446,16 @@ fn findings_of(rec: &Recording, s: &mut EditorState) -> RunFindings {
     }
     let net = track.and_then(|t| s.nets.get(&t)).and_then(|n| n.as_ref());
     let road = |p: Vec2| net.and_then(|n| ob_map::tools::map::race::snap(n, p)).map_or(0.0, |r| r.distance);
-    let cx = summary::Context { props: &props, road: net.is_some().then_some(&road as &dyn Fn(Vec2) -> f32) };
+    let backward = rec
+        .header
+        .as_ref()
+        .and_then(|h| s.session.map.races.iter().find(|r| r.id == h.race))
+        .map(|r| r.backward);
+    let cx = summary::Context {
+        props: &props,
+        road: net.is_some().then_some(&road as &dyn Fn(Vec2) -> f32),
+        backward,
+    };
     summary::run_findings(rec, &cx)
 }
 
@@ -813,6 +823,7 @@ fn summary_list(ui: &mut egui::Ui, s: &mut EditorState, sim: &mut Sim) -> bool {
         rows.extend((0..grp.items.len().min(summary::SHOWN)).map(|i| (g, Some(i))));
     }
     let mut go: Option<usize> = None;
+    let mut switch: Option<(usize, crate::editor::validate::Fix)> = None;
     let mut ids: Vec<egui::Id> = Vec::with_capacity(rows.len());
     let left = (ui.clip_rect().bottom() - ui.cursor().top() - 4.0).max(80.0);
     egui::ScrollArea::vertical().id_salt("sim.summary").max_height(left).auto_shrink([false, true]).show(ui, |ui| {
@@ -836,6 +847,12 @@ fn summary_list(ui: &mut egui::Ui, s: &mut EditorState, sim: &mut Sim) -> bool {
                         };
                         crate::editor::validate::mark(ui, &mark);
                         let r = ui.selectable_label(picked, &grp.text);
+                        if grp.kind == summary::Kind::AgainstRoute
+                            && let Some((race, fix)) = direction_fix(s, &sim.rec)
+                            && ui.button(fix.label()).on_hover_text(words::SWITCH_DIRECTION_TIP).clicked()
+                        {
+                            switch = Some((race, fix));
+                        }
                         if grp.items.len() > summary::SHOWN {
                             ui.weak(format!("and {} more", grp.items.len() - summary::SHOWN));
                         }
@@ -858,6 +875,11 @@ fn summary_list(ui: &mut egui::Ui, s: &mut EditorState, sim: &mut Sim) -> bool {
         }
     });
     sim.scroll_pick = false;
+    if let Some((k, fix)) = switch {
+        // One undo step, as every fix of the Validation tab; the findings
+        // themselves never change the mod.
+        crate::editor::validate::apply(s, k, &fix);
+    }
     sim.row_ids = ids.clone();
     // The keyboard (Tab, or Up / Down, which egui moves the focus with)
     // brought the focus to another row: show it.
@@ -875,6 +897,14 @@ fn summary_list(ui: &mut egui::Ui, s: &mut EditorState, sim: &mut Sim) -> bool {
         sim.show_finding(s, ui.ctx(), &f);
     }
     has_focus.is_some() || go.is_some()
+}
+
+/// The one-click fix of a route driven against the base track's direction:
+/// the race of the run shown and the direction switch.
+pub(crate) fn direction_fix(s: &EditorState, rec: &Recording) -> Option<(usize, crate::editor::validate::Fix)> {
+    let id = &rec.header.as_ref()?.race;
+    let k = s.session.map.races.iter().position(|r| &r.id == id)?;
+    Some((k, crate::editor::validate::Fix::Direction(!s.session.map.races[k].backward)))
 }
 
 /// The events, newest first, each with Show.
@@ -1176,7 +1206,7 @@ mod tests {
         );
         s.maps = maps.path().to_path_buf();
         let text: String =
-            super::super::summary::tests::lines(7, true, false).iter().map(|l| l.write() + "\n").collect();
+            ob_studio::runs::fixtures::lines(7, true, false).iter().map(|l| l.write() + "\n").collect();
         let mut sim = Sim { rec: Recording::read(&text), raw: text.clone(), ..Default::default() };
         sim.save_run(&mut s);
         assert_eq!(sim.shown, "sim-r-seed7");

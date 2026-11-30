@@ -533,6 +533,11 @@ with each time it happened under it:
 - **Crashed into prop** *solid (id)*: a hard hit within 6 m of one of the mod's added or moved props;
   **into another car** (within 5.5 m, named); otherwise **into a wall or the scenery**;
 - **Drove the wrong way** before a checkpoint;
+- **Route driven against the base track's direction**: at least half of the racers drove the wrong way in one run;
+  the line names the race's direction (Forward or Backward) and has a button, **Switch to Backward** (or **Switch
+  to Forward**), that turns the race around as one undo step (Ctrl+Z takes it back); the cars' own wrong-way lines
+  stay under it. Showing the line jumps to the first car's wrong-way spot. The findings never change the mod; only
+  that button does;
 - **Missed checkpoint** *n*: a racer passed over it in one jump, or did not finish and never reached it;
 - **Left the base track's roads**: a racer more than 25 m from the base track's roads (as Validation measures a
   checkpoint) for 2 s or more, at its farthest spot;
@@ -543,6 +548,10 @@ With one run a line counts the cars ("Stuck before checkpoint 3: 2 cars"); with 
 Enter, Tab or Up / Down onto it, shows it: that run's replay (another seed's run is swapped in), paused at the
 time, following the car, the 3D camera and the Map on the spot. Space on a focused line does not start the
 playback. Eight occurrences per line are listed, the rest counted.
+The same findings are on the command line: `overbright-studio runs findings --runs a,b` (docs/modding/studio-cli.md)
+lists them for one or several runs with the same code and the same words (without the game files it does not check
+the base track's roads). They do not depend on the frame rate the runs were recorded at: a stream written at 30,
+60, 120 or 200 updates a second gives the same findings, with places within one frame's travel.
 
 For pictures of these screens without a window, `overbright-editor --shot` also takes `--hover
 simulate|drive-here|test-race` (the button's tooltip), `--dialog how-to-test|controls` (a help page) and `--run

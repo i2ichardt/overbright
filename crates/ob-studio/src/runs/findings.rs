@@ -10,7 +10,7 @@ use glam::{Vec2, Vec3};
 use super::detect::MOVING_AGAIN;
 use super::format::{CarKind, EventKind};
 use super::record::Recording;
-use crate::editor::state::Level;
+use crate::session::Level;
 
 /// A crash this close to a mod prop (horizontal, m) is a crash into it.
 pub const PROP_NEAR: f32 = 6.0;
@@ -18,7 +18,7 @@ pub const PROP_NEAR: f32 = 6.0;
 pub const CAR_NEAR: f32 = 5.5;
 /// Farther than this from the base track's roads (m) is off them (as a
 /// checkpoint is in Validation).
-pub const OFF_ROAD: f32 = ob_studio::validate::CHECKPOINT_OFF_ROAD_M;
+pub const OFF_ROAD: f32 = crate::validate::CHECKPOINT_OFF_ROAD_M;
 /// Off the roads this long counts (s).
 pub const OFF_ROAD_FOR: f32 = 2.0;
 /// The racers' places are checked for the roads this often (s).
@@ -41,6 +41,9 @@ pub enum Kind {
     CrashCar,
     CrashWall,
     WrongWay,
+    /// Most racers drove against the route's direction: the race runs the
+    /// base track the other way round (Forward / Backward).
+    AgainstRoute,
     /// A checkpoint skipped (passed over in one jump) or never reached.
     Missed,
     OffRoad,
@@ -85,6 +88,8 @@ pub struct RunFindings {
 pub struct Context<'a> {
     pub props: &'a [(String, Vec3)],
     pub road: Option<&'a dyn Fn(Vec2) -> f32>,
+    /// Whether the race runs backward on its base track (None: not known).
+    pub backward: Option<bool>,
 }
 
 fn clock(t: f32) -> String {
@@ -183,6 +188,34 @@ pub fn run_findings(rec: &Recording, cx: &Context) -> RunFindings {
             }
             _ => {}
         }
+    }
+
+    // Most of the racers driving against the route: the direction is wrong,
+    // not the cars.
+    let wrong: Vec<&crate::runs::format::Event> = rec
+        .events
+        .iter()
+        .filter(|e| e.kind == EventKind::WrongWay && racers.contains(&e.car))
+        .collect();
+    let mut wrong_cars: Vec<u32> = wrong.iter().map(|e| e.car).collect();
+    wrong_cars.sort_unstable();
+    wrong_cars.dedup();
+    if let Some(first) = wrong.first()
+        && wrong_cars.len() * 2 >= racers.len()
+    {
+        let way = match cx.backward {
+            Some(true) => "Backward",
+            Some(false) => "Forward",
+            None => "the race's direction",
+        };
+        out.push(find(
+            Kind::AgainstRoute,
+            first.checkpoint,
+            first.car,
+            first.time,
+            place_at(rec, first.car, first.time),
+            format!("{} of {} racers drove against the route ({way})", wrong_cars.len(), racers.len()),
+        ));
     }
 
     // Checkpoints: skipped in one jump, or never reached by a racer that
@@ -349,6 +382,7 @@ fn head(kind: &Kind, cp: u32) -> String {
         Kind::CrashCar => format!("Crashed into another car{}", before(cp)),
         Kind::CrashWall => format!("Crashed into a wall or the scenery{}", before(cp)),
         Kind::WrongWay => format!("Drove the wrong way{}", before(cp)),
+        Kind::AgainstRoute => "Route driven against the base track's direction".to_string(),
         Kind::Missed => format!("Missed checkpoint {cp}"),
         Kind::OffRoad => format!("Left the base track's roads{}", before(cp)),
         Kind::Spread => "Finish spread".to_string(),
@@ -362,7 +396,7 @@ pub fn summarize(runs: &[RunFindings]) -> Vec<Group> {
     let mut groups: Vec<Group> = Vec::new();
     for r in runs {
         for f in &r.findings {
-            let cp = if f.kind == Kind::Start || f.kind == Kind::Spread { 0 } else { f.checkpoint };
+            let cp = if matches!(f.kind, Kind::Start | Kind::Spread | Kind::AgainstRoute) { 0 } else { f.checkpoint };
             let g = match groups.iter_mut().position(|g| g.kind == f.kind && g.checkpoint == cp) {
                 Some(k) => &mut groups[k],
                 None => {
@@ -411,7 +445,7 @@ pub fn summarize(runs: &[RunFindings]) -> Vec<Group> {
     }
     groups.sort_by(|a, b| {
         let key = |g: &Group| {
-            (g.kind == Kind::Spread, g.kind != Kind::Start, std::cmp::Reverse(g.runs), std::cmp::Reverse(g.items.len()))
+            (g.kind == Kind::Spread, !matches!(g.kind, Kind::Start | Kind::AgainstRoute), std::cmp::Reverse(g.runs), std::cmp::Reverse(g.items.len()))
         };
         key(a).cmp(&key(b)).then(a.checkpoint.cmp(&b.checkpoint)).then(a.kind.cmp(&b.kind))
     });
@@ -425,5 +459,5 @@ pub fn item_text(f: &Finding, runs: usize) -> String {
 }
 
 #[cfg(test)]
-#[path = "summary_tests.rs"]
+#[path = "findings_tests.rs"]
 pub(crate) mod tests;

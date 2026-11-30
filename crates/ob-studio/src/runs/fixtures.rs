@@ -72,6 +72,53 @@ pub fn lines(seed: u64, prop_crash: bool, start_crash: bool) -> Vec<Line> {
     r
 }
 
+/// A race the cars drive against: `hz` frames a second (the same race at any rate), every racer driving
+/// backward along y = 0 (x = -20 m/s × t), racers 1 and 2 reported wrong way at 6 s (before checkpoint 1);
+/// `all`: the player's slot too (else only racers 1 and 2 of three, still most of them).
+pub fn against_lines(seed: u64, hz: u32, all: bool) -> Vec<Line> {
+    let mut r = Vec::new();
+    r.push(Line::Header(Header { version: 1, seed, race: "r".into(), checkpoints: 4, ..Default::default() }));
+    for (id, kind, name) in [(0, CarKind::Player, ""), (1, CarKind::Racer, "Civic"), (2, CarKind::Racer, "Golf")] {
+        r.push(Line::Car(CarInfo { id, kind, name: name.into() }));
+    }
+    let per = 60 / hz.min(60).max(1);
+    for k in 0..=(20 * hz) {
+        let t = k as f32 / hz as f32;
+        let cars = (0..3)
+            .map(|id| CarSample {
+                id,
+                kind: if id == 0 { CarKind::Player } else { CarKind::Racer },
+                position: Vec3::new(-20.0 * t - 10.0 * id as f32, 0.0, 0.0),
+                rotation: Quat::IDENTITY,
+                speed: 20.0,
+                lap: 0,
+                checkpoint: 0,
+                place: id + 1,
+                wheels: None,
+                drive: None,
+            })
+            .collect();
+        r.push(Line::Frame(Frame { tick: (k * per) as u64, time: t, cars }));
+    }
+    let ev = |time: f32, kind, car, checkpoint, value| {
+        Line::Event(Event { tick: (time * 60.0) as u64, time, kind, car, checkpoint, value })
+    };
+    r.push(ev(0.0, EventKind::Start, 0, 0, 0.0));
+    for car in if all { vec![0, 1, 2] } else { vec![1, 2] } {
+        r.push(ev(6.0, EventKind::WrongWay, car, 1, 0.0));
+    }
+    r.push(Line::End("limit".into()));
+    r
+}
+
+pub fn against(seed: u64, hz: u32, all: bool) -> Recording {
+    let mut r = Recording::default();
+    for l in against_lines(seed, hz, all) {
+        r.push(l);
+    }
+    r
+}
+
 pub fn race(seed: u64, prop_crash: bool, start_crash: bool) -> Recording {
     let mut r = Recording::default();
     for l in lines(seed, prop_crash, start_crash) {

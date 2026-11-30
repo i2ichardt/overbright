@@ -537,6 +537,12 @@ pub const COMMANDS: &[Command] = &[
         args: &[RUN_NAME, f("car", U32, Req::No, "Car number (default: the player's slot, 0)")],
     },
     Command {
+        name: "runs.findings",
+        kind: CommandKind::Read,
+        summary: "What went wrong over one or several runs, as the editor's What went wrong lists it: stuck cars, crashes (into a named prop, a car or a wall), wrong way, a route driven against the base track's direction (with the fix), missed checkpoints and trouble at the start, grouped by place with how many runs it happened in, each with its time, car and spot; the findings never change the mod (the roads need the game files, so leaving them is not checked here)",
+        args: &[f("runs", TEXT, Req::Yes, "The run, or several runs separated by commas")],
+    },
+    Command {
         name: "runs.compare",
         kind: CommandKind::Read,
         summary: "Compare two runs: where they part and when a car is over a metre from where the first has it",

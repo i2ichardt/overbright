@@ -192,7 +192,7 @@ fn dispatch(line: &args::Line, env: &Env) -> Done {
         "modpack.convert" => convert_pack(line),
         "modpack.report" => report_pack(line),
         "props.solids" | "race.tracks" | "looks.find" | "game.find" => find::run(cmd.name, line, env),
-        "runs.list" | "runs.show" | "runs.telemetry" | "runs.compare" | "runs.check" | "runs.rename" | "runs.delete" => {
+        "runs.list" | "runs.show" | "runs.findings" | "runs.telemetry" | "runs.compare" | "runs.check" | "runs.rename" | "runs.delete" => {
             with_mod(line, |m| runs::run(cmd.name, line, m))
         }
         "data.kinds" | "data.show" => with_mod(line, |m| data::run(cmd.name, line, m)),

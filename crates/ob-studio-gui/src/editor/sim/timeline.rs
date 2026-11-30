@@ -44,7 +44,7 @@ pub fn kind_name(k: &Kind) -> &'static str {
         Kind::Start => "Start trouble",
         Kind::Stuck => "Stuck",
         Kind::CrashProp(_) | Kind::CrashCar | Kind::CrashWall => "Crash",
-        Kind::WrongWay => "Wrong way",
+        Kind::WrongWay | Kind::AgainstRoute => "Wrong way",
         Kind::Missed => "Missed checkpoint",
         Kind::OffRoad => "Off the roads",
         Kind::Spread => "Finish",
@@ -57,7 +57,7 @@ pub fn kind_colour(k: &Kind) -> Color32 {
     theme::rgb(match k {
         Kind::Start | Kind::Stuck => t.warn,
         Kind::CrashProp(_) | Kind::CrashCar | Kind::CrashWall => t.err,
-        Kind::WrongWay => t.info,
+        Kind::WrongWay | Kind::AgainstRoute => t.info,
         Kind::Missed => t.ink,
         Kind::OffRoad | Kind::Spread => t.dim,
     })

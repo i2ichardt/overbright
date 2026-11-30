@@ -933,6 +933,8 @@ fn the_runs_commands_read_and_change_the_runs_the_window_lists() {
         ("runs-telemetry", &["runs", "telemetry", "--mod", "<mod>", "--run", "seed1", "--car", "2"], cli::OK),
         ("runs-telemetry-no-car", &["runs", "telemetry", "--mod", "<mod>", "--run", "seed1", "--car", "9"], cli::FAILED),
         ("runs-compare", &["runs", "compare", "--mod", "<mod>", "--run", "seed1", "--with", "seed2"], cli::OK),
+        ("runs-findings", &["runs", "findings", "--mod", "<mod>", "--runs", "seed1,seed2"], cli::OK),
+        ("runs-findings-missing", &["runs", "findings", "--mod", "<mod>", "--runs", "seed1,nothing"], cli::FAILED),
         ("runs-show-missing", &["runs", "show", "--mod", "<mod>", "--run", "nothing"], cli::FAILED),
         ("runs-show-bad-name", &["runs", "show", "--mod", "<mod>", "--run", "../x"], cli::USAGE),
         ("runs-rename", &["runs", "rename", "--mod", "<mod>", "--run", "seed2", "--to", "other"], cli::OK),
