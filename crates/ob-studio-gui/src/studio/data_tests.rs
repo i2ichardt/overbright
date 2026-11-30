@@ -893,6 +893,7 @@ fn every_data_tab_draws_readable_labels_and_cells_with_the_games_records() {
             };
             let records = ob_studio::records::kind(kind).is_some();
             let rows = grid.counts().1;
+            let first_key = grid.key(0).unwrap_or_default().to_string();
             if records && rows == 0 {
                 problems.push(format!("{kind} {size:?}: no rows from the game's records"));
             }
@@ -920,6 +921,23 @@ fn every_data_tab_draws_readable_labels_and_cells_with_the_games_records() {
             } else if rows > 0 {
                 problems.push(format!("{kind} {size:?}: {rows} rows but none drawn"));
             }
+            // The record's name is pinned beside every row (the row header), and no cell shows float noise.
+            if records {
+                for row in 0..s.data.last.rows.len().min(3) {
+                    let key = grid.key(row).unwrap_or_default();
+                    let name = key.split_once(':').map_or(key, |(_, n)| n);
+                    let line = s.data.last.rows[row];
+                    if !name.is_empty() && !texts.iter().any(|(x, r, _)| x == name && line.intersects(*r) && r.left() < line.left() + 150.0) {
+                        problems.push(format!("{kind} {size:?}: row {row} does not show its name `{name}`"));
+                    }
+                }
+                let noisy = texts.iter().filter(|(x, r, _)| {
+                    x.parse::<f32>().is_ok() && x.contains('.') && x.chars().filter(char::is_ascii_digit).collect::<String>().trim_start_matches('0').len() > 6 && s.data.last.rows.iter().any(|l| l.intersects(*r))
+                });
+                if let Some((x, _, _)) = noisy.into_iter().next() {
+                    problems.push(format!("{kind} {size:?}: a cell shows float noise `{x}`"));
+                }
+            }
             // The last column is reachable: focusing it scrolls the table sideways to it.
             if let Some(last) = labels.last().filter(|_| labels.len() > 6) {
                 s.data.col = labels.len() - 1;
@@ -931,6 +949,13 @@ fn every_data_tab_draws_readable_labels_and_cells_with_the_games_records() {
                 let head = s.data.last.header.unwrap_or(egui::Rect::NOTHING);
                 if !texts.iter().any(|(x, r, whole)| x == last && head.intersects(*r) && r.width() >= 24.0_f32.min(*whole)) {
                     problems.push(format!("{kind} {size:?}: the last column `{last}` does not scroll into view"));
+                }
+                if records {
+                    let name = first_key.split_once(':').map_or(first_key.as_str(), |(_, n)| n);
+                    let line = s.data.last.rows.first().copied().unwrap_or(egui::Rect::NOTHING);
+                    if !name.is_empty() && !texts.iter().any(|(x, r, _)| x == name && line.intersects(*r)) {
+                        problems.push(format!("{kind} {size:?}: the name `{name}` does not stay while scrolled sideways"));
+                    }
                 }
             }
         }

@@ -173,6 +173,23 @@ pub fn text_of(ty: Ty, v: &toml::Value) -> String {
     }
 }
 
+/// A float cell's text as the window shows it: at most six significant digits (an f32 holds six for certain; the
+/// digits beyond are rounding noise such as 1.0550001). Only for display; the cell's own text, what editing starts
+/// from and what exports carry, keeps every digit.
+pub fn shown(ty: Ty, text: &str) -> String {
+    if !matches!(ty, Ty::Float { .. }) || text.contains(['e', 'E']) {
+        return text.to_string();
+    }
+    let digits = text.chars().filter(char::is_ascii_digit).collect::<String>();
+    if digits.trim_start_matches('0').len() <= 6 {
+        return text.to_string();
+    }
+    match text.parse::<f32>().ok().and_then(|x| format!("{x:.5e}").parse::<f32>().ok()) {
+        Some(r) => ob_asset_format::float::write_f32(r),
+        None => text.to_string(),
+    }
+}
+
 /// One cell: the value the game uses, and where it comes from.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Cell {

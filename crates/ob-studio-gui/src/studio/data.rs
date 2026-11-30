@@ -24,6 +24,8 @@ const SHOW_W: f32 = 112.0;
 const MIN_COL: f32 = 120.0;
 /// The least width of the name column.
 const MIN_NAME: f32 = 170.0;
+/// The pinned name column of the game's own records (a row header, not a data column).
+const NAME_W: f32 = 150.0;
 
 /// The kind's name on its tab.
 pub fn kind_name(kind: &str) -> &'static str {
@@ -558,7 +560,9 @@ impl Page {
             return (a.or(ask), drawn);
         }
         let mut sort_to = None;
-        let width = (inner.width() - SHOW_W - 8.0).max(200.0);
+        let name_w = if ob_studio::records::kind(grid.kind).is_some() { NAME_W } else { 0.0 };
+        let x0 = inner.left() + name_w;
+        let width = (inner.width() - SHOW_W - 8.0 - name_w).max(200.0);
         let n = grid.columns.len().max(1) as f32;
         let widths: Vec<f32> = grid
             .columns
@@ -591,13 +595,18 @@ impl Page {
                 self.hscroll = a;
             }
         }
-        let cols_x = |top: f32, h: f32| Rect::from_min_size(pos2(inner.left(), top), vec2(width, h));
+        let cols_x = |top: f32, h: f32| Rect::from_min_size(pos2(x0, top), vec2(width, h));
         // The header.
         let head = Rect::from_min_size(pos2(inner.left(), top), vec2(inner.width(), HEAD_H));
         p.rect_filled(head, 6.0, theme::over(t.panel, t.slab.over(t.page)));
         drawn.header = Some(head);
         let head_view = cols_x(top, HEAD_H);
-        let mut cx = inner.left() - self.hscroll;
+        if name_w > 0.0 {
+            let mut clip = p.clone();
+            clip.set_clip_rect(Rect::from_min_size(pos2(inner.left(), top), vec2(name_w - 6.0, HEAD_H)));
+            clip.text(pos2(inner.left() + 10.0, top + HEAD_H / 2.0), Align2::LEFT_CENTER, words::t(words::NAME), font(LABEL, 14.0), rgb(t.dim));
+        }
+        let mut cx = x0 - self.hscroll;
         for (i, c) in grid.columns.iter().enumerate() {
             let r = Rect::from_min_size(pos2(cx, top), vec2(widths[i], HEAD_H));
             if r.right() < head_view.left() || r.left() > head_view.right() {
@@ -680,7 +689,7 @@ impl Page {
         }
         // The sideways scroll bar along the foot of the rows.
         if content_w > width {
-            let track = Rect::from_min_size(pos2(inner.left(), body.bottom() - 8.0), vec2(width, 8.0));
+            let track = Rect::from_min_size(pos2(x0, body.bottom() - 8.0), vec2(width, 8.0));
             let thumb_w = (width * width / content_w).max(24.0);
             let room = (track.width() - thumb_w).max(1.0);
             let at = track.left() + self.hscroll / (content_w - width) * room;
@@ -719,11 +728,23 @@ impl Page {
             if i % 2 == 1 {
                 clip.rect_filled(line, 0.0, theme::over(t.panel, t.slab.over(t.page)).gamma_multiply(0.5));
             }
-            let mut cx = inner.left() - self.hscroll;
+            if name_w > 0.0 {
+                let nr = Rect::from_min_size(pos2(inner.left(), y), vec2(name_w - 6.0, ROW_H));
+                let key = grid.key(i).unwrap_or_default();
+                let name = key.split_once(':').map_or(key, |(_, n)| n);
+                let mut nc = clip.clone();
+                nc.set_clip_rect(clip.clip_rect().intersect(nr));
+                nc.text(pos2(nr.left() + 10.0, nr.center().y), Align2::LEFT_CENTER, name, font(SEMI, 15.0), rgb(t.ink));
+                if super::draw::named(ui.interact(nr.intersect(body), egui::Id::new(("data-name", i)), egui::Sense::click()), name.to_string()).clicked() {
+                    self.row = Some(i);
+                    self.editing = None;
+                }
+            }
+            let mut cx = x0 - self.hscroll;
             for (ci, c) in grid.columns.iter().enumerate() {
                 let r = Rect::from_min_size(pos2(cx, y), vec2(widths[ci], ROW_H));
                 cx += widths[ci];
-                if r.right() < inner.left() || r.left() > inner.left() + width {
+                if r.right() < x0 || r.left() > x0 + width {
                     continue;
                 }
                 let cell = grid.cell(i, ci).unwrap_or_else(|| ob_studio::data::Cell {
@@ -769,7 +790,7 @@ impl Page {
                         draw::source_mark(&cc, pos2(r.left() + 10.0, r.center().y), 6.0, src);
                         tx += 14.0;
                     }
-                    let main = if cell.text.is_empty() { "-".to_string() } else { cell.text.clone() };
+                    let main = if cell.text.is_empty() { "-".to_string() } else { ob_studio::data::shown(c.ty, &cell.text) };
                     let g = cc.layout_no_wrap(main, font(SEMI, 15.0), rgb(if c.editable { t.ink } else { t.dim }));
                     let w = g.size().x;
                     cc.galley(pos2(tx, r.center().y - g.size().y / 2.0), g, rgb(t.ink));
@@ -777,7 +798,7 @@ impl Page {
                         cc.text(
                             pos2(tx + w + 6.0, r.center().y),
                             Align2::LEFT_CENTER,
-                            format!("was {o}"),
+                            format!("was {}", ob_studio::data::shown(c.ty, o)),
                             font("body", 13.0),
                             rgb(t.dim),
                         );
