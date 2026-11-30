@@ -177,7 +177,7 @@ fn goal_speed(
 pub(crate) fn encounter_racer_think(r: &mut EncounterCar, ctx: ThinkCtx, input: EncounterThinkIn) {
     use ob_sim::ai::actions::Actions;
     use ob_sim::ai::encounter_controller::ThinkInput;
-    let ThinkCtx { ai, routes, field_rng: rng, clock, dt } = ctx;
+    let ThinkCtx { ai, routes, field_rng: rng, clock, dt, .. } = ctx;
     let EncounterThinkIn { slot, count, world_clock, goal, target_position, player, race_clock, loaded, .. } = input;
     let chase = goal == ob_sim::ai::encounter_controller::EncounterGoal::Chase;
     r.belt_rating = ai.bounds.scale(r.car.car_type.handling.performance_rating);
@@ -273,13 +273,13 @@ pub(crate) fn encounter_racer_think(r: &mut EncounterCar, ctx: ThinkCtx, input: 
                         driver: &r.driver,
                     };
                     let think = EncounterThinkStart { full, skill, minimum, engine_ok, tick };
-                    let ctx = ThinkCtx { ai, routes, field_rng: &mut *rng, clock, dt };
+                    let ctx = ThinkCtx { ai, routes, field_rng: &mut *rng, clock, tick: world_clock.tick, dt };
                     target = encounter_actions_step(route, parts, h, ctx, &input, think);
                 }
             }
         }
     }
-    target = encounter_driver_step(r, target, race_clock, clock, dt);
+    target = encounter_driver_step(r, target, race_clock, (clock, world_clock.tick), dt);
     encounter_belt_gate(r, full, &input, target);
     encounter_world_notice(r, loaded, target);
     r.driver.mover = encounter_mover_kind(r);
@@ -321,7 +321,7 @@ fn encounter_actions_step(
     think: EncounterThinkStart,
 ) -> f32 {
     use ob_sim::ai::actions::{Actions, Scene, Steer};
-    let ThinkCtx { ai, routes, field_rng: rng, clock, dt } = ctx;
+    let ThinkCtx { ai, routes, field_rng: rng, clock, dt, .. } = ctx;
     let EncounterThinkIn {
         others, me, hits, touching, slot, world_clock, goal, race_clock, race_start_tick, sample_dt, ..
     } = *input;
@@ -442,7 +442,7 @@ fn encounter_actions_step(
 /// The think's output to the driver: the action's cap, the suspended
 /// stop, the retained or new path, then the driver's frame (0x421030).
 /// Returns the target speed the driver was given.
-fn encounter_driver_step(r: &mut EncounterCar, mut target: f32, race_clock: f32, clock: f32, dt: f32) -> f32 {
+fn encounter_driver_step(r: &mut EncounterCar, mut target: f32, race_clock: f32, (clock, tick): (f32, u32), dt: f32) -> f32 {
     use ob_sim::ai::driver::DriverInputs;
     let h = &r.car.car_type.handling;
     let suv = r.car.car_type.suv;
@@ -473,6 +473,7 @@ fn encounter_driver_step(r: &mut EncounterCar, mut target: f32, race_clock: f32,
         countdown: false,
         since_green: race_clock,
         clock: f64::from(clock),
+        tick,
     };
     r.controller.target_speed = target;
     // 0x420810 posts driver event 4 when the think planned the

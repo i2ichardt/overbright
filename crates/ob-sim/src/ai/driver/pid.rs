@@ -160,6 +160,17 @@ impl Tracker {
     }
 }
 
+/// The adaptive PID's clock from the sim tick (0x4182C0): the gain in
+/// turn, trunc(tick / period × 0.00025) mod 3 (x87: fild, fdiv the f32
+/// period, fmul 0x784268, _ftol, idiv 3), and the windows' time, the tick
+/// × 0.00025 stored as an f32.
+pub(super) fn pid_clock(tick: u32, period: f32) -> (usize, f32) {
+    const TICK: f32 = 0.00025;
+    let ticks = f64::from(tick as i32);
+    let i = ((ticks / f64::from(period) * f64::from(TICK)) as i64).rem_euclid(3) as usize;
+    (i, (ticks * f64::from(TICK)) as f32)
+}
+
 /// The game's self-tuning PID (AdaptivePIDControllerBase, vtable
 /// 0x7845E8, constructor 0x409B50(mode 0, period)): output 0x409DA0 =
 /// Σ Kᵢ·clamp(termᵢ); every `period` one gain in turn (round robin) is
@@ -203,10 +214,13 @@ impl AdaptivePid {
         (0..3).map(|i| self.gains[i] * self.terms[i].clamp(self.term_limits[i].0, self.term_limits[i].1)).sum()
     }
 
-    pub(super) fn adapt(&mut self, x: f32, dt: f32, now: f64) {
-        let t = now as f32;
-        // (A negative race clock — the countdown — still picks 0..3.)
-        let i = ((now / self.period as f64) as i64).rem_euclid(3) as usize;
+    /// One step (0x4182C0(x, dt, _)): `tick` is the sim tick 0x865188
+    /// (4000 Hz, 4000 at a world load) the step reads for its clock, not
+    /// the race clock: the gain in turn is trunc(tick / period × 0.00025)
+    /// mod 3 (0x4182C3..0x4182E7) and the windows' time f32(tick ×
+    /// 0.00025) (0x41835C..0x418370).
+    pub(super) fn adapt(&mut self, x: f32, dt: f32, tick: u32) {
+        let (i, t) = pid_clock(tick, self.period);
         let mut g = 0.0;
         if self.terms[i].abs() >= self.thresholds[i] {
             // 0x409EA0: how x moves with this gain lately.

@@ -188,13 +188,15 @@ pub(crate) fn human_road_path(
 /// and the encounter racers' (`encounter_racer_think`) alike: the AI
 /// tuning, the AI routes, the world's random numbers (+0xF8, shared by
 /// every racer in turn), the clock the speed target and GetUnstuck read
-/// (a race's clock, the encounter manager's seconds in free roam) and the
-/// update's seconds.
+/// (a race's clock, the encounter manager's seconds in free roam), the
+/// sim tick 0x865188 the drivers' adaptive PIDs read and the update's
+/// seconds.
 pub(crate) struct ThinkCtx<'a> {
     pub(crate) ai: &'a AiData,
     pub(crate) routes: &'a ob_sim::ai::route::AiRoutes,
     pub(crate) field_rng: &'a mut ob_core::game_rng::GameRng,
     pub(crate) clock: f32,
+    pub(crate) tick: u32,
     pub(crate) dt: f32,
 }
 
@@ -228,7 +230,7 @@ pub(crate) fn racer_think(
     mut ctx: ThinkCtx,
     input: RacerThinkIn,
 ) -> ob_sim::drive::AiControls {
-    let (clock, dt) = (ctx.clock, ctx.dt);
+    let (clock, tick, dt) = (ctx.clock, ctx.tick, ctx.dt);
     let RacerThinkIn { race_type, scene_camera, progress, finished, parked, catch_up } = input;
     let h = &car.car_type.handling;
     // Before the green (race status 2 / 3) the racers have no goal yet
@@ -267,7 +269,7 @@ pub(crate) fn racer_think(
         pedals = true;
     }
     racer_unstuck_step(state, h, r, ctx.routes, race_type, clock, progress, parked, &mut target);
-    racer_driver_step(car, state, r, &path, target, pedals, clock, scene_camera, finished, dt)
+    racer_driver_step(car, state, r, &path, target, pedals, (clock, tick), scene_camera, finished, dt)
 }
 
 /// The think's route (the walk, its junction draws on the world's
@@ -671,7 +673,7 @@ fn racer_driver_step(
     path: &[Vec3],
     target: f32,
     pedals: bool,
-    clock: f32,
+    (clock, tick): (f32, u32),
     scene_camera: bool,
     finished: bool,
     dt: f32,
@@ -699,6 +701,7 @@ fn racer_driver_step(
         countdown: clock < 0.0,
         since_green: clock,
         clock: f64::from(clock),
+        tick,
     };
     let mut out = r.driver.update(state, h, suv, &input, dt);
     if scene_camera && clock < 0.0 {

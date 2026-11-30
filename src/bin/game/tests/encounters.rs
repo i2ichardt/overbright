@@ -189,7 +189,7 @@ fn encounter_loaded_belt_enters_after_native_gates() {
         let me = road_car(1, &r.car, &r.state, Some(r.state.velocity), true, false, 1.0 / 60.0);
         encounter_racer_think(
             r,
-            ThinkCtx { ai, routes: &routes, field_rng: rng, clock: seconds, dt: 1.0 / 60.0 },
+            ThinkCtx { ai, routes: &routes, field_rng: rng, clock: seconds, tick: 4000 + (seconds * 4000.0) as u32, dt: 1.0 / 60.0 },
             EncounterThinkIn {
                 others: &[me],
                 me,
@@ -377,7 +377,7 @@ fn encounter_controller_full_fallback_and_reset_lifecycle() {
         let me = road_car(slot + 1, &r.car, &r.state, Some(r.state.velocity), true, false, 1.0 / 60.0);
         encounter_racer_think(
             r,
-            ThinkCtx { ai, routes, field_rng: rng, clock: 30.0, dt: 1.0 / 60.0 },
+            ThinkCtx { ai, routes, field_rng: rng, clock: 30.0, tick: 124_000, dt: 1.0 / 60.0 },
             EncounterThinkIn {
                 others: &[me],
                 me,
@@ -475,7 +475,7 @@ fn encounter_controller_full_fallback_and_reset_lifecycle() {
         let me = road_car(slot + 1, &r.car, &r.state, Some(r.state.velocity), true, false, 1.0 / 60.0);
         encounter_racer_think(
             r,
-            ThinkCtx { ai, routes: &routes, field_rng: rng, clock: 30.0, dt: 1.0 / 60.0 },
+            ThinkCtx { ai, routes: &routes, field_rng: rng, clock: 30.0, tick: 124_000, dt: 1.0 / 60.0 },
             EncounterThinkIn {
                 others: &[me],
                 me,

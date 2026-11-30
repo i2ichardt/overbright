@@ -31,11 +31,25 @@ for the steering rate).
   0x576C50 (rates only). Curves 0x5764E0 (evenly spaced, clamped) and
   0x5767A0 (points, clamped, a vertical step gives the mean).
 * **Adaptive PID** (0x409B50, output 0x409DA0 = Σ Kᵢ·clamp(termᵢ), terms
-  clamped ±1e5): every 0.2 s period one gain in turn (trunc(t / 0.2) mod 3)
-  steps by −q·rateᵢ·x·dt within its bounds when |termᵢ| ≥ 0.01 (0x4182C0 →
+  clamped ±1e5): every 0.2 s period one gain in turn steps by
+  −q·rateᵢ·x·dt within its bounds when |termᵢ| ≥ 0.01 (0x4182C0 →
   0x411390, mode 0); q = mean(dx/dt) / mean(gain steps) clamped ±1000, or
   the sign of mean(dx/dt) (0 under 0.001) when the steps are ~0 (0x409EA0);
-  the step and dx/dt histories are 0.2 s windows.
+  the step and dx/dt histories are 0.2 s windows. **Clock** (verified in
+  the asm 0x4182C0–0x4183E7): the gain in turn is trunc(0x865188 / period
+  × 0.00025) mod 3 (fild, fdiv, fmul 0x784268, _ftol, idiv 3) and the
+  windows' time is f32(0x865188 × 0.00025): the sim tick (4000 at a world
+  load), not the race clock, so the round robin keeps its phase to the
+  world load. dx/dt divides by max(dt, 0.001) (0x78435C). The third
+  argument goes to 0x411390, which mode 0 does not read. The speed PID's
+  step 0x4183F0(t, |v| = car +0x430, c, dt, flag) (called at 0x41DADB)
+  feeds its tracker +0xA8 |v| − t with no rate when the flag is 1 or 3
+  (the flag: |target − previous target| > 1, 0x41DA78) and no area when
+  it is 2 or 3, then steps with x = tracker rate (+0x104) − c. Until
+  this was checked the clone stepped the gains on the race clock (one
+  step in three on another gain; its countdown's negative times also
+  read as empty window slots); now `AdaptivePid::adapt` takes the
+  world tick (`WorldClock::tick`).
 * **Mode** (verified; 0x421030 at 0x421116, 0x415F80 at 0x415F92): by
   the car's mover (car +0x28, set by the mode switch 0x5F46B0 at
   0x5F4907) and kind (car +0x24, 4 for traffic): +0x28 = 1 (full
@@ -1538,6 +1552,44 @@ Everything above the low-level driver; verified except where noted.
     0x42D0F0) and 0x42DA70 (0x784BF8, Offset pursuit: no Block / Pass)
     are not racers'. The clone runs the actions for every racer outside
     drag races (drift and Street X included; Block not in Street X).
+  * **The controller's action factory** (0x426230, racer controller
+    vt+0xAC, verified in the asm 0x426230–0x426548 and the jump tables
+    0x426550 / 0x42656C): by the requested type, 3 → 0x4235E0 (priority
+    100), 6 → JustDrive (0x4235A0), 8 → Pull over, 9 → GetUnstuck
+    (0x423C30, 500, timeout 0x783628), 13 → AccidentRecovery (0x4241C0,
+    500), 16 → 0x424B00 (600), 22 → the goal's chooser (+0x6FC, slot
+    +0x38) or, with no goal, type 7 (0x785820); any other type → Pull
+    over. Only types 6 (0x42B1A9) and 22 (0x402379, 0x42B202, the
+    controller's +0x6F4, which nothing sets to another value: 0x4023C9,
+    0x4205DA, 0x426613) are ever asked for; the stream 0x4270E0 (the
+    controller's field list 0x428260, through 0x5716D0 / 0x571650)
+    rebuilds a stored type with null arguments (**inferred**: a debug /
+    save path).
+  * **Pull over** (AIActionPullOver, type 8, vtable 0x785754, ctor
+    0x423B60, priority 600): +0x219 = 0x40E6E0(planner, the car's road
+    node point 0x5EC0C0) > 2, where 0x40E6E0 = node +0x16 / 256 (u16,
+    × 0x784278 after << 8) − the car's own road entry's +0x08 (planner
+    +0x10 + 0x30·+0x308) − ((P − b).x·dir.y − (P − b).y·dir.x), P the
+    car's +0x60, b the node's point, dir its i16 pair +0x18 / +0x1A ×
+    0x81E7FC (1/32767, set by 0x77A620): the room on one side of the car
+    (**verified** in the asm 0x40E6E0–0x40E74F). Its creators are the
+    factory's type 8 (argument controller +0x70C, then +0x70C = 1e7)
+    and its default (argument 0x7E8E18), and the stream 0x4270E0 with
+    null arguments (0x40E6E0 would read through 0, so that path never
+    runs with type 8). Since no caller asks for those types, no car
+    pulls over: **observed** under Wine, action type 8 (+0x204 of the
+    running action) is in none of 1,249,148 car samples (rivals and
+    traffic) of 66 traffic-harness tables of the original (38 Quick Race
+    circuits, 28 drags). Not ported, not needed.
+  * **0x41A030** (the bend near a point: 0x419E10(lane, 0x4198C0(point,
+    flags 0, lane, 0, 0), band), an int3 0x43BD50 when the search finds
+    nothing on a non-empty list): its only caller, the controller's
+    release 0x41BF10 (racer controller vt+0xB0), passes the lane
+    [+0x6E0], the car's +0x60 and −1 and drops the result (fstp st(0) at
+    0x41BF6A). 0x4198C0 with flags 0, 0x419E10 and the FuturePoints'
+    vt+0x2C (0x40D160 / 0x40D3D0 → 0x401AA0 → 0x5D8A00) write only their
+    own stack, so the call has no effect (**verified** in the asm). Not
+    needed.
 * **Upgrades from skill** (0x5260C0 → 0x5B6AE0, sources 0 and 3 offline):
   rating = the player's car's first/last preset rating lerped by skill/10
   (0x59A460 reads the player's car), the opponent car's nearest preset (0x34A31

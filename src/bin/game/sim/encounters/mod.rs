@@ -836,7 +836,7 @@ fn outrun_racer_think(
     let me = road_cars.iter().find(|c| c.id == i + 1).copied().unwrap();
     encounter_racer_think(
         r,
-        ThinkCtx { ai, routes, field_rng: &mut field.rng, clock, dt },
+        ThinkCtx { ai, routes, field_rng: &mut field.rng, clock, tick: d.world_clock.tick, dt },
         EncounterThinkIn {
             others: road_cars,
             me,
@@ -1025,6 +1025,7 @@ fn goal9_think(r: &mut EncounterCar, i: usize, f: &EncounterFrame, field: &mut o
         countdown: false,
         since_green: since,
         clock: f64::from(clock),
+        tick: f.d.world_clock.tick,
     };
     // 0x420810 posts driver event 4 when the think planned the
     // path afresh (`RacerRoute::take_replanned`).
