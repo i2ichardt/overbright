@@ -194,13 +194,30 @@ impl RacerRoute {
         } else {
             ROOM_MARGIN
         } + self.own_across;
+        // A path with no point left is planned from the point after the
+        // one the car's own road entry is filed at (0x41D530 with a count
+        // of 0: entry +0x28 + 1, at most the last point; 0x41D568..0x41D593),
+        // the nearest list point (0x419C10), with no test of the car's
+        // distance; else from the first point past the path's last.
+        // The offset then starts at the entry's off the line there
+        // (0x60BFB0: entry +0x14, which 0x6148F0 files by 0x4123C0 at that
+        // point).
+        let start = if self.line.is_empty() {
+            let n = self.points.len();
+            if let Some(at) = self.locate_object(routes, position) {
+                lateral = at.lateral;
+            }
+            self.nearest_index(routes, position).map_or(self.current + 1, |k| (k + 1).min(n.saturating_sub(1)))
+        } else {
+            1
+        };
         let mut rate = rate;
-        for i in 1..self.points.len() {
+        for i in start.max(1)..self.points.len() {
             if self.line.len() >= PATH_POINTS {
                 break;
             }
             let p = &self.points[i];
-            if p.s <= from || (self.line.is_empty() && i <= self.current) {
+            if !self.line.is_empty() && p.s <= from {
                 continue;
             }
             let step = rate * (p.s - self.points[i - 1].s).max(0.0);

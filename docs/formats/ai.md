@@ -65,7 +65,13 @@ for the steering rate).
   from the car has a positive dot with the velocity normalised by 0x43CE50,
   which gives (1, 0) for a standing car, and that is not on the car;
   thresholds 0x7837C4 / 0x7837C8 / 0x827A20 all 0; none: the last point;
-  cached per world tick, +0x1B4 / +0x1B8; **verified**), distances summed with each corner's
+  cached per world tick, +0x1B4 / +0x1B8; **verified**: the index and the tick 0x865188 it was
+  taken on, copied with the path (0x403FC0, 0x401D40) and cleared by every change of it (0x404CD0,
+  0x405120, 0x40F7A0, 0x41D160, 0x420B40); every caller passes the car's +0x60 / +0x70 (a road object's
+  +0x0C / +0x10 point there, 0x5FBA36..0x5FBA4E), and the controllers' thinks and the drivers run before
+  the cars move (0x609CF0: thinks 0x609F1E / 0x609F5E / 0x609F9D, drivers 0x609FD2, the cars' frames
+  0x60A027), so the kept answer always equals a fresh one; **observed** equal in both games, the
+  Street X start, docs/notes/parity/racer-traffic-217.md), distances summed with each corner's
   excess × k (k = 7 within 5 s of the green light, 1 after), the point at
   L by linear interpolation, past the end along the last segment. No path:
   ahead along the velocity (forward speed ≥ 5) or the heading, at least 5
@@ -2011,7 +2017,12 @@ Explore mode's and races' traffic. Verified except where noted.
   walk point whose place on the lane (0x4122C0 at the point's +0x54,
   lateral 0) has the least 2D distance from the car plus 10 × |the
   record point's z (i16 +0x12 / 8) − the car's z|. So the car's point is
-  its *nearest* walk point, not one it has driven past. Until 2026-11-01
+  its *nearest* walk point, not one it has driven past. The racers' paths
+  (0x42B340 → 0x420D40 → 0x41D530, `RacerRoute::line_path`) start the same way, the offset
+  at the entry's own off the line (0x60BFB0, entry +0x14); the clone's once started at the
+  first point past the car's distance, which put a point beside a car on the Street X grid
+  (observed: the original's rivals plan from the next one) and let their first sweeps meet the
+  grid neighbour early (docs/notes/parity/racer-traffic-217.md). Until 2026-11-01
   the clone moved its walk on only once the car was past the point's
   segment along the point's direction; a car on the MeloMvr that had
   swung off its lane (after a hit or an avoidance) and had the next point
