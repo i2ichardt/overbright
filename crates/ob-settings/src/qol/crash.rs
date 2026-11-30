@@ -40,6 +40,21 @@ pub fn audio_output() -> Option<String> {
     AUDIO_OUTPUT.lock().ok().and_then(|a| a.clone())
 }
 
+/// The game's music state (volumes, context, what plays; the support
+/// file's "music"). The game replaces it when it changes.
+pub fn set_music_state(line: String) {
+    if let Ok(mut m) = MUSIC_STATE.lock() {
+        *m = Some(line);
+    }
+}
+
+/// The line [`set_music_state`] kept.
+pub fn music_state() -> Option<String> {
+    MUSIC_STATE.lock().ok().and_then(|m| m.clone())
+}
+
+static MUSIC_STATE: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
 /// The deviations line the report shows.
 pub fn set_deviations(text: String) {
     if let Ok(mut d) = DEVIATIONS.lock() {

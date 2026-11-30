@@ -131,6 +131,14 @@ fn launcher_prerequisites() {
     assert!(
         lines.iter().any(|(_, t)| t == &format!("All {} files Overbright needs are present", setup::KEY_FILES.len()))
     );
+    assert!(!lines.iter().any(|(_, t)| t.starts_with("No music")));
+    // No music archive (#413): a warning, the folder still usable.
+    let silent = setup::Check { music: Some("SDATA/sdat.viv is not in the game folder".into()), ..Default::default() };
+    let lines = setup::check_lines(&silent, None);
+    assert!(
+        lines.iter().any(|(m, t)| *m == setup::Mark::Warn && t == "No music: SDATA/sdat.viv is not in the game folder")
+    );
+    assert!(silent.ok());
     crate::frontend::profiles::sandbox::enter(&d);
     assert_eq!(setup::saved_texture_pack(), None);
     setup::save_texture_pack(Some(&d.join("pack"))).unwrap();

@@ -168,6 +168,7 @@ pub fn build(req: &SupportRequest) -> String {
     section("Overbright's folders", &folders());
     section("environment", &environment());
     section("game folder", &game_folder(req.game_root.as_deref()));
+    section("music", &music(req.game_root.as_deref(), !req.ask_game));
     if req.ask_game {
         let exe = req.game_exe.clone().unwrap_or_else(|| default_game_exe(req.origin));
         section("graphics adapters (game --list-adapters)", &ask(&exe, &["--list-adapters"]));
@@ -512,6 +513,23 @@ fn game_folder(given: Option<&Path>) -> String {
     v.push("game files the game looks for:".into());
     for line in setup::check_details(&c) {
         v.push(format!("  {line}"));
+    }
+    v.join("\n")
+}
+
+/// The music's files in the game folder (the archive, its music entries
+/// and sizes, whether it can play) and, from the game, its volumes and
+/// what plays ([`crate::qol::crash::music_state`]).
+fn music(given: Option<&Path>, in_game: bool) -> String {
+    let mut v = match given.map(Path::to_path_buf).or_else(crate::qol::setup::find) {
+        Some(root) => crate::formats::viv::music_files(&root).lines(),
+        None => vec!["no game folder found".into()],
+    };
+    if in_game {
+        v.push(format!(
+            "game: {}",
+            crate::qol::crash::music_state().unwrap_or_else(|| "(no music state yet: the audio has not run)".into())
+        ));
     }
     v.join("\n")
 }
@@ -909,6 +927,7 @@ mod tests {
             "Overbright's folders",
             "environment",
             "game folder",
+            "music",
             "graphics adapter in use",
             "audio output in use",
             "caller's part",
@@ -919,7 +938,11 @@ mod tests {
             assert!(t.contains(&format!("===== {h} =====")), "{h}: {t}");
         }
         assert!(
-            t.contains("what happened: test reason") && t.contains("(does not exist)") && t.contains("MISSING"),
+            t.contains("what happened: test reason")
+                && t.contains("(does not exist)")
+                && t.contains("MISSING")
+                && t.contains("SDATA/sdat.viv: MISSING")
+                && t.contains("music: CANNOT PLAY"),
             "{t}"
         );
         if let Ok(home) = std::env::var("HOME")
