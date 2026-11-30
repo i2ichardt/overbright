@@ -12,7 +12,7 @@ use super::Studio;
 use super::looks::{Act, Button, Page, Source};
 use super::shot::{frames, raw_input};
 use super::workspace::Workspace;
-use crate::world::World;
+use ob_assets::world::World;
 
 fn region() -> World {
     let mut w = World::flat(100.0);
@@ -66,7 +66,7 @@ fn dir(tag: &str) -> PathBuf {
     let d = std::env::temp_dir().join(format!("ob-studio-looks-{tag}-{}", std::process::id())).join("m");
     let _ = std::fs::remove_dir_all(d.parent().unwrap());
     std::fs::create_dir_all(&d).unwrap();
-    std::fs::write(d.join(crate::tools::map::store::FILE), "overbright-map 1\nname = M\n").unwrap();
+    std::fs::write(d.join(ob_map::tools::map::store::FILE), "overbright-map 1\nname = M\n").unwrap();
     d
 }
 
@@ -248,7 +248,7 @@ fn a_click_on_a_surface_names_its_texture() {
         markers: vec![],
         light_markers: vec![],
     });
-    w.placements.push(crate::world::Placement {
+    w.placements.push(ob_assets::world::Placement {
         solid: w.solids.len() - 1,
         low_solid: None,
         mid_solid: None,

@@ -11,7 +11,7 @@
 //! (0x601737 → 0x592650).
 
 use crate::drift::{StyleManager, TrickState};
-use crate::nitrous::Tank;
+use ob_assets::nitrous::Tank;
 
 /// The trick table's entries the misc style manager feeds (GLOBALB chunk
 /// 0x34A07; the slot is the entry's index, style manager + 4 × slot).
@@ -48,8 +48,8 @@ const SPRAY_MPH: f32 = 5.0;
 /// "No hit yet" (0x79DC20): misc +0x2C is 0 or 0x7FFFFFFF.
 const NO_HIT: f32 = 99_999.9;
 
-/// The nitrous tank a change of `points` in the style total is worth ([`crate::nitrous::refill_fraction`]).
-pub use crate::nitrous::refill_fraction;
+/// The nitrous tank a change of `points` in the style total is worth ([`ob_assets::nitrous::refill_fraction`]).
+use ob_assets::nitrous::refill_fraction;
 
 /// A push that passed the contact callback's gate (0x56FB30; see
 /// `CarState::style_contact`).

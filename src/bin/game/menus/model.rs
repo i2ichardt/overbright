@@ -19,7 +19,7 @@ pub(crate) enum Menu {
     InGameMap(InGameWorldMap),
     QuickRace(QuickRace),
     /// UI_QRModeOptions, "Quick Race Game Options".
-    QrOptions(nfsu2::frontend::quick_race::QrOptions),
+    QrOptions(ob_menus::frontend::quick_race::QrOptions),
     /// A dialog and what each of its buttons leads to.
     Dialog(Dialog, Vec<Mode>),
     /// MC_Main creating the profile for Start New Career.
@@ -42,7 +42,7 @@ pub(crate) enum Menu {
     /// UI_Paint.
     Paint(screens::PaintShop),
     /// UI_ChooseCustomHUD's colour steps over the Custom Gauges overlay.
-    ChooseHud(nfsu2::frontend::custom_hud::ChooseCustomHud),
+    ChooseHud(ob_menus::frontend::custom_hud::ChooseCustomHud),
     /// UI_PostRaceResults, then (a career win) the reward.
     Results(PostRaceResults, Option<Reward>),
     /// UI_MagazineView: a magazine or DVD cover.
@@ -83,9 +83,9 @@ pub(crate) enum Menu {
     /// IG_PlayMovie.fng playing the movie queue.
     Movie(MovieScreen),
     /// UI_SMS_Mailbox (game state 0xD, 0x4976B0).
-    SmsMailbox(nfsu2::frontend::sms::Mailbox),
+    SmsMailbox(ob_menus::frontend::sms::Mailbox),
     /// UI_EngageMessageDialog: one message.
-    SmsViewer(nfsu2::frontend::sms::Viewer),
+    SmsViewer(ob_menus::frontend::sms::Viewer),
     /// UI_Status_Master over paused free roam (the Career Statistics key).
     Status(Box<StatusMenu>),
 }
@@ -94,9 +94,9 @@ pub(crate) enum Menu {
 /// 0x528A70) and UI_Status_Career's rows (0x4E13C0).
 #[derive(Clone)]
 pub(crate) struct StatusMenu {
-    pub(crate) screen: nfsu2::frontend::status::StatusScreen,
-    pub(crate) stats: nfsu2::frontend::status::CareerStats,
-    pub(crate) rows: Vec<nfsu2::frontend::status::Row>,
+    pub(crate) screen: ob_menus::frontend::status::StatusScreen,
+    pub(crate) stats: ob_menus::frontend::status::CareerStats,
+    pub(crate) rows: Vec<ob_menus::frontend::status::Row>,
 }
 
 /// What the car lot's dialogs settle (the Yes messages of 0x4ED9E0).
@@ -195,7 +195,7 @@ pub(crate) enum LotDeal {
     Convert { sub: Option<u8>, category: usize },
     /// The Custom Gauges purchase question's Yes (0x09F00F07 / 0x51123592
     /// in 0x563D10): `Game::fit_custom_gauge` with the picker's picks.
-    FitGauge(Box<nfsu2::frontend::custom_hud::ChooseCustomHud>),
+    FitGauge(Box<ob_menus::frontend::custom_hud::ChooseCustomHud>),
     /// A career shop's exit question Yes (0xD05FC3A3 → 0x552C90): the
     /// save point (mode 0x41) when the profile changed, then the city.
     LeaveShop,
@@ -222,7 +222,7 @@ pub(crate) enum LotDeal {
     /// The mailbox's "delete this message?" Yes (0x01F23C75 → 0x4CCB10):
     /// the entry deleted, then the mailbox anew, or the game when it is
     /// empty (state 3 → 0x4977C0).
-    SmsDelete { entry: usize, mailbox: nfsu2::frontend::sms::Mailbox },
+    SmsDelete { entry: usize, mailbox: ob_menus::frontend::sms::Mailbox },
     /// "Want to sign on with %s?" Yes (0xD05FC3A3): sign the offered
     /// sponsor `n` (0x532D00), then UI_PostRace (0x4BFF80).
     Sign(usize),

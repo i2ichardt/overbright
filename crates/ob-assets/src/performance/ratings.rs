@@ -1,4 +1,4 @@
-use crate::formats::bundle::read_f32;
+use ob_formats::formats::bundle::read_f32;
 
 /// The stat ranges the shops' ratings normalise by: career chunk 0x34A32,
 /// 30 floats the loader (0x599472) copies to 0x86B3D0. [0..1] top speed
@@ -44,7 +44,7 @@ pub fn rating(x: f32) -> f32 {
 ///   and rear downforce (+0x374, +0x378) over [24..25] and [26..27].
 pub fn ratings(record: &[u8], ranges: &StatRanges) -> Ratings {
     let mut h = crate::handling::parse_handling(record);
-    crate::handling::setup_performance(&mut h, crate::race_mode::RaceMode::FreeRoam);
+    crate::handling::setup_performance(&mut h, ob_core::race_mode::RaceMode::FreeRoam);
     let f = |o: usize| read_f32(record, o);
     let mass = h.mass;
     let nitrous = unit(ranges, 8, f(0x3BC) * f(0x3B0));

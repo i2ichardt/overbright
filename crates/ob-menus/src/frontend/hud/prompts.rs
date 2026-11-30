@@ -81,7 +81,7 @@ impl Prompts {
         x.state = 2;
         x.since = now;
         if let Some(c) = slot_sound(x.kind, 2) {
-            self.sounds.push((crate::audio::fe::event::FOCUS, c));
+            self.sounds.push((ob_audio::audio::fe::event::FOCUS, c));
         }
     }
 
@@ -109,7 +109,7 @@ impl Prompts {
         if let Some(n) = next {
             x.state = n;
             if let Some(c) = slot_sound(x.kind, n) {
-                self.sounds.push((crate::audio::fe::event::FOCUS, c));
+                self.sounds.push((ob_audio::audio::fe::event::FOCUS, c));
             }
         }
         slot_draw(s, &mut self.prompts[i], sms_kind, now);
@@ -146,7 +146,7 @@ pub(super) fn pending_slot(slots: &[Slot; 8]) -> Option<usize> {
 /// FE_SOUND_ENGAGE_DPAD (0xE, id 15) whatever the kind; state 4 none;
 /// kind 0x14 never (its callers skip it).
 pub(super) fn slot_sound(kind: u8, state: u8) -> Option<u8> {
-    use crate::audio::fe::control as c;
+    use ob_audio::audio::fe::control as c;
     match (kind, state) {
         (0x14, _) => None,
         (0x13, 2) => Some(c::ENGAGE_SMS),

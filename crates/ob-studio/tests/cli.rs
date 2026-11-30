@@ -513,7 +513,7 @@ fn looks_open_import_and_list() {
     assert_eq!(doc["derived"], 1);
     assert_eq!(doc["build"], ob_studio::share::build());
     let fresh = s.path().join("fresh-maps");
-    let f = ob_studio::share::import(&fresh, &zip).unwrap();
+    let f = ob_map::tools::map::share::import(&fresh, &zip).unwrap();
     assert!(fresh.join(&f).join("textures/world/00000ABC.png").is_file());
     assert!(!fresh.join(&f).join("work").exists());
     // `modpack export`: the same yes for the same texture; the pack holds the race and the texture as their own files.

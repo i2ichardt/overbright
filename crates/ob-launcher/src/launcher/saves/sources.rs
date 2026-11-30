@@ -40,7 +40,7 @@ pub struct Ctx {
 impl Ctx {
     pub fn here(game: Option<PathBuf>, own: PathBuf) -> Ctx {
         Ctx {
-            home: crate::platform::dirs::home(),
+            home: ob_core::platform::dirs::home(),
             game,
             wineprefix: std::env::var_os("WINEPREFIX").filter(|v| !v.is_empty()).map(PathBuf::from),
             local_app_data: crate::launcher::dirs::original_saves().and_then(|p| p.parent().map(Path::to_path_buf)),
@@ -126,7 +126,7 @@ pub fn prefixes(c: &Ctx) -> Vec<(PathBuf, String)> {
 /// least one save (`super::save_dirs`), each once, Overbright's own left
 /// out.
 pub fn discover(c: &Ctx) -> Vec<Source> {
-    let folder = crate::frontend::profiles::FOLDER;
+    let folder = ob_core::platform::dirs::PROFILES_FOLDER;
     let mut cand: Vec<Source> = Vec::new();
     if let Some(l) = &c.local_app_data {
         cand.push(Source { path: l.join(folder), label: "the original game on this computer".into() });
@@ -158,7 +158,7 @@ mod tests {
 
     #[test]
     fn finds_the_saves_in_the_usual_prefixes() {
-        let h = std::env::temp_dir().join(format!("ob-sources-{}", crate::unique_tag()));
+        let h = std::env::temp_dir().join(format!("ob-sources-{}", ob_core::unique_tag()));
         let put = |rel: &str| {
             let p = h.join(rel);
             std::fs::create_dir_all(&p).unwrap();

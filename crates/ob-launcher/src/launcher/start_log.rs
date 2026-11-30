@@ -63,7 +63,7 @@ pub fn ended_normally(text: &str) -> bool {
 fn system_line() -> String {
     #[cfg(windows)]
     {
-        if let Some((major, minor, build)) = crate::console::windows_version() {
+        if let Some((major, minor, build)) = ob_core::console::windows_version() {
             return format!("system: windows {major}.{minor} build {build}, {}", std::env::consts::ARCH);
         }
     }
@@ -85,8 +85,8 @@ pub fn open_in(dir: &Path, args: &[String]) -> std::io::Result<PathBuf> {
     let mut f = std::fs::File::create(&path)?;
     let exe = std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_else(|e| format!("({e})"));
     let mut head = vec![
-        crate::build_info::version_line(),
-        format!("started (UTC): {}", crate::qol::saves::timestamp(std::time::SystemTime::now())),
+        ob_core::build_info::version_line(),
+        format!("started (UTC): {}", ob_core::log_file::timestamp(std::time::SystemTime::now())),
         system_line(),
         format!("program: {exe}"),
         format!("arguments: {args:?}"),
@@ -99,7 +99,7 @@ pub fn open_in(dir: &Path, args: &[String]) -> std::io::Result<PathBuf> {
         ));
     }
     for l in head {
-        writeln!(f, "{}", crate::qol::crash::scrub(&l))?;
+        writeln!(f, "{}", ob_core::log_file::scrub(&l))?;
     }
     Ok(path)
 }
@@ -130,7 +130,7 @@ fn open_here(dir: &Path, args: &[String]) -> bool {
             true
         }
         Err(e) => {
-            eprintln!("overbright: no launcher log in {}: {e}", crate::qol::crash::scrub(&dir.display().to_string()));
+            eprintln!("overbright: no launcher log in {}: {e}", ob_core::log_file::scrub(&dir.display().to_string()));
             false
         }
     }
@@ -158,7 +158,7 @@ pub fn line(text: &str) {
     if let Ok(mut g) = FILE.lock()
         && let Some(f) = g.as_mut()
     {
-        let _ = writeln!(f, "{}", crate::qol::crash::scrub(text));
+        let _ = writeln!(f, "{}", ob_core::log_file::scrub(text));
     }
 }
 
@@ -178,7 +178,7 @@ pub fn panic_message() -> Option<String> {
 pub fn install_panic_hook() {
     let default = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
-        if crate::platform::guard::in_guard() {
+        if ob_core::platform::guard::in_guard() {
             return;
         }
         default(info);
@@ -208,7 +208,7 @@ pub fn readable_trace(trace: &str) -> String {
         let l = l.trim_start();
         l.split_once(": ").is_some_and(|(n, rest)| n.parse::<u32>().is_ok() && rest.trim() != "<unknown>")
     });
-    if named { crate::qol::crash::symbol_names(trace) } else { "   (no function names in this build)".into() }
+    if named { ob_settings::qol::crash::symbol_names(trace) } else { "   (no function names in this build)".into() }
 }
 
 /// The logger: env_logger as before (stderr, `RUST_LOG`), and every line
@@ -268,7 +268,7 @@ mod tests {
 
     #[test]
     fn the_log_keeps_the_previous_run_and_notes_a_hard_stop() {
-        let dir = std::env::temp_dir().join(format!("ob-start-log-{}", crate::unique_tag()));
+        let dir = std::env::temp_dir().join(format!("ob-start-log-{}", ob_core::unique_tag()));
         let p = open_in(&dir, &args(&["--launcher"])).unwrap();
         assert_eq!(p, dir.join(NAME));
         let first = std::fs::read_to_string(&p).unwrap();
@@ -295,7 +295,7 @@ mod tests {
     /// The only test that uses this module's open file.
     #[test]
     fn the_log_follows_a_moved_folder() {
-        let base = std::env::temp_dir().join(format!("ob-start-log-follow-{}", crate::unique_tag()));
+        let base = std::env::temp_dir().join(format!("ob-start-log-follow-{}", ob_core::unique_tag()));
         let (a, b) = (base.join("home"), base.join("prog/data"));
         let _ = ARGS.set(vec!["--launcher".into()]);
         assert!(open_here(&a, &["--launcher".into()]));
@@ -304,7 +304,7 @@ mod tests {
         line("after");
         let old = std::fs::read_to_string(a.join(NAME)).unwrap();
         // The log scrubs home folders (a temporary folder under home, as the checks use, reads as ~).
-        let moved = crate::qol::crash::scrub(&format!("the log goes on in {}", b.join(NAME).display()));
+        let moved = ob_core::log_file::scrub(&format!("the log goes on in {}", b.join(NAME).display()));
         assert!(old.contains("before") && old.contains(&moved), "{old}");
         assert!(ended_normally(&old), "{old}");
         let new = std::fs::read_to_string(b.join(NAME)).unwrap();

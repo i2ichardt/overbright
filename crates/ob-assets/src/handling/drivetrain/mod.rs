@@ -13,14 +13,14 @@ use super::*;
 thread_local! {
     /// The world generator ([0x890080] +0xF8) lent to the drivetrains for
     /// one world step ([`with_world_rng`]); None outside one.
-    static WORLD_RNG: std::cell::RefCell<Option<crate::game_rng::GameRng>> = const { std::cell::RefCell::new(None) };
+    static WORLD_RNG: std::cell::RefCell<Option<ob_core::game_rng::GameRng>> = const { std::cell::RefCell::new(None) };
 }
 
 /// Run `f` (a world step: every car's motion and contact re-steps) with
 /// the world's generator lent to the drivetrains, so the shift offsets'
 /// rerolls (0x594720 → 0x5EA510) draw from it in the cars' step order, as
 /// the original's do.
-pub fn with_world_rng<R>(rng: &mut crate::game_rng::GameRng, f: impl FnOnce() -> R) -> R {
+pub fn with_world_rng<R>(rng: &mut ob_core::game_rng::GameRng, f: impl FnOnce() -> R) -> R {
     let lent = WORLD_RNG.with(|w| w.borrow_mut().replace(rng.clone()));
     let r = f();
     if let Some(back) = WORLD_RNG.with(|w| std::mem::replace(&mut *w.borrow_mut(), lent)) {

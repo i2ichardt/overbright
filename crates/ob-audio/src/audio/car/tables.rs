@@ -30,7 +30,7 @@ pub const SHIFT_BANKS: [(&str, i32, f32, i32, f32); 16] = [
 /// Per sound index (0x459240) and transmission level, the shift record
 /// (dword +4 of the 12-byte entries of 0x7F2230, read by 0x45E6A3 with the
 /// sound context's transmission level +0xA4).
-pub static SHIFTS: crate::exe_tables::Table<[[u8; 4]; 33]> = crate::exe_tables::Table::new(|t| &t.shifts);
+pub static SHIFTS: ob_formats::exe_tables::Table<[[u8; 4]; 33]> = ob_formats::exe_tables::Table::new(|t| &t.shifts);
 
 /// The shift record a car plays.
 pub fn shift_record(car_type: usize, transmission_level: usize) -> usize {
@@ -48,7 +48,7 @@ pub fn nitrous_bank(level: usize) -> &'static str {
 /// {bank name under sound\Engine\, the CAR_SWTN volume (+4), the
 /// CAR_Sputter volume (+8)}; entries past 0x2B take record 0, 0x45E6DE /
 /// 0x45F72F).
-pub static SWTN: crate::exe_tables::Table<[(u8, i32, i32); 43]> = crate::exe_tables::Table::new(|t| &t.swtn);
+pub static SWTN: ob_formats::exe_tables::Table<[(u8, i32, i32); 43]> = ob_formats::exe_tables::Table::new(|t| &t.swtn);
 
 /// The sweetener bank of an engine entry (CARSFX_Shift's second bank,
 /// 0x465A2F: loaded when the record's name is not empty).
@@ -116,7 +116,7 @@ pub const TURBO_DECAY: f32 = 0.5;
 /// Per sound index and turbo level, the turbo record (dword +8 of the
 /// 12-byte entries of 0x7F2230, read by CARSFX_Turbo's bind 0x45EB30 with
 /// level = round(upgrade state float[4]) (0x5995F0)).
-pub static TURBOS: crate::exe_tables::Table<[[u8; 4]; 33]> = crate::exe_tables::Table::new(|t| &t.turbos);
+pub static TURBOS: ob_formats::exe_tables::Table<[[u8; 4]; 33]> = ob_formats::exe_tables::Table::new(|t| &t.turbos);
 
 /// The turbo record a car plays at its turbo level.
 pub fn turbo_record(car_type: usize, turbo_level: usize) -> usize {
@@ -137,8 +137,8 @@ pub fn shift_path(record: usize) -> String {
 }
 
 /// Per sound index, the engine entry for each level (0x7F2230).
-pub static LEVELS: crate::exe_tables::Table<[[u8; 4]; 33]> = crate::exe_tables::Table::new(|t| &t.engine_levels);
+pub static LEVELS: ob_formats::exe_tables::Table<[[u8; 4]; 33]> = ob_formats::exe_tables::Table::new(|t| &t.engine_levels);
 
 /// The engine entries' GIN names (SOUND/ENGINE/GIN_<name>.gin); 41 and 42
 /// reuse entries 14's and 12's banks and recordings.
-pub static GINS: crate::exe_tables::Table<[&str; 43]> = crate::exe_tables::Table::new(|t| &t.gins);
+pub static GINS: ob_formats::exe_tables::Table<[&str; 43]> = ob_formats::exe_tables::Table::new(|t| &t.gins);

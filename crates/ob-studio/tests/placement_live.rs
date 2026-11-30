@@ -6,9 +6,6 @@ use ob_menus::tools::map::assets::{GameAssets, MapAssets};
 use ob_studio::create::Template;
 use ob_studio::placement_checks::{Run, run_all, scene_of};
 
-extern crate self as nfsu2;
-use ob_core::{fingerprint, game_fs, platform};
-use ob_formats::formats;
 
 mod testkit {
     #![allow(dead_code)]

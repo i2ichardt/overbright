@@ -18,7 +18,7 @@ fn native_airborne_drivetrain_uses_exported_contact_count() {
         let step = u(0);
         let engine = &row[32..208];
         let clutch = &row[208..464];
-        let mut h = crate::handling::parse_handling(&handling);
+        let mut h = ob_assets::handling::parse_handling(&handling);
         h.performance_class = u(208 + 0xf0) as usize;
         let mut state = CarState::new(Vec3::ZERO, 0.0);
         state.aero_down = u(20) as usize;
@@ -32,7 +32,7 @@ fn native_airborne_drivetrain_uses_exported_contact_count() {
         let mut drive = Drivetrain::native_force_boundary(&h, engine, clutch);
         // These actual captures are engaging, not locked: all five rolling
         // constraint passes return no extra coupling torque.
-        assert_eq!(drive.shift, crate::handling::Shift::Engaging);
+        assert_eq!(drive.shift, ob_assets::handling::Shift::Engaging);
         assert_eq!(drive.gear, 2);
         assert_eq!(drive.coupling_torque(&h, 0.0, WHEEL_INERTIA), None);
         let torque = drive.clutch_torque(&h).unwrap();

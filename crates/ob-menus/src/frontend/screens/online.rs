@@ -15,7 +15,7 @@ pub fn isp_connect_quads(assets: &Assets, opened: f32, now: f32) -> Vec<Quad> {
         state.text.insert(fe_hash("Header_text"), text.to_string());
     }
     // The Cancel button's label ("$JOY_EVENT_FENG_SELECT$ Cancel").
-    state.text.insert(fe_ids::ONLINE_CANCEL, format!("{}: Cancel", crate::pad::extras::accept_name()));
+    state.text.insert(fe_ids::ONLINE_CANCEL, format!("{}: Cancel", ob_settings::pad::extras::accept_name()));
     layout(assets, package, &state, now - opened)
 }
 

@@ -9,9 +9,10 @@ use std::path::{Path, PathBuf};
 use super::probe::{FirstRun, Probe};
 use super::saves;
 use super::ui::Mark;
-use crate::frontend::options::Settings;
-use crate::qol::{Enhancements, Level, Preset, graphics_original, setup};
-use crate::render::display::MonitorInfo;
+use ob_menus::frontend::options::Settings;
+use ob_assets::qol::setup;
+use ob_settings::qol::{Enhancements, Level, Preset, graphics_original};
+use ob_render::render::display::MonitorInfo;
 
 /// A game folder found on this computer and where it was found.
 #[derive(Clone, Debug, PartialEq)]
@@ -154,7 +155,7 @@ impl Issue {
                 format!(
                     "The game reads its menus and text from a file in LANGUAGES, such as {}, and this copy has no \
                      file Overbright can show{}. The game can't start without one. Choose a copy that has one.",
-                    crate::game_assets::text_file_of(crate::game_assets::DEFAULT_LANGUAGE),
+                    ob_settings::qol::language::text_file_of(ob_settings::qol::language::DEFAULT_LANGUAGE),
                     match others.len() {
                         0 => String::new(),
                         1 => format!(" (its text is in {}, which isn't supported yet)", others[0]),
@@ -438,7 +439,7 @@ pub enum Dialog {
     /// Two packs change the same textures.
     Conflict,
     /// Put this folder there (copy the files first, or start empty)?
-    MoveLocation(crate::platform::dirs::Location, PathBuf),
+    MoveLocation(ob_core::platform::dirs::Location, PathBuf),
     /// Turn portable mode on?
     PortableOn,
     /// Turn portable mode off?
@@ -501,7 +502,7 @@ pub struct Model {
     /// has open for writing, the last mod opened ([`Env::studio_seen`]).
     pub studio_seen: super::studio_seen::StudioSeen,
     /// The folder the folder choice is for.
-    pub pick_loc: Option<crate::platform::dirs::Location>,
+    pub pick_loc: Option<ob_core::platform::dirs::Location>,
     /// Files are being copied (on a worker).
     pub copy_busy: bool,
     /// What the open copy question would copy (looked at before it is
@@ -625,14 +626,14 @@ pub struct Prepare {
 }
 
 /// The HUD mod folder's check (`hd_ui_pack::inspect`).
-pub type HudCheck = crate::hd_ui_pack::Inspect;
+pub type HudCheck = ob_assets::hd_ui_pack::Inspect;
 
 /// The Mods page's state: the installed texture packages in the game's
 /// order (first wins), the one chosen, an import running or queued, the
 /// last imports' result lines, a removal waiting for its confirmation.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Mods {
-    pub list: Vec<(crate::texture_mods::Entry, crate::texture_mods::Info)>,
+    pub list: Vec<(ob_assets::texture_mods::Entry, ob_assets::texture_mods::Info)>,
     pub sel: usize,
     /// Files and folders to import (taken by the window's worker, or
     /// imported at once where the environment has no worker).
@@ -644,7 +645,7 @@ pub struct Mods {
     pub confirm: Option<String>,
     /// The HUD mod's downloads found so far (`hud_mod`: its HUD part
     /// and its map part; converted once both are known).
-    pub hud_parts: crate::hud_mod::Parts,
+    pub hud_parts: ob_assets::hud_mod::Parts,
     /// Both parts are known and wait for the window's worker.
     pub hud_queued: bool,
     /// What the HUD mod's conversion does now.
@@ -858,7 +859,7 @@ pub struct Conflict {
 /// there, whether it is missing (a drive not there).
 #[derive(Clone, Debug, PartialEq)]
 pub struct LocRow {
-    pub loc: crate::platform::dirs::Location,
+    pub loc: ob_core::platform::dirs::Location,
     pub path: Option<PathBuf>,
     pub custom: bool,
     pub missing: bool,
@@ -943,7 +944,7 @@ impl Prefs {
 pub const PAUSED_FILE: &str = "mods-paused.txt";
 
 /// An own pack's row from the loader's list.
-fn own_row(l: crate::obpack::Listed) -> OwnPack {
+fn own_row(l: ob_assets::obpack::Listed) -> OwnPack {
     match l.pack {
         Ok(p) => OwnPack {
             textures: p.index.world.len() + p.index.car.len(),
@@ -1027,7 +1028,7 @@ impl Paused {
 }
 
 impl Mods {
-    pub fn entries(&self) -> Vec<crate::texture_mods::Entry> {
+    pub fn entries(&self) -> Vec<ob_assets::texture_mods::Entry> {
         self.list.iter().map(|(e, _)| e.clone()).collect()
     }
 }
@@ -1066,7 +1067,7 @@ impl Model {
     /// screen, the desktop size alone on Wayland); the fixed list before a
     /// monitor is known.
     pub fn modes(&self) -> Vec<(u32, u32)> {
-        crate::render::display::modes_for(self.monitor.as_ref(), self.choices.fullscreen)
+        ob_render::render::display::modes_for(self.monitor.as_ref(), self.choices.fullscreen)
     }
 
     /// The monitor's desktop size, if known.
@@ -1389,8 +1390,8 @@ pub trait Env {
         false
     }
     /// Writes the support file (`diag::support`); its path.
-    fn support_file(&self, req: &crate::diag::support::SupportRequest) -> std::io::Result<PathBuf> {
-        crate::diag::support::write_support_file(req)
+    fn support_file(&self, req: &ob_menus::diag::support::SupportRequest) -> std::io::Result<PathBuf> {
+        ob_menus::diag::support::write_support_file(req)
     }
     /// The system's recent errors for a program that ended badly
     /// (`launcher::crash_report::system_errors`).
@@ -1403,7 +1404,7 @@ pub trait Env {
     }
     /// Shows a written file in the system's file manager.
     fn reveal(&self, path: &Path) {
-        crate::diag::support::reveal(path)
+        ob_menus::diag::support::reveal(path)
     }
     /// Overbright's own packs, in the loader's order.
     fn own_packs(&self) -> Vec<OwnPack>;
@@ -1415,7 +1416,7 @@ pub trait Env {
     fn remove_own(&self, id: &str) -> Result<(), String>;
     /// The first two packs that are on and change the same textures, own
     /// packs first, then the packages, each in its order.
-    fn conflict(&self, own: &[OwnPack], packages: &[crate::texture_mods::Entry]) -> Option<Conflict>;
+    fn conflict(&self, own: &[OwnPack], packages: &[ob_assets::texture_mods::Entry]) -> Option<Conflict>;
     /// The map mods with their on / off.
     fn maps(&self) -> Vec<MapRow>;
     fn set_map(&self, folder: &str, on: bool) -> Result<(), String>;
@@ -1454,7 +1455,7 @@ pub trait Env {
     fn map_derived(&self, folder: &str) -> usize;
     /// The Storage page's folders.
     fn locations(&self) -> Vec<LocRow> {
-        use crate::platform::dirs;
+        use ob_core::platform::dirs;
         dirs::Location::ALL
             .into_iter()
             .map(|loc| {
@@ -1466,8 +1467,8 @@ pub trait Env {
             .collect()
     }
     /// Puts a folder elsewhere (None: back to its default).
-    fn set_location(&self, loc: crate::platform::dirs::Location, to: Option<&Path>) -> Result<(), String> {
-        crate::platform::dirs::set_location(loc, to).map_err(|e| e.to_string())
+    fn set_location(&self, loc: ob_core::platform::dirs::Location, to: Option<&Path>) -> Result<(), String> {
+        ob_core::platform::dirs::set_location(loc, to).map_err(|e| e.to_string())
     }
     /// Portable mode's state.
     fn portable(&self) -> PortableInfo {
@@ -1571,9 +1572,9 @@ pub trait Env {
         None
     }
     /// The installed texture packages in the kept order.
-    fn mods(&self) -> Vec<(crate::texture_mods::Entry, crate::texture_mods::Info)>;
+    fn mods(&self) -> Vec<(ob_assets::texture_mods::Entry, ob_assets::texture_mods::Info)>;
     /// Keeps the packages' order and on / off.
-    fn save_mods(&self, list: &[crate::texture_mods::Entry]) -> Result<(), String>;
+    fn save_mods(&self, list: &[ob_assets::texture_mods::Entry]) -> Result<(), String>;
     /// Deletes a package's converted folder (never the player's file).
     fn remove_mod(&self, id: &str) -> Result<(), String>;
     /// The texture packages in `dir` (TexMod `.tpf` files, TexWizard pack
@@ -1587,7 +1588,7 @@ pub trait Env {
         paths: &[PathBuf],
         root: Option<&Path>,
         progress: &(dyn Fn(String) + Sync),
-    ) -> Vec<crate::texture_mods::Outcome>;
+    ) -> Vec<ob_assets::texture_mods::Outcome>;
     /// The window runs [`Env::import`] on a worker thread (the real
     /// machine); else the screen runs it at once (the fake data).
     fn background_import(&self) -> bool {
@@ -1596,7 +1597,7 @@ pub trait Env {
     /// What a HUD mod folder holds.
     fn hud(&self, dir: &str) -> Option<HudCheck> {
         let d = dir.trim();
-        (!d.is_empty()).then(|| crate::hd_ui_pack::inspect(Path::new(d)))
+        (!d.is_empty()).then(|| ob_assets::hd_ui_pack::inspect(Path::new(d)))
     }
     /// The archives in `dir` the HUD mod may come as (ZIP, and 7-Zip / RAR
     /// to say they need extracting), sorted.
@@ -1605,11 +1606,11 @@ pub trait Env {
     }
     /// What the player chose added to the HUD mod's parts
     /// (`hud_mod::add`).
-    fn hud_add(&self, parts: &mut crate::hud_mod::Parts, path: &Path) {
-        crate::hud_mod::add(parts, path)
+    fn hud_add(&self, parts: &mut ob_assets::hud_mod::Parts, path: &Path) {
+        ob_assets::hud_mod::add(parts, path)
     }
     /// Converts the HUD mod's two parts into Overbright's folder.
-    fn hud_convert(&self, parts: &crate::hud_mod::Parts, progress: &(dyn Fn(String) + Sync)) -> HudOutcome {
+    fn hud_convert(&self, parts: &ob_assets::hud_mod::Parts, progress: &(dyn Fn(String) + Sync)) -> HudOutcome {
         convert_hud(parts, progress)
     }
 }
@@ -1623,19 +1624,19 @@ pub struct HudOutcome {
 }
 
 /// The real conversion (`hud_mod::convert` into `<packs>/hud-mod`).
-pub fn convert_hud(parts: &crate::hud_mod::Parts, progress: &(dyn Fn(String) + Sync)) -> HudOutcome {
+pub fn convert_hud(parts: &ob_assets::hud_mod::Parts, progress: &(dyn Fn(String) + Sync)) -> HudOutcome {
     let (Some(hud), Some(map)) = (&parts.hud, &parts.map) else {
         return HudOutcome { lines: vec![(Mark::Error, "Both parts of the HUD mod are needed.".into())], dir: None };
     };
     progress("Converting the HUD mod: reading its files…".into());
-    let r = crate::hud_mod::convert(hud, map, &crate::platform::dirs::packs(), &|d, t| {
+    let r = ob_assets::hud_mod::convert(hud, map, &ob_core::platform::dirs::packs(), &|d, t| {
         if d == t {
             progress("Converting the HUD mod: checking the result…".into());
         } else if d % 5 == 0 {
             progress(format!("Converting the HUD mod: {d} of {t} images…"));
         }
     });
-    let lines = crate::hud_mod::result_lines(&r, parts)
+    let lines = ob_assets::hud_mod::result_lines(&r, parts)
         .into_iter()
         .map(|(ok, t)| {
             (
@@ -1688,7 +1689,7 @@ pub fn read_packages(dir: &Path) -> Vec<DirEntry> {
             let name = e.file_name().into_string().ok()?;
             let ext = |x: &str| path.extension().is_some_and(|e| e.eq_ignore_ascii_case(x));
             let mb = |bytes: u64| bytes as f64 / 1e6;
-            let note = if path.is_dir() && crate::formats::texwizard::is_pack_dir(&path) {
+            let note = if path.is_dir() && ob_formats::formats::texwizard::is_pack_dir(&path) {
                 let bin = std::fs::read_dir(&path)
                     .into_iter()
                     .flatten()
@@ -1699,7 +1700,7 @@ pub fn read_packages(dir: &Path) -> Vec<DirEntry> {
                 format!("TexWizard pack, {:.0} MB", mb(bin))
             } else if path.is_file() && ext("tpf") {
                 format!("TexMod package, {:.0} MB", mb(e.metadata().map_or(0, |m| m.len())))
-            } else if path.is_file() && ext("zip") && crate::texture_mods::zip_has_texwizard_pack(&path) {
+            } else if path.is_file() && ext("zip") && ob_assets::texture_mods::zip_has_texwizard_pack(&path) {
                 format!("TexWizard pack (ZIP), {:.0} MB", mb(e.metadata().map_or(0, |m| m.len())))
             } else {
                 return None;
@@ -1718,9 +1719,9 @@ pub fn expand_packages(paths: Vec<PathBuf>) -> Vec<PathBuf> {
     paths
         .into_iter()
         .flat_map(|p| {
-            let found = if p.is_dir() && !p.join("texmod.def").is_file() && !crate::formats::texwizard::is_pack_dir(&p)
+            let found = if p.is_dir() && !p.join("texmod.def").is_file() && !ob_formats::formats::texwizard::is_pack_dir(&p)
             {
-                crate::formats::texwizard::find_packs(&p)
+                ob_formats::formats::texwizard::find_packs(&p)
             } else {
                 Vec::new()
             };
@@ -1735,11 +1736,11 @@ pub fn expand_packages(paths: Vec<PathBuf>) -> Vec<PathBuf> {
 /// important first); else the packages listed in it, then TexWizard packs
 /// in folders below it.
 pub fn packages_here(dir: &Path, listed: Vec<DirEntry>) -> Vec<PathBuf> {
-    if dir.join("texmod.def").is_file() || crate::formats::texwizard::is_pack_dir(dir) {
+    if dir.join("texmod.def").is_file() || ob_formats::formats::texwizard::is_pack_dir(dir) {
         return vec![dir.to_path_buf()];
     }
     let mut out: Vec<PathBuf> = listed.into_iter().map(|e| e.path).collect();
-    for p in crate::formats::texwizard::find_packs(dir) {
+    for p in ob_formats::formats::texwizard::find_packs(dir) {
         if !out.contains(&p) {
             out.push(p);
         }
@@ -1754,8 +1755,8 @@ pub fn import_paths(
     paths: &[PathBuf],
     root: Option<&Path>,
     progress: &(dyn Fn(String) + Sync),
-) -> Vec<crate::texture_mods::Outcome> {
-    use crate::texture_mods as tm;
+) -> Vec<ob_assets::texture_mods::Outcome> {
+    use ob_assets::texture_mods as tm;
     let name_of =
         |p: &Path| p.file_name().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().into_owned());
     let fail = |why: String| -> Vec<tm::Outcome> {
@@ -1771,7 +1772,7 @@ pub fn import_paths(
     };
     let Some(root) = root else { return fail("choose the game folder first (the import reads its textures)".into()) };
     progress("Reading your game's textures (a few seconds)…".into());
-    let sources = match crate::tpf_import::collect(root) {
+    let sources = match ob_assets::tpf_import::collect(root) {
         Ok(s) => s,
         Err(e) => return fail(format!("the game's textures could not be read: {e:#}")),
     };
@@ -1800,8 +1801,8 @@ pub fn import_paths(
 }
 
 /// An installed package added to the kept list (on, at the end).
-fn keep_installed(o: crate::texture_mods::Outcome) -> crate::texture_mods::Outcome {
-    use crate::texture_mods as tm;
+fn keep_installed(o: ob_assets::texture_mods::Outcome) -> ob_assets::texture_mods::Outcome {
+    use ob_assets::texture_mods as tm;
     if let Some(id) = &o.id {
         let mut list = tm::load();
         list.push(tm::Entry { id: id.clone(), on: true });
@@ -1831,7 +1832,7 @@ pub fn source_words(source: &str, path: &Path) -> String {
 pub fn dir_note(p: &Path) -> String {
     if setup::looks_like_game(p) {
         GAME_FOLDER_NOTE.into()
-    } else if p.file_name().is_some_and(|n| n.eq_ignore_ascii_case(crate::frontend::profiles::FOLDER)) {
+    } else if p.file_name().is_some_and(|n| n.eq_ignore_ascii_case(ob_core::platform::dirs::PROFILES_FOLDER)) {
         "saves".into()
     } else {
         String::new()
@@ -1893,7 +1894,7 @@ pub fn drives() -> Vec<DirEntry> {
 /// The header's version: the number alone, beside the name
 /// ("Overbright … 0.3.0"), never a bare "version" next to the game's own.
 pub fn version() -> String {
-    crate::build_info::VERSION.to_string()
+    ob_core::build_info::VERSION.to_string()
 }
 
 /// `p` with its long names: Windows' registry gives the install folder in
@@ -2025,17 +2026,17 @@ fn on_path(program: &str) -> bool {
 
 impl Model {
     /// The installed languages the engine can show
-    /// ([`crate::game_assets::language_support`]); English alone when no
+    /// ([`ob_settings::qol::language::language_support`]); English alone when no
     /// language file is known (no game folder yet).
     pub fn supported_languages(&self) -> Vec<String> {
-        use crate::game_assets::{Support, language_support};
+        use ob_settings::qol::language::{Support, language_support};
         let v: Vec<String> = self.languages.iter().filter(|l| language_support(l) == Support::Yes).cloned().collect();
-        if v.is_empty() { vec![crate::game_assets::DEFAULT_LANGUAGE.to_string()] } else { v }
+        if v.is_empty() { vec![ob_settings::qol::language::DEFAULT_LANGUAGE.to_string()] } else { v }
     }
 
     /// The installed languages the engine cannot show, with the reason.
     pub fn unsupported_languages(&self) -> Vec<(String, &'static str)> {
-        use crate::game_assets::{Support, language_support};
+        use ob_settings::qol::language::{Support, language_support};
         self.languages
             .iter()
             .filter_map(|l| match language_support(l) {
@@ -2052,8 +2053,8 @@ impl Model {
             return self.choices.language.clone();
         }
         let sup = self.supported_languages();
-        if sup.iter().any(|l| l.eq_ignore_ascii_case(crate::game_assets::DEFAULT_LANGUAGE)) {
-            crate::game_assets::DEFAULT_LANGUAGE.to_string()
+        if sup.iter().any(|l| l.eq_ignore_ascii_case(ob_settings::qol::language::DEFAULT_LANGUAGE)) {
+            ob_settings::qol::language::DEFAULT_LANGUAGE.to_string()
         } else {
             sup[0].clone()
         }
@@ -2087,7 +2088,7 @@ impl Env for RealEnv {
         if let Some(r) = std::env::var_os("NFSU2_ROOT") {
             add(PathBuf::from(r), "NFSU2_ROOT");
         }
-        if let Some(r) = crate::qol::setup::saved_root() {
+        if let Some(r) = ob_assets::qol::setup::saved_root() {
             add(r, "kept");
         }
         if let Ok(cwd) = std::env::current_dir() {
@@ -2141,7 +2142,7 @@ impl Env for RealEnv {
             saves: Default::default(),
             logs_dir: super::dirs::logs(),
             saves_dir: super::dirs::profiles(),
-            build: crate::build_info::version_line(),
+            build: ob_core::build_info::version_line(),
             source: source_url(),
             notices: super::screens::NOTICES,
             native_dialog: cfg!(windows),
@@ -2192,12 +2193,12 @@ impl Env for RealEnv {
             return refused(Problem::OwnFolder);
         }
         let c = setup::check(&root, true);
-        let fp = crate::fingerprint::compute(&root);
+        let fp = ob_core::fingerprint::compute(&root);
         check_result(&root, &c, Some(&fp))
     }
 
     fn keep_root(&self, root: &Path) -> Result<(), String> {
-        crate::qol::setup::save_root(root).map_err(|e| e.to_string())
+        ob_assets::qol::setup::save_root(root).map_err(|e| e.to_string())
     }
 
     fn save(&self, c: &Choices, first: Option<&FirstRun>) -> Result<(), String> {
@@ -2206,7 +2207,7 @@ impl Env for RealEnv {
 
     fn set_pack(&self, dir: &str) -> PackStatus {
         let d = dir.trim();
-        let r = crate::qol::setup::save_texture_pack(if d.is_empty() { None } else { Some(Path::new(d)) });
+        let r = ob_assets::qol::setup::save_texture_pack(if d.is_empty() { None } else { Some(Path::new(d)) });
         if let Err(e) = r {
             log::warn!("texture-pack folder not kept: {e}");
         }
@@ -2275,7 +2276,7 @@ impl Env for RealEnv {
 
     fn folders(&self) -> Folders {
         Folders {
-            portable: crate::platform::dirs::portable_base().is_some(),
+            portable: ob_core::platform::dirs::portable_base().is_some(),
             data: super::dirs::data_dir(),
             logs: super::dirs::logs(),
             saves: super::dirs::profiles(),
@@ -2283,9 +2284,9 @@ impl Env for RealEnv {
     }
 
     fn make_portable(&self) -> Result<(), String> {
-        let dir = crate::platform::dirs::program_dir().ok_or("the program's folder is not known")?;
-        crate::platform::dirs::make_portable(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-        crate::platform::dirs::refresh_portable();
+        let dir = ob_core::platform::dirs::program_dir().ok_or("the program's folder is not known")?;
+        ob_core::platform::dirs::make_portable(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        ob_core::platform::dirs::refresh_portable();
         // The rest of this session follows: the log, and the one-launcher
         // lock (kept until the process ends).
         super::start_log::follow(&super::dirs::data_dir());
@@ -2322,7 +2323,7 @@ impl Env for RealEnv {
     }
 
     fn portable(&self) -> PortableInfo {
-        use crate::platform::dirs;
+        use ob_core::platform::dirs;
         let program = dirs::program_dir();
         let writable = program.as_ref().is_some_and(|p| {
             let t = p.join(".overbright-write-test");
@@ -2331,7 +2332,7 @@ impl Env for RealEnv {
             ok
         });
         #[cfg(windows)]
-        let known = crate::platform::win::local_app_data();
+        let known = ob_core::platform::win::local_app_data();
         #[cfg(not(windows))]
         let known = None;
         let plain = dirs::resolve(dirs::Os::CURRENT, &|n: &str| std::env::var_os(n), known);
@@ -2349,14 +2350,14 @@ impl Env for RealEnv {
     }
 
     fn unmake_portable(&self) -> Result<(), String> {
-        let dir = crate::platform::dirs::program_dir().ok_or("the program's folder is not known")?;
-        if dir.join(crate::platform::dirs::PORTABLE_FOLDER).is_dir() {
+        let dir = ob_core::platform::dirs::program_dir().ok_or("the program's folder is not known")?;
+        if dir.join(ob_core::platform::dirs::PORTABLE_FOLDER).is_dir() {
             return Err(format!(
                 "this install is marked by the folder {}; remove that folder to turn portable mode off",
-                dir.join(crate::platform::dirs::PORTABLE_FOLDER).display()
+                dir.join(ob_core::platform::dirs::PORTABLE_FOLDER).display()
             ));
         }
-        match std::fs::remove_file(dir.join(crate::platform::dirs::PORTABLE_FILE)) {
+        match std::fs::remove_file(dir.join(ob_core::platform::dirs::PORTABLE_FILE)) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
             _ => Ok(()),
         }
@@ -2368,7 +2369,7 @@ impl Env for RealEnv {
 
     fn save_prefs(&self, p: &Prefs) -> Result<(), String> {
         let f = super::dirs::data_dir().join(Prefs::FILE);
-        crate::qol::saves::write_atomic(&f, p.text().as_bytes(), false).map_err(|e| e.to_string())
+        ob_core::platform::fs::write_atomic(&f, p.text().as_bytes(), false).map_err(|e| e.to_string())
     }
 
     fn background_support(&self) -> bool {
@@ -2376,36 +2377,36 @@ impl Env for RealEnv {
     }
 
     fn own_packs(&self) -> Vec<OwnPack> {
-        crate::obpack::list_in(&crate::obpack::packs_dir()).into_iter().map(own_row).collect()
+        ob_assets::obpack::list_in(&ob_assets::obpack::packs_dir()).into_iter().map(own_row).collect()
     }
 
     fn save_own(&self, list: &[(String, bool)]) -> Result<(), String> {
-        let l: Vec<crate::obpack::OrderEntry> =
-            list.iter().map(|(id, on)| crate::obpack::OrderEntry { id: id.clone(), on: *on }).collect();
-        crate::obpack::save_order(&crate::obpack::packs_dir(), &l).map_err(|e| e.to_string())
+        let l: Vec<ob_assets::obpack::OrderEntry> =
+            list.iter().map(|(id, on)| ob_assets::obpack::OrderEntry { id: id.clone(), on: *on }).collect();
+        ob_assets::obpack::save_order(&ob_assets::obpack::packs_dir(), &l).map_err(|e| e.to_string())
     }
 
     fn install_own(&self, src: &Path) -> Result<String, String> {
-        crate::obpack::install_folder(src, &crate::obpack::packs_dir()).map_err(|e| format!("{e:#}"))
+        ob_assets::obpack::install_folder(src, &ob_assets::obpack::packs_dir()).map_err(|e| format!("{e:#}"))
     }
 
     fn remove_own(&self, id: &str) -> Result<(), String> {
-        crate::obpack::remove(&crate::obpack::packs_dir(), &crate::obpack::compiled_root(), id)
+        ob_assets::obpack::remove(&ob_assets::obpack::packs_dir(), &ob_assets::obpack::compiled_root(), id)
             .map_err(|e| format!("{e:#}"))
     }
 
-    fn conflict(&self, own: &[OwnPack], packages: &[crate::texture_mods::Entry]) -> Option<Conflict> {
-        let packs_dir = crate::obpack::packs_dir();
+    fn conflict(&self, own: &[OwnPack], packages: &[ob_assets::texture_mods::Entry]) -> Option<Conflict> {
+        let packs_dir = ob_assets::obpack::packs_dir();
         let mut sets: Vec<(String, std::collections::BTreeSet<(bool, u32)>)> = Vec::new();
         for o in own.iter().filter(|o| o.on && o.refused.is_none()) {
-            let Ok(p) = crate::obpack::Pack::open(&packs_dir.join(&o.id)) else { continue };
+            let Ok(p) = ob_assets::obpack::Pack::open(&packs_dir.join(&o.id)) else { continue };
             let mut set = std::collections::BTreeSet::new();
-            for (car, d) in [(false, crate::obpack::Domain::World), (true, crate::obpack::Domain::Car)] {
+            for (car, d) in [(false, ob_assets::obpack::Domain::World), (true, ob_assets::obpack::Domain::Car)] {
                 set.extend(p.index.domain(d).keys().map(|h| (car, *h)));
             }
             sets.push((o.name.clone(), set));
         }
-        let pk = crate::texture_mods::packages_dir();
+        let pk = ob_assets::texture_mods::packages_dir();
         for e in packages.iter().filter(|e| e.on) {
             let mut set = std::collections::BTreeSet::new();
             for (car, sub) in [(false, "world"), (true, "car")] {
@@ -2417,7 +2418,7 @@ impl Env for RealEnv {
                     }
                 }
             }
-            let name = crate::texture_mods::info(&pk, &e.id).map_or(e.id.clone(), |i| i.name);
+            let name = ob_assets::texture_mods::info(&pk, &e.id).map_or(e.id.clone(), |i| i.name);
             sets.push((name, set));
         }
         let own_n = own.iter().filter(|o| o.on && o.refused.is_none()).count();
@@ -2430,28 +2431,28 @@ impl Env for RealEnv {
     }
 
     fn maps(&self) -> Vec<MapRow> {
-        let dir = crate::tools::map::store::maps_dir();
-        let on = crate::tools::map::store::enabled(&dir);
-        crate::tools::map::store::list(&dir)
+        let dir = ob_map::tools::map::store::maps_dir();
+        let on = ob_map::tools::map::store::enabled(&dir);
+        ob_map::tools::map::store::list(&dir)
             .into_iter()
             .map(|f| {
-                let m = crate::tools::map::store::read_file(&dir.join(&f).join(crate::tools::map::store::FILE)).ok();
+                let m = ob_map::tools::map::store::read_file(&dir.join(&f).join(ob_map::tools::map::store::FILE)).ok();
                 let (races, props) = m.as_ref().map_or((0, 0), |m| (m.races.len(), m.props.len()));
                 let name = m.map(|m| m.name).filter(|n| !n.trim().is_empty()).unwrap_or_else(|| f.clone());
-                let textures = crate::tools::map::share::textures(&dir.join(&f)).len();
-                let new_from_studio = crate::tools::map::store::new_from_studio(&dir, &f);
+                let textures = ob_map::tools::map::share::textures(&dir.join(&f)).len();
+                let new_from_studio = ob_map::tools::map::store::new_from_studio(&dir, &f);
                 MapRow { on: on.contains(&f), name, folder: f, races, props, textures, new_from_studio }
             })
             .collect()
     }
 
     fn set_map(&self, folder: &str, on: bool) -> Result<(), String> {
-        crate::tools::map::store::set_enabled(&crate::tools::map::store::maps_dir(), folder, on)
+        ob_map::tools::map::store::set_enabled(&ob_map::tools::map::store::maps_dir(), folder, on)
             .map_err(|e| format!("{e:#}"))
     }
 
     fn packs(&self) -> Vec<PackRow> {
-        use crate::mod_packs as mp;
+        use ob_assets::mod_packs as mp;
         let base = mp::base_in_use();
         let pairs = mp::clash_pairs(base.as_ref());
         let installed = ob_asset_format::modpack::scan(&mp::mods_dir()).packs;
@@ -2483,36 +2484,36 @@ impl Env for RealEnv {
     }
 
     fn pack_inside(&self, id: &str) -> Vec<String> {
-        let base = crate::mod_packs::base_in_use();
-        crate::mod_packs::inside(id, base.as_ref()).map(|i| i.lines()).unwrap_or_else(|| vec!["Not installed".into()])
+        let base = ob_assets::mod_packs::base_in_use();
+        ob_assets::mod_packs::inside(id, base.as_ref()).map(|i| i.lines()).unwrap_or_else(|| vec!["Not installed".into()])
     }
 
     fn set_mod_pack(&self, id: &str, on: bool) -> Result<Vec<String>, String> {
-        ob_asset_format::modpack::set_enabled(&crate::mod_packs::mods_dir(), id, on)
+        ob_asset_format::modpack::set_enabled(&ob_assets::mod_packs::mods_dir(), id, on)
     }
 
     fn move_pack(&self, id: &str, by: isize) -> Result<(), String> {
-        ob_asset_format::modpack::move_pack(&crate::mod_packs::mods_dir(), id, by)
+        ob_asset_format::modpack::move_pack(&ob_assets::mod_packs::mods_dir(), id, by)
     }
 
     fn import_pack(&self, from: &Path) -> Result<String, String> {
-        ob_asset_format::modpack::import(&crate::mod_packs::mods_dir(), from, &crate::mod_packs::engine())
+        ob_asset_format::modpack::import(&ob_assets::mod_packs::mods_dir(), from, &ob_assets::mod_packs::engine())
     }
 
     fn export_pack(&self, folder: &str, to: &Path, derived_ok: bool) -> Result<PathBuf, String> {
-        let opts = crate::mod_packs::ExportOpts {
+        let opts = ob_assets::mod_packs::ExportOpts {
             version: semver::Version::new(1, 0, 0),
             licence: None,
             derived_ok,
             build: share_build(),
         };
-        let base = crate::mod_packs::base_in_use();
-        crate::mod_packs::export_map_mod(&crate::tools::map::store::maps_dir(), folder, to, base.as_ref(), &opts)
+        let base = ob_assets::mod_packs::base_in_use();
+        ob_assets::mod_packs::export_map_mod(&ob_map::tools::map::store::maps_dir(), folder, to, base.as_ref(), &opts)
             .map(|e| e.to)
     }
 
     fn import_map(&self, from: &Path) -> Result<String, String> {
-        crate::tools::map::share::import(&crate::tools::map::store::maps_dir(), from)
+        ob_map::tools::map::share::import(&ob_map::tools::map::store::maps_dir(), from)
     }
 
     fn start_editor(&self, folder: Option<&str>, root: Option<&Path>) -> Result<Box<dyn EditorJob>, String> {
@@ -2531,7 +2532,7 @@ impl Env for RealEnv {
     }
 
     fn game_data_base(&self) -> PathBuf {
-        crate::platform::dirs::app().join("base")
+        ob_core::platform::dirs::app().join("base")
     }
 
     fn game_data_status(&self) -> super::game_data::Status {
@@ -2547,23 +2548,23 @@ impl Env for RealEnv {
     }
 
     fn game_data_later(&self) -> bool {
-        crate::platform::dirs::config().join(GAME_DATA_LATER).is_file()
+        ob_core::platform::dirs::config().join(GAME_DATA_LATER).is_file()
     }
 
     fn set_game_data_later(&self) {
-        let p = crate::platform::dirs::config().join(GAME_DATA_LATER);
-        if let Err(e) = crate::platform::fs::write_atomic(&p, b"The own copy of the game was offered; Not now was chosen.\n", false) {
+        let p = ob_core::platform::dirs::config().join(GAME_DATA_LATER);
+        if let Err(e) = ob_core::platform::fs::write_atomic(&p, b"The own copy of the game was offered; Not now was chosen.\n", false) {
             log::warn!("{}: {e}", p.display());
         }
     }
 
     fn studio_bad_exits(&self) -> Vec<ob_core::studio_run::BadExit> {
-        ob_core::studio_run::take_bad_exits(&ob_core::studio_run::dir(), &crate::platform::dirs::logs())
+        ob_core::studio_run::take_bad_exits(&ob_core::studio_run::dir(), &ob_core::platform::dirs::logs())
     }
 
     fn studio_seen(&self, folders: &[String]) -> super::studio_seen::StudioSeen {
-        let recent = crate::platform::dirs::config().join(super::studio_seen::RECENT_FILE);
-        super::studio_seen::read(&crate::tools::map::store::maps_dir(), folders, &recent)
+        let recent = ob_core::platform::dirs::config().join(super::studio_seen::RECENT_FILE);
+        super::studio_seen::read(&ob_map::tools::map::store::maps_dir(), folders, &recent)
     }
 
     fn start_studio(&self, folder: Option<&str>, root: Option<&Path>) -> Result<Box<dyn EditorJob>, String> {
@@ -2582,15 +2583,15 @@ impl Env for RealEnv {
     }
 
     fn export_map(&self, folder: &str, to: &Path, derived_ok: bool) -> Result<PathBuf, String> {
-        use crate::tools::map::share;
+        use ob_map::tools::map::share;
         let out = share::default_zip(to, folder);
-        share::export(&crate::tools::map::store::maps_dir(), folder, &out, derived_ok, &share_build())
+        share::export(&ob_map::tools::map::store::maps_dir(), folder, &out, derived_ok, &share_build())
             .map(|e| e.to)
             .map_err(|e| e.to_string())
     }
 
     fn map_derived(&self, folder: &str) -> usize {
-        crate::tools::map::share::derived(&crate::tools::map::store::maps_dir().join(folder)).len()
+        ob_map::tools::map::share::derived(&ob_map::tools::map::store::maps_dir().join(folder)).len()
     }
 
     fn paused(&self) -> Option<Paused> {
@@ -2600,7 +2601,7 @@ impl Env for RealEnv {
     fn set_paused(&self, p: Option<&Paused>) -> Result<(), String> {
         let f = super::dirs::data_dir().join(PAUSED_FILE);
         match p {
-            Some(p) => crate::qol::saves::write_atomic(&f, p.text().as_bytes(), false).map_err(|e| e.to_string()),
+            Some(p) => ob_core::platform::fs::write_atomic(&f, p.text().as_bytes(), false).map_err(|e| e.to_string()),
             None => match std::fs::remove_file(&f) {
                 Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
                 _ => Ok(()),
@@ -2608,19 +2609,19 @@ impl Env for RealEnv {
         }
     }
 
-    fn mods(&self) -> Vec<(crate::texture_mods::Entry, crate::texture_mods::Info)> {
-        crate::texture_mods::installed(&crate::texture_mods::packages_dir(), &crate::texture_mods::load())
+    fn mods(&self) -> Vec<(ob_assets::texture_mods::Entry, ob_assets::texture_mods::Info)> {
+        ob_assets::texture_mods::installed(&ob_assets::texture_mods::packages_dir(), &ob_assets::texture_mods::load())
     }
 
-    fn save_mods(&self, list: &[crate::texture_mods::Entry]) -> Result<(), String> {
-        crate::texture_mods::save(list).map_err(|e| e.to_string())
+    fn save_mods(&self, list: &[ob_assets::texture_mods::Entry]) -> Result<(), String> {
+        ob_assets::texture_mods::save(list).map_err(|e| e.to_string())
     }
 
     fn remove_mod(&self, id: &str) -> Result<(), String> {
-        let mut list = crate::texture_mods::load();
-        crate::texture_mods::remove(&crate::texture_mods::packages_dir(), &mut list, id)
+        let mut list = ob_assets::texture_mods::load();
+        ob_assets::texture_mods::remove(&ob_assets::texture_mods::packages_dir(), &mut list, id)
             .map_err(|e| format!("{e:#}"))?;
-        crate::texture_mods::save(&list).map_err(|e| e.to_string())
+        ob_assets::texture_mods::save(&list).map_err(|e| e.to_string())
     }
 
     fn list_packages(&self, dir: &Path) -> Vec<DirEntry> {
@@ -2632,7 +2633,7 @@ impl Env for RealEnv {
         paths: &[PathBuf],
         root: Option<&Path>,
         progress: &(dyn Fn(String) + Sync),
-    ) -> Vec<crate::texture_mods::Outcome> {
+    ) -> Vec<ob_assets::texture_mods::Outcome> {
         import_paths(paths, root, progress)
     }
 
@@ -2645,7 +2646,7 @@ impl Env for RealEnv {
 /// lines, usable, and the problem when not. Two notes are left out, as
 /// nothing to act on: the mod files found (Overbright ignores them) and
 /// what SPEED2.EXE is (Overbright does not use it).
-pub fn check_result(root: &Path, c: &setup::Check, fp: Option<&crate::fingerprint::Fingerprint>) -> CheckResult {
+pub fn check_result(root: &Path, c: &setup::Check, fp: Option<&ob_core::fingerprint::Fingerprint>) -> CheckResult {
     let lines: Vec<(Mark, String)> = setup::check_lines(c, fp)
         .into_iter()
         .map(|(m, t)| (crate::launcher::ui::lamp(m), t))
@@ -2673,7 +2674,7 @@ pub fn pack_status(dir: &str) -> PackStatus {
         PackStatus::None
     } else if !Path::new(d).is_dir() {
         PackStatus::NotFound
-    } else if crate::render::enh::assets::hd_ui::is_complete(Path::new(d)) {
+    } else if ob_assets::render::enh::assets::hd_ui::is_complete(Path::new(d)) {
         PackStatus::Complete
     } else {
         PackStatus::Incomplete
@@ -2696,9 +2697,9 @@ pub fn choices_of(s: &Settings) -> Choices {
         skip: s.enh.launcher_skip,
         skip_movies: s.enh.skips_movies(),
         skip_title: s.enh.skips_title(),
-        texture_pack: crate::qol::setup::saved_texture_pack().map(|p| p.display().to_string()).unwrap_or_default(),
+        texture_pack: ob_assets::qol::setup::saved_texture_pack().map(|p| p.display().to_string()).unwrap_or_default(),
         hud_mod: s.enh.hd_ui,
-        language: crate::qol::setup::saved_language().unwrap_or_default(),
+        language: ob_assets::qol::setup::saved_language().unwrap_or_default(),
     }
 }
 
@@ -2744,7 +2745,7 @@ pub fn apply_choices(s: &mut Settings, c: &Choices) {
         }
         Graphics::Enhanced => {
             ENHANCED_LEVEL.apply(&mut s.enh);
-            crate::frontend::enh::graphics_table::normalize(s);
+            ob_menus::frontend::enh::graphics_table::normalize(s);
         }
         _ => {}
     }
@@ -2765,7 +2766,7 @@ pub fn save_choices(c: &Choices, first: Option<&FirstRun>) -> Result<(), SaveErr
         let mut d = Settings::default();
         // The launcher does not run in the game's language: the choice sets
         // the Metric default as the game's own start would.
-        d.metric = Settings::metric_default(if c.language.is_empty() { crate::game_assets::DEFAULT_LANGUAGE } else { &c.language });
+        d.metric = Settings::metric_default(if c.language.is_empty() { ob_settings::qol::language::DEFAULT_LANGUAGE } else { &c.language });
         d.estimated_detail(f.detail);
         d
     } else {
@@ -2792,15 +2793,15 @@ thread_local! {
 
 /// A fake asset report for the renders: the US layout (every movie
 /// without a language suffix, movies.tag), all found but `missing`.
-pub fn fake_assets(root: &Path, missing: &[&str]) -> crate::game_assets::Report {
-    use crate::game_assets::{Edition, Group, How, Item, Layout, Report, Resolved, movie_stem, wanted_movies};
+pub fn fake_assets(root: &Path, missing: &[&str]) -> ob_assets::game_assets::Report {
+    use ob_assets::game_assets::{Edition, Group, How, Item, Layout, Report, Resolved, movie_stem, wanted_movies};
     let mut items: Vec<Item> = wanted_movies()
         .into_iter()
         .map(|n| {
             let stem = movie_stem(n);
             let gone = missing.iter().any(|m| m.eq_ignore_ascii_case(stem));
-            let plain = crate::movie::file_name(n) == format!("{n}.vp6");
-            let tried = vec![crate::movie::file_name(n), format!("{stem}.vp6"), format!("{stem}_en.vp6"), format!("{stem}_*.vp6")];
+            let plain = ob_assets::movie::file_name(n) == format!("{n}.vp6");
+            let tried = vec![ob_assets::movie::file_name(n), format!("{stem}.vp6"), format!("{stem}_en.vp6"), format!("{stem}_*.vp6")];
             let (file, how) = match () {
                 _ if gone => (None, How::Missing),
                 _ if plain && stem == n => (Some(root.join("MOVIES").join(format!("{n}.vp6"))), How::Built),
@@ -2809,7 +2810,7 @@ pub fn fake_assets(root: &Path, missing: &[&str]) -> crate::game_assets::Report 
             Item { group: Group::of_movie(n), label: stem.to_string(), resolved: Resolved { want: n.to_string(), file, how, tried } }
         })
         .collect();
-    items.extend(crate::frontend::assets::asset_files(crate::game_assets::DEFAULT_LANGUAGE).into_iter().map(|f| Item {
+    items.extend(ob_assets::frontend::assets::asset_files(ob_settings::qol::language::DEFAULT_LANGUAGE).into_iter().map(|f| Item {
         group: Group::Text,
         resolved: Resolved { want: f.clone(), file: Some(root.join(&f)), how: How::Built, tried: vec![f.clone()] },
         label: f,
@@ -3002,7 +3003,7 @@ impl Env for FakeEnv {
         Ok(())
     }
 
-    fn support_file(&self, _req: &crate::diag::support::SupportRequest) -> std::io::Result<PathBuf> {
+    fn support_file(&self, _req: &ob_menus::diag::support::SupportRequest) -> std::io::Result<PathBuf> {
         Ok(PathBuf::from("/data/player/.local/share/overbright/logs/overbright-support-20261118-120000.txt"))
     }
 
@@ -3119,7 +3120,7 @@ impl Env for FakeEnv {
     }
 
     fn locations(&self) -> Vec<LocRow> {
-        use crate::platform::dirs::Location as L;
+        use ob_core::platform::dirs::Location as L;
         let base = PathBuf::from("/data/player/.local/share");
         L::ALL
             .into_iter()
@@ -3137,7 +3138,7 @@ impl Env for FakeEnv {
             .collect()
     }
 
-    fn set_location(&self, _loc: crate::platform::dirs::Location, _to: Option<&Path>) -> Result<(), String> {
+    fn set_location(&self, _loc: ob_core::platform::dirs::Location, _to: Option<&Path>) -> Result<(), String> {
         Ok(())
     }
 
@@ -3177,7 +3178,7 @@ impl Env for FakeEnv {
         Ok(())
     }
 
-    fn conflict(&self, own: &[OwnPack], packages: &[crate::texture_mods::Entry]) -> Option<Conflict> {
+    fn conflict(&self, own: &[OwnPack], packages: &[ob_assets::texture_mods::Entry]) -> Option<Conflict> {
         // The fake packs: Night Roads and City roads HD change the same 214 road textures.
         let night = own.iter().any(|o| o.id == "night-roads" && o.on);
         let roads = packages.iter().any(|e| e.id == "roads-hd" && e.on);
@@ -3258,7 +3259,7 @@ impl Env for FakeEnv {
 
     fn export_map(&self, folder: &str, to: &Path, derived_ok: bool) -> Result<PathBuf, String> {
         if self.map_derived(folder) > 0 && !derived_ok {
-            return Err(crate::tools::map::share::derived_warning(self.map_derived(folder)));
+            return Err(ob_map::tools::map::share::derived_warning(self.map_derived(folder)));
         }
         Ok(to.join(format!("{folder}.zip")))
     }
@@ -3299,8 +3300,8 @@ impl Env for FakeEnv {
         Ok(())
     }
 
-    fn mods(&self) -> Vec<(crate::texture_mods::Entry, crate::texture_mods::Info)> {
-        let info = |id: &str, name: &str, source: &str, images, matched, bytes| crate::texture_mods::Info {
+    fn mods(&self) -> Vec<(ob_assets::texture_mods::Entry, ob_assets::texture_mods::Info)> {
+        let info = |id: &str, name: &str, source: &str, images, matched, bytes| ob_assets::texture_mods::Info {
             id: id.into(),
             name: name.into(),
             source: source.into(),
@@ -3314,17 +3315,17 @@ impl Env for FakeEnv {
         };
         vec![
             (
-                crate::texture_mods::Entry { id: "roads-hd".into(), on: true },
+                ob_assets::texture_mods::Entry { id: "roads-hd".into(), on: true },
                 info("roads-hd", "City roads HD", "roads-hd.tpf", 110, 110, 278_000_000),
             ),
             (
-                crate::texture_mods::Entry { id: "garage-redux".into(), on: false },
+                ob_assets::texture_mods::Entry { id: "garage-redux".into(), on: false },
                 info("garage-redux", "Garage and shop redux", "garage-redux.tpf", 40, 31, 52_000_000),
             ),
         ]
     }
 
-    fn save_mods(&self, _list: &[crate::texture_mods::Entry]) -> Result<(), String> {
+    fn save_mods(&self, _list: &[ob_assets::texture_mods::Entry]) -> Result<(), String> {
         Ok(())
     }
 
@@ -3348,20 +3349,20 @@ impl Env for FakeEnv {
         paths: &[PathBuf],
         _root: Option<&Path>,
         _progress: &(dyn Fn(String) + Sync),
-    ) -> Vec<crate::texture_mods::Outcome> {
+    ) -> Vec<ob_assets::texture_mods::Outcome> {
         paths
             .iter()
             .map(|p| {
                 let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                 if name.contains("GTA") {
-                    crate::texture_mods::Outcome {
+                    ob_assets::texture_mods::Outcome {
                         id: None,
                         line: format!("{name}: not imported: it was made for another game (GTA-SA.EXE), not Need for Speed Underground 2"),
                         name,
                         ok: false,
                     }
                 } else {
-                    crate::texture_mods::Outcome {
+                    ob_assets::texture_mods::Outcome {
                         id: Some("redux".into()),
                         line: format!("{name}: 412 of 430 textures replace the game's; 18 not found in your game's files (left out)"),
                         name,
@@ -3383,8 +3384,8 @@ impl Env for FakeEnv {
         }
     }
 
-    fn hud_add(&self, parts: &mut crate::hud_mod::Parts, path: &Path) {
-        use crate::hud_mod::Source;
+    fn hud_add(&self, parts: &mut ob_assets::hud_mod::Parts, path: &Path) {
+        use ob_assets::hud_mod::Source;
         parts.notes.clear();
         let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         if name.ends_with(".7z") {
@@ -3404,7 +3405,7 @@ impl Env for FakeEnv {
         }
     }
 
-    fn hud_convert(&self, _parts: &crate::hud_mod::Parts, _progress: &(dyn Fn(String) + Sync)) -> HudOutcome {
+    fn hud_convert(&self, _parts: &ob_assets::hud_mod::Parts, _progress: &(dyn Fn(String) + Sync)) -> HudOutcome {
         HudOutcome {
             lines: vec![(
                 Mark::Ok,
@@ -3470,7 +3471,7 @@ impl FakeEnv {
             monitor: Some((1920, 1080, 60_000)),
             monitor_modes: vec![(1280, 720), (1600, 900), (1920, 1080)],
             exclusive: true,
-            modes: crate::render::display::mode_list(&[(1920, 1080)]),
+            modes: ob_render::render::display::mode_list(&[(1920, 1080)]),
             settings_file: true,
             prepared: Some(true),
             prepared_programs: Some(0),

@@ -37,21 +37,21 @@ pub(crate) struct FrameRow<'a> {
 impl FrameLog {
     /// The log when `NFSU2_BENCH_FRAMELOG` names a file that could be made.
     pub(crate) fn open() -> Option<FrameLog> {
-        let path = nfsu2::env_value_os!("NFSU2_BENCH_FRAMELOG")?;
+        let path = ob_core::env_value_os!("NFSU2_BENCH_FRAMELOG")?;
         let mut out = std::io::BufWriter::new(std::fs::File::create(path).ok()?);
         let _ = writeln!(
             out,
             "frame\tupdate_ms\tupdate_cpu\tdraw_ms\tdraw_cpu\tthrottle_ms\tticks\tmain_cpu\tother_cpu\trender_cpu\tpipelines\tmodules\tsection\ttraffic\tencounters\tparts"
         );
         let main_tid = main_tid();
-        Some(FrameLog { out, main_tid, main_cpu: thread_cpu(), threads: nfsu2::prof::threads(), builds: builds() })
+        Some(FrameLog { out, main_tid, main_cpu: thread_cpu(), threads: ob_core::prof::threads(), builds: builds() })
     }
 
     pub(crate) fn line(&mut self, game: &Game, row: FrameRow) {
         let cpu = thread_cpu();
         let main = cpu.saturating_sub(self.main_cpu);
         self.main_cpu = cpu;
-        let now = nfsu2::prof::threads();
+        let now = ob_core::prof::threads();
         let (mut other, mut render) = (0u64, 0u64);
         for (tid, name, ns) in &now {
             if *tid == self.main_tid {
@@ -82,7 +82,7 @@ impl FrameLog {
         let encounters = game.sim.encounters.as_ref().map_or(0, |e| e.cars.iter().filter(|c| c.active).count());
         // NFSU2_BENCH_FRAMELOG_MIN_US=n: the parts from n µs on (default
         // 250; 0 every part, for a part's distribution over a run).
-        let min_ns = nfsu2::env_value!("NFSU2_BENCH_FRAMELOG_MIN_US").and_then(|v| v.parse::<u64>().ok()).unwrap_or(250) * 1000;
+        let min_ns = ob_core::env_value!("NFSU2_BENCH_FRAMELOG_MIN_US").and_then(|v| v.parse::<u64>().ok()).unwrap_or(250) * 1000;
         let mut parts: Vec<_> = row.parts.iter().filter(|p| p.1 >= min_ns).collect();
         parts.sort_by_key(|p| std::cmp::Reverse(p.1));
         let parts: Vec<String> =
@@ -107,7 +107,7 @@ impl FrameLog {
 }
 
 fn builds() -> (u64, u64) {
-    (nfsu2::render::pipelines_built(), nfsu2::render::core::device_cache::modules_built())
+    (ob_render::render::pipelines_built(), ob_render::render::core::device_cache::modules_built())
 }
 
 /// The calling thread's kernel id (Linux; 0 elsewhere, where `prof::threads` lists none).

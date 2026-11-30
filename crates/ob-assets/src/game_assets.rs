@@ -12,11 +12,11 @@
 //! languages); the US 1.2 English edition has no suffix at all
 //! (`Scene01.vp6`, `ealogo.vp6`, with a `movies.tag`); a single-language
 //! edition carries its own suffix. Names match without case, as Win32
-//! opens them ([`crate::game_fs`]).
+//! opens them ([`ob_core::game_fs`]).
 
 use std::path::{Path, PathBuf};
 
-pub use crate::qol::language::{DEFAULT_LANGUAGE, Support, language_support, text_file_of, valid_language_name};
+pub use ob_settings::qol::language::{DEFAULT_LANGUAGE, Support, language_support, text_file_of, valid_language_name};
 
 /// The language the running game was started with ([`set_text_language`]).
 pub static ACTIVE_LANGUAGE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
@@ -123,7 +123,7 @@ pub fn movie_stem(name: &str) -> &str {
 
 /// The MOVIES folder (any case), if there is one.
 pub fn movies_dir(root: &Path) -> Option<PathBuf> {
-    crate::game_fs::find(root, "MOVIES").filter(|p| p.is_dir())
+    ob_core::game_fs::find(root, "MOVIES").filter(|p| p.is_dir())
 }
 
 /// Whether `file` is `<stem>_<xx>.vp6` (any case; `xx` 1–4 letters or
@@ -170,7 +170,7 @@ pub fn resolve_movie_for(root: &Path, name: &str, language: &str) -> Resolved {
         if tried.iter().any(|t| t.eq_ignore_ascii_case(&file)) {
             continue;
         }
-        let found = crate::game_fs::find_file(root, &format!("MOVIES/{file}"));
+        let found = ob_core::game_fs::find_file(root, &format!("MOVIES/{file}"));
         tried.push(file);
         if let Some(p) = found {
             return Resolved { want: name.to_string(), file: Some(p), how, tried };
@@ -178,7 +178,7 @@ pub fn resolve_movie_for(root: &Path, name: &str, language: &str) -> Resolved {
     }
     tried.push(format!("{stem}_*.vp6"));
     // (lower-case name, suffix, path), the first by name.
-    let any = crate::game_fs::list_paths(root, "MOVIES").and_then(|paths| {
+    let any = ob_core::game_fs::list_paths(root, "MOVIES").and_then(|paths| {
         let mut v: Vec<(String, String, PathBuf)> = paths
             .into_iter()
             .filter_map(|p| {
@@ -199,7 +199,7 @@ pub fn resolve_movie_for(root: &Path, name: &str, language: &str) -> Resolved {
 /// A file found by its name only (any case): [`How::Built`] or
 /// [`How::Missing`]. The text file and the menus' files.
 pub fn resolve_file(root: &Path, rel: &str) -> Resolved {
-    let file = crate::game_fs::find_file(root, rel);
+    let file = ob_core::game_fs::find_file(root, rel);
     let how = if file.is_some() { How::Built } else { How::Missing };
     Resolved { want: rel.to_string(), file, how, tried: vec![rel.to_string()] }
 }
@@ -347,7 +347,7 @@ impl Layout {
 /// The movie layout of `root` (from MOVIES' names: a name the executable
 /// suffixes, with a two-letter suffix or none).
 pub fn layout(root: &Path) -> Layout {
-    let Some(names) = crate::game_fs::list(root, "MOVIES") else { return Layout::NoMovies };
+    let Some(names) = ob_core::game_fs::list(root, "MOVIES") else { return Layout::NoMovies };
     let tag = names.iter().any(|n| n.eq_ignore_ascii_case("movies.tag"));
     let mut suffixes: Vec<String> = Vec::new();
     let mut plain = 0;
@@ -472,7 +472,7 @@ pub fn scan_for(root: &Path, language: &str) -> Report {
     }));
     // Stable: the boot movies keep their order.
     items.sort_by_key(|i| i.group);
-    let exe_suffix = crate::game_fs::find(root, crate::fingerprint::EXE)
+    let exe_suffix = ob_core::game_fs::find(root, ob_core::fingerprint::EXE)
         .and_then(|p| std::fs::read(p).ok())
         .and_then(|b| exe_movie_suffix(&b));
     let edition = Edition {

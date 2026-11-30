@@ -19,7 +19,7 @@
 //! sky highlights — the light goes above paper white, up to the peak, on a
 //! shoulder ([`shoulder`]).
 
-pub use crate::qol::hdr_output::{Calibration, DEFAULT_PAPER, DEFAULT_PEAK, Signal, Transfer};
+pub use ob_settings::qol::hdr_output::{Calibration, DEFAULT_PAPER, DEFAULT_PEAK, Signal, Transfer};
 use crate::render::Gpu;
 
 /// The signal a surface can carry: PQ first (every HDR display takes it;

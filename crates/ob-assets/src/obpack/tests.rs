@@ -32,7 +32,7 @@ fn png(w: u32, h: u32, c: [u8; 4]) -> Vec<u8> {
 
 /// The top level of `e` decoded.
 pub fn rgba_of(e: &crate::upscale::Encoded) -> Vec<u8> {
-    crate::formats::texture::Texture {
+    ob_formats::formats::texture::Texture {
         name: String::new(),
         hash: 0,
         width: e.width,
@@ -42,7 +42,7 @@ pub fn rgba_of(e: &crate::upscale::Encoded) -> Vec<u8> {
         data: e.data.clone().into(),
         palette: Vec::new(),
         alpha_test: false,
-        blend: crate::formats::texture::Blend::None,
+        blend: ob_formats::formats::texture::Blend::None,
         rendering_order: 0,
         late_buckets: false,
         scroll: Default::default(),
@@ -108,7 +108,7 @@ fn keys_by_hash_or_name() {
     assert_eq!(key_of_stem("abcdef12"), Some((0xABCD_EF12, None)));
     assert_eq!(key_of_stem("0x5FB8BCD1"), Some((0x5FB8_BCD1, None)));
     assert_eq!(key_of_stem("0xBEEF"), Some((0xBEEF, None)));
-    let road = crate::formats::hash::bin_hash("ROAD_MAIN");
+    let road = ob_formats::formats::hash::bin_hash("ROAD_MAIN");
     assert_eq!(key_of_stem("ROAD_MAIN"), Some((road, Some("ROAD_MAIN".into()))));
     // Not 8 digits, not 0x: a name.
     assert_eq!(key_of_stem("ABCDEF1").unwrap().1.as_deref(), Some("ABCDEF1"));
@@ -131,7 +131,7 @@ fn index_domains_any_and_subfolders() {
     put(&p, "any/ROAD_MAIN.png", &png(4, 4, [6; 4]));
     put(&p, "car/README.txt", b"notes");
     let pack = Pack::open(&p).unwrap();
-    let road = crate::formats::hash::bin_hash("ROAD_MAIN");
+    let road = ob_formats::formats::hash::bin_hash("ROAD_MAIN");
     assert_eq!(pack.index.world.len(), 3);
     assert_eq!(pack.index.car.len(), 2);
     assert_eq!(pack.index.world[&road].file, Path::new("world/ROAD_MAIN.png"), "world/ wins over any/");
@@ -149,7 +149,7 @@ fn bad_packs_are_refused() {
     let p = d.0.join("dup");
     put(&p, "pack.toml", manifest("Dup", 0).as_bytes());
     put(&p, "world/ROAD.png", &png(4, 4, [1; 4]));
-    let road = crate::formats::hash::bin_hash("ROAD");
+    let road = ob_formats::formats::hash::bin_hash("ROAD");
     put(&p, &format!("world/x/{road:08X}.dds"), b"DDS ");
     assert!(Pack::open(&p).unwrap_err().to_string().contains("same texture"));
     // A bad id, a bad manifest, a newer format.
@@ -232,7 +232,7 @@ fn compile_bc7_png_dds_and_stamps() {
     assert!(r.failed[0].0.ends_with("0x00000014.png"));
     let w = compiled.join("hd/world");
     let bc7 = parse_any_dds(&std::fs::read(w.join("00000010.dds")).unwrap()).unwrap();
-    assert_eq!((bc7.format, bc7.width, bc7.height, bc7.mips), (crate::formats::texture::PixelFormat::Bc7, 8, 8, 4));
+    assert_eq!((bc7.format, bc7.width, bc7.height, bc7.mips), (ob_formats::formats::texture::PixelFormat::Bc7, 8, 8, 4));
     // BC7 of the gradient (a plane in colour space: no single BC line holds
     // it exactly) is close to it.
     let back = rgba_of(&bc7);
@@ -321,7 +321,7 @@ fn create_put_install_and_remove() {
     let pack = create(&packs, &id, &m).unwrap();
     assert!(create(&packs, &id, &m).is_err(), "exists");
     assert_eq!(new_id(&packs, "My Edits"), "my-edits-2");
-    let road = crate::formats::hash::bin_hash("ROAD_MAIN");
+    let road = ob_formats::formats::hash::bin_hash("ROAD_MAIN");
     let f = put_png(&pack, Domain::World, road, "ROAD_MAIN", &png(4, 4, [3; 4])).unwrap();
     assert_eq!(f, packs.join("my-edits/world/ROAD_MAIN.png"));
     assert!(put_png(&pack, Domain::World, road, "ROAD_MAIN", b"junk").is_err());

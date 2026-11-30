@@ -40,7 +40,7 @@ impl CarState {
         }
         // The body's reach (0x5AE530): radius and heights over the hull,
         // about the centre of mass, the body's position (0x593B50).
-        let crate::car::HullReach { radius, top, bottom } = car.body_reach();
+        let ob_assets::car::HullReach { radius, top, bottom } = car.body_reach();
         let (above, below) = (top + 0.05, 0.05 - bottom);
         let com = Self::com_at(car, &self.pose());
         let at = com.truncate();
@@ -123,7 +123,7 @@ impl CarState {
     }
 
     /// The offset of the hull's fresh supports in the distance query for a
-    /// pose: R·c ([`Car::hull_offset`], [`crate::narrow::Raw`]).
+    /// pose: R·c ([`Car::hull_offset`], [`ob_assets::narrow::Raw`]).
     pub(crate) fn raw_at(car: &Car, pose: &Pose) -> Vec3 {
         Mat3::from_quat(pose.orientation) * car.hull_offset()
     }
@@ -145,7 +145,7 @@ impl CarState {
         world: &World,
         start: &Pose,
         span: f32,
-        resolved: &crate::fxhash::FxHashMap<(usize, usize), usize>,
+        resolved: &ob_core::fxhash::FxHashMap<(usize, usize), usize>,
         cache: &mut TrackCache,
     ) -> Option<TrackEvent> {
         // The polygons and the hulls depend only on the pose, the
@@ -322,7 +322,7 @@ impl CarState {
             crash: self.crash,
         };
         let slide = slide_speed(self.velocity + self.spin.cross(point - com), normal);
-        if crate::env_value_os!("NFSU2_SUBSTEP_DUMP")
+        if ob_core::env_value_os!("NFSU2_SUBSTEP_DUMP")
             .is_some_and(|n| car.car_type.name.eq_ignore_ascii_case(&n.to_string_lossy()))
         {
             let v = self.velocity + self.spin.cross(point - com);
@@ -339,8 +339,8 @@ impl CarState {
             // surface (0x592C20) against the car's (28): the polygon's own
             // (+0x0B, the face's byte 2, vtable 0x7A22B0 +0x58 → 0x593DA0).
             // Event 6 ramps on the push's sliding speed (record +0x40).
-            crate::particles::post_contact(
-                crate::particles::pair_surface(crate::particles::CAR_SURFACE, surface),
+            ob_assets::particles::post_contact(
+                ob_assets::particles::pair_surface(ob_assets::particles::CAR_SURFACE, surface),
                 point,
                 slide,
                 linear.length(),
@@ -407,7 +407,7 @@ impl CarState {
             self.velocity += linear / h.mass;
             self.angular_momentum += angular;
             self.spin_from_momentum(h);
-            if crate::env_value_os!("NFSU2_SUBSTEP_DUMP")
+            if ob_core::env_value_os!("NFSU2_SUBSTEP_DUMP")
                 .is_some_and(|n| car.car_type.name.eq_ignore_ascii_case(&n.to_string_lossy()))
             {
                 eprintln!(

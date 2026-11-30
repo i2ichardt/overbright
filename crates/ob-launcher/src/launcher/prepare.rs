@@ -6,7 +6,7 @@
 use std::path::Path;
 use std::sync::mpsc::{Receiver, channel};
 
-pub use crate::launch::prepare::{Line, parse_line};
+pub use ob_menus::launch::prepare::{Line, parse_line};
 
 /// Where a prepare run is, for the screen.
 #[derive(Clone, Debug, Default, PartialEq)]

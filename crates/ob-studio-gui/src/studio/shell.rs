@@ -1174,7 +1174,7 @@ impl Studio {
                             let (name, author, description) = (edited.name, edited.author, edited.description);
                             let _ = crate::editor::undo::run(
                                 st,
-                                crate::tools::map::ops::Op::Details { name, author, description },
+                                ob_map::tools::map::ops::Op::Details { name, author, description },
                             );
                         }
                         let saved = self.editor.as_mut().map_or(Ok(()), |h| h.app.save());

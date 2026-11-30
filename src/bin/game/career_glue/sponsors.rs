@@ -42,7 +42,7 @@ impl Game {
             .iter()
             .find(|e| e.stage == stage && e.category == career::Category::Url)
             .map_or(0, |e| e.reward);
-        let hash = |s: &str| nfsu2::formats::hash::bin_hash(s);
+        let hash = |s: &str| ob_formats::formats::hash::bin_hash(s);
         let mut options = Vec::new();
         let mut extra = Vec::new();
         for (i, s) in sponsors.iter().enumerate() {
@@ -58,7 +58,7 @@ impl Game {
         }
         // The contract terms: SPONSOR_DETAILS_<name> broken into the ten
         // TERMS_1..TERMS_10 rows (0x4DF7C9) at the rows' width (0x520080).
-        let rows: Vec<u32> = (1..=10).map(|i| nfsu2::formats::hash::fe_hash(&format!("TERMS_{i}"))).collect();
+        let rows: Vec<u32> = (1..=10).map(|i| ob_formats::formats::hash::fe_hash(&format!("TERMS_{i}"))).collect();
         let package = self.game_data.assets.package(kind.package());
         let row = package.and_then(|p| p.objects.iter().find(|o| o.hash == rows[0]));
         let font =
@@ -69,7 +69,7 @@ impl Game {
             .map(|s| {
                 let text = self.label(hash(&format!("SPONSOR_DETAILS_{}", s.name)), "");
                 match font {
-                    Some(f) if width > 0.0 => nfsu2::frontend::wrap(f, &text, width),
+                    Some(f) if width > 0.0 => ob_menus::frontend::wrap(f, &text, width),
                     _ => text.replace('^', "\n"),
                 }
                 .split('\n')

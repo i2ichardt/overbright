@@ -160,7 +160,7 @@ fn world_challenge_empties_the_open_events_until_it_ends() {
     // Saved and loaded in that state: not running, the list rebuilt by
     // the city start.
     let ctx = career::NativeContext::get().unwrap();
-    let blank = nfsu2::formats::native_save::NativeSave::parse(&testkit::private("tests/fixtures/native_saves/career_end_won.sav"))
+    let blank = ob_formats::formats::native_save::NativeSave::parse(&testkit::private("tests/fixtures/native_saves/career_end_won.sav"))
     .unwrap();
     let mut loaded = Profile::from_native(&p.to_native(&blank, ctx), ctx);
     assert!(!loaded.challenge_running, "+0xC08 is not saved");

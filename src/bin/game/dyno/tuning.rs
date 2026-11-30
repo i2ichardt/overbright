@@ -4,15 +4,15 @@ impl Game {
     /// UI_PerformanceTuning_Master (screen 0x55D8C0 → 0x55AA50, options
     /// 0x557690): the seven tuning categories, each locked (0x522A10 +0x22)
     /// unless a fitted performance part opens one of its parameters
-    /// (0x5225D0 with [`nfsu2::tuning`]).
+    /// (0x5225D0 with [`ob_assets::tuning`]).
     pub(crate) fn tuning_menu(&self, selected: usize) -> Mode {
         let fitted = |id: u8| self.profile.as_ref().is_some_and(|p| p.perf.contains(&id));
         let gears = self.tuned_gears();
-        let options = nfsu2::tuning::CATEGORIES
+        let options = ob_assets::tuning::CATEGORIES
             .iter()
             .enumerate()
             .map(|(i, &(icon, label, _))| {
-                let open = nfsu2::tuning::category_open(&self.game_data.career.tuning, &fitted, gears, i);
+                let open = ob_assets::tuning::category_open(&self.game_data.career.tuning, &fitted, gears, i);
                 screens::IconOption {
                     icon,
                     label,
@@ -43,7 +43,7 @@ impl Game {
     /// object's settings 0 (vtable +0xC, 0x516AC0: settings n to car
     /// +0x398, the tuning object +0x14), so before a mode is chosen they
     /// start as Circuit's; a mode's accept loads its settings (0x50FC60).
-    pub(crate) fn dyno_settings(&self) -> nfsu2::tuning::Settings {
+    pub(crate) fn dyno_settings(&self) -> ob_assets::tuning::Settings {
         self.dyno.tuning_object.or_else(|| self.profile.as_ref().map(|p| p.tuning[0])).unwrap_or_default()
     }
 
@@ -119,14 +119,14 @@ impl Game {
     /// The curve widget's inputs for the career car (`tuning::curve_graph`
     /// on the upgraded record, the dyno settings, the Units option); None
     /// for the nitrous widget or when the records cannot be read.
-    pub(crate) fn curve_graph(&self, param: u8) -> Option<nfsu2::tuning::CurveGraph> {
+    pub(crate) fn curve_graph(&self, param: u8) -> Option<ob_assets::tuning::CurveGraph> {
         if !matches!(param, 23 | 24) {
             return None;
         }
         let p = self.profile.as_ref()?;
         let (stock, up) = self.tuning_records()?;
         let fitted = |id: u8| p.perf.contains(&id);
-        Some(nfsu2::tuning::curve_graph(
+        Some(ob_assets::tuning::curve_graph(
             &up,
             &stock,
             &self.game_data.career.tuning,
@@ -151,7 +151,7 @@ impl Game {
     /// The slider rows' numbers for the dyno car (`tuning::slider_view`:
     /// the upgraded record tuned with the dyno settings, the Units option
     /// as the car's +4, **inferred**).
-    pub(crate) fn slider_views(&self, params: &[u8]) -> Vec<(u8, nfsu2::tuning::SliderView)> {
+    pub(crate) fn slider_views(&self, params: &[u8]) -> Vec<(u8, ob_assets::tuning::SliderView)> {
         let Some(p) = self.profile.as_ref() else { return Vec::new() };
         let Some((stock, up)) = self.tuning_records() else { return Vec::new() };
         let fitted = |id: u8| p.perf.contains(&id);
@@ -161,7 +161,7 @@ impl Game {
             .map(|&param| {
                 (
                     param,
-                    nfsu2::tuning::slider_view(
+                    ob_assets::tuning::slider_view(
                         &up,
                         &stock,
                         &self.game_data.career.tuning,
@@ -199,7 +199,7 @@ impl Game {
         let rows = screens::tuning_rows(category)
             .iter()
             .copied()
-            .filter(|r| nfsu2::tuning::tunable(&self.game_data.career.tuning, &fitted, gears, r.0))
+            .filter(|r| ob_assets::tuning::tunable(&self.game_data.career.tuning, &fitted, gears, r.0))
             .collect();
         let package = if category == 1 { "UI_PerformanceTuning_Drivetrain" } else { "UI_PerformanceTuning_Sliders" };
         let mut t = screens::TuneSliders {
@@ -227,7 +227,7 @@ impl Game {
         let Some((stock, up)) = records else { return };
         let fitted = |id: u8| p.perf.contains(&id);
         self.dyno.tuning_object =
-            Some(nfsu2::tuning::nudge(&up, &stock, &self.game_data.career.tuning, &fitted, &current, param, point, dir));
+            Some(ob_assets::tuning::nudge(&up, &stock, &self.game_data.career.tuning, &fitted, &current, param, point, dir));
     }
 
     /// Settings as the car's set-up leaves them on its tuning object: each
@@ -236,11 +236,11 @@ impl Game {
     /// one from the raw bytes by the byte rounding (a gear clamped at 2.128
     /// is stored as t = −0.44 and rebuilt as 2.136; under Wine the dyno's
     /// second run's 0-60 / 0-100 took that).
-    pub(crate) fn clamped_tuning(&self, s: nfsu2::tuning::Settings) -> nfsu2::tuning::Settings {
+    pub(crate) fn clamped_tuning(&self, s: ob_assets::tuning::Settings) -> ob_assets::tuning::Settings {
         let Some(p) = self.profile.as_ref() else { return s };
         let Some((stock, mut up)) = self.tuning_records() else { return s };
         let fitted = |id: u8| p.perf.contains(&id);
-        nfsu2::tuning::apply(&mut up, &stock, &self.game_data.career.tuning, &fitted, &s)
+        ob_assets::tuning::apply(&mut up, &stock, &self.game_data.career.tuning, &fitted, &s)
     }
 
     /// PAD_START (0xB5AF2461) on a tuning screen (0x5650D0 / 0x5654E0,
@@ -262,7 +262,7 @@ impl Game {
         }
         if let (Some(mut h), Some(d)) = (self.dyno_handling(), self.sim.drive.as_mut()) {
             let race = d.car.car_type.handling.race;
-            nfsu2::handling::setup_performance(&mut h, race);
+            ob_assets::handling::setup_performance(&mut h, race);
             d.car.car_type.handling = h;
         }
         if let Some(race) = self.sim.paused_race.take() {

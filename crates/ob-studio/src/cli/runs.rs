@@ -5,7 +5,7 @@
 use serde_json::{Value, json};
 
 use super::{Done, FAILED, Mod, OK, USAGE, args, fail};
-use crate::runs::format::{CarKind, EventKind};
+use ob_map::tools::map::sim::format::{CarKind, EventKind};
 use crate::runs::library::{self, Entry};
 use crate::runs::record::Recording;
 use crate::runs::telemetry::{self, Line};

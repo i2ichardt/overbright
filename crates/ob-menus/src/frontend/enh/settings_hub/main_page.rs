@@ -1,5 +1,5 @@
 use super::*;
-use crate::qol::{LEVELS, Level};
+use ob_settings::qol::{LEVELS, Level};
 
 // ---------------------------------------------------------------------
 // The streamlined graphics page (docs/developing/settings-page.md "Graphics mode and

@@ -3,13 +3,7 @@
 //! operations as data, custom races on the original's road network and the
 //! simulation record. No world, window or GPU: the game library applies the
 //! mods to its worlds and runs the edit sessions; Studio and the command-line
-//! tool read and write the same data. The library (`nfsu2`) re-exports these
-//! modules at their old paths (`tools::map::…`, `frontend::career`'s tracks
-//! and routes).
-
-// The lower layers' modules at the paths these files name (`crate::…`).
-pub(crate) use ob_core::{game_fs, platform};
-pub(crate) use ob_formats::formats;
+//! tool read and write the same data.
 
 /// This crate's build id (build_support/build_id.rs).
 pub const BUILD_ID: ob_core::cache::BuildId = ob_core::cache::BuildId::from_hex(env!("OB_BUILD_ID"));

@@ -130,7 +130,7 @@ impl CarState {
         // (see `AiControls::mover_held`).
         let input = match input {
             Input::Ai(c) if c.mover_held => {
-                Input::Ai(AiControls { brake: 1.0, gear: crate::handling::NEUTRAL as i32, mover_held: false, ..c })
+                Input::Ai(AiControls { brake: 1.0, gear: ob_assets::handling::NEUTRAL as i32, mover_held: false, ..c })
             }
             other => other,
         };
@@ -249,7 +249,7 @@ impl CarState {
         // The tank: filled at the car's set-up (0x59F9DA) and again when
         // its size no longer matches the record (0x5F6C8C, at the racer's
         // reset; the clone fills it once).
-        let tank = self.nitrous.get_or_insert_with(|| crate::nitrous::Tank::new(h.nitrous_capacity, h.nitrous_shots));
+        let tank = self.nitrous.get_or_insert_with(|| ob_assets::nitrous::Tank::new(h.nitrous_capacity, h.nitrous_shots));
         // The player's Nitrous events (0x6034C6): pressed, a shot starts
         // when one may (0x5EB570 → 0x59FB00); let go, a running shot ends
         // (0x5EB540, 0x7FBEDC = 1 → 0x592510). An AI driver with its
@@ -311,7 +311,7 @@ impl CarState {
             Input::Ai(c) if c.gear >= 0 => drivetrain.request_gear(h, c.gear as usize),
             Input::Ai(_) | Input::Melo(_) | Input::Belt(_) => drivetrain.choose_gear(h, false, gripping),
             // The race start's hold asks for neutral (0x41E38F).
-            _ if self.held => drivetrain.request_gear(h, crate::handling::NEUTRAL),
+            _ if self.held => drivetrain.request_gear(h, ob_assets::handling::NEUTRAL),
             // A manual gearbox takes the player's shifts, reverse while the
             // pedals ask for it (+0x1E4 = 0) and first gear from vt+0x30;
             // 0x5AA970 with code −1 runs for the automatic one.
@@ -354,7 +354,7 @@ impl CarState {
         // (+0x180) by 0x7A17AC[stage].
         if drivetrain.nitrous > 0 {
             for w in &mut self.wheels {
-                w.grip *= crate::nitrous::GRIP[drivetrain.nitrous.min(3)];
+                w.grip *= ob_assets::nitrous::GRIP[drivetrain.nitrous.min(3)];
             }
         }
         self.shift_bonus_grip(h, drivetrain);
@@ -385,7 +385,7 @@ impl CarState {
             w.exported_slip = exported_slip(w.slip, v.dot(wf), w.lateral_slip, w.locked, h.tyres[i / 2].slip_angle_scale);
         }
         self.hop_loads = std::array::from_fn(|i| self.wheels[i].load);
-        if crate::env_value_os!("NFSU2_SUBSTEP_DUMP")
+        if ob_core::env_value_os!("NFSU2_SUBSTEP_DUMP")
             .is_some_and(|n| car.car_type.name.eq_ignore_ascii_case(&n.to_string_lossy()))
         {
             eprintln!("SUBSTEP END loads {:?}", self.hop_loads);
@@ -395,7 +395,7 @@ impl CarState {
     /// Debug aid (not native): NFSU2_SUBSTEP_DUMP=NAME prints car NAME's state at the
     /// points the maintainer's tool `subtrap.py` stops the original (A before the integration, B after it).
     pub(super) fn debug_substep(&self, at: char, car: &Car, d: &Drivetrain, dt: f32) {
-        let Some(name) = crate::env_value_os!("NFSU2_SUBSTEP_DUMP") else { return };
+        let Some(name) = ob_core::env_value_os!("NFSU2_SUBSTEP_DUMP") else { return };
         if !car.car_type.name.eq_ignore_ascii_case(&name.to_string_lossy()) {
             return;
         }
@@ -454,7 +454,7 @@ impl CarState {
     /// first takes its mean speed.
     pub(super) fn match_wheels(
         &mut self,
-        g: &crate::handling::Gearbox,
+        g: &ob_assets::handling::Gearbox,
         drivetrain: &Drivetrain,
         crank_w: f32,
         input_w: f32,

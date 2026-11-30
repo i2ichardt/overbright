@@ -1,9 +1,9 @@
 use glam::{Mat3, Vec3};
 
 use super::*;
-use crate::car::{CameraView, Car};
+use ob_assets::car::{CameraView, Car};
 use crate::drive::CarState;
-use crate::draw::camera::Camera;
+use ob_core::draw::camera::Camera;
 
 /// The game's in-race camera for one car.
 #[derive(Clone, Debug)]
@@ -51,7 +51,7 @@ pub struct ChaseCamera {
     /// look-back entry.
     split: bool,
     /// The race's mode (0x453570 reads the drag, drift and URL flags).
-    race: crate::race::RaceMode,
+    race: ob_core::race_mode::RaceMode,
     /// The impact shake's offset for this update (0x572870, world m; zero
     /// when none runs, on its strobe's odd steps or while the world's time
     /// scale is below 1), applied by 0x572A60 at 0x453B55 right after the
@@ -126,7 +126,7 @@ impl ChaseCamera {
             impact: Vec3::ZERO,
             look_back: false,
             split: false,
-            race: crate::race::RaceMode::FreeRoam,
+            race: ob_core::race_mode::RaceMode::FreeRoam,
         }
     }
 
@@ -197,7 +197,7 @@ impl ChaseCamera {
     /// eye's acceleration lag is off (0x453570 zeroes the blended tuning's
     /// +0x40 scale); a drag race (0x89E7D8) keeps the shake's full
     /// amplitude, the others take 0.2 of it.
-    pub fn set_race(&mut self, race: crate::race::RaceMode) {
+    pub fn set_race(&mut self, race: ob_core::race_mode::RaceMode) {
         self.race = race;
     }
 

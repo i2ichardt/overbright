@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 // Moved to the bottom layer (ob-core's `platform::fs`) so the map data crate writes its files the same way.
-pub use crate::platform::fs::write_atomic;
+use ob_core::platform::fs::write_atomic;
 
 /// Where a profile's backups go: `<data home>/NFS Underground 2
 /// Backups/<NAME>/`, beside the profiles' folder and not in it — the
@@ -9,7 +9,7 @@ pub use crate::platform::fs::write_atomic;
 /// (FindFirstFileA "\*", 0x6FC01E), so nothing of the clone's goes
 /// there.
 pub fn backup_root() -> PathBuf {
-    crate::platform::dirs::data_home().join(format!("{} Backups", crate::platform::dirs::PROFILES_FOLDER))
+    ob_core::platform::dirs::data_home().join(format!("{} Backups", ob_core::platform::dirs::PROFILES_FOLDER))
 }
 
 /// Copy the profile file `path` (if there is one) into `dir` as
@@ -77,4 +77,4 @@ fn prune(dir: &Path, name: &str, keep: usize) -> std::io::Result<()> {
 }
 
 /// `YYYYMMDD-HHMMSS` in UTC (with the log file, `log_file::timestamp`).
-pub use crate::log_file::timestamp;
+use ob_core::log_file::timestamp;

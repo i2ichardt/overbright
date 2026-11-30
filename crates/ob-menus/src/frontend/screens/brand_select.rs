@@ -3,9 +3,9 @@
 use crate::frontend::fe_ids;
 use glam::Vec2;
 
-use crate::formats::hash::fe_hash;
+use ob_formats::formats::hash::fe_hash;
 use crate::frontend::options::*;
-use crate::frontend::screens::Key;
+use ob_core::input::Key;
 use crate::frontend::{Assets, Quad, ScreenState, layout};
 
 /// UI_PerformanceBrandSelect (class vtable 0x79CAC4, built by 0x5532C0 →
@@ -169,7 +169,7 @@ impl BrandSelect {
             for h in parts.all() {
                 if package
                     .object(h)
-                    .is_some_and(|o| o.scripts.iter().any(|sc| sc.name == crate::formats::hash::fe_hash(script)))
+                    .is_some_and(|o| o.scripts.iter().any(|sc| sc.name == ob_formats::formats::hash::fe_hash(script)))
                 {
                     state.run(h, script, self.moved - self.opened);
                 }

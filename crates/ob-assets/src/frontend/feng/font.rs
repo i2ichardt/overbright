@@ -20,7 +20,7 @@
 
 use anyhow::{Result, bail};
 
-use crate::formats::bundle::{read_cstr, read_f32, read_u16, read_u32};
+use ob_formats::formats::bundle::{read_cstr, read_f32, read_u16, read_u32};
 
 #[derive(Clone, Debug)]
 pub struct Glyph {
@@ -48,7 +48,7 @@ pub struct Font {
     pub texture: String,
     pub line_height: f32,
     pub texture_size: [f32; 2],
-    pub glyphs: crate::fxhash::FxHashMap<u32, Glyph>,
+    pub glyphs: ob_core::fxhash::FxHashMap<u32, Glyph>,
 }
 
 impl Font {
@@ -64,7 +64,7 @@ impl Font {
         let inv = [read_f32(b, h + 0x40), read_f32(b, h + 0x44)];
         let texture_size =
             [if inv[0] > 0.0 { 1.0 / inv[0] } else { 256.0 }, if inv[1] > 0.0 { 1.0 / inv[1] } else { 256.0 }];
-        let mut glyphs = crate::fxhash::FxHashMap::default();
+        let mut glyphs = ob_core::fxhash::FxHashMap::default();
         for i in 0..count {
             let g = table + i * 16;
             if g + 16 > b.len() {

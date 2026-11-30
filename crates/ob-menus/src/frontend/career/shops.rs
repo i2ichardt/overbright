@@ -159,10 +159,10 @@ impl Profile {
     pub fn shop_parts<'a>(
         &self,
         data: &CareerData,
-        db: &'a crate::formats::parts::PartDb,
+        db: &'a ob_formats::formats::parts::PartDb,
         slot: usize,
         carbon: bool,
-    ) -> Vec<&'a crate::formats::parts::Part> {
+    ) -> Vec<&'a ob_formats::formats::parts::Part> {
         let car = self.car.as_str();
         let mut parts = Vec::new();
         let mut after = None;

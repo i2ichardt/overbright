@@ -1,10 +1,11 @@
 //! Enhancement effects on ticks (docs/original/uncapped-fps.md, "Enhancement effects on ticks"): the
 //! world ticks the tick-stepped enhancement effects step on
-//! (`nfsu2::render::enh::tick_views`): recorded at the end of each tick
+//! (`ob_render::render::enh::tick_views`): recorded at the end of each tick
 //! (`Game::capture_tick`), published once per drawn frame before the world
 //! is planned (`Game::draw_frame`). A pure read of the game.
 use crate::*;
-use nfsu2::render::enh::tick_views::{self, MAX_VIEWS, TickFrame, TickRecord, TickView};
+use ob_render::render::enh::tick_views;
+use ob_render::render::enh::tick_views::{MAX_VIEWS, TickFrame, TickRecord, TickView};
 
 impl Game {
     /// The end of a tick: its index, the game clock's seconds, the world

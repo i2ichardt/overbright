@@ -11,7 +11,7 @@
 use glam::{Vec2, Vec3};
 
 use crate::drive::{AiControls, CarState};
-use crate::handling::Handling;
+use ob_assets::handling::Handling;
 
 mod car;
 mod drift;
@@ -47,11 +47,11 @@ const SEED_KI: [f32; 10] = [0.21, 0.244, 0.267, 0.29, 0.305, 0.321, 0.328, 0.336
 const SEED_KD: [f32; 10] =
     [0.0, 0.075829, 0.075829, 0.073826, 0.060403, 0.04698, 0.04698, 0.040268, 0.040268, 0.040268];
 /// Steering lock over signed speed, degrees (0x7E9E0C: 0..160 m/s).
-static LOCK: crate::exe_tables::Table<[f32; 10]> = crate::exe_tables::Table::new(|t| &t.ai_lock);
+static LOCK: ob_formats::exe_tables::Table<[f32; 10]> = ob_formats::exe_tables::Table::new(|t| &t.ai_lock);
 /// The table steering's rate limit: over |error|° (0x7E9E34: 0..95) and
 /// speed (0x7E9E20: 0..160 m/s), per s.
 const TABLE_RATE_ERROR: [f32; 20] = [1.0; 20];
-static TABLE_RATE_SPEED: crate::exe_tables::Table<[f32; 10]> = crate::exe_tables::Table::new(|t| &t.ai_table_rate_speed);
+static TABLE_RATE_SPEED: ob_formats::exe_tables::Table<[f32; 10]> = ob_formats::exe_tables::Table::new(|t| &t.ai_table_rate_speed);
 /// How fast the pedal may move over |v|, per s (0x7E9D10: 0..160 m/s).
 const PEDAL_RATE: [f32; 10] = [30.0, 15.0, 7.5, 6.0, 6.0, 6.0, 6.0, 6.0, 6.0, 6.0];
 /// The weight of the direction of travel against the heading by speed
@@ -161,7 +161,7 @@ mod tests {
         let looks: Vec<(Vec2, Vec3)> = [[0.3, 0.0, 0.1], [0.24, 0.0, 0.05]]
             .iter()
             .map(|c| {
-                let mut h = crate::handling::parse_handling(&vec![0u8; 0x1000]);
+                let mut h = ob_assets::handling::parse_handling(&vec![0u8; 0x1000]);
                 h.centre_of_mass = *c;
                 let car = CarState::new(Vec3::new(-35.0, 367.0, 1.6), 0.0);
                 let com = car.position + car.orientation * Vec3::from(h.centre_of_mass);
@@ -202,7 +202,7 @@ mod tests {
             ("MIATA", [-35.00402, 363.56027, 1.656018], [0.9995097, -0.017842844, 0.025730494], -9.8200645),
         ];
         for (name, com, fwd, native_x) in grid {
-            let car = crate::car::Car::load(&crate::testkit::game_root(), name).unwrap();
+            let car = ob_assets::car::Car::load(&crate::testkit::game_root(), name).unwrap();
             let h = &car.car_type.handling;
             let (com, fwd) = (Vec3::from(com), Vec3::from(fwd));
             let q = glam::Quat::from_rotation_z(fwd.y.atan2(fwd.x)) * glam::Quat::from_rotation_y(-fwd.z.asin());

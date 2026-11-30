@@ -19,7 +19,7 @@ pub(crate) struct SoundFxIn {
 /// line replaces the playing one (the kind table 0x484B74's priorities
 /// are not modelled).
 pub(crate) fn soundfx_request(a: &mut Audio, ask: SoundFx, flow: u32) {
-    use nfsu2::audio::speech::nis::EVENT_SOUNDFX;
+    use ob_audio::audio::speech::nis::EVENT_SOUNDFX;
     a.soundfx.collision = false;
     // The request kinds (0x48509F GB_NOS 1, 0x486154 CollisionStream 5,
     // 0x484F0A BLOWNENGINE 8), queued as the stream's kind (0x46CA60).

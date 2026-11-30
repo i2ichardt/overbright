@@ -298,5 +298,5 @@ fn parse_mesh(mesh: Chunk<'_>, out: &mut Solid) -> Result<()> {
     Ok(())
 }
 
-crate::persist!(Solid { name, hash, bbox_min, bbox_max, textures, vertices: pod, normals: pod, light_materials, indices: pod, materials, mesh_flags, markers, light_markers });
-crate::persist!(Material { texture_slot, light_material, first_index, index_count, flags });
+ob_core::persist!(Solid { name, hash, bbox_min, bbox_max, textures, vertices: pod, normals: pod, light_materials, indices: pod, materials, mesh_flags, markers, light_markers });
+ob_core::persist!(Material { texture_slot, light_material, first_index, index_count, flags });

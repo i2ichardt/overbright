@@ -51,7 +51,7 @@ impl Game {
         // and including this one in record order (0x510B80).
         let file = profiles::cover_name(&name, dvd, self.cover_number(milestone, dvd));
         let written = match pixels {
-            Some((rgba, w, h)) => profiles::write_cover(&file, &nfsu2::formats::native_save::picture(rgba, w, h)),
+            Some((rgba, w, h)) => profiles::write_cover(&file, &ob_formats::formats::native_save::picture(rgba, w, h)),
             None => Err(anyhow::anyhow!("no cover shot")),
         };
         let text = match written {
@@ -76,7 +76,7 @@ impl Game {
     /// shot.
     pub(crate) fn cover_view(&mut self, i: usize, dvd: bool, now: f32) -> Mode {
         if self.game_data.magazines.is_none() {
-            self.game_data.magazines = nfsu2::formats::magazines::Magazines::load(&self.game_data.root);
+            self.game_data.magazines = ob_formats::formats::magazines::Magazines::load(&self.game_data.root);
         }
         let cover = self.game_data.career.milestones.get(i).map_or(0, |m| m.cover);
         let mut picks = self.game_data.magazines.as_ref().and_then(|m| m.pick(cover, &mut self.rng));
@@ -117,7 +117,7 @@ impl Game {
                 &|id| perf.contains(&id),
                 Some((&self.game_data.career.tuning, &settings)),
             ) {
-                let streamed = nfsu2::formats::magazines::load_layers(&self.game_data.root, &layers);
+                let streamed = ob_formats::formats::magazines::load_layers(&self.game_data.root, &layers);
                 // 0x523D10: the picked environment map (0x510750) loaded
                 // from FRONTEND\ENVMAPS and copied into the static cube
                 // (0x5B9920).
@@ -125,8 +125,8 @@ impl Game {
                 // 0x523E55 selects the record's light hash before loading
                 // its cube; two Showroom records deliberately use different rigs.
                 let rig = environment
-                    .map_or(*nfsu2::render::lighting::DEFAULT_RIG, |e| frontend_rig_hash(&self.game_data.caches, &self.game_data.root, e.light));
-                let envmap = environment.and_then(|e| nfsu2::formats::magazines::load_envmap(&self.game_data.root, &e.name));
+                    .map_or(*ob_render::render::lighting::DEFAULT_RIG, |e| frontend_rig_hash(&self.game_data.caches, &self.game_data.root, e.light));
+                let envmap = environment.and_then(|e| ob_formats::formats::magazines::load_envmap(&self.game_data.root, &e.name));
                 self.showcase.cover_car =
                     Some(CoverShot { car, renderer: None, drawn: false, streamed, envmap, rig, pixels: None });
             }
@@ -154,7 +154,7 @@ impl Game {
         // 0x4CE9C0: 0x501290(1), the map markers off for the showcase.
         self.markers_off();
         if self.showcase.cameras.is_none() {
-            self.showcase.cameras = nfsu2::formats::magazines::Showcase::load(&self.game_data.root);
+            self.showcase.cameras = ob_formats::formats::magazines::Showcase::load(&self.game_data.root);
         }
         let mut v = screens::ShowcasePreview::new(i, dvd, now);
         let cover = self.game_data.career.milestones.get(i).map_or(0, |m| m.cover);
@@ -213,7 +213,7 @@ impl Game {
                 }
                 let hashes: Vec<u32> = [v.picks.masthead, v.picks.extra].into_iter().filter(|&h| h != 0).collect();
                 let streamed =
-                    nfsu2::formats::magazines::load_layers_from(&self.game_data.root, "MAGAZINES_STREAMING_LOW.bin", &hashes);
+                    ob_formats::formats::magazines::load_layers_from(&self.game_data.root, "MAGAZINES_STREAMING_LOW.bin", &hashes);
                 v.streamed = !streamed.is_empty();
                 self.platform.ui_uploads.extend(streamed);
             }
@@ -226,11 +226,11 @@ impl Game {
     /// player (`fe_rules::part_stitch`). The stitch layer's start draws
     /// (0x45B280) are the game's shared generator's (`rng`), as every audio
     /// object's (docs/original/rng.md).
-    pub(crate) fn part_stitch(audio: Option<&mut Audio>, rng: &mut nfsu2::opponents::GameRng, channel: usize, open: bool) {
-        if let (Some(a), Some(n)) = (audio, nfsu2::audio::fe_rules::part_stitch(channel, open)) {
-            let saved = nfsu2::audio::collision::enter_game_rng(rng.0);
+    pub(crate) fn part_stitch(audio: Option<&mut Audio>, rng: &mut ob_core::game_rng::GameRng, channel: usize, open: bool) {
+        if let (Some(a), Some(n)) = (audio, ob_audio::audio::fe_rules::part_stitch(channel, open)) {
+            let saved = ob_audio::audio::collision::enter_game_rng(rng.0);
             a.part_stitches.start(n);
-            rng.0 = nfsu2::audio::collision::leave_game_rng(saved);
+            rng.0 = ob_audio::audio::collision::leave_game_rng(saved);
         }
     }
 
@@ -255,10 +255,10 @@ impl Game {
             step_explore(d, traffic, self.sim.encounters.as_mut(), input, dt, &mut self.rng, &mut self.sim.contact_sounds);
         }
         if let Some(params) = params {
-            let mut q = nfsu2::ground::GroundQuery::default();
+            let mut q = ob_assets::ground::GroundQuery::default();
             q.barriers = d.state.ground.barriers.clone();
             let normal = d.world.ground_for(&mut q, d.state.position).map_or(Vec3::Z, |g| g.1);
-            d.camera = nfsu2::chase::showcase_view(&params, d.state.position, d.state.orientation, normal);
+            d.camera = ob_sim::chase::showcase_view(&params, d.state.position, d.state.orientation, normal);
             d.push_camera();
         }
         if let Some(cr) = self.render.cars.get_mut(&d.car_id) {

@@ -12,13 +12,13 @@ pub(crate) fn temporal_cars(
     race: Option<&Race>,
     encounters: Option<&Encounters>,
     traffic: Option<&Traffic>,
-) -> Vec<nfsu2::render::temporal::Car> {
+) -> Vec<ob_render::render::temporal::Car> {
     let car = |key: u64, car: &Car, state: &CarState| {
         let wheels = std::array::from_fn(|i| {
             let w = &car.car_type.wheels[i];
             (w.position, w.radius * 1.1, w.width * 0.5 + 0.05)
         });
-        nfsu2::render::temporal::Car::new(key, state.transform(), car.shadow_box, wheels)
+        ob_render::render::temporal::Car::new(key, state.transform(), car.shadow_box, wheels)
     };
     let mut out = vec![car(0, &d.car, poses.player())];
     out.extend(companion.map(|(c, s)| car(1, c, s)));
@@ -54,7 +54,7 @@ pub(crate) fn blur_cars(
     race: Option<&Race>,
     encounters: Option<&Encounters>,
     traffic: Option<&Traffic>,
-) -> Vec<nfsu2::render::blur_dof::BlurCar> {
+) -> Vec<ob_render::render::blur_dof::BlurCar> {
     let mut states: Vec<(u64, &Car, &CarState)> = vec![(0, &d.car, poses.player())];
     states.extend(companion.map(|(c, s)| (1, c, s)));
     states.extend(
@@ -83,9 +83,9 @@ pub(crate) fn blur_cars(
             // the road just around a car keeps the camera's motion.
             let ground = c.wheels.iter().map(|(p, r, _)| p.z - r).fold(f32::INFINITY, f32::min);
             if ground.is_finite() {
-                c.lo.z = c.lo.z.max(ground + nfsu2::render::blur_dof::FLOOR);
+                c.lo.z = c.lo.z.max(ground + ob_render::render::blur_dof::FLOOR);
             }
-            nfsu2::render::blur_dof::BlurCar {
+            ob_render::render::blur_dof::BlurCar {
                 car: c,
                 player: c.key == 0,
                 spin: spins.get(&c.key).copied().unwrap_or_default(),
@@ -118,9 +118,10 @@ pub(crate) fn blur_and_dof(
     time: f64,
     still: Option<f64>,
     unjittered: bool,
-    opts: &nfsu2::render::RenderOptions,
+    opts: &ob_render::render::RenderOptions,
 ) {
-    use nfsu2::render::blur_dof::{self, BlurDof, DofFrame, Last, MotionFrame, MotionMode};
+    use ob_render::render::blur_dof;
+    use ob_render::render::blur_dof::{BlurDof, DofFrame, Last, MotionFrame, MotionMode};
     // No motion blur in photo mode (the world is paused; the photo
     // camera's own moves are no motion).
     let mode = if blur_dof::photo_dof().is_some() { MotionMode::Original } else { MotionMode::of(opts) };
@@ -204,8 +205,8 @@ pub(crate) fn blur_and_dof(
 /// Neither the clone's motion blur (the Original tier) nor its depth of
 /// field this frame: [`blur_and_dof`] returns before anything is made or
 /// drawn (no pass, no allocation).
-pub(crate) fn blur_dof_idle(mode: nfsu2::render::blur_dof::MotionMode, dof: bool) -> bool {
-    mode == nfsu2::render::blur_dof::MotionMode::Original && !dof
+pub(crate) fn blur_dof_idle(mode: ob_render::render::blur_dof::MotionMode, dof: bool) -> bool {
+    mode == ob_render::render::blur_dof::MotionMode::Original && !dof
 }
 
 /// What draws the view, for the temporal pass's history: the mode,

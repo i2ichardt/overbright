@@ -3,9 +3,6 @@
 
 use ob_studio::cli;
 
-extern crate self as nfsu2;
-use ob_core::{fingerprint, game_fs, platform};
-use ob_formats::formats;
 mod testkit {
     #![allow(dead_code)]
     ob_testkit::bind!();

@@ -85,13 +85,13 @@ pub(in crate::render) fn mean_of<'a>(lights: impl Iterator<Item = &'a Light>) ->
 /// the centre headlight never.
 pub fn car(
     transform: Mat4,
-    flares: &[crate::glow::CarFlare],
+    flares: &[ob_assets::glow::CarFlare],
     headlight: [u8; 3],
     braking: bool,
     shadow_box: (Vec3, Vec3),
     neon: Option<Vec3>,
 ) -> Car {
-    use crate::glow::{CENTRE_BRAKELIGHT, LEFT_BRAKELIGHT, LEFT_HEADLIGHT, RIGHT_BRAKELIGHT, RIGHT_HEADLIGHT};
+    use ob_assets::glow::{CENTRE_BRAKELIGHT, LEFT_BRAKELIGHT, LEFT_HEADLIGHT, RIGHT_BRAKELIGHT, RIGHT_HEADLIGHT};
     // HeadlightColor's clamp (0x5BDAB0: bytes / 128, ≤ 1): a near-white.
     let head = Vec3::from(headlight.map(|b| (f32::from(b) / 128.0).min(1.0)));
     let lights = flares

@@ -15,8 +15,9 @@
 
 mod common;
 
-use nfsu2::formats::native_save::NativeSave;
-use nfsu2::frontend::career::{self, Category, CareerData, NativeContext, Profile, visit};
+use ob_formats::formats::native_save::NativeSave;
+use ob_menus::frontend::career;
+use ob_menus::frontend::career::{Category, CareerData, NativeContext, Profile, visit};
 
 /// One of the original's saves (the private set), kept for the test's run.
 fn save(name: &str) -> &'static [u8] {
@@ -75,7 +76,7 @@ fn stage_starts_open_what_the_original_opens() {
     ] {
         let mut p = load(bytes, &ctx);
         assert_eq!(p.stage, stage);
-        p.refresh_open(&data, &mut nfsu2::opponents::GameRng::default());
+        p.refresh_open(&data, &mut ob_core::game_rng::GameRng::default());
         let open = names(&p, &data);
         assert_eq!(open.len(), 30, "{open:?}");
         let h: Vec<&str> = open.iter().map(String::as_str).filter(|n| n.contains("_H_")).collect();
@@ -103,7 +104,7 @@ fn first_wins_offer_all_five_sponsors() {
         (save("stage5_start"), save("stage5_win1"), "S5_H_SPRINT_20", vec![], ["KONIG", "BILSTEIN", "STILLEN", "NEUSPEED", "GREDDY"]),
     ] {
         let mut p = load(start, &ctx);
-        p.refresh_open(&data, &mut nfsu2::opponents::GameRng::default());
+        p.refresh_open(&data, &mut ob_core::game_rng::GameRng::default());
         assert_eq!(win(&mut p, &root, &data, event), msgs, "{event}");
         let offers: Vec<_> = p.sponsor_offers(&data).into_iter().cloned().collect();
         assert_eq!(offers.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), sponsors);
@@ -127,7 +128,7 @@ fn signed_sponsor_opens_its_races_and_the_first_url() {
     let (_, data, ctx) = context();
     for (bytes, kinds, url, total) in [(save("stage4_win1"), ["CIRCUIT", "DRIFT", "SPRINT"], "S4_URL_1", 33), (save("stage5_win1"), ["DRAG", "SPRINT", "STREET"], "S5_URL_1", 33)] {
         let mut p = load(bytes, &ctx);
-        p.refresh_open(&data, &mut nfsu2::opponents::GameRng::default());
+        p.refresh_open(&data, &mut ob_core::game_rng::GameRng::default());
         let open = p.open_events(&data);
         assert_eq!(open.len(), total);
         let spon: Vec<String> = open.iter().filter(|e| e.category == Category::Sponsor).map(|e| e.name.clone()).collect();
@@ -147,10 +148,10 @@ fn signed_sponsor_opens_its_races_and_the_first_url() {
 fn the_final_race_ends_the_career_as_the_original() {
     let (root, data, ctx) = context();
     let mut p = load(save("clone_s5_final"), &ctx);
-    p.refresh_open(&data, &mut nfsu2::opponents::GameRng::default());
+    p.refresh_open(&data, &mut ob_core::game_rng::GameRng::default());
     assert_eq!(names(&p, &data), ["S5_CIRCUIT_36"]);
     assert_eq!(win(&mut p, &root, &data, "S5_CIRCUIT_36"), ["SMS_END_OF_GAME_MESSAGE"]);
-    p.refresh_open(&data, &mut nfsu2::opponents::GameRng::default());
+    p.refresh_open(&data, &mut ob_core::game_rng::GameRng::default());
     let orig = load(save("career_end_won"), &ctx);
     assert_eq!((p.stage, p.cash), (6, 351_950));
     assert_eq!((orig.stage, orig.cash), (p.stage, p.cash));
@@ -172,12 +173,12 @@ fn the_final_race_ends_the_career_as_the_original() {
 fn losing_the_final_race_keeps_the_career_at_stage_five() {
     let (_, data, ctx) = context();
     let mut p = load(save("clone_s5_final"), &ctx);
-    p.refresh_open(&data, &mut nfsu2::opponents::GameRng::default());
+    p.refresh_open(&data, &mut ob_core::game_rng::GameRng::default());
     let e = data.events.iter().find(|e| e.name == "S5_CIRCUIT_36").cloned().unwrap();
     let inbox = p.inbox.entries.len();
     p.race_started(&e);
     p.lost(&e);
-    p.refresh_open(&data, &mut nfsu2::opponents::GameRng::default());
+    p.refresh_open(&data, &mut ob_core::game_rng::GameRng::default());
     assert_eq!((p.stage, p.cash), (5, 341_950));
     assert_eq!(p.inbox.entries.len(), inbox);
     assert_eq!(names(&p, &data), ["S5_CIRCUIT_36"]);
@@ -221,7 +222,7 @@ fn stage_five_outrun_loss_costs_the_stage_bank() {
     let mut p = load(save("clone_s5_final"), &ctx);
     assert_eq!(data.stages[5].outrun_bank, 400);
     let before = p.inbox.entries.len();
-    p.outrun_result(&data, false, &mut nfsu2::opponents::GameRng::default());
+    p.outrun_result(&data, false, &mut ob_core::game_rng::GameRng::default());
     assert_eq!(p.cash, 341_950 - 400);
     let new: Vec<String> = p.inbox.entries[before..].iter().map(|x| message(&data, x.message)).collect();
     assert_eq!(new, ["SMS_OUTRUN_DEFEAT"]);
@@ -236,7 +237,7 @@ fn stage_five_outrun_loss_costs_the_stage_bank() {
 fn stage_six_world_offers_outruns_and_nothing_else() {
     let (_, data, ctx) = context();
     let mut p = load(save("career_end_won"), &ctx);
-    p.refresh_open(&data, &mut nfsu2::opponents::GameRng::default());
+    p.refresh_open(&data, &mut ob_core::game_rng::GameRng::default());
     assert_eq!(p.stage, 6);
     assert!(p.open_events(&data).is_empty());
     assert!(p.outruns_offered(&data, false, -1.0));
@@ -251,7 +252,7 @@ fn stage_six_world_offers_outruns_and_nothing_else() {
 #[test]
 #[cfg_attr(not(all(ob_game, ob_private)), ignore = "needs NFSU2_ROOT (the player's own game files) and OB_PRIVATE (private captures and saves)")]
 fn career_statistics_rows_match_the_original_block() {
-    use nfsu2::frontend::status::{CareerStats, Row, career_rows};
+    use ob_menus::frontend::status::{CareerStats, Row, career_rows};
     let (_, data, ctx) = context();
     let p = load(save("clone_s5_final"), &ctx);
     let s = CareerStats::new(&p, &data);
@@ -285,7 +286,7 @@ fn outrun_wins_at_stages_4_and_5_give_what_the_original_gave() {
     let community: &[u8] = &common::private("tests/fixtures/native_saves/community_perf_control.sav");
     let by = |name: &str| data.messages.iter().find(|m| m.name == name).unwrap_or_else(|| panic!("{name}")).hash;
     let trigger = |name: &str| {
-        let t = data.mag_triggers.iter().find(|t| t.name == nfsu2::formats::hash::bin_hash(name)).unwrap();
+        let t = data.mag_triggers.iter().find(|t| t.name == ob_formats::formats::hash::bin_hash(name)).unwrap();
         t.message
     };
     // The stage definitions (0x34A18): the outrun bank +0x02 and the
@@ -311,13 +312,13 @@ fn outrun_wins_at_stages_4_and_5_give_what_the_original_gave() {
         }
         let (cash, n) = (p.cash, p.inbox.entries.len());
         assert_eq!(p.trigger_counters.unique, 0);
-        let paid = p.outrun_result(&data, true, &mut nfsu2::opponents::GameRng::default());
+        let paid = p.outrun_result(&data, true, &mut ob_core::game_rng::GameRng::default());
         assert_eq!((paid as u32, p.cash - cash), (bank, bank), "stage {stage}");
         assert_eq!(p.outrun_wins[&stage], before + 1);
         let new: Vec<u32> = p.inbox.entries[n..].iter().map(|e| e.message).collect();
         assert_eq!(new, sent, "stage {stage}");
         let e = p.inbox.entries.last().unwrap();
-        assert_eq!((e.body, e.subject, e.extra), (nfsu2::formats::hash::bin_hash(body), nfsu2::formats::hash::bin_hash(subject), extra), "stage {stage}");
+        assert_eq!((e.body, e.subject, e.extra), (ob_formats::formats::hash::bin_hash(body), ob_formats::formats::hash::bin_hash(subject), extra), "stage {stage}");
         assert_eq!(p.trigger_counters.unique, 1);
         // Under Wine the trigger's message was urgent (entry +5 set: its
         // mailbox opened in free roam right after the end, 0x529760 →

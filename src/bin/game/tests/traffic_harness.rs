@@ -117,11 +117,11 @@ impl Table {
             let _ = writeln!(self.w, "# p\t{t:.3}\t{:.4}\t{}\t{}", tr.timer, tr.cursor, cars.join(" "));
         }
         // `TRAFH_ENT=1` (with dev-harness): the road entries of the car's last
-        // think in the note (the entries probe's line, `nfsu2::ai::traffic::probe`).
+        // think in the note (the entries probe's line, `ob_sim::ai::traffic::probe`).
         #[cfg(feature = "dev-harness")]
         fn entries_note(i: usize) -> String {
             if std::env::var("TRAFH_ENT").is_ok() {
-                nfsu2::ai::traffic::probe::take(i).unwrap_or_default()
+                ob_sim::ai::traffic::probe::take(i).unwrap_or_default()
             } else {
                 String::new()
             }
@@ -143,7 +143,7 @@ impl Table {
                 Some(l) => {
                     let lane = l
                         .current(&tr.routes)
-                        .map_or("-".into(), |(_, _, b, lane, _)| nfsu2::formats::ai_routes::lane(lane, b).to_string());
+                        .map_or("-".into(), |(_, _, b, lane, _)| ob_formats::formats::ai_routes::lane(lane, b).to_string());
                     let act = if l.avoiding() {
                         2
                     } else if l.obeying() {
@@ -191,11 +191,11 @@ impl Table {
         for (i, c) in e.cars.iter().enumerate().filter(|(_, c)| c.active) {
             let a = c.controller.actions.as_ref();
             let goal = match (a.map(|a| a.goal), c.controller.goal) {
-                (Some(nfsu2::ai::actions::Goal::OffsetPursuit { .. }), _) => 9,
+                (Some(ob_sim::ai::actions::Goal::OffsetPursuit { .. }), _) => 9,
                 (_, Some(g)) => g.type_id(),
                 _ => -1,
             };
-            let target = a.and_then(|a| a.target.filter(|_| a.kind != nfsu2::ai::actions::Kind::OffsetPursuit)).map_or(
+            let target = a.and_then(|a| a.target.filter(|_| a.kind != ob_sim::ai::actions::Kind::OffsetPursuit)).map_or(
                 "-".into(),
                 |id| match id {
                     0 => "P".to_string(),
@@ -232,7 +232,7 @@ impl Table {
     /// driven path's `pl=<reach from the car>,pn=<points>`, AvoidAvoidable's `rc=<reach time>`, the walk's turn records
     /// `tn=<count>,tt=…` (`RacerRoute::turn_note`) and,
     /// once over, `fin=<race clock>`.
-    fn rivals(&mut self, t: f32, rivals: &[Rival], cars: &nfsu2::drive::CarField) {
+    fn rivals(&mut self, t: f32, rivals: &[Rival], cars: &ob_sim::drive::CarField) {
         let records = cars.records();
         for (k, r) in rivals.iter().enumerate() {
             let me = k as u64 + 1;
@@ -283,7 +283,7 @@ impl Table {
     /// the original's side writes them): each record when it ends, the
     /// time it was first seen, the kinds of the two cars (P the player, R
     /// an encounter car, T traffic) and its largest summed pushes (+0x60).
-    fn contacts(&mut self, t: f32, field: &nfsu2::drive::CarField, live: &mut HashMap<u64, (String, f32, f32)>) {
+    fn contacts(&mut self, t: f32, field: &ob_sim::drive::CarField, live: &mut HashMap<u64, (String, f32, f32)>) {
         let kind = |id: u64| match id {
             0 => 'P',
             id if id < 1000 => 'R',
@@ -336,8 +336,8 @@ impl Table {
 /// nearest `at` running along `heading`, control point to control point by
 /// the traffic's own road walk (junctions by a fixed seed), a point every 5
 /// m on the lane's line, `metres` long or to a dead end.
-pub(crate) fn bot_route(f: &nfsu2::formats::ai_routes::RouteFile, at: Vec2, heading: f32, metres: f32) -> Vec<Vec2> {
-    use nfsu2::formats::ai_routes::{lane, lane_offset};
+pub(crate) fn bot_route(f: &ob_formats::formats::ai_routes::RouteFile, at: Vec2, heading: f32, metres: f32) -> Vec<Vec2> {
+    use ob_formats::formats::ai_routes::{lane, lane_offset};
     let fw = Vec2::new(heading.cos(), heading.sin());
     let start = f
         .records
@@ -350,7 +350,7 @@ pub(crate) fn bot_route(f: &nfsu2::formats::ai_routes::RouteFile, at: Vec2, head
             d(a).total_cmp(&d(b))
         });
     let Some(mut s) = start else { return Vec::new() };
-    let mut rng = nfsu2::opponents::GameRng::seeded(1);
+    let mut rng = ob_core::game_rng::GameRng::seeded(1);
     let mut out: Vec<Vec2> = Vec::new();
     let mut len = 0.0;
     let mut off = 0.0;
@@ -374,7 +374,7 @@ pub(crate) fn bot_route(f: &nfsu2::formats::ai_routes::RouteFile, at: Vec2, head
                 break;
             }
         }
-        match nfsu2::ai::traffic::road_walk(f, s.0, s.1, s.2, 1e-3, &mut rng) {
+        match ob_sim::ai::traffic::road_walk(f, s.0, s.1, s.2, 1e-3, &mut rng) {
             Some(n) => s = n,
             None => break,
         }
@@ -712,13 +712,13 @@ fn traffic_harness() {
         // clock reading (the original seeds it from the QPC at boot, 0x57ECC0), so the pool's
         // models differ from seed to seed as from boot to boot (`TRAFH_BOOT=0`: keep it).
         if seed > 0 && std::env::var("TRAFH_BOOT").map_or(true, |v| v != "0") {
-            game.rng = nfsu2::opponents::GameRng::boot(seed.wrapping_mul(0x9E37_79B9));
+            game.rng = ob_core::game_rng::GameRng::boot(seed.wrapping_mul(0x9E37_79B9));
         }
         // `TRAFH_SAVE=<native save>`: the original's harness save as the profile (its career
         // and options, as `--flow parity` loads it); else a fresh profile past the intro.
         if let Ok(path) = std::env::var("TRAFH_SAVE") {
             let bytes = std::fs::read(&path).unwrap();
-            let save = nfsu2::formats::native_save::NativeSave::parse(&bytes).unwrap();
+            let save = ob_formats::formats::native_save::NativeSave::parse(&bytes).unwrap();
             crate::profiles::write("NAME", &save).unwrap();
             game.mc_act(McAct::Load("NAME".into())).unwrap();
         } else {
@@ -738,7 +738,7 @@ fn traffic_harness() {
                 "streetx" => screens::QrMode::StreetX,
                 _ => screens::QrMode::Circuit,
             };
-            let ty = nfsu2::frontend::quick_race::race_type(qr);
+            let ty = ob_menus::frontend::quick_race::race_type(qr);
             game.settings.qr[ty].traffic = env_or("TRAFH_LEVEL", 3);
             let driver = std::env::var("TRAFH_DRIVER")
                 .unwrap_or_else(|_| if mode == "drag" { "drag" } else { "throttle" }.into());
@@ -784,7 +784,7 @@ fn traffic_harness() {
             // The racers' cars as the race set them up (the parity flow prints the same).
             for (k, r) in rc.racers.rivals.iter().enumerate() {
                 let h = &r.car.car_type.handling;
-                writeln!(tab.w, "# rival\tR{}\t{}\trating={:.1}\tclass={}\tmass={:.1}\tstate={:?}\thalf={:?}", k + 1, r.car.car_type.name, h.performance_rating, h.performance_class, h.mass, h.upgrade_state, nfsu2::ai::traffic::Other::half_box(&r.car.hull)).unwrap();
+                writeln!(tab.w, "# rival\tR{}\t{}\trating={:.1}\tclass={}\tmass={:.1}\tstate={:?}\thalf={:?}", k + 1, r.car.car_type.name, h.performance_rating, h.performance_class, h.mass, h.upgrade_state, ob_sim::ai::traffic::Other::half_box(&r.car.hull)).unwrap();
             }
             let mut live = HashMap::new();
             writeln!(tab.w, "# contacts").unwrap();

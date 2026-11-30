@@ -199,6 +199,6 @@ pub fn parse_instances(chunk: Chunk<'_>) -> Vec<ObjectInstance> {
     b.whole_records(0x70).take(count as usize).filter_map(|r| instance(r).ok()).collect()
 }
 
-crate::persist!(SceneryGroup { name, hash, on, members });
-crate::persist!(SceneryLink { section, instance, flags, kind, instance_flags });
-crate::persist!(ObjectInfo { name, key, mass, inertia, centre_of_mass, break_impulse, restitution, friction, material, effects });
+ob_core::persist!(SceneryGroup { name, hash, on, members });
+ob_core::persist!(SceneryLink { section, instance, flags, kind, instance_flags });
+ob_core::persist!(ObjectInfo { name, key, mass, inertia, centre_of_mass, break_impulse, restitution, friction, material, effects });

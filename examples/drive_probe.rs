@@ -4,7 +4,7 @@
 //!     cargo run --release --example drive_probe -- 240SX
 
 use glam::Vec3;
-use nfsu2::drive::{CarState, Controls, STEP};
+use ob_sim::drive::{CarState, Controls, STEP};
 
 fn report(label: &str, t: f32, s: &CarState) {
     let w = &s.wheels;
@@ -36,7 +36,7 @@ fn report(label: &str, t: f32, s: &CarState) {
     );
 }
 
-fn run(label: &str, s: &mut CarState, car: &nfsu2::car::Car, world: &nfsu2::world::World, c: Controls, secs: f32, every: f32) {
+fn run(label: &str, s: &mut CarState, car: &ob_assets::car::Car, world: &ob_assets::world::World, c: Controls, secs: f32, every: f32) {
     let n = (secs / STEP) as u32;
     let k = (every / STEP) as u32;
     for i in 1..=n {
@@ -49,11 +49,11 @@ fn run(label: &str, s: &mut CarState, car: &nfsu2::car::Car, world: &nfsu2::worl
 
 fn main() -> anyhow::Result<()> {
     // A developer tool: the developer cache, never the player's (docs/developing/asset-cache.md).
-    nfsu2::platform::dirs::developer_program();
-    let root = nfsu2::game_root();
+    ob_core::platform::dirs::developer_program();
+    let root = ob_core::game_root();
     let name = std::env::args().nth(1).unwrap_or_else(|| "240SX".into());
-    let world = nfsu2::world::World::load(&root, "L4RA")?;
-    let car = nfsu2::car::Car::load(&root, &name)?;
+    let world = ob_assets::world::World::load(&root, "L4RA")?;
+    let car = ob_assets::car::Car::load(&root, &name)?;
     let w = &car.car_type.wheels[0];
     let start = Vec3::new(361.0, -462.0, 30.0);
     let road = world.road_height_below(start).expect("road");

@@ -21,6 +21,7 @@ scripts/checks/selfcheck.sh <outdir>             # the gates' self-test: broken 
 scripts/checks/devprobes.sh                      # the developer probes (devprobes/) still compile: cargo check -p devprobes
 scripts/checks/crate_layers.sh [repo]            # the crate layers: no new upward reference, package edges only down, no dev-harness in the shipped tree, Studio's crates without the library `nfsu2` (ARCHITECTURE.md "Layers"; in fast and full)
 scripts/checks/layering.sh [repo]               # the render layers (core/native: no enhancement layer, QoL read or global state beyond layering-allow.txt; render code: no settings read beyond layering-settings-allow.txt), the game names the harness only behind its feature; in fast and full
+scripts/checks/reexports.sh [repo]                # no re-export at an old path of the crate split: no `use ob_*::…` at a crate root and no `pub use ob_*::…` anywhere (src/, crates/, build_support/) beyond reexports-allow.txt (each with its reason); a fixed one is taken off the list; in fast and full
 scripts/checks/stray_opens.sh [repo]            # the stray-open lint: no direct `std::fs` open of a path in production code beyond the counts of stray-opens.txt (a game file is read through `game_fs`, which the asset layer answers); in fast and full
 scripts/checks/docs_later.sh [repo]               # the deferral lint: every "comes later", "not yet", "planned", "(preview)" ... in README.md and the public docs (phrases: docs-later-phrases.txt; lab-record folders: docs-later-skip.txt) names an open issue (`#123` or an issues URL) in its list item, table row or paragraph, or is listed in docs-later-allow.txt (history or a state of the code; one line per wording); in fast and full
 scripts/checks/studio_checks.sh [repo] [part]    # Studio's dependency budget, lint and registry coverage ("Studio checks"; in fast and full)
@@ -524,7 +525,7 @@ the files changed against the base (committed, staged, unstaged and untracked), 
 - builds only those crates' bins and examples, and
 - skips the parts whose crates are not affected (table below).
 
-The cheap lint steps (provenance, evidence, crate layers, layering, stray opens, Studio checks, importer tests) always run.
+The cheap lint steps (provenance, evidence, crate layers, layering, re-exports, stray opens, Studio checks, importer tests) always run.
 
 | part | needs one of these crates affected |
 |---|---|

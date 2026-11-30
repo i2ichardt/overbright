@@ -300,7 +300,7 @@ pub(in crate::render) const NOT_REFLECTED_FLAG: u16 = 0x0400;
 pub(in crate::render) const VIEW_FLAGS: u16 = (0x00FF & !HIDDEN_FLAG) | NOT_REFLECTED_FLAG;
 /// Scenery instance flag 0x0010 (`world::HIDDEN_FLAG`): in every view's
 /// cull flags (`WorldView::cull_flags`), so no view draws the instance.
-pub(in crate::render) const HIDDEN_FLAG: u16 = crate::world::HIDDEN_FLAG;
+pub(in crate::render) const HIDDEN_FLAG: u16 = ob_assets::world::HIDDEN_FLAG;
 /// Scenery instance flag 0x0100: no matrix (a null transform, 0x5D6752).
 pub(in crate::render) const NO_MATRIX_FLAG: u16 = 0x0100;
 

@@ -2,13 +2,13 @@ use crate::*;
 
 /// A car as the traffic's road entries see it (a node of 0x8A2CA4's
 /// list): place, velocity, facing and collision box.
-pub(crate) fn traffic_body(car: &Car, state: &CarState) -> nfsu2::ai::traffic::Other {
-    nfsu2::ai::traffic::Other {
+pub(crate) fn traffic_body(car: &Car, state: &CarState) -> ob_sim::ai::traffic::Other {
+    ob_sim::ai::traffic::Other {
         position: state.position.truncate(),
         z: state.position.z,
         velocity: state.velocity.truncate(),
         forward: (state.orientation * Vec3::X).truncate(),
-        half: nfsu2::ai::traffic::Other::half_box(&car.hull),
+        half: ob_sim::ai::traffic::Other::half_box(&car.hull),
         traffic: None,
         human: false,
         id: 0,
@@ -49,8 +49,8 @@ pub(crate) fn race_traffic_fill(d: &Drive, race: &mut Race, clock: f32, drag: bo
 // Samples belong to the motion interval after controller decisions. Scene
 // placement reuses them so controller resets do not become acceleration.
 pub(crate) struct RaceWorldSamples {
-    pub(crate) player: nfsu2::drive::WorldVelocitySample,
-    pub(crate) rivals: Vec<Option<nfsu2::drive::WorldVelocitySample>>,
+    pub(crate) player: ob_sim::drive::WorldVelocitySample,
+    pub(crate) rivals: Vec<Option<ob_sim::drive::WorldVelocitySample>>,
 }
 
 /// What every phase of a race frame reads: the race clock at the frame's
@@ -72,7 +72,7 @@ pub(crate) fn step_race(
     player: Controls,
     ai: Option<&AiData>,
     dt: f32,
-    sounds: &mut nfsu2::drive::ContactSounds,
+    sounds: &mut ob_sim::drive::ContactSounds,
 ) -> RaceWorldSamples {
     let clock = race.timing.clock;
     let mut rival_samples = vec![None; race.racers.rivals.len()];
@@ -93,8 +93,8 @@ pub(crate) fn step_race(
 /// The values every rival's think reads this frame (`race_ai_pass`).
 struct RivalFrame<'a> {
     ai: &'a AiData,
-    routes: &'a nfsu2::ai::route::AiRoutes,
-    race_type: nfsu2::race::RaceMode,
+    routes: &'a ob_sim::ai::route::AiRoutes,
+    race_type: ob_core::race_mode::RaceMode,
     length: f32,
     me_progress: f32,
     human_speed: f32,
@@ -102,7 +102,7 @@ struct RivalFrame<'a> {
     human_list: Option<&'a [u32]>,
     place: usize,
     scale: f32,
-    road_cars: &'a [nfsu2::ai::actions::RoadCar],
+    road_cars: &'a [ob_sim::ai::actions::RoadCar],
     rival_count: i32,
     catch_up: Option<bool>,
     laps: u32,
@@ -120,7 +120,7 @@ fn race_ai_pass(
     d: &Drive,
     race: &mut Race,
     ai: Option<&AiData>,
-    rival_samples: &mut [Option<nfsu2::drive::WorldVelocitySample>],
+    rival_samples: &mut [Option<ob_sim::drive::WorldVelocitySample>],
     tick: RaceTick,
 ) {
     let RaceTick { dt, .. } = tick;
@@ -144,7 +144,7 @@ fn race_ai_pass(
         race.human_line_timer -= dt;
         if race.human_line_timer <= 0.0 {
             let f = d.state.forward();
-            let node = nfsu2::ai::route::RacerRoute::find_flagged(
+            let node = ob_sim::ai::route::RacerRoute::find_flagged(
                 routes,
                 d.state.position,
                 Vec2::new(f.x, f.y).normalize_or(Vec2::X),
@@ -153,7 +153,7 @@ fn race_ai_pass(
                 0x0800_0000,
             )
             .or_else(|| {
-                nfsu2::ai::route::RacerRoute::find_flagged(
+                ob_sim::ai::route::RacerRoute::find_flagged(
                     routes,
                     d.state.position,
                     Vec2::new(f.x, f.y).normalize_or(Vec2::X),
@@ -191,7 +191,7 @@ fn race_ai_pass(
             // The path it drives (car +0x30 → +0x10), as the racers' sweeps
             // read it (0x4275E0 → 0x60BE20).
             let mut c = road_car(i + 1, &r.car, &r.state, r.actions.last_velocity, true, false, dt);
-            c.path = nfsu2::ai::actions::CarPath::from_points(&r.actions.last_path);
+            c.path = ob_sim::ai::actions::CarPath::from_points(&r.actions.last_path);
             road_cars.push(c);
         }
         if let Some(t) = race.racers.traffic.as_ref() {
@@ -272,13 +272,13 @@ fn autopilot_think(
     along: f32,
     parked: bool,
     ai: &AiData,
-    routes: &nfsu2::ai::route::AiRoutes,
-    field_rng: &mut nfsu2::opponents::GameRng,
+    routes: &ob_sim::ai::route::AiRoutes,
+    field_rng: &mut ob_core::game_rng::GameRng,
     tick: RaceTick,
 ) {
     let RaceTick { clock, dt, .. } = tick;
     let race_type = d.car.car_type.handling.race;
-    let accel = nfsu2::handling::acceleration(&d.car.car_type.handling);
+    let accel = ob_assets::handling::acceleration(&d.car.car_type.handling);
     if let Some(route) = a.route.as_mut() {
         route.race_coord = Some(along);
     }
@@ -319,7 +319,7 @@ fn rival_think(
     r: &mut Rival,
     i: usize,
     f: &RivalFrame,
-    cars: &mut nfsu2::drive::CarField,
+    cars: &mut ob_sim::drive::CarField,
     tick: RaceTick,
 ) -> (bool, (Vec<Vec3>, f32), bool) {
     let RaceTick { clock, dt, .. } = tick;
@@ -332,7 +332,7 @@ fn rival_think(
         && let Some(secs) = debug_env().bench_rival_nos.as_deref().and_then(|v| v.parse::<f32>().ok())
         && r.state.nitrous.is_none_or(|t| t.size == 0)
     {
-        r.state.nitrous = Some(nfsu2::nitrous::Tank::new(secs, 1));
+        r.state.nitrous = Some(ob_assets::nitrous::Tank::new(secs, 1));
     }
     // The think's start (0x42AC04): with the +0x730 timer running a
     // loaded car on mode 4 goes back to 0x5F4410's mode; then the
@@ -363,7 +363,7 @@ fn rival_think(
     // human along the race, both speeds, the laps, how far the race
     // is done, the skill row, the traffic curve choice, the time.
     let skill = r.speed.skill();
-    let catch_up = f.catch_up.map(|alt| nfsu2::ai::route::CatchUp {
+    let catch_up = f.catch_up.map(|alt| ob_sim::ai::route::CatchUp {
         gap: (r.progress.progress() - me_progress) * length,
         own_speed: r.state.velocity.length(),
         human_speed,
@@ -373,7 +373,7 @@ fn rival_think(
         alt,
         race_time: clock.max(0.0),
         street_x: race_type.street_x(),
-        line: Some(nfsu2::ai::route::LineSpeed { ratio: f.human_line_mean, place }),
+        line: Some(ob_sim::ai::route::LineSpeed { ratio: f.human_line_mean, place }),
         scale,
     });
     if let Some(route) = r.route.as_mut() {
@@ -407,7 +407,7 @@ fn rival_think(
     let mut hard: Vec<usize> = cars
         .records()
         .into_iter()
-        .filter(|&(_, _, _, j)| j >= nfsu2::ai::actions::DRAG_HIT_IMPULSE)
+        .filter(|&(_, _, _, j)| j >= ob_sim::ai::actions::DRAG_HIT_IMPULSE)
         .filter_map(|(a, b, _, _)| {
             if a == me_id {
                 Some(b)
@@ -423,8 +423,8 @@ fn rival_think(
     hard.sort_unstable();
     hard.dedup();
     // 0x403450: a live record against an upright track polygon (0x5A0170).
-    let wall = r.state.contacts.iter().any(|n| n.touching == nfsu2::drive::Touching::Track { upright: true });
-    let full = r.think.full_think(nfsu2::ai::encounter_controller::ThinkInput {
+    let wall = r.state.contacts.iter().any(|n| n.touching == ob_sim::drive::Touching::Track { upright: true });
+    let full = r.think.full_think(ob_sim::ai::encounter_controller::ThinkInput {
         // The race's own world-update count and clock (both kept
         // by the replay's snapshot) stand for 0x7FB724 / 0x865188.
         dt,
@@ -496,7 +496,7 @@ fn rival_after_think(
     f: &RivalFrame,
     (loaded, full): (bool, bool),
     plan: &(Vec<Vec3>, f32),
-    sample: &mut Option<nfsu2::drive::WorldVelocitySample>,
+    sample: &mut Option<ob_sim::drive::WorldVelocitySample>,
     tick: RaceTick,
 ) {
     let RaceTick { clock, drag, dt } = tick;
@@ -619,8 +619,8 @@ fn rival_nitrous(r: &mut Rival, f: &RivalFrame, full: bool, clock: f32, drag: bo
 
 /// The player's input this frame: the autopilot's past the line, else the
 /// drag steering's in a drag race, else the keys'.
-fn race_player_input(d: &Drive, race: &mut Race, player: Controls, tick: RaceTick) -> nfsu2::drive::Input {
-    use nfsu2::drive::Input;
+fn race_player_input(d: &Drive, race: &mut Race, player: Controls, tick: RaceTick) -> ob_sim::drive::Input {
+    use ob_sim::drive::Input;
     let RaceTick { clock, drag, dt } = tick;
     let mut me = Input::Player(player);
     if let Some(a) = race.autopilot.as_ref() {
@@ -647,17 +647,17 @@ fn race_player_input(d: &Drive, race: &mut Race, player: Controls, tick: RaceTic
 fn race_world_step(
     d: &mut Drive,
     race: &mut Race,
-    me: nfsu2::drive::Input,
+    me: ob_sim::drive::Input,
     ai: Option<&AiData>,
-    rival_samples: &mut [Option<nfsu2::drive::WorldVelocitySample>],
+    rival_samples: &mut [Option<ob_sim::drive::WorldVelocitySample>],
     tick: RaceTick,
-    sounds: &mut nfsu2::drive::ContactSounds,
-) -> nfsu2::drive::WorldVelocitySample {
-    use nfsu2::drive::{Input, Racer, step_world};
+    sounds: &mut ob_sim::drive::ContactSounds,
+) -> ob_sim::drive::WorldVelocitySample {
+    use ob_sim::drive::{Input, Racer, step_world};
     let RaceTick { clock, drag, dt } = tick;
     let mut traffic = if clock < 0.0 { None } else { race.racers.traffic.as_mut() };
     let before = traffic.as_deref_mut().map(|t| {
-        let racers: Vec<nfsu2::ai::traffic::Other> =
+        let racers: Vec<ob_sim::ai::traffic::Other> =
             race.racers.rivals.iter().map(|r| traffic_body(&r.car, &r.state)).collect();
         // In a drag race the placer takes the drag placement (0x42F800 →
         // 0x42E620): the player's race coordinate (car +0x8FC), its lane,
@@ -680,7 +680,7 @@ fn race_world_step(
             &d.world,
             t,
             &d.state,
-            nfsu2::ai::traffic::Other::half_box(&d.car.hull),
+            ob_sim::ai::traffic::Other::half_box(&d.car.hull),
             &racers,
             Some(&race.route.road),
             place,
@@ -797,8 +797,8 @@ fn race_world_step(
 fn race_post(
     d: &mut Drive,
     race: &mut Race,
-    player_sample: nfsu2::drive::WorldVelocitySample,
-    rival_samples: Vec<Option<nfsu2::drive::WorldVelocitySample>>,
+    player_sample: ob_sim::drive::WorldVelocitySample,
+    rival_samples: Vec<Option<ob_sim::drive::WorldVelocitySample>>,
     tick: RaceTick,
 ) -> RaceWorldSamples {
     let RaceTick { clock, drag, dt } = tick;

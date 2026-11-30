@@ -130,8 +130,8 @@ impl PartAnimations {
     /// game then has no "PartsAnimations" for it and 0x433CD0 answers 1,
     /// shut, for every channel).
     pub fn load(root: &Path, car: &str) -> Option<PartAnimations> {
-        let file = crate::game_fs::find_in(root, &format!("CARS/{car}"), "PARTS_ANIMATIONS.BIN")?;
-        let data = crate::game_fs::read_file(&file).ok()?;
+        let file = ob_core::game_fs::find_in(root, &format!("CARS/{car}"), "PARTS_ANIMATIONS.BIN")?;
+        let data = ob_core::game_fs::read_file(&file).ok()?;
         match PartAnimations::parse(&data, car) {
             Ok(a) => Some(a),
             Err(e) => {

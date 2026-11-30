@@ -195,12 +195,12 @@ pub(super) fn dragat(game: &mut Game, cx: &ShotCtx) -> Result<Mode> {
     );
     if std::env::var_os("NFSU2_SHOT_DRAG_DEBUG").is_some() {
         let at = d.camera.position.truncate();
-        let tint = nfsu2::screen_tint::ScreenTintState::default().update(&d.world, at, d.time_of_day.fog_weight());
-        let fog = nfsu2::fog::FogState::default().update_weighted(&d.world, at, d.time_of_day.fog_weight());
+        let tint = ob_sim::screen_tint::ScreenTintState::default().update(&d.world, at, d.time_of_day.fog_weight());
+        let fog = ob_assets::fog::FogState::default().update_weighted(&d.world, at, d.time_of_day.fog_weight());
         println!("dragat: camera {at:?} tint {tint:?} fog {fog:?}");
     }
-    game.render.world = Some(WorldRenderer::new(&gpu, &d.world, format, &nfsu2::render::RenderOptions::in_force()));
-    game.render.cars.set(&d.car_id, CarRenderer::new(&gpu, &d.car, format, &nfsu2::render::RenderOptions::in_force()));
+    game.render.world = Some(WorldRenderer::new(&gpu, &d.world, format, &ob_render::render::RenderOptions::in_force()));
+    game.render.cars.set(&d.car_id, CarRenderer::new(&gpu, &d.car, format, &ob_render::render::RenderOptions::in_force()));
     Ok(std::mem::replace(&mut game.mode, Mode::Explore))
 }
 
@@ -285,8 +285,8 @@ pub(super) fn draghud(game: &mut Game, cx: &ShotCtx) -> Result<Mode> {
             d.state.velocity.length() * 2.237,
             d.state.drivetrain.as_ref().map(|t| t.heat)
         );
-        game.render.world = Some(WorldRenderer::new(&gpu, &d.world, format, &nfsu2::render::RenderOptions::in_force()));
-        game.render.cars.set(&d.car_id, CarRenderer::new(&gpu, &d.car, format, &nfsu2::render::RenderOptions::in_force()));
+        game.render.world = Some(WorldRenderer::new(&gpu, &d.world, format, &ob_render::render::RenderOptions::in_force()));
+        game.render.cars.set(&d.car_id, CarRenderer::new(&gpu, &d.car, format, &ob_render::render::RenderOptions::in_force()));
         std::mem::replace(&mut game.mode, Mode::Explore)
     })
 }
@@ -505,7 +505,7 @@ pub(super) fn qrstart(game: &mut Game, cx: &ShotCtx) -> Result<Mode> {
     // track (default Circuit), or NFSU2_QR_TRACK=<track number>.
     let mode = qr_mode_env();
     if let Some(t) = std::env::var("NFSU2_QR_TRACK").ok().and_then(|v| v.parse::<u16>().ok()) {
-        game.settings.qr[nfsu2::frontend::quick_race::race_type(mode)].track = t;
+        game.settings.qr[ob_menus::frontend::quick_race::race_type(mode)].track = t;
     }
     game.quick.tracks = game.quick_track_select(mode, 0.0);
     let e = game.quick_event(mode);
@@ -583,7 +583,7 @@ pub(super) fn lapko(game: &mut Game, cx: &ShotCtx) -> Result<Mode> {
     let &ShotCtx { gpu, format, .. } = cx;
     let mode = screens::QrMode::Circuit;
     game.quick.tracks = game.quick_track_select(mode, 0.0);
-    let r = &mut game.settings.qr[nfsu2::frontend::quick_race::race_type(mode)];
+    let r = &mut game.settings.qr[ob_menus::frontend::quick_race::race_type(mode)];
     (r.lap_ko, r.laps, r.opponents) = (true, 3, 3);
     let e = game.quick_event(mode);
     game.quick.car = Some(std::env::var("NFSU2_QR_CAR").unwrap_or_else(|_| "PEUGOT".into()));

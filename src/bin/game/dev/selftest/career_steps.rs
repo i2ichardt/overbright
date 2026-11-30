@@ -10,7 +10,7 @@ pub(super) fn boot_and_menus(game: &mut Game) -> Result<()> {
     // 0x57FEFA) with the D-Day preset car before the career has a car.
     if matches!(&game.mode, Mode::Menu(Menu::Icons(_, MenuKind::Main))) {
         let g = game.garage_request().context("the main menu's garage")?;
-        let platform = nfsu2::garage::Platform::load(&game.game_data.root, &g.platform)?;
+        let platform = ob_sim::garage::Platform::load(&game.game_data.root, &g.platform)?;
         anyhow::ensure!(
             g.platform == "SHOWROOM" && platform.envmap.is_some() && platform.world.placements.len() == 6,
             "the showroom scene"
@@ -132,7 +132,7 @@ pub(super) fn start_scene(game: &mut Game) -> Result<()> {
     let car_before = game.here().context("the car")?.0;
     let scene = game.scenes.shop.as_ref().map(|r| (r.scene.kind, r.scene.length, r.camera.is_some()));
     anyhow::ensure!(
-        scene == Some((nfsu2::shop_scene::SceneKind::Career, 405.0, true)),
+        scene == Some((ob_sim::shop_scene::SceneKind::Career, 405.0, true)),
         "the career's start scene: {scene:?}"
     );
     // The original's 350Z under CareerNis1 (Wine, a new career:
@@ -325,7 +325,7 @@ pub(super) fn audio_mixmap(game: &mut Game) -> Result<()> {
     // a level below full with the camera behind it, and a car 200 m off
     // to the side is out of the AI section's 3D ranges.
     {
-        use nfsu2::audio::mixmap::{CarFields, Listener, Mix, MixMap, Scene};
+        use ob_audio::audio::mixmap::{CarFields, Listener, Mix, MixMap, Scene};
         let map = MixMap::load(&game.game_data.root, 0).context("SOUND/MixMaps/MAPOUTPUT.mxb")?;
         let mut mix = Mix::new(map);
         let l = Listener { cam: [-5.0, 0.0], cam_dir: [1.0, 0.0], car: [0.0, 0.0], car_dir: [1.0, 0.0] };
@@ -351,7 +351,7 @@ pub(super) fn audio_car_sounds(game: &mut Game) -> Result<()> {
     // at speed starts the FX_NITROUS voices and a loop; an up-shift at
     // 6000 rpm plays FX_SHIFTING_01 after the record's delay.
     {
-        use nfsu2::audio::carfx::{CarInput, PlayerSfx};
+        use ob_audio::audio::carfx::{CarInput, PlayerSfx};
         game.advance_for(1.0 / 60.0)?;
         let base = game.car_sfx_input().with_context(|| {
             format!(
@@ -361,12 +361,12 @@ pub(super) fn audio_car_sounds(game: &mut Game) -> Result<()> {
             )
         })?;
         println!("car sounds: nitrous level {} shift record {}", base.nitrous_level, base.shift_record);
-        let mut mix = nfsu2::audio::mixer::Mix::new(44100);
+        let mut mix = ob_audio::audio::mixer::Mix::new(44100);
         let mut sfx = PlayerSfx::new(&game.game_data.root);
         // The engine chain's SFXCTL_Shifting gives the clunk.
-        let mut h = nfsu2::audio::hybrid::HybridMotor::new(0);
+        let mut h = ob_audio::audio::hybrid::HybridMotor::new(0);
         let mut at = |stage, gear: usize| {
-            let e = nfsu2::audio::hybrid::EngineInput {
+            let e = ob_audio::audio::hybrid::EngineInput {
                 throttle: 1.0,
                 rpm: 6000.0,
                 idle_rpm: 1000.0,
@@ -398,7 +398,7 @@ pub(super) fn audio_car_sounds(game: &mut Game) -> Result<()> {
         anyhow::ensure!(!sfx.nitrous.on, "the nitrous released");
         // The turbo (CARSFX_Turbo): a second of full throttle spools the
         // whine loops up; lifting off blows off once.
-        let mut mix = nfsu2::audio::mixer::Mix::new(44100);
+        let mut mix = ob_audio::audio::mixer::Mix::new(44100);
         let mut sfx = PlayerSfx::new(&game.game_data.root);
         for _ in 0..60 {
             sfx.update(&mut mix, CarInput { throttle: 1.0, rpm: 6000.0, stage: 0, turbo: true, ..base }, 1.0 / 60.0);
@@ -429,11 +429,11 @@ pub(super) fn audio_road_and_traffic(game: &mut Game) -> Result<()> {
     // front wheels landing knocks; an AI engine runs its SPU "CAR"
     // graph; a traffic car passing within 5 m at 25 m/s whooshes.
     {
-        use nfsu2::audio::roadwind::{EnvInput, EnvSfx};
-        use nfsu2::audio::traffic::{AiInput, OtherCars, TrafficInput};
-        let mut mix = nfsu2::audio::mixer::Mix::new(44100);
+        use ob_audio::audio::roadwind::{EnvInput, EnvSfx};
+        use ob_audio::audio::traffic::{AiInput, OtherCars, TrafficInput};
+        let mut mix = ob_audio::audio::mixer::Mix::new(44100);
         let mut env = EnvSfx::new(&game.game_data.root);
-        let wheel = |surface: u8| nfsu2::audio::skids::WheelCtl {
+        let wheel = |surface: u8| ob_audio::audio::skids::WheelCtl {
             surface: [surface; 2],
             down: [true; 2],
             ..Default::default()
@@ -489,7 +489,7 @@ pub(super) fn audio_road_and_traffic(game: &mut Game) -> Result<()> {
         }
         println!("water drum splash: 3 requests, ended after {:.2} s", frames as f32 / 60.0);
         anyhow::ensure!(env.splashing() == 0, "the splash's requests end ({} left after 10 s)", env.splashing());
-        let mut mix = nfsu2::audio::mixer::Mix::new(44100);
+        let mut mix = ob_audio::audio::mixer::Mix::new(44100);
         let mut others = OtherCars::new(&game.game_data.root);
         let ai = [AiInput {
             entry: 0,
@@ -847,7 +847,7 @@ pub(super) fn garage_first_visit(game: &mut Game) -> Result<()> {
     // Out of the garage: the drive-out (scene type 4), the door open at
     // once and shut from frame 40.
     anyhow::ensure!(
-        game.scenes.shop.as_ref().is_some_and(|r| r.scene.kind == nfsu2::shop_scene::SceneKind::Exit),
+        game.scenes.shop.as_ref().is_some_and(|r| r.scene.kind == ob_sim::shop_scene::SceneKind::Exit),
         "the garage's drive-out"
     );
     let door = game.scenes.shop.as_ref().map(|r| r.origin).context("the drive-out's frame")?;
@@ -900,8 +900,8 @@ pub(super) fn free_roam_checks(game: &mut Game) -> Result<()> {
     // held in career free roam (0x571170 → 0x5D7480).
     let (placed, held) = game.sim.drive.as_ref().map_or((0, false), |d| {
         (
-            d.world.placed_emitters.iter().filter(|p| p.switch == nfsu2::formats::hash::bin_hash("FREE_ROAM")).count(),
-            d.world.switches.contains(&nfsu2::formats::hash::bin_hash("FREE_ROAM")),
+            d.world.placed_emitters.iter().filter(|p| p.switch == ob_formats::formats::hash::bin_hash("FREE_ROAM")).count(),
+            d.world.switches.contains(&ob_formats::formats::hash::bin_hash("FREE_ROAM")),
         )
     });
     println!("placed emitters under FREE_ROAM: {placed}, held {held}");

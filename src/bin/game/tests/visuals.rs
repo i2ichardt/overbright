@@ -7,11 +7,11 @@
 //! roam (the player's game files).
 use super::*;
 use crate::render::visuals::FrameVis;
-use nfsu2::fog::FogState;
-use nfsu2::horizon_fog::HorizonFog;
-use nfsu2::motion_blur::MotionBlur;
-use nfsu2::render::postfx::OverbrightLevel;
-use nfsu2::screen_tint::ScreenTintState;
+use ob_assets::fog::FogState;
+use ob_assets::horizon_fog::HorizonFog;
+use ob_assets::motion_blur::MotionBlur;
+use ob_render::render::postfx::OverbrightLevel;
+use ob_sim::screen_tint::ScreenTintState;
 // The test kit (tests/common/mod.rs, docs/developing/testing.md).
 #[path = "../../../../tests/common/mod.rs"]
 mod testkit;
@@ -62,7 +62,7 @@ fn ticks_equal_the_old_frames_at_60() {
     let mut game = explore();
     let (mut fog, mut tint, mut horizon, mut motion) =
         (FogState::default(), ScreenTintState::default(), HorizonFog::default(), MotionBlur::default());
-    let mut pools = nfsu2::glow::Pools::default();
+    let mut pools = ob_assets::glow::Pools::default();
     let mut level = OverbrightLevel::default();
     let mut clock = game.sim.drive.as_ref().unwrap().clock;
     let mut old_tint = None;
@@ -83,7 +83,7 @@ fn ticks_equal_the_old_frames_at_60() {
         motion.camera(cam.position, game.pacing.last_update_dt);
         let axes = CameraAxes::look(cam.forward(), cam.up);
         let nitrous = crate::render::visuals::nitrous_blur(&d.state);
-        let blur = if native_speed_blur(switches, nfsu2::qol::motion_blur) {
+        let blur = if native_speed_blur(switches, ob_settings::qol::motion_blur) {
             motion.frame(nitrous, (axes.right, axes.down, axes.forward))
         } else {
             None
@@ -100,13 +100,13 @@ fn ticks_equal_the_old_frames_at_60() {
         if switches.horizon_fog {
             assert_eq!(v.horizon.map(f32::to_bits), Some(hv.to_bits()), "tick {n}: horizon fog");
         }
-        if native_speed_blur(switches, nfsu2::qol::motion_blur) {
+        if native_speed_blur(switches, ob_settings::qol::motion_blur) {
             assert_eq!(crate::render::native::motion_blur::motion_blur_frame(&v.blur, &cam), blur, "tick {n}: blur");
         }
         assert_eq!(v.overbright.0.to_bits(), ob.0.to_bits(), "tick {n}: overbright");
-        let want = old_tint.unwrap_or(nfsu2::screen_tint::TintSample::drawn(
-            &nfsu2::screen_tint::TintSample::UNSAMPLED,
-            &nfsu2::screen_tint::TintSample::UNSAMPLED,
+        let want = old_tint.unwrap_or(ob_sim::screen_tint::TintSample::drawn(
+            &ob_sim::screen_tint::TintSample::UNSAMPLED,
+            &ob_sim::screen_tint::TintSample::UNSAMPLED,
             0.0,
         ));
         assert_eq!(v.tint, want, "tick {n}: tint (the old frame's of the tick before)");
@@ -114,7 +114,7 @@ fn ticks_equal_the_old_frames_at_60() {
         tinted |= v.tint.enabled;
         old_tint = Some(t);
     }
-    assert!(switches.horizon_fog && native_speed_blur(switches, nfsu2::qol::motion_blur), "the default switches");
+    assert!(switches.horizon_fog && native_speed_blur(switches, ob_settings::qol::motion_blur), "the default switches");
     // (The car of this segment has no nitrous fitted: the level stays 0;
     // its steps are the library's tests, `motion_blur` tick_tests.)
     eprintln!("blur level above 0 on some tick: {blurred}; tint enabled on some tick: {tinted}");
@@ -135,9 +135,9 @@ fn run(hz: f32, ticks: u64) -> std::collections::BTreeMap<u64, Vec<u32>> {
         }
         let m = game.frame_vis(alpha);
         assert!(
-            nfsu2::render::native::fx::tick::within(m.overbright.0, p.overbright.0, c.overbright.0)
-                && nfsu2::render::native::fx::tick::within(m.blur.level, p.blur.level, c.blur.level)
-                && nfsu2::render::native::fx::tick::within(m.tint.grey, p.tint.grey, c.tint.grey),
+            ob_render::render::native::fx::tick::within(m.overbright.0, p.overbright.0, c.overbright.0)
+                && ob_render::render::native::fx::tick::within(m.blur.level, p.blur.level, c.blur.level)
+                && ob_render::render::native::fx::tick::within(m.tint.grey, p.tint.grey, c.tint.grey),
             "{hz} Hz, tick {}: α {alpha} outside the two ticks",
             game.interp.cur.tick
         );

@@ -93,11 +93,11 @@ pub fn write_support_file(req: &SupportRequest) -> io::Result<PathBuf> {
     let mut dirs: Vec<PathBuf> = Vec::new();
     dirs.extend(req.out_dir.clone());
     if req.out_dir.is_none() {
-        dirs.push(crate::platform::dirs::logs());
+        dirs.push(ob_core::platform::dirs::logs());
     }
-    dirs.extend(crate::platform::dirs::program_dir());
+    dirs.extend(ob_core::platform::dirs::program_dir());
     dirs.push(std::env::temp_dir());
-    let stamp = crate::qol::saves::timestamp(std::time::SystemTime::now());
+    let stamp = ob_core::log_file::timestamp(std::time::SystemTime::now());
     let mut last = io::Error::other("no folder to write to");
     for (n, dir) in dirs.iter().enumerate() {
         let place =
@@ -154,8 +154,8 @@ pub fn build(req: &SupportRequest) -> String {
     };
     let head = format!(
         "Overbright support file\n{}\nwritten (UTC): {}\nby: {}\nwhat happened: {}\n\nAttach this file to a bug report. It holds no saves and no game files; home folders are shown as ~.\n",
-        crate::build_info::version_line(),
-        crate::qol::saves::timestamp(std::time::SystemTime::now()),
+        ob_core::build_info::version_line(),
+        ob_core::log_file::timestamp(std::time::SystemTime::now()),
         match req.origin {
             Origin::Launcher => "the launcher",
             Origin::Game => "the game (Ctrl+F8)",
@@ -174,8 +174,8 @@ pub fn build(req: &SupportRequest) -> String {
         section("graphics adapters (game --list-adapters)", &ask(&exe, &["--list-adapters"]));
         section("hardware check (game --probe)", &ask(&exe, &["--probe"]));
     } else {
-        section("graphics adapter in use", &crate::qol::crash::adapter().unwrap_or_else(|| "(not opened yet)".into()));
-        section("audio output in use", &crate::qol::crash::audio_output().unwrap_or_else(|| "(none opened)".into()));
+        section("graphics adapter in use", &ob_settings::qol::crash::adapter().unwrap_or_else(|| "(not opened yet)".into()));
+        section("audio output in use", &ob_settings::qol::crash::audio_output().unwrap_or_else(|| "(none opened)".into()));
     }
     if cfg!(windows) {
         section("Windows crash events for Overbright", &windows_events());
@@ -195,7 +195,7 @@ pub fn build(req: &SupportRequest) -> String {
 /// Home folders as `~` (`qol::crash::scrub`), then any user name left in a
 /// path as `<user>`.
 pub fn scrub(s: &str) -> String {
-    scrub_ids(&scrub_users(&crate::qol::crash::scrub(s)))
+    scrub_ids(&scrub_users(&ob_core::log_file::scrub(s)))
 }
 
 /// Hardware identifiers made unreadable: the value of any `serial` line,
@@ -322,15 +322,15 @@ pub fn scrub_users(s: &str) -> String {
 
 fn default_game_exe(origin: Origin) -> PathBuf {
     match origin {
-        Origin::Launcher => crate::platform::dirs::game_exe(),
-        _ => std::env::current_exe().unwrap_or_else(|_| crate::platform::dirs::game_exe()),
+        Origin::Launcher => ob_core::platform::dirs::game_exe(),
+        _ => std::env::current_exe().unwrap_or_else(|_| ob_core::platform::dirs::game_exe()),
     }
 }
 
 pub fn system() -> String {
     let mut v = Vec::new();
     #[cfg(windows)]
-    match crate::console::windows_version() {
+    match ob_core::console::windows_version() {
         Some((a, b, build)) => v.push(format!(
             "os: Windows {a}.{b} build {build}{}",
             if a == 10 && build >= 22000 { " (Windows 11)" } else { "" }
@@ -387,7 +387,7 @@ pub fn system() -> String {
 }
 
 fn folders() -> String {
-    use crate::platform::dirs;
+    use ob_core::platform::dirs;
     let mut v = Vec::new();
     v.push(format!(
         "program: {}",
@@ -406,7 +406,7 @@ fn folders() -> String {
     v.push(format!("profiles: {}", crate::frontend::profiles::root().display()));
     v.push(format!(
         "cache: {}",
-        crate::cache::dir().map_or_else(|| "(none)".into(), |d| format!("{} ({})", d.display(), writable(&d)))
+        ob_core::cache::dir().map_or_else(|| "(none)".into(), |d| format!("{} ({})", d.display(), writable(&d)))
     ));
     if let Ok(e) = std::env::current_exe()
         && let Some(d) = e.parent()
@@ -460,7 +460,7 @@ fn environment() -> String {
 }
 
 fn game_folder(given: Option<&Path>) -> String {
-    use crate::qol::setup;
+    use ob_assets::qol::setup;
     let mut v = Vec::new();
     let root = given.map(Path::to_path_buf).or_else(setup::find);
     let Some(root) = root else {
@@ -498,7 +498,7 @@ fn game_folder(given: Option<&Path>) -> String {
         };
         v.push(format!("  {file}: {state}"));
     }
-    let fp = crate::fingerprint::compute(&root);
+    let fp = ob_core::fingerprint::compute(&root);
     v.push(fp.report().trim_end().to_string());
     v.push("summary:".into());
     for (mark, line) in setup::check_lines(&c, Some(&fp)) {
@@ -519,16 +519,16 @@ fn game_folder(given: Option<&Path>) -> String {
 
 /// The music's files in the game folder (the archive, its music entries
 /// and sizes, whether it can play) and, from the game, its volumes and
-/// what plays ([`crate::qol::crash::music_state`]).
+/// what plays ([`ob_settings::qol::crash::music_state`]).
 fn music(given: Option<&Path>, in_game: bool) -> String {
-    let mut v = match given.map(Path::to_path_buf).or_else(crate::qol::setup::find) {
-        Some(root) => crate::formats::viv::music_files(&root).lines(),
+    let mut v = match given.map(Path::to_path_buf).or_else(ob_assets::qol::setup::find) {
+        Some(root) => ob_formats::formats::viv::music_files(&root).lines(),
         None => vec!["no game folder found".into()],
     };
     if in_game {
         v.push(format!(
             "game: {}",
-            crate::qol::crash::music_state().unwrap_or_else(|| "(no music state yet: the audio has not run)".into())
+            ob_settings::qol::crash::music_state().unwrap_or_else(|| "(no music state yet: the audio has not run)".into())
         ));
     }
     v.join("\n")
@@ -672,7 +672,7 @@ pub fn ours_in_events(text: &str) -> Vec<String> {
 }
 
 fn settings() -> String {
-    let dir = crate::platform::dirs::config();
+    let dir = ob_core::platform::dirs::config();
     let mut names: Vec<String> = std::fs::read_dir(&dir)
         .map(|r| r.filter_map(|e| e.ok().and_then(|e| e.file_name().into_string().ok())).collect())
         .unwrap_or_default();
@@ -702,7 +702,7 @@ fn newest(dir: &Path, prefix: &str, suffix: &str, n: usize) -> Vec<PathBuf> {
 }
 
 fn logs() -> String {
-    use crate::platform::dirs;
+    use ob_core::platform::dirs;
     let mut files: Vec<PathBuf> = Vec::new();
     let app = dirs::config();
     files.push(app.join("launcher.log"));
@@ -771,7 +771,7 @@ pub fn tail_text(t: &str, max: usize) -> String {
 /// instance sees them, and the one the game would pick (no window, no
 /// device): `game --list-adapters`.
 pub fn adapter_lines() -> Vec<String> {
-    let instance = crate::render::Gpu::new_instance();
+    let instance = ob_render::render::Gpu::new_instance();
     let all = pollster::block_on(instance.enumerate_adapters(wgpu::Backends::all()));
     let mut v = vec![format!("{} adapter(s)", all.len())];
     for a in &all {
@@ -781,7 +781,7 @@ pub fn adapter_lines() -> Vec<String> {
             i.name, i.backend, i.device_type, i.vendor, i.device, i.driver, i.driver_info
         ));
     }
-    match pollster::block_on(instance.request_adapter(&crate::render::Gpu::adapter_options(None))) {
+    match pollster::block_on(instance.request_adapter(&ob_render::render::Gpu::adapter_options(None))) {
         Ok(a) => {
             let i = a.get_info();
             v.push(format!("picked without a window: {} ({:?})", i.name, i.backend));
@@ -810,7 +810,7 @@ pub fn cli(args: &[String], game_exe: Option<PathBuf>) -> Option<u8> {
     Some(match write_support_file(&req) {
         Ok(p) => {
             println!("{}", p.display());
-            crate::console::info_if_unseen(&format!(
+            ob_core::console::info_if_unseen(&format!(
                 "A support file was saved:\n\n{}\n\nAttach it to your bug report.",
                 p.display()
             ));
@@ -818,7 +818,7 @@ pub fn cli(args: &[String], game_exe: Option<PathBuf>) -> Option<u8> {
             0
         }
         Err(e) => {
-            crate::console::fatal(&format!("The support file could not be written: {e}"));
+            ob_core::console::fatal(&format!("The support file could not be written: {e}"));
             1
         }
     })
@@ -828,7 +828,7 @@ pub fn cli(args: &[String], game_exe: Option<PathBuf>) -> Option<u8> {
 /// output (Windows: Explorer with the file selected). Nothing elsewhere.
 pub fn reveal(path: &Path) {
     #[cfg(windows)]
-    if !crate::console::output_seen() {
+    if !ob_core::console::output_seen() {
         let _ = std::process::Command::new("explorer").arg(format!("/select,{}", path.display())).spawn();
     }
     #[cfg(not(windows))]
@@ -907,8 +907,8 @@ mod tests {
     /// that is not there, the reason, and no home folder.
     #[test]
     fn the_support_file_is_written_with_every_section() {
-        let dir = std::env::temp_dir().join(format!("ob-support-{}", crate::unique_tag()));
-        crate::platform::dirs::set_thread_data_home(dir.join("data"));
+        let dir = std::env::temp_dir().join(format!("ob-support-{}", ob_core::unique_tag()));
+        ob_core::platform::dirs::set_thread_data_home(dir.join("data"));
         let req = SupportRequest {
             origin: Origin::Command,
             reason: Some("test reason".into()),

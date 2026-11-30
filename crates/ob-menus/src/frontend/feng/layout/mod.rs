@@ -5,15 +5,16 @@ pub mod tree;
 
 use glam::{Mat4, Quat, Vec2};
 
-use crate::frontend::assets::Assets;
+use ob_assets::frontend::assets::Assets;
 use crate::frontend::enh::widescreen::{element_place, side_strip};
 use crate::frontend::feng::package_run::run_package;
-use crate::frontend::feng::script::FE_RATE;
-use crate::frontend::feng::state::{CANVAS, Quad, ScreenState};
+use ob_core::game_clock::FE_RATE;
+use ob_assets::frontend::feng::state::ScreenState;
+use ob_core::draw::quad::{CANVAS, Quad};
 use crate::frontend::feng::text::{line_count, line_count_wrapped, push_box, string_quads, wrap_feng};
 use crate::frontend::feng::{Kind, Package, ResourceKind};
 use crate::frontend::mouse;
-use crate::render::display::Place;
+use ob_render::render::display::Place;
 use transform::{Attrs, Placed, hidden, key_matrix, local_matrix};
 use tree::tree_index;
 
@@ -47,25 +48,25 @@ fn feng_debug() -> bool {
 /// The HUD layout in force: the mod packs' (`hud_layout::current`, process-wide). In this crate's unit tests a
 /// test's own layout ([`with_hud_layout`]) on its thread comes first, so no test puts one in force for the others
 /// that libtest runs beside it.
-fn in_force() -> Option<std::sync::Arc<crate::hud_layout::HudLayout>> {
+fn in_force() -> Option<std::sync::Arc<ob_assets::hud_layout::HudLayout>> {
     #[cfg(test)]
     if let Some(l) = TEST_LAYOUT.with_borrow(Clone::clone) {
         return Some(l);
     }
-    crate::hud_layout::current()
+    ob_assets::hud_layout::current()
 }
 
 #[cfg(test)]
 thread_local! {
-    static TEST_LAYOUT: std::cell::RefCell<Option<std::sync::Arc<crate::hud_layout::HudLayout>>> =
+    static TEST_LAYOUT: std::cell::RefCell<Option<std::sync::Arc<ob_assets::hud_layout::HudLayout>>> =
         const { std::cell::RefCell::new(None) };
 }
 
 /// Runs `f` with `l` as the HUD layout on this thread only (tests; the process-wide one stays untouched), the
 /// previous one back afterwards, also on a panic.
 #[cfg(test)]
-pub(crate) fn with_hud_layout<R>(l: crate::hud_layout::HudLayout, f: impl FnOnce() -> R) -> R {
-    struct Restore(Option<std::sync::Arc<crate::hud_layout::HudLayout>>);
+pub(crate) fn with_hud_layout<R>(l: ob_assets::hud_layout::HudLayout, f: impl FnOnce() -> R) -> R {
+    struct Restore(Option<std::sync::Arc<ob_assets::hud_layout::HudLayout>>);
     impl Drop for Restore {
         fn drop(&mut self) {
             TEST_LAYOUT.set(self.0.take());
@@ -77,18 +78,18 @@ pub(crate) fn with_hud_layout<R>(l: crate::hud_layout::HudLayout, f: impl FnOnce
 
 /// A mod pack's HUD layout changes for this package's objects, by object index (`ob_assets::hud_layout`). Empty with
 /// no layout in force, so the native path reads nothing.
-struct Adjusts(Vec<Option<crate::hud_layout::Adjust>>);
+struct Adjusts(Vec<Option<ob_assets::hud_layout::Adjust>>);
 
 impl Adjusts {
     fn of(package: &Package) -> Adjusts {
         let Some(layout) = in_force() else { return Adjusts(Vec::new()) };
         let Some(entries) = layout.of(package.name.trim_end_matches(".fng")) else { return Adjusts(Vec::new()) };
         let ids: Vec<u32> = package.objects.iter().map(|o| o.guid).collect();
-        crate::hud_layout::report_unknown(&package.name, entries, &ids);
+        ob_assets::hud_layout::report_unknown(&package.name, entries, &ids);
         Adjusts(package.objects.iter().map(|o| entries.get(&o.guid).copied().filter(|a| !a.is_identity())).collect())
     }
 
-    fn get(&self, i: usize) -> Option<&crate::hud_layout::Adjust> {
+    fn get(&self, i: usize) -> Option<&ob_assets::hud_layout::Adjust> {
         self.0.get(i).and_then(Option::as_ref)
     }
 

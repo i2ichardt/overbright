@@ -23,7 +23,7 @@ pub(crate) const LOOK_BACK_ROW: usize = 9;
 impl Game {
     /// The player's driving inputs: the actions held on the keyboard and
     /// on the controllers, through the human input's JOY handlers
-    /// (`nfsu2::pad::driving`: a digital steer wins over the stick, a
+    /// (`ob_sim::pad::driving`: a digital steer wins over the stick, a
     /// digital pedal over the analog ones).
     pub(crate) fn controls(&self) -> Controls {
         if let Some(c) = dev_hooks::replay_controls(self) {
@@ -32,13 +32,13 @@ impl Game {
         let held = self.held_actions();
         // The car's gear +0x434 = 1 (neutral) for 0x416DE0's throttle.
         let neutral = self.sim.drive.as_ref().and_then(|d| d.state.drivetrain.as_ref()).is_some_and(|t| t.gear == 1);
-        let d = nfsu2::pad::driving(held, self.platform.pads.analog(), neutral);
+        let d = ob_sim::pad::driving(held, self.platform.pads.analog(), neutral);
         Controls {
             throttle: d.throttle,
             brake: d.brake,
             handbrake: d.ebrake,
             steer: -d.steer,
-            nitrous: held & (1 << nfsu2::pad::act::NITROUS) != 0,
+            nitrous: held & (1 << ob_sim::pad::act::NITROUS) != 0,
             // A wheel drives: 0x4061C0 with the player's Wheel Range.
             wheel: self.platform.pads.wheel_drives().then_some(self.settings.players[0].wheel_range),
             ..Default::default()

@@ -26,11 +26,11 @@ fn record_rival_pace() {
     // RIVAL_PACE_SEED: another state of the shared generator (the grid draw
     // and the rivals' picks), for a second run.
     if let Some(seed) = std::env::var("RIVAL_PACE_SEED").ok().and_then(|s| s.parse().ok()) {
-        game.rng = nfsu2::opponents::GameRng(seed);
+        game.rng = ob_core::game_rng::GameRng(seed);
     }
     if let Ok(path) = std::env::var("RIVAL_PACE_SAVE") {
         let ctx = career::NativeContext::get().unwrap();
-        let s = nfsu2::formats::native_save::NativeSave::parse(&std::fs::read(path).unwrap()).unwrap();
+        let s = ob_formats::formats::native_save::NativeSave::parse(&std::fs::read(path).unwrap()).unwrap();
         game.settings.apply_native(&s);
         let p = Profile::from_native(&s, ctx);
         profiles::set_current(&p.name, s.clone());
@@ -160,12 +160,12 @@ fn scan_url_events() {
     let data = &game.game_data.career;
     for path in std::env::var("RIVAL_PACE_SCAN").unwrap().split(':') {
         let Ok(bytes) = std::fs::read(path) else { continue };
-        let Ok(s) = nfsu2::formats::native_save::NativeSave::parse(&bytes) else {
+        let Ok(s) = ob_formats::formats::native_save::NativeSave::parse(&bytes) else {
             println!("{path}: not a save");
             continue;
         };
         let mut p = Profile::from_native(&s, ctx);
-        let mut rng = nfsu2::opponents::GameRng(1);
+        let mut rng = ob_core::game_rng::GameRng(1);
         p.refresh_open(data, &mut rng);
         let open: Vec<String> = p
             .open_events(data)

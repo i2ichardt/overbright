@@ -38,7 +38,7 @@ pub struct Job {
     pub skip: Vec<String>,
 }
 
-/// How the kept paths are read and written ([`crate::platform::dirs::rebase_path`]).
+/// How the kept paths are read and written ([`ob_core::platform::dirs::rebase_path`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Paths {
     /// The program folder when the source is a portable install's.
@@ -163,14 +163,14 @@ fn incoming(src: &Path, shown: &str, paths: &Paths) -> std::io::Result<Vec<u8>> 
         return Ok(bytes);
     }
     let Ok(text) = std::str::from_utf8(&bytes) else { return Ok(bytes) };
-    Ok(crate::platform::dirs::rebase_kept_text(shown, text, paths.from.as_deref(), paths.to.as_deref())
+    Ok(ob_core::platform::dirs::rebase_kept_text(shown, text, paths.from.as_deref(), paths.to.as_deref())
         .map_or(bytes, String::into_bytes))
 }
 
 /// Whether the file shown as `shown` keeps folder paths: Overbright's own
 /// top-level game-root.txt, texture-pack-root.txt and locations.txt.
 fn keeps_paths(shown: &str) -> bool {
-    use crate::platform::dirs::{LOCATIONS_FILE, PATH_FILES};
+    use ob_core::platform::dirs::{LOCATIONS_FILE, PATH_FILES};
     !shown.contains('/') && (PATH_FILES.contains(&shown) || shown == LOCATIONS_FILE)
 }
 
@@ -308,7 +308,7 @@ pub fn apply(plan: &Plan, choice: Choice) -> Result<Done, String> {
 /// None when the program folder is not known.
 pub fn portable_plan(p: &super::model::PortableInfo, saves: &Path, on: bool) -> Option<Plan> {
     let (data, program) = (p.data.clone()?, p.program.clone()?);
-    let folder = crate::frontend::profiles::FOLDER;
+    let folder = ob_core::platform::dirs::PROFILES_FOLDER;
     let backups = format!("{folder} Backups");
     let skip: Vec<String> = [folder, backups.as_str(), "cache", "cache-dev"].map(str::to_string).to_vec();
     let job = |from: PathBuf, to: PathBuf, label: &str, skip: Vec<String>| Job { from, to, label: label.into(), skip };
@@ -341,10 +341,10 @@ pub fn portable_plan(p: &super::model::PortableInfo, saves: &Path, on: bool) -> 
 /// folder of a portable install in force, else None). The saves' folder
 /// is the profiles' parent (a shared data folder): only the profiles and
 /// their backups are copied from it.
-pub fn location_plan(loc: crate::platform::dirs::Location, from: &Path, to: &Path, portable: Option<&Path>) -> Plan {
+pub fn location_plan(loc: ob_core::platform::dirs::Location, from: &Path, to: &Path, portable: Option<&Path>) -> Plan {
     let paths = Paths { from: portable.map(Path::to_path_buf), to: portable.map(Path::to_path_buf) };
-    let jobs: Vec<Job> = if loc == crate::platform::dirs::Location::Saves {
-        let folder = crate::frontend::profiles::FOLDER;
+    let jobs: Vec<Job> = if loc == ob_core::platform::dirs::Location::Saves {
+        let folder = ob_core::platform::dirs::PROFILES_FOLDER;
         [folder.to_string(), format!("{folder} Backups")]
             .into_iter()
             .map(|n| Job { from: from.join(&n), to: to.join(&n), label: n, skip: Vec::new() })
@@ -449,7 +449,7 @@ mod tests {
     use super::*;
 
     fn tmp(tag: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("ob-transfer-{tag}-{}", crate::unique_tag()));
+        let d = std::env::temp_dir().join(format!("ob-transfer-{tag}-{}", ob_core::unique_tag()));
         std::fs::create_dir_all(&d).unwrap();
         d
     }

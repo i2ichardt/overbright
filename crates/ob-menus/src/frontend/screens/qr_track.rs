@@ -121,7 +121,7 @@ impl QuickRace {
                 state.hidden.insert(o.hash);
             }
         }
-        retitle(&mut state, package, "Continue", &format!("{}: Race", crate::pad::extras::accept_name()));
+        retitle(&mut state, package, "Continue", &format!("{}: Race", ob_settings::pad::extras::accept_name()));
         state.hidden.insert(0x53C9_56C4);
         // The track strip's scroller (0x5435E0, built by 0x4E2F30 with
         // "ICON_MASTER" / "TRACK_ICON") hides its master (0x50CA00 on it):

@@ -10,7 +10,7 @@ use ob_asset_format::modpack::BaseId;
 use super::content::GLOBAL_IMAGES;
 use super::credits;
 use super::pack_export::{self, Build, ExportOpts, Exported, q};
-use crate::tools::map::{share, store};
+use ob_map::tools::map::{share, store};
 
 /// What a conversion wrote.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -91,7 +91,7 @@ pub fn convert_legacy(
 }
 
 fn zip_has(zip: &Path, name: &str) -> bool {
-    crate::formats::zip::Zip::open(zip).is_ok_and(|z| {
+    ob_formats::formats::zip::Zip::open(zip).is_ok_and(|z| {
         z.entries.iter().any(|e| e.name == name || e.name.strip_suffix(name).is_some_and(|d| d.matches('/').count() == 1 && d.ends_with('/')))
     })
 }
@@ -103,7 +103,7 @@ fn unzip(zip: &Path, into: &Path) -> Result<PathBuf, String> {
     if std::fs::metadata(zip).map_err(|e| at(&e))?.len() > share::MAX_BYTES {
         return Err(at(&"too large for a mod"));
     }
-    let z = crate::formats::zip::Zip::open(zip).map_err(|e| at(&format!("{e:#}")))?;
+    let z = ob_formats::formats::zip::Zip::open(zip).map_err(|e| at(&format!("{e:#}")))?;
     if z.entries.len() > share::MAX_FILES {
         return Err(at(&"too many files"));
     }

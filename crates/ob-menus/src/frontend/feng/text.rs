@@ -2,10 +2,10 @@
 
 use glam::{Mat4, Vec2, Vec3};
 
-use crate::frontend::assets::Assets;
-use crate::frontend::feng::font::Font;
-use crate::frontend::feng::state::{CANVAS, Quad};
-use crate::render::display::Place;
+use ob_assets::frontend::assets::Assets;
+use ob_assets::frontend::feng::font::Font;
+use ob_core::draw::quad::{CANVAS, Quad};
+use ob_render::render::display::Place;
 
 /// Map the local box `lo`..`hi` through `world` onto the canvas.
 #[allow(clippy::too_many_arguments)]
@@ -91,7 +91,7 @@ pub fn string_quads(
     z: f32,
     out: &mut Vec<Quad>,
 ) {
-    let texture = crate::formats::hash::upper_hash(&font.texture);
+    let texture = ob_formats::formats::hash::upper_hash(&font.texture);
     let texture = assets.textures.contains_key(&texture).then_some(texture);
     let lines: Vec<&str> = text.trim_end_matches('\n').split(['^', '\n']).collect();
     let step = leading as f32 + font.line_height;

@@ -5,9 +5,10 @@ use glam::Vec2;
 
 use crate::frontend::feng;
 use crate::frontend::feng::Package;
-use crate::frontend::feng::state::{CANVAS, Quad, ScreenState};
+use ob_assets::frontend::feng::state::ScreenState;
+use ob_core::draw::quad::{CANVAS, Quad};
 use crate::frontend::screens;
-use crate::render::display::Place;
+use ob_render::render::display::Place;
 
 /// Where an element (a package's top-level object and all under it) goes
 /// on a screen that is not 4:3 (clone deviation, [`Place`]; see

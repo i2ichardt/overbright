@@ -58,7 +58,7 @@ pub(crate) fn bench_menus(game: &mut Game, step: impl Fn(&mut Game) -> Result<()
     println!("menu frames after it: {}", stats(&mut after));
     println!(
         "bench menu: work ahead {ms_ahead:.0} ms; pipelines built {}; programs ahead {}, preload {}",
-        nfsu2::render::pipelines_built(),
+        ob_render::render::pipelines_built(),
         if game.loads.programs.is_some() { "on" } else { "off" },
         if game.loads.preload.is_some() { "on" } else { "off" },
     );

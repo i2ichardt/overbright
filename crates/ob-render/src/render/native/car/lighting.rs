@@ -12,19 +12,19 @@
 
 use glam::{Mat3, Mat4, Vec3, Vec4};
 
-use crate::formats::lights::{LightPack, WorldLight};
+use ob_formats::formats::lights::{LightPack, WorldLight};
 
 // The record type sits with the engine's tables (`exe_tables::records`).
-pub use crate::exe_tables::records::RigLight;
+pub use ob_formats::exe_tables::records::RigLight;
 
 /// The in-game setup (0x7F3F00, static data nothing writes): a key light
 /// from straight above the camera, a fill and a rim, all white.
-pub static IN_GAME_RIG: crate::exe_tables::Table<[RigLight; 3]> = crate::exe_tables::Table::new(|t| &t.in_game_rig);
+pub static IN_GAME_RIG: ob_formats::exe_tables::Table<[RigLight; 3]> = ob_formats::exe_tables::Table::new(|t| &t.in_game_rig);
 
 /// The default setup (0x7F3E10, static data): what 0x48A2D0 returns for a
 /// name no loaded setup has; render infos start with it at +0x904
 /// (0x63B89B).
-pub static DEFAULT_RIG: crate::exe_tables::Table<[RigLight; 3]> = crate::exe_tables::Table::new(|t| &t.default_rig);
+pub static DEFAULT_RIG: ob_formats::exe_tables::Table<[RigLight; 3]> = ob_formats::exe_tables::Table::new(|t| &t.default_rig);
 
 /// Chunk of named light setups (FRONTEND/FrontB; 0x48A280 keeps its
 /// records for 0x48A2D0's lookup by name hash).
@@ -37,7 +37,7 @@ pub const LIGHT_SETUPS: u32 = 0x0003_B700;
 /// 0x63121C hands to 0x620AF0; in game 0x6316A6 passes 0x7F3F00 instead.
 pub fn parse_light_setups(bundle: &[u8]) -> std::collections::HashMap<u32, [RigLight; 3]> {
     let mut setups = std::collections::HashMap::new();
-    crate::formats::bundle::walk(crate::formats::bundle::chunks(bundle, 0), &mut |c| {
+    ob_formats::formats::bundle::walk(ob_formats::formats::bundle::chunks(bundle, 0), &mut |c| {
         if c.id != LIGHT_SETUPS {
             return;
         }

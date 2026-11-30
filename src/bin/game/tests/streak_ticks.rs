@@ -53,14 +53,14 @@ fn run(hz: f32, ticks: u64) -> (std::collections::BTreeMap<u64, u64>, std::colle
                 let w = game.platform.window.as_mut().unwrap();
                 if f.alpha < 1e-4 && game.pacing.frame_updates > 0 {
                     w.settle();
-                    let pixels = nfsu2::render::read_back(&w.gpu, w.offscreen.as_ref().unwrap(), SIZE.0, SIZE.1);
+                    let pixels = ob_render::render::read_back(&w.gpu, w.offscreen.as_ref().unwrap(), SIZE.0, SIZE.1);
                     out.insert(game.pacing.clocks.tick - start, digest(&pixels));
                 }
                 if let Some(slot) = slot.filter(|s| !buffers.contains_key(s)) {
                     w.settle();
                     let Some(t) = w.post.as_ref().and_then(|p| p.dev_streak_texture()) else { return Ok(()) };
                     let (width, height) = (t.size().width, t.size().height);
-                    buffers.insert(slot, digest(&nfsu2::render::read_back(&w.gpu, t, width, height)));
+                    buffers.insert(slot, digest(&ob_render::render::read_back(&w.gpu, t, width, height)));
                 }
                 Ok(())
             })
@@ -166,7 +166,7 @@ fn frames_across(switch: Option<u64>, from: u64, to: u64) -> Vec<(u64, Option<u6
                     let slot = game.render.streak.ticks.seen.map(|s| s - start);
                     let w = game.platform.window.as_mut().unwrap();
                     w.settle();
-                    out.push((tick, slot, nfsu2::render::read_back(&w.gpu, w.offscreen.as_ref().unwrap(), SIZE.0, SIZE.1)));
+                    out.push((tick, slot, ob_render::render::read_back(&w.gpu, w.offscreen.as_ref().unwrap(), SIZE.0, SIZE.1)));
                 }
                 Ok(())
             })

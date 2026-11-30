@@ -15,7 +15,7 @@ pub(crate) struct Snapshot {
     /// the cars' grip reads the rain through the clock (0x5ED5E0), so a
     /// replay runs it again from here.
     pub(crate) world_clock: f32,
-    pub(crate) world_tick: nfsu2::ai::encounter_controller::WorldClock,
+    pub(crate) world_tick: ob_sim::ai::encounter_controller::WorldClock,
     /// The race's traffic as it was (its cars keep their models).
     pub(crate) traffic: Option<TrafficSnapshot>,
     pub(crate) player: CarState,
@@ -24,46 +24,46 @@ pub(crate) struct Snapshot {
     pub(crate) clock: f32,
     pub(crate) over: f32,
     pub(crate) wrong_way: bool,
-    pub(crate) cars: nfsu2::drive::CarField,
+    pub(crate) cars: ob_sim::drive::CarField,
     pub(crate) props: Props,
-    pub(crate) style: Option<nfsu2::drift::StyleManager>,
-    pub(crate) drift: Option<nfsu2::drift::DriftManager>,
+    pub(crate) style: Option<ob_sim::drift::StyleManager>,
+    pub(crate) drift: Option<ob_sim::drift::DriftManager>,
     pub(crate) announce: Option<(u32, f32)>,
     pub(crate) drift_angle: f32,
     pub(crate) style_base: f32,
-    pub(crate) misc: nfsu2::style::Misc,
+    pub(crate) misc: ob_sim::style::Misc,
     pub(crate) order: Vec<usize>,
     pub(crate) rivals: Vec<RivalSnapshot>,
-    pub(crate) board: Vec<nfsu2::drift::BoardEntry>,
+    pub(crate) board: Vec<ob_sim::drift::BoardEntry>,
     pub(crate) dragger: Option<DragSteer>,
     pub(crate) autopilot: Option<Autopilot>,
     /// The human's line-speed mean and timer, and last frame's
     /// velocities (they feed the next frame's catch-up and road entries).
-    pub(crate) human_line: nfsu2::ai::driver::RunningMean,
+    pub(crate) human_line: ob_sim::ai::driver::RunningMean,
     pub(crate) human_line_timer: f32,
     pub(crate) road_prev: std::collections::HashMap<usize, Vec3>,
     /// The human controller's road (node and walk): the traffic placer
     /// starts from its node (0x42E9F0).
-    pub(crate) human_road: nfsu2::ai::route::HumanRoad,
+    pub(crate) human_road: ob_sim::ai::route::HumanRoad,
 }
 
 #[derive(Clone)]
 pub(crate) struct RivalSnapshot {
-    pub(crate) think: nfsu2::ai::encounter_controller::ThinkSchedule,
-    pub(crate) retained: Option<nfsu2::ai::actions::Steer>,
+    pub(crate) think: ob_sim::ai::encounter_controller::ThinkSchedule,
+    pub(crate) retained: Option<ob_sim::ai::actions::Steer>,
     pub(crate) state: CarState,
     pub(crate) progress: Progress,
-    pub(crate) route: Option<nfsu2::ai::route::RacerRoute>,
-    pub(crate) speed: nfsu2::ai::route::SpeedTarget,
-    pub(crate) driver: nfsu2::ai::driver::AiDriver,
-    pub(crate) controls: nfsu2::drive::AiControls,
-    pub(crate) rng: nfsu2::opponents::GameRng,
-    pub(crate) unstuck: nfsu2::ai::driver::Unstuck,
-    pub(crate) actions: nfsu2::ai::actions::Actions,
-    pub(crate) lane: nfsu2::ai::drag::DragLane,
-    pub(crate) drift: Option<nfsu2::ai::driver::DriftDriver>,
-    pub(crate) style: Option<nfsu2::drift::StyleManager>,
-    pub(crate) scorer: Option<nfsu2::drift::DriftManager>,
+    pub(crate) route: Option<ob_sim::ai::route::RacerRoute>,
+    pub(crate) speed: ob_sim::ai::route::SpeedTarget,
+    pub(crate) driver: ob_sim::ai::driver::AiDriver,
+    pub(crate) controls: ob_sim::drive::AiControls,
+    pub(crate) rng: ob_core::game_rng::GameRng,
+    pub(crate) unstuck: ob_sim::ai::driver::Unstuck,
+    pub(crate) actions: ob_sim::ai::actions::Actions,
+    pub(crate) lane: ob_sim::ai::drag::DragLane,
+    pub(crate) drift: Option<ob_sim::ai::driver::DriftDriver>,
+    pub(crate) style: Option<ob_sim::drift::StyleManager>,
+    pub(crate) scorer: Option<ob_sim::drift::DriftManager>,
     pub(crate) refill: (f32, f32),
     /// The controller's physics hold (+0x734): 5 s from the green.
     pub(crate) hold: i32,
@@ -76,24 +76,24 @@ pub(crate) struct RivalSnapshot {
 pub(crate) struct TrafficSnapshot {
     pub(crate) cars: Vec<(
         CarState,
-        Option<nfsu2::ai::traffic::TrafficLane>,
-        nfsu2::ai::driver::AiDriver,
-        nfsu2::drive::AiControls,
-        Option<nfsu2::ai::traffic::TrafficMover>,
+        Option<ob_sim::ai::traffic::TrafficLane>,
+        ob_sim::ai::driver::AiDriver,
+        ob_sim::drive::AiControls,
+        Option<ob_sim::ai::traffic::TrafficMover>,
         Option<(Vec<Vec3>, f32)>,
         bool,
         BeltState,
         // The paused car's walk, +0x550, +0x77D and the race coordinate
         // (+0x8FC): its road locator (car +0x8D8).
-        (Option<nfsu2::ai::traffic::TrafficLane>, bool, bool, Option<nfsu2::formats::roads::Locator>),
+        (Option<ob_sim::ai::traffic::TrafficLane>, bool, bool, Option<ob_formats::formats::roads::Locator>),
     )>,
-    pub(crate) rng: nfsu2::opponents::GameRng,
+    pub(crate) rng: ob_core::game_rng::GameRng,
     pub(crate) clock: f32,
     pub(crate) timer: f32,
     pub(crate) cursor: usize,
     /// 0x42E9F0's cursor over the walk's starts (placer +0x0C, 0x417D80).
     pub(crate) start: usize,
-    pub(crate) crossings: nfsu2::ai::traffic::Crossings,
+    pub(crate) crossings: ob_sim::ai::traffic::Crossings,
     pub(crate) updates: u64,
 }
 
@@ -207,7 +207,7 @@ impl Snapshot {
         d.state = self.player.clone();
         d.clock = self.world_clock;
         d.world_clock = self.world_tick.clone();
-        nfsu2::weather::set_clock(&d.world, d.clock);
+        ob_sim::weather::set_clock(&d.world, d.clock);
         race.racers.ai_frames = self.ai_frames;
         race.replay.world_updates = self.world_updates;
         d.chase = self.chase.clone();

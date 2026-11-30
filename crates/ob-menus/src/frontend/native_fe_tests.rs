@@ -3,7 +3,8 @@
 //! its address.
 
 use crate::frontend::hud::time_text;
-use crate::frontend::screens::{Key, McList, McOp};
+use crate::frontend::screens::{McList, McOp};
+use ob_core::input::Key;
 
 /// MC_List (0x4D6D50 → 0x542CB0 with +0x9E = 0) steps through 0x542E00: a
 /// sticky window whose top moves only when the selection leaves it, no
@@ -97,7 +98,7 @@ fn paint_finish_arrows_only_on_finish_slots() {
 #[test]
 fn rim_brand_name_prefers_the_brand_table() {
     use crate::frontend::career::Brand;
-    use crate::frontend::feng::strings::Strings;
+    use ob_assets::frontend::feng::strings::Strings;
     let strings = Strings { map: [(0x0CF9_0EF1, "5Zigen".to_string()), (0xD2ED_DFFB, "NFSU 2".to_string())].into() };
     let brands =
         vec![Brand { name: "5ZIGEN".into(), display: "5Zigen".into(), hash: 0x352D_08D1 }];
@@ -123,7 +124,7 @@ fn popup_points_over_zero_count_print_zero() {
 /// 0x80 gives '_' and otherwise indexes entry v·128 + d − 0x80.
 #[test]
 fn language_map_double_byte_pairs() {
-    use crate::frontend::feng::strings::decode;
+    use ob_assets::frontend::feng::strings::decode;
     let mut map = vec![0u8; 4 + 2 * 0x300];
     map[..4].copy_from_slice(&256u32.to_le_bytes());
     let mut set = |k: usize, v: u16| map[4 + 2 * k..6 + 2 * k].copy_from_slice(&v.to_le_bytes());

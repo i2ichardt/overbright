@@ -1,13 +1,13 @@
 //! The world renderer's upload-ready data: the vertex and index buffers'
 //! bytes and the texture arrays' levels, rows padded to wgpu's copy
 //! alignment (so each level goes up in one copy), built from the world or
-//! taken from the track's cache (`crate::cache`), where a first load puts
+//! taken from the track's cache (`ob_core::cache`), where a first load puts
 //! them. Construction only: what is drawn is the same either way.
 
 use std::collections::HashMap;
 
-use crate::cache::{Bytes, CacheFile, Persist};
-use crate::world::World;
+use ob_core::cache::{Bytes, CacheFile, Persist};
+use ob_assets::world::World;
 
 /// One level of an array: every layer's rows, `bytes_per_row` apart
 /// (a multiple of 256), `rows` rows a layer.
@@ -46,12 +46,12 @@ impl Arrays {
 
 /// The arrays for `sources` (a slot each; None the white stand-in): the
 /// slots grouped by shape in slot order, at most `max_layers` an array.
-pub(crate) fn arrays(sources: &[Option<&crate::formats::texture::Texture>], bc: bool, max_layers: usize) -> Arrays {
+pub(crate) fn arrays(sources: &[Option<&ob_formats::formats::texture::Texture>], bc: bool, max_layers: usize) -> Arrays {
     arrays_impl(sources, bc, max_layers, None)
 }
 
 pub(crate) fn arrays_with_pack(
-    sources: &[Option<&crate::formats::texture::Texture>],
+    sources: &[Option<&ob_formats::formats::texture::Texture>],
     bc: bool,
     max_layers: usize,
     max_dimension: u32,
@@ -60,13 +60,13 @@ pub(crate) fn arrays_with_pack(
 }
 
 fn arrays_impl(
-    sources: &[Option<&crate::formats::texture::Texture>],
+    sources: &[Option<&ob_formats::formats::texture::Texture>],
     bc: bool,
     max_layers: usize,
     max_dimension: Option<u32>,
 ) -> Arrays {
     use rayon::prelude::*;
-    let t_layers = crate::prof::span("prepared::arrays: layers");
+    let t_layers = ob_core::prof::span("prepared::arrays: layers");
     let layers: Vec<_> = sources
         .par_iter()
         .map(|&t| match max_dimension {
@@ -75,7 +75,7 @@ fn arrays_impl(
         })
         .collect();
     drop(t_layers);
-    let _t_levels = crate::prof::span("prepared::arrays: levels");
+    let _t_levels = ob_core::prof::span("prepared::arrays: levels");
     let mut shapes: Vec<((wgpu::TextureFormat, u32, u32, u32), Vec<usize>)> = Vec::new();
     let mut shape_of: HashMap<(wgpu::TextureFormat, u32, u32, u32), usize> = HashMap::new();
     for (slot, (key, _)) in layers.iter().enumerate() {
@@ -143,7 +143,7 @@ fn levels((format, width, height, mips): (wgpu::TextureFormat, u32, u32, u32), l
     out
 }
 
-pub(crate) use crate::world::geometry;
+pub use ob_assets::world::geometry;
 
 /// The vertex and index buffers' bytes in a track's cache: the world's
 /// ("w.vertices" / "w.indices", which [`geometry`] makes from the world),
@@ -159,8 +159,8 @@ pub(crate) fn file_geometry(file: &CacheFile) -> Option<(Bytes, Bytes)> {
 /// checked by gathering it back.
 pub(crate) fn texture_map(
     arrays: &Arrays,
-    sources: &[Option<&crate::formats::texture::Texture>],
-) -> Vec<(u32, Vec<crate::cache::TexturePiece>)> {
+    sources: &[Option<&ob_formats::formats::texture::Texture>],
+) -> Vec<(u32, Vec<ob_core::cache::TexturePiece>)> {
     use rayon::prelude::*;
     sources
         .par_iter()
@@ -176,7 +176,7 @@ pub(crate) fn texture_map(
             for (m, l) in array.levels.iter().enumerate() {
                 let image = l.bytes_per_row as usize * l.rows as usize;
                 let row = (l.extent.0 / bw * block) as usize;
-                let p = crate::cache::GatherPiece {
+                let p = ob_core::cache::GatherPiece {
                     start: layer as usize * image,
                     row,
                     stride: l.bytes_per_row as usize,
@@ -185,8 +185,8 @@ pub(crate) fn texture_map(
                 if p.start + image > l.data.len() {
                     return None;
                 }
-                bytes.extend(crate::cache::gather(&l.data, &[p]));
-                pieces.push(crate::cache::TexturePiece {
+                bytes.extend(ob_core::cache::gather(&l.data, &[p]));
+                pieces.push(ob_core::cache::TexturePiece {
                     section: format!("gpu.a{a}.m{m}"),
                     offset: p.start as u64,
                     row: row as u64,
@@ -212,7 +212,7 @@ struct Meta {
     /// bytes per row, rows and extent.
     arrays: Vec<([u32; 5], Vec<[u32; 4]>)>,
 }
-crate::persist!(Meta { bc, max_layers, slot_hashes, slots, arrays });
+ob_core::persist!(Meta { bc, max_layers, slot_hashes, slots, arrays });
 
 const FORMATS: [wgpu::TextureFormat; 5] = [
     wgpu::TextureFormat::Rgba8Unorm,
@@ -250,7 +250,7 @@ pub(crate) fn to_sections(
             out.push((format!("gpu.a{i}.m{m}"), l.data.clone()));
         }
     }
-    let mut w = crate::cache::Writer::default();
+    let mut w = ob_core::cache::Writer::default();
     meta.put(&mut w);
     out.push(("gpu.meta".to_string(), w.buf.into()));
     Some(out)
@@ -278,7 +278,7 @@ impl Cached {
     /// The same data made from `world` now, slot for slot as cached
     /// (`--verify-cache`): whether every byte matches.
     pub(crate) fn matches(&self, world: &World) -> bool {
-        let sources: Option<Vec<Option<&crate::formats::texture::Texture>>> = self
+        let sources: Option<Vec<Option<&ob_formats::formats::texture::Texture>>> = self
             .meta
             .slot_hashes
             .iter()
@@ -396,9 +396,9 @@ mod tests {
     /// for another pack fingerprint or another device's layout.
     #[test]
     fn pack_arrays_round_trip_and_key() {
-        use crate::formats::texture::{Blend, PixelFormat, Texture};
+        use ob_formats::formats::texture::{Blend, PixelFormat, Texture};
         use crate::render::prepared;
-        use crate::cache::{CacheFile, write_now};
+        use ob_core::cache::{CacheFile, write_now};
         let dir = std::env::temp_dir().join(format!("nfsu2-cache-pack-{}", std::process::id()));
         let root = dir.join("game");
         std::fs::create_dir_all(&root).unwrap();

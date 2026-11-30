@@ -52,7 +52,7 @@ fn skip_title_screen_leaves_out_what_it_names() {
     assert!(is_title(&movies.mode), "the title screen still shows");
 
     let mut all = Game::new().unwrap();
-    let old = nfsu2::frontend::options::Settings::from_text("enh.skip_title 2\n").enh;
+    let old = ob_menus::frontend::options::Settings::from_text("enh.skip_title 2\n").enh;
     assert!(old.skip_movies && old.skip_title == 1, "an older file's value");
     all.settings.enh.set_skips(old.skip_movies, old.skip_title == 1);
     all.mode = all.boot_screen(BootStep::Blank);
@@ -66,7 +66,7 @@ fn skip_title_screen_leaves_out_what_it_names() {
 fn picture(game: &mut Game) -> Vec<u8> {
     let w = game.platform.window.as_mut().unwrap();
     w.settle();
-    nfsu2::render::read_back(&w.gpu, w.offscreen.as_ref().unwrap(), SIZE.0, SIZE.1)
+    ob_render::render::read_back(&w.gpu, w.offscreen.as_ref().unwrap(), SIZE.0, SIZE.1)
 }
 
 /// The main menu's garage scene read while the title is up (platform,

@@ -78,7 +78,7 @@ mod tests {
     /// a program's source (`src/bin`) does not.
     #[test]
     fn every_input_changes_the_build_id() {
-        let d = std::env::temp_dir().join(format!("ob-build-id-{}", crate::unique_tag()));
+        let d = std::env::temp_dir().join(format!("ob-build-id-{}", ob_core::unique_tag()));
         let src = d.join("src");
         std::fs::create_dir_all(src.join("bin")).unwrap();
         std::fs::create_dir_all(src.join("formats")).unwrap();

@@ -5,9 +5,9 @@ use std::path::Path;
 
 use anyhow::{Context, Result};
 
-use crate::formats::bundle::{Chunk, chunks, walk};
-use crate::formats::hash::bin_hash;
-use crate::formats::texture::{Texture, parse_texture_pack};
+use ob_formats::formats::bundle::{Chunk, chunks, walk};
+use ob_formats::formats::hash::bin_hash;
+use ob_formats::formats::texture::{Texture, parse_texture_pack};
 use crate::frontend::feng::model;
 use crate::frontend::feng::parse;
 use crate::frontend::feng::model::Package;
@@ -21,22 +21,22 @@ pub fn in_game_alias(hash: u32) -> u32 {
 }
 
 pub struct Assets {
-    pub packages: crate::fxhash::FxHashMap<String, Package>,
-    pub textures: crate::fxhash::FxHashMap<u32, Texture>,
+    pub packages: ob_core::fxhash::FxHashMap<String, Package>,
+    pub textures: ob_core::fxhash::FxHashMap<u32, Texture>,
     /// Textures the in-game bundles hold in another form than the front
     /// end's: name hash → the key of the in-game copy in `textures`.
-    pub in_game: crate::fxhash::FxHashMap<u32, u32>,
+    pub in_game: ob_core::fxhash::FxHashMap<u32, u32>,
     /// By `bin_hash` of the upper-case font name.
     pub fonts: HashMap<u32, Font>,
     pub strings: Strings,
     /// The TRACKMAP numbers whose file or texture failed to load
     /// ([`Assets::track_map`]; the HUD asks every frame).
-    pub track_map_failed: crate::failed_load::FailedLoads<u16>,
+    pub track_map_failed: ob_core::failed_load::FailedLoads<u16>,
 }
 
 pub fn read_bundle(path: &Path) -> Result<Vec<u8>> {
-    let data = crate::game_fs::read_file(path).with_context(|| format!("reading {}", path.display()))?;
-    Ok(if data.starts_with(crate::formats::jdlz::MAGIC) { crate::formats::jdlz::decompress(&data)? } else { data })
+    let data = ob_core::game_fs::read_file(path).with_context(|| format!("reading {}", path.display()))?;
+    Ok(if data.starts_with(ob_formats::formats::jdlz::MAGIC) { ob_formats::formats::jdlz::decompress(&data)? } else { data })
 }
 
 /// A package chunk's FEng file: 0x30203 plain, 0x30210 a name hash then a
@@ -48,9 +48,9 @@ pub fn package_bytes(c: &Chunk) -> Option<Vec<u8>> {
             let at = c.body.windows(4).take(32).position(|w| w == b"JDLZ" || w == b"HUFF")?;
             let p = &c.body[at..];
             if p.starts_with(b"JDLZ") {
-                crate::formats::jdlz::decompress(p).ok()
+                ob_formats::formats::jdlz::decompress(p).ok()
             } else {
-                crate::formats::huff::decompress(p).ok()
+                ob_formats::formats::huff::decompress(p).ok()
             }
         }
         _ => None,
@@ -80,7 +80,7 @@ const SHARED_ASSET_FILES: [&str; 11] = [
 /// (Also the sources of the `ui2d` cache.)
 pub fn asset_files(language: &str) -> Vec<String> {
     let mut v: Vec<String> = SHARED_ASSET_FILES.iter().map(|f| f.to_string()).collect();
-    v.push(crate::game_assets::text_file_of(language));
+    v.push(ob_settings::qol::language::text_file_of(language));
     v
 }
 
@@ -102,22 +102,22 @@ impl Assets {
             packages: Default::default(),
             textures: Default::default(),
             fonts: HashMap::new(),
-            strings: Strings::parse(&crate::game_fs::read(root, &crate::game_assets::text_file_of(language))?)?,
-            track_map_failed: crate::failed_load::FailedLoads::new(TRACK_MAPS_FAILED),
+            strings: Strings::parse(&ob_core::game_fs::read(root, &ob_settings::qol::language::text_file_of(language))?)?,
+            track_map_failed: ob_core::failed_load::FailedLoads::new(TRACK_MAPS_FAILED),
         };
         let files = asset_files(language);
         // Each file read, unpacked and parsed on its own thread; merged in
         // the list's order (the first of a name wins).
         enum Item {
             Package(model::Package),
-            Textures(Vec<crate::formats::texture::Texture>),
+            Textures(Vec<ob_formats::formats::texture::Texture>),
             Font(Font),
         }
         use rayon::prelude::*;
         let parsed: Vec<Result<Vec<Item>>> = files
             .par_iter()
             .map(|file| {
-                let data = read_bundle(&crate::game_fs::path(root, file))?;
+                let data = read_bundle(&ob_core::game_fs::path(root, file))?;
                 let mut items = Vec::new();
                 walk(chunks(&data, 0), &mut |c| {
                     if let Some(bytes) = package_bytes(&c) {
@@ -195,7 +195,7 @@ impl Assets {
                 return None;
             }
             self.track_map_failed.tried();
-            let data = match read_bundle(&crate::game_fs::path(root, &format!("TRACKS/{name}.BIN"))) {
+            let data = match read_bundle(&ob_core::game_fs::path(root, &format!("TRACKS/{name}.BIN"))) {
                 Ok(data) => data,
                 Err(e) => {
                     self.track_map_failed.remember(number, "minimap", e);
@@ -227,7 +227,7 @@ impl Assets {
     /// A package resource's texture, by its file name without extension.
     pub fn texture_for(&self, name: &str) -> Option<u32> {
         let base = name.rsplit_once('.').map_or(name, |(b, _)| b);
-        let h = crate::formats::hash::upper_hash(base);
+        let h = ob_formats::formats::hash::upper_hash(base);
         self.textures.contains_key(&h).then_some(h)
     }
 
@@ -242,7 +242,7 @@ impl Assets {
     pub fn font_for(&self, name: &str) -> Option<&Font> {
         let file = name.rsplit(['\\', '/']).next().unwrap_or(name);
         let base = file.rsplit_once('.').map_or(file, |(b, _)| b);
-        let hash = crate::formats::hash::upper_hash(base);
+        let hash = ob_formats::formats::hash::upper_hash(base);
         self.fonts.get(&hash).or_else(|| (hash == FONT_ALIAS.0).then(|| self.fonts.get(&FONT_ALIAS.1)).flatten())
     }
 }
@@ -264,7 +264,7 @@ mod failed_track_map_tests {
             in_game: Default::default(),
             fonts: HashMap::new(),
             strings: Strings { map: HashMap::new() },
-            track_map_failed: crate::failed_load::FailedLoads::new(TRACK_MAPS_FAILED),
+            track_map_failed: ob_core::failed_load::FailedLoads::new(TRACK_MAPS_FAILED),
         };
         let root = Path::new("/nonexistent/ob-failed-track-map");
         for _ in 0..120 {
@@ -314,7 +314,7 @@ mod font_lookup_tests {
             in_game: Default::default(),
             fonts: HashMap::new(),
             strings: Strings { map: HashMap::new() },
-            track_map_failed: crate::failed_load::FailedLoads::new(TRACK_MAPS_FAILED),
+            track_map_failed: ob_core::failed_load::FailedLoads::new(TRACK_MAPS_FAILED),
         };
         let font = |name: &str| Font {
             name: name.into(),

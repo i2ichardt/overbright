@@ -110,7 +110,7 @@ fn map_zip(root: &Path) -> PathBuf {
     let files = map_files();
     let list: Vec<(&str, &[u8], u16)> = files.iter().map(|(n, d)| (n.as_str(), d.as_slice(), 8)).collect();
     let p = root.join("map-part-example.zip");
-    std::fs::write(&p, crate::formats::zip::build(&list)).unwrap();
+    std::fs::write(&p, ob_formats::formats::zip::build(&list)).unwrap();
     p
 }
 
@@ -248,7 +248,7 @@ fn what_is_chosen_is_named() {
     let p = parts_of(&root, &[&other]);
     assert!(p.notes[0].contains("is not the HUD mod"), "{p:?}");
     let z = root.join("other.zip");
-    std::fs::write(&z, crate::formats::zip::build(&[("readme.txt", b"x", 0)])).unwrap();
+    std::fs::write(&z, ob_formats::formats::zip::build(&[("readme.txt", b"x", 0)])).unwrap();
     assert_eq!(identify(&z), Found::Other);
     // A map ZIP with a folder inside.
     let files = map_files();
@@ -256,7 +256,7 @@ fn what_is_chosen_is_named() {
         files.iter().map(|(n, d)| (format!("Map download/{n}"), d.as_slice(), 0)).collect();
     let list: Vec<(&str, &[u8], u16)> = list.iter().map(|(n, d, m)| (n.as_str(), *d, *m)).collect();
     let z = root.join("nested.zip");
-    std::fs::write(&z, crate::formats::zip::build(&list)).unwrap();
+    std::fs::write(&z, ob_formats::formats::zip::build(&list)).unwrap();
     match identify(&z) {
         Found::Map(s) => {
             assert!(s.is_file("Binary/Map/TRACKMAP4001.dds"));
@@ -272,7 +272,7 @@ fn what_is_chosen_is_named() {
 /// DXT5 ramp.
 #[test]
 fn dxt_decoding_rounds_as_the_reference() {
-    use crate::formats::texture::PixelFormat;
+    use ob_formats::formats::texture::PixelFormat;
     // c0 = (1, 1, 1) in 565, c1 = 0: index 0, 1, 2, 3 in the first four texels.
     let c0: u16 = (1 << 11) | (1 << 5) | 1;
     let mut b = c0.to_le_bytes().to_vec();

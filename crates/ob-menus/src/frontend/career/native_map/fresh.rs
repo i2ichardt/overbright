@@ -29,8 +29,8 @@
 //! over the curve 0x5B5AC0 builds, rounded as the game rounds it
 //! ([`setup_rating`]).
 
-use crate::formats::hash::bin_hash;
-use crate::formats::native_save::*;
+use ob_formats::formats::hash::bin_hash;
+use ob_formats::formats::native_save::*;
 use crate::frontend::career::*;
 
 /// One saved car head (memory +4..+0x18): +4 0, +8 id, +0xC rating,
@@ -54,7 +54,7 @@ fn put(p: &mut [u8], at: usize, v: u32) {
 /// hash, the stock car's type index, the number 0x52A800 keeps at memory
 /// +0x434 — the previous entry's third dword, 0 for the first).
 fn ranked_rides() -> Vec<(u32, u32, u32)> {
-    let ints = &crate::exe_tables::tables().ranked_rides;
+    let ints = &ob_formats::exe_tables::tables().ranked_rides;
     (0..6).map(|k| (ints[1 + 3 * k], ints[2 + 3 * k], ints[3 * k])).collect()
 }
 
@@ -65,13 +65,13 @@ fn ranked_rides() -> Vec<(u32, u32, u32)> {
 /// × the step while the curve stays ahead (single precision, as the x87
 /// runs under Direct3D; the curve rounded as [`setup_curve`] does).
 fn setup_rating(record: &[u8]) -> f32 {
-    let h = crate::handling::parse_handling(record);
+    let h = ob_assets::handling::parse_handling(record);
     if h.fixed_class {
         return 0.0;
     }
     let (curve, span) = setup_curve(&h);
     let inv = 63.0 / span;
-    let step = crate::handling::PERFORMANCE_STEP;
+    let step = ob_assets::handling::PERFORMANCE_STEP;
     let (mut v, mut area) = (0.0f32, 0.0f32);
     while v <= span {
         let a = graph_at(&curve, inv, v);
@@ -106,16 +106,16 @@ fn graph_at(values: &[f32], inv: f32, x: f32) -> f32 {
 /// it: the table from a standstill in 3 mph steps through the gears (as
 /// `handling`'s curve), its last entry 0, then sampled at k · span / 63
 /// through a graph of the table's n entries with (n − 1) / span stored.
-fn setup_curve(h: &crate::handling::Handling) -> (Vec<f32>, f32) {
+fn setup_curve(h: &ob_assets::handling::Handling) -> (Vec<f32>, f32) {
     let g = &h.gearbox;
     let split = g.rear_split;
     let final_drive = split * g.final_drive_rear + (1.0 - split) * g.final_drive_front;
     let inverse_radius = 1.0 / ((1.0 - split) * h.wheel_radii[0] + split * h.wheel_radii[1]);
-    let (up, _) = crate::handling::shift_points(h);
+    let (up, _) = ob_assets::handling::shift_points(h);
     let mut table = Vec::new();
     let (mut v, mut gear) = (0.0f32, 2usize);
     while table.len() < 0x5C && gear < g.ratios.len() && gear < up.len() {
-        let rpm = inverse_radius * v * g.ratios[gear] * final_drive * crate::handling::RPM_PER_RAD_S;
+        let rpm = inverse_radius * v * g.ratios[gear] * final_drive * ob_assets::handling::RPM_PER_RAD_S;
         if up[gear] <= rpm {
             gear += 1;
             if gear >= g.ratios.len() {
@@ -123,7 +123,7 @@ fn setup_curve(h: &crate::handling::Handling) -> (Vec<f32>, f32) {
             }
         }
         table.push(h.engine.torque.at(rpm) * g.ratios[gear] * final_drive * inverse_radius / h.mass);
-        v += crate::handling::PERFORMANCE_STEP;
+        v += ob_assets::handling::PERFORMANCE_STEP;
     }
     let span = v;
     if let Some(last) = table.last_mut() {
@@ -136,7 +136,7 @@ fn setup_curve(h: &crate::handling::Handling) -> (Vec<f32>, f32) {
 
 /// The payload of a new profile named "NAME", from the player's game data
 /// (`types`: GLOBALB's car type records in order, `ctx` for the stock
-/// parts) and the engine's tables ([`crate::exe_tables`]).
+/// parts) and the engine's tables ([`ob_formats::exe_tables`]).
 pub fn fresh_payload(types: &[(String, Vec<u8>)], ctx: &NativeContext) -> Vec<u8> {
     let mut p = vec![0u8; PAYLOAD_LEN];
     // The stock list (0x516500).
@@ -212,7 +212,7 @@ pub fn fresh_payload(types: &[(String, Vec<u8>)], ctx: &NativeContext) -> Vec<u8
     p[LEGEND_SHOWN..LEGEND_SHOWN + 16].fill(1);
     // The profile: the EA Trax playlist, every track on where it plays:
     // 1 the front end ("FE"), 2 in game ("IG").
-    for (i, w) in crate::exe_tables::tables().ea_trax_where.iter().enumerate() {
+    for (i, w) in ob_formats::exe_tables::tables().ea_trax_where.iter().enumerate() {
         put(&mut p, TRAX + 8 * i, i as u32);
         put(&mut p, TRAX + 8 * i + 4, if *w == "IG" { 2 } else { 1 });
     }
@@ -289,7 +289,7 @@ pub fn fresh_payload(types: &[(String, Vec<u8>)], ctx: &NativeContext) -> Vec<u8
         p[o + 8] = 0;
         p[o + 9] = 0;
     }
-    let cars = crate::exe_tables::tables().qr_default_cars;
+    let cars = ob_formats::exe_tables::tables().qr_default_cars;
     put(&mut p, r + 4, stock_id(cars[0]));
     put(&mut p, r + 8, stock_id(cars[1]));
     // Difficulty 1, save prompts on (0x515AA0).
@@ -312,14 +312,14 @@ pub fn fresh_save(name: &str) -> NativeSave {
 }
 
 /// The new profile (the payload of a profile named "NAME"), written once
-/// per process from the player's game folder ([`crate::game_root`]) the
+/// per process from the player's game folder ([`ob_core::game_root`]) the
 /// first time a profile is created.
 pub fn fresh_profile() -> &'static NativeSave {
     static FRESH: std::sync::OnceLock<NativeSave> = std::sync::OnceLock::new();
     FRESH.get_or_init(|| {
-        let root = crate::game_root();
-        let globalb = crate::game_fs::read(&root, "GLOBAL/GLOBALB.BUN").unwrap_or_default();
-        let types = crate::car::car_type_records(&globalb).unwrap_or_default();
+        let root = ob_core::game_root();
+        let globalb = ob_core::game_fs::read(&root, "GLOBAL/GLOBALB.BUN").unwrap_or_default();
+        let types = ob_assets::car::car_type_records(&globalb).unwrap_or_default();
         let built;
         let ctx = match NativeContext::get() {
             Some(c) => c,
@@ -352,13 +352,13 @@ mod tests {
         let root = crate::testkit::game_root();
         let data = CareerData::load(&root).unwrap();
         let ctx = NativeContext::new(&root, &data);
-        let g = crate::game_fs::read(&root, "GLOBAL/GLOBALB.BUN").unwrap();
-        let types = crate::car::car_type_records(&g).unwrap();
+        let g = ob_core::game_fs::read(&root, "GLOBAL/GLOBALB.BUN").unwrap();
+        let types = ob_assets::car::car_type_records(&g).unwrap();
         let ours = fresh_payload(&types, &ctx);
-        assert_eq!(crate::fingerprint::sha256_hex(&ours), PAYLOAD);
+        assert_eq!(ob_core::fingerprint::sha256_hex(&ours), PAYLOAD);
         let file = fresh_profile().to_bytes();
         assert_eq!(file.len(), FILE_LEN);
-        assert_eq!(crate::fingerprint::sha256_hex(&file), FILE);
+        assert_eq!(ob_core::fingerprint::sha256_hex(&file), FILE);
         assert_eq!(NativeSave::parse(&file).unwrap().name(), "NAME");
     }
 }

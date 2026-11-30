@@ -55,27 +55,26 @@ edition = "2024"
 license = "GPL-3.0-or-later"
 
 [dependencies]
-# The library's lower layers (ARCHITECTURE.md "Layers"), re-exported at the old paths.
+# The layers under the game (ARCHITECTURE.md "Layers").
 ob-core = { path = "crates/ob-core" }
 ob-formats = { path = "crates/ob-formats" }
-# The map data (crates/ob-map: map mod files, edit operations, races, the simulation record), re-exported at
-# its old paths under `tools::map`.
+# The map data (crates/ob-map: map mod files, edit operations, races, the simulation record).
 ob-map = { path = "crates/ob-map" }
-# The settings layer (crates/ob-settings: the settings store `qol`, the extras' and pad options), re-exported at its old paths.
+# The settings layer (crates/ob-settings: the settings store `qol`, the extras' and pad options).
 ob-settings = { path = "crates/ob-settings" }
-# The asset layer (crates/ob-assets: the world, the cars and the records a car installs, the game data, the pack loader and the texture mods, the map tools' world side), re-exported at its old paths.
+# The asset layer (crates/ob-assets: the world, the cars and the records a car installs, the game data, the pack loader and the texture mods, the map tools' world side).
 ob-assets = { path = "crates/ob-assets" }
-# The simulation layer (crates/ob-sim: the driving physics, the AI, contacts, weather, opponents, the scenes' per-tick rules), re-exported at its old paths.
+# The simulation layer (crates/ob-sim: the driving physics, the AI, contacts, weather, opponents, the scenes' per-tick rules).
 ob-sim = { path = "crates/ob-sim" }
-# The audio layer (crates/ob-audio: the sound banks, the engine and car voices, the music and speech, the mix map and the mixer), re-exported at its old path.
+# The audio layer (crates/ob-audio: the sound banks, the engine and car voices, the music and speech, the mix map and the mixer).
 ob-audio = { path = "crates/ob-audio" }
-# The render layer (crates/ob-render: the GPU renderer and its shaders, the sky, the rear-view mirror, the GPU timing scopes, the monitor facts), re-exported at its old paths.
+# The render layer (crates/ob-render: the GPU renderer and its shaders, the sky, the rear-view mirror, the GPU timing scopes, the monitor facts).
 ob-render = { path = "crates/ob-render" }
-# The menus layer (crates/ob-menus: the front end, the career, the performance overlay), re-exported at its old paths.
+# The menus layer (crates/ob-menus: the front end, the career, the performance overlay).
 ob-menus = { path = "crates/ob-menus" }
-# The launcher (crates/ob-launcher: the `launcher` module and the `overbright` program), re-exported at its old path.
+# The launcher (crates/ob-launcher: the `launcher` module and the `overbright` program).
 ob-launcher = { path = "crates/ob-launcher" }
-# The look shared by the launcher, the map editor and Studio (crates/ob-look), re-exported at `launch::theme`.
+# The look shared by the launcher, the map editor and Studio (crates/ob-look).
 ob-look = { path = "crates/ob-look" }
 # The asset format: the base set the game reads through by default once a verified import exists
 # (src/asset_layer.rs), the importer the launcher's Game data screen runs (src/launcher/game_data.rs), and the run

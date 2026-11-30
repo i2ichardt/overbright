@@ -309,7 +309,7 @@ impl Streams {
         let Some(pick) = self.lib.request(&bank, speech::BankId::Speech, ev, tuple) else {
             return false;
         };
-        if crate::env_set!("NFSU2_AUDIO_DEBUG") {
+        if ob_core::env_set!("NFSU2_AUDIO_DEBUG") {
             eprintln!("audio: speech {tuple:X?} → event {:#x} entry {:#x}, record {}", pick.event, pick.entry, pick.record);
         }
         let Some(buf) = self.decode_line(&bank, pick) else {

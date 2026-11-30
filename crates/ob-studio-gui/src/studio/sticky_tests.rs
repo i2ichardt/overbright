@@ -12,8 +12,8 @@ use crate::editor::app::App;
 use crate::editor::menu;
 use crate::editor::testplay::{self, Target};
 use crate::testkit::Scratch;
-use crate::tools::map::{CustomRace, RaceKind};
-use crate::world::World;
+use ob_map::tools::map::format::{CustomRace, RaceKind};
+use ob_assets::world::World;
 
 const SIZE: (u32, u32) = (1280, 800);
 
@@ -71,7 +71,7 @@ fn studio(sc: &Scratch) -> Studio {
 
 /// The straight test road under the races (the game's own roads are not here), so a race can be tested.
 fn give_roads(s: &mut Studio) {
-    use crate::tools::map::assets::{GivenAssets, TrackInfo};
+    use ob_menus::tools::map::assets::{GivenAssets, TrackInfo};
     let st = s.editor.as_mut().unwrap().app.state.as_mut().unwrap();
     st.nets.clear();
     st.assets = Box::new(GivenAssets {
@@ -183,7 +183,7 @@ fn the_target_stays_with_the_mod_between_windows() {
     finish(&mut s, &dir);
     {
         let st = s.editor.as_mut().unwrap().app.state.as_mut().unwrap();
-        st.run_focus = crate::tools::map::link::Focus { car: Some("240SX".into()), clock: Some(600.0) };
+        st.run_focus = ob_map::tools::map::link::Focus { car: Some("240SX".into()), clock: Some(600.0) };
         st.target_dirty = true;
     }
     frames(&mut s, SIZE, 1.0, 2);
@@ -215,8 +215,10 @@ use ob_studio::changes::From;
 
 use super::changes::Mode;
 use super::stack;
-use crate::tools::map::history::{self, History};
-use crate::tools::map::{MapMod, PropEdit, PropRef, store};
+use ob_studio::history;
+use ob_studio::history::History;
+use ob_map::tools::map::format::{MapMod, PropEdit, PropRef};
+use ob_map::tools::map::store;
 
 fn prop(x: f32) -> PropRef {
     PropRef { region: "L4RA".into(), section: 1407, solid: "XO_DOME_ROOF".into(), at: Vec3::new(x, -297.1, 12.0), nth: 0 }
@@ -252,11 +254,11 @@ fn packs(name: &str, third: bool) -> PathBuf {
 }
 
 fn shared_key() -> String {
-    ob_studio::changes::map::placement_key(&prop(-805.1))
+    ob_assets::mod_packs::placement_key(&prop(-805.1))
 }
 
 fn alone_key() -> String {
-    ob_studio::changes::map::placement_key(&prop(-860.2))
+    ob_assets::mod_packs::placement_key(&prop(-860.2))
 }
 
 #[test]

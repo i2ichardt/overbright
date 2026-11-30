@@ -18,9 +18,9 @@ fn kept_ready(game: &Game) -> bool {
 /// NFSU2_BENCH_DROP_PAGES=1: the cache's and the cars' files dropped from
 /// the OS file cache (the next reads from the disk, as after a reboot).
 fn drop_pages(game: &Game) {
-    if nfsu2::env_value!("NFSU2_BENCH_DROP_PAGES").is_some_and(|v| v != "0") {
-        let cars = nfsu2::game_fs::path(&game.game_data.root, "CARS");
-        let mb = super::drop_pages(&[nfsu2::cache::dir().unwrap_or_default(), cars]);
+    if ob_core::env_value!("NFSU2_BENCH_DROP_PAGES").is_some_and(|v| v != "0") {
+        let cars = ob_core::game_fs::path(&game.game_data.root, "CARS");
+        let mb = super::drop_pages(&[ob_core::cache::dir().unwrap_or_default(), cars]);
         println!("  (dropped {mb:.0} MB from the OS file cache)");
     }
 }
@@ -32,10 +32,10 @@ pub(crate) fn bench_transitions(game: &mut Game, step: impl Fn(&mut Game) -> Res
     };
     let timed = |game: &mut Game, what: &str, f: &dyn Fn(&mut Game) -> Result<()>| -> Result<()> {
         let t = Instant::now();
-        let cpu0 = nfsu2::prof::thread_cpu_ns();
+        let cpu0 = ob_core::prof::thread_cpu_ns();
         f(game)?;
         let load = t.elapsed().as_secs_f64() * 1000.0;
-        let cpu1 = nfsu2::prof::thread_cpu_ns();
+        let cpu1 = ob_core::prof::thread_cpu_ns();
         let builds = super::Builds::now();
         // The first frame's parts (wall): its update, its draw (with
         // the draw's CPU parts, `prof::acc`), the GPU wait after it.
@@ -44,12 +44,12 @@ pub(crate) fn bench_transitions(game: &mut Game, step: impl Fn(&mut Game) -> Res
         step(game)?;
         let stepped = ms(t1);
         let t2 = Instant::now();
-        nfsu2::prof::acc::enable(true);
-        let _ = nfsu2::prof::acc::take();
+        ob_core::prof::acc::enable(true);
+        let _ = ob_core::prof::acc::take();
         game.draw()?;
-        nfsu2::prof::acc::enable(false);
+        ob_core::prof::acc::enable(false);
         let drawn = ms(t2);
-        let cpu2 = nfsu2::prof::thread_cpu_ns();
+        let cpu2 = ob_core::prof::thread_cpu_ns();
         let t3 = Instant::now();
         wait(game);
         let waited = ms(t3);
@@ -58,7 +58,7 @@ pub(crate) fn bench_transitions(game: &mut Game, step: impl Fn(&mut Game) -> Res
             "{what}: load {load:.0} ms, with its first frame {all:.0} ms; track loads {}, PC_Loading shown {}",
             game.loads.track_loads, game.loads.loads_shown
         );
-        let mut parts: Vec<_> = nfsu2::prof::acc::take().into_iter().filter(|p| p.1 >= 2_000_000).collect();
+        let mut parts: Vec<_> = ob_core::prof::acc::take().into_iter().filter(|p| p.1 >= 2_000_000).collect();
         parts.sort_by_key(|p| std::cmp::Reverse(p.1));
         let parts: Vec<String> =
             parts.iter().map(|(l, ns, _)| format!("{} {:.0}", l.trim(), *ns as f64 / 1e6)).collect();
@@ -82,9 +82,9 @@ pub(crate) fn bench_transitions(game: &mut Game, step: impl Fn(&mut Game) -> Res
         // work joined or loaded after the call, as the encounter racers').
         let mut worst = (0.0f64, 0usize, String::new());
         let after = super::Builds::now();
-        nfsu2::prof::acc::enable(true);
+        ob_core::prof::acc::enable(true);
         for i in 0..60 {
-            let _ = nfsu2::prof::acc::take();
+            let _ = ob_core::prof::acc::take();
             let f = Instant::now();
             let t1 = Instant::now();
             step(game)?;
@@ -93,14 +93,14 @@ pub(crate) fn bench_transitions(game: &mut Game, step: impl Fn(&mut Game) -> Res
             let ms = f.elapsed().as_secs_f64() * 1000.0;
             if ms > worst.0 {
                 // The frame's update and its draw's CPU parts over 1 ms.
-                let mut parts: Vec<_> = nfsu2::prof::acc::take().into_iter().filter(|p| p.1 >= 1_000_000).collect();
+                let mut parts: Vec<_> = ob_core::prof::acc::take().into_iter().filter(|p| p.1 >= 1_000_000).collect();
                 parts.sort_by_key(|p| std::cmp::Reverse(p.1));
                 let parts: Vec<String> =
                     parts.iter().map(|(l, ns, _)| format!("{} {:.1}", l.trim(), *ns as f64 / 1e6)).collect();
                 worst = (ms, i + 1, format!("update {update:.1} ms; {}", parts.join(", ")));
             }
         }
-        nfsu2::prof::acc::enable(false);
+        ob_core::prof::acc::enable(false);
         wait(game);
         println!(
             "  (the second after it: the longest frame {:.1} ms, frame {} ({}); builds {})",
@@ -133,7 +133,7 @@ pub(crate) fn bench_transitions(game: &mut Game, step: impl Fn(&mut Game) -> Res
     // from its pause, each after two seconds of the race (with
     // NFSU2_BENCH_DROP_PAGES=1 the cache's and the cars' files dropped from
     // the OS file cache before each, as after a reboot).
-    if let Some(n) = nfsu2::env_value!("NFSU2_BENCH_TRANSITIONS_RESTART").and_then(|v| v.parse::<usize>().ok()) {
+    if let Some(n) = ob_core::env_value!("NFSU2_BENCH_TRANSITIONS_RESTART").and_then(|v| v.parse::<usize>().ok()) {
         let race = game
             .game_data.career
             .stage_events(&game.game_data.root, 1)
@@ -171,7 +171,7 @@ pub(crate) fn bench_transitions(game: &mut Game, step: impl Fn(&mut Game) -> Res
     // and another. Drift tracks and URL circuits (barriers that switch other
     // road pieces on: Ambient Detail's props placed again by the load), city
     // circuits (the same surfaces).
-    if nfsu2::env_value!("NFSU2_BENCH_TRANSITIONS_KEPT").is_some_and(|v| v != "0") {
+    if ob_core::env_value!("NFSU2_BENCH_TRANSITIONS_KEPT").is_some_and(|v| v != "0") {
         let city: Vec<u16> = game
             .quick_track_select(screens::QrMode::Circuit, 0.0)
             .context("the circuits")?
@@ -194,7 +194,7 @@ pub(crate) fn bench_transitions(game: &mut Game, step: impl Fn(&mut Game) -> Res
                     (game.loads.resident, game.loads.kept_ahead, game.render.resident) = (None, None, None);
                     game.loads.preload = None;
                 }
-                let ty = nfsu2::frontend::quick_race::race_type(mode);
+                let ty = ob_menus::frontend::quick_race::race_type(mode);
                 game.quick.tracks = game.quick_track_select(mode, 0.0);
                 game.settings.qr[ty].track = track;
                 game.settings.qr[ty].reversed = false;
@@ -226,7 +226,7 @@ pub(crate) fn bench_transitions(game: &mut Game, step: impl Fn(&mut Game) -> Res
     }
     // NFSU2_BENCH_TRANSITIONS_SHOPS=1: the shops' transitions alone (after
     // free roam's first load), for short measuring series.
-    let shops_only = nfsu2::env_value!("NFSU2_BENCH_TRANSITIONS_SHOPS").is_some_and(|v| v != "0");
+    let shops_only = ob_core::env_value!("NFSU2_BENCH_TRANSITIONS_SHOPS").is_some_and(|v| v != "0");
     if !shops_only {
         let race = game
             .game_data.career
@@ -264,7 +264,7 @@ pub(crate) fn bench_transitions(game: &mut Game, step: impl Fn(&mut Game) -> Res
         }
         timed(game, "free roam -> race, rivals loaded ahead", &|g| g.start_race(race, false, false))?;
         // NFSU2_BENCH_TRANSITIONS_RACE=1: the race's transitions alone.
-        if nfsu2::env_value!("NFSU2_BENCH_TRANSITIONS_RACE").is_some_and(|v| v != "0") {
+        if ob_core::env_value!("NFSU2_BENCH_TRANSITIONS_RACE").is_some_and(|v| v != "0") {
             return Ok(());
         }
         // Back after the post-race menu has been up while free roam's
@@ -295,7 +295,7 @@ pub(crate) fn bench_transitions(game: &mut Game, step: impl Fn(&mut Game) -> Res
     // encounter racers loaded ahead alone: the post-race menu's above, then
     // the main menu's as at a game's start (the region not kept, no
     // traffic yet, the menus' loads ahead in).
-    if nfsu2::env_value!("NFSU2_BENCH_TRANSITIONS_ROAM").is_some_and(|v| v != "0") {
+    if ob_core::env_value!("NFSU2_BENCH_TRANSITIONS_ROAM").is_some_and(|v| v != "0") {
         game.drop_drive();
         game.sim.traffic = None;
         drop_pages(game);
@@ -383,7 +383,7 @@ pub(crate) fn bench_transitions(game: &mut Game, step: impl Fn(&mut Game) -> Res
         let (mut frames, mut worst) = (0, 0.0f64);
         while frames < 600 {
             let f = Instant::now();
-            let _t = nfsu2::prof::span("bench: a shop menu frame");
+            let _t = ob_core::prof::span("bench: a shop menu frame");
             step(game)?;
             game.draw()?;
             drop(_t);

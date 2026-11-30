@@ -226,7 +226,7 @@ impl Game {
             }
             MenuKind::VinylLayer => self.graphics_menu(1),
             MenuKind::PerfPackage => {
-                let at = nfsu2::performance::CATEGORIES.iter().position(|c| c.0 == self.shop.perf_category).unwrap_or(0);
+                let at = ob_assets::performance::CATEGORIES.iter().position(|c| c.0 == self.shop.perf_category).unwrap_or(0);
                 self.perf_category_menu(at)
             }
             MenuKind::RimBrand => {

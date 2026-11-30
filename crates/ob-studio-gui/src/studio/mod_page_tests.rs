@@ -16,8 +16,10 @@ use super::super::nav::{Area, Level, Pad};
 use super::super::shot::{frames, raw_input};
 use super::super::workspace::Workspace;
 use super::{LINES, Line, load};
-use crate::tools::map::history::{self, History};
-use crate::tools::map::{MapMod, PropEdit, PropRef, store};
+use ob_studio::history;
+use ob_studio::history::History;
+use ob_map::tools::map::format::{MapMod, PropEdit, PropRef};
+use ob_map::tools::map::store;
 
 fn target(x: f32) -> PropRef {
     PropRef {
@@ -168,8 +170,8 @@ fn export_warns_for_derived_textures_and_imports_again_as_the_same_mod() {
     s.go(&Address::view("harbour-edits", "@mod")).unwrap();
     // Proposed: Overbright's exports folder, never the home folder itself.
     let proposed = PathBuf::from(&s.mod_page.export_to);
-    assert_eq!(proposed, ob_studio::share::default_zip(&crate::platform::dirs::exports(), "harbour-edits"));
-    assert_ne!(proposed.parent(), crate::platform::dirs::home().as_deref(), "not the home folder");
+    assert_eq!(proposed, ob_map::tools::map::share::default_zip(&ob_core::platform::dirs::exports(), "harbour-edits"));
+    assert_ne!(proposed.parent(), ob_core::platform::dirs::home().as_deref(), "not the home folder");
     // A folder that does not exist yet is made.
     let zip = dir.join("shared/harbour-edits.zip");
     s.mod_page.export_to = zip.display().to_string();
@@ -193,7 +195,7 @@ fn export_warns_for_derived_textures_and_imports_again_as_the_same_mod() {
     assert!(s.mod_page.note.as_ref().unwrap().1.starts_with("Exported to"));
     // Imported into a fresh mods folder: the same mod, its texture, no work files.
     let fresh = dir.join("fresh");
-    let f = ob_studio::share::import(&fresh, &zip).unwrap();
+    let f = ob_map::tools::map::share::import(&fresh, &zip).unwrap();
     assert_eq!(
         store::read_file(&fresh.join(&f).join(store::FILE)).unwrap(),
         store::read_file(&dir.join("harbour-edits").join(store::FILE)).unwrap()

@@ -13,7 +13,7 @@ pub const QR_ALWAYS: [usize; 8] = [0, 1, 2, 7, 10, 25, 28, 22];
 /// The same for region 0 (0x7F7C08): CIVIC (5) in place of CORSA (7).
 pub const QR_ALWAYS_US: [usize; 8] = [0, 1, 2, 5, 10, 25, 28, 22];
 
-/// The lot's excluded car types in `region` ([`crate::region`]).
+/// The lot's excluded car types in `region` ([`ob_core::region`]).
 pub fn lot_excluded(region: u32) -> &'static [usize; 2] {
     if region == 0 { &LOT_EXCLUDED_US } else { &LOT_EXCLUDED }
 }
@@ -29,12 +29,12 @@ impl Profile {
     /// the always-true 0x40CB20 keeps it — less the two 0x5022C0 drops
     /// and those whose unlock event (0x513C50: the 0x34A1F record's +8)
     /// is an event not yet won.
-    pub fn lot_cars(&self, data: &CareerData, types: &[crate::car::CarType]) -> Vec<usize> {
-        self.lot_cars_in(crate::region::get(), data, types)
+    pub fn lot_cars(&self, data: &CareerData, types: &[ob_assets::car::CarType]) -> Vec<usize> {
+        self.lot_cars_in(ob_core::region::get(), data, types)
     }
 
     /// [`Profile::lot_cars`] in `region` (its exclusions, [`lot_excluded`]).
-    pub fn lot_cars_in(&self, region: u32, data: &CareerData, types: &[crate::car::CarType]) -> Vec<usize> {
+    pub fn lot_cars_in(&self, region: u32, data: &CareerData, types: &[ob_assets::car::CarType]) -> Vec<usize> {
         let excluded = lot_excluded(region);
         (0..types.len())
             .filter(|&i| types[i].stock_car && !excluded.contains(&i))
@@ -58,13 +58,13 @@ impl Profile {
     /// typed at the title 0x529F80 also passes a stock record of type 0x15
     /// or 0x1B (0x579D40: RX8, SKYLINE; under Wine they came in after
     /// Escalade and GTO).
-    pub fn quick_race_cars(&self, data: &CareerData, types: &[crate::car::CarType]) -> Vec<usize> {
-        self.quick_race_cars_in(crate::region::get(), data, types)
+    pub fn quick_race_cars(&self, data: &CareerData, types: &[ob_assets::car::CarType]) -> Vec<usize> {
+        self.quick_race_cars_in(ob_core::region::get(), data, types)
     }
 
     /// [`Profile::quick_race_cars`] in `region` ([`lot_excluded`],
     /// [`qr_always`]).
-    pub fn quick_race_cars_in(&self, region: u32, data: &CareerData, types: &[crate::car::CarType]) -> Vec<usize> {
+    pub fn quick_race_cars_in(&self, region: u32, data: &CareerData, types: &[ob_assets::car::CarType]) -> Vec<usize> {
         let lot = self.lot_cars_in(region, data, types);
         let (excluded, always) = (lot_excluded(region), qr_always(region));
         (0..types.len())
@@ -77,7 +77,7 @@ impl Profile {
 #[cfg(test)]
 mod region_tests {
     use super::*;
-    use crate::region::{EUROPE, US};
+    use ob_core::region::{EUROPE, US};
 
     /// Region 0's tables (0x7F7C48, 0x7F7C08, 0x7F6DA4) and the European
     /// ones (0x7F7C50, 0x7F7C28, 0x7F6DC0): the pools differ only in their
@@ -88,11 +88,11 @@ mod region_tests {
         assert_eq!(lot_excluded(US), &[7, 6]);
         assert_eq!(qr_always(EUROPE), &[0, 1, 2, 7, 10, 25, 28, 22]);
         assert_eq!(qr_always(US), &[0, 1, 2, 5, 10, 25, 28, 22]);
-        let (us, eu) = (crate::opponents::car_pool_in(US, false), crate::opponents::car_pool_in(EUROPE, false));
+        let (us, eu) = (ob_sim::opponents::car_pool_in(US, false), ob_sim::opponents::car_pool_in(EUROPE, false));
         assert_eq!(&us[24..], &[5, 0x12]);
         assert_eq!(&eu[24..], &[7, 6]);
         assert_eq!(us[..24], eu[..24]);
-        assert_eq!(crate::opponents::car_pool_in(US, true), crate::opponents::car_pool_in(EUROPE, true));
+        assert_eq!(ob_sim::opponents::car_pool_in(US, true), ob_sim::opponents::car_pool_in(EUROPE, true));
     }
 
     /// The European install is region 6, and the default lists are the
@@ -103,9 +103,9 @@ mod region_tests {
     fn lists_by_region() {
         let root = crate::testkit::game_root();
         let data = CareerData::load(&root).unwrap();
-        assert_eq!(crate::region::get(), EUROPE);
-        let globalb = crate::car::shared_file(&crate::game_fs::path(&root, "GLOBAL/GLOBALB.BUN")).unwrap();
-        let types = crate::car::parse_car_types(&globalb).unwrap();
+        assert_eq!(ob_core::region::get(), EUROPE);
+        let globalb = ob_assets::car::shared_file(&ob_core::game_fs::path(&root, "GLOBAL/GLOBALB.BUN")).unwrap();
+        let types = ob_assets::car::parse_car_types(&globalb).unwrap();
         let p = Profile::new("T");
         let id = |name: &str| types.iter().position(|t| t.name == name).unwrap();
         assert_eq!((id("CIVIC"), id("RSX"), id("CORSA"), id("PEUGOT106")), (5, 0x12, 7, 6));

@@ -6,7 +6,7 @@ use crate::frontend::feng;
 use crate::frontend::feng::Package;
 use crate::frontend::feng::package_run::PackageRun;
 use crate::frontend::feng::script::object_attributes;
-use crate::frontend::feng::state::ScreenState;
+use ob_assets::frontend::feng::state::ScreenState;
 
 /// An object's own transform (0x51B0B0): its size scales the unit
 /// (an image is the quad ±0.5, a string is in font pixels), a rotation

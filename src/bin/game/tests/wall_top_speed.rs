@@ -3,8 +3,8 @@
 //! drives through the spot; with it the car never gets past the wall's plane.
 
 use crate::*;
-use nfsu2::tools::map::draw::DrawnFace;
-use nfsu2::world::DrawnCollision;
+use ob_map::tools::map::draw::DrawnFace;
+use ob_assets::world::DrawnCollision;
 
 /// Where the car stands (free roam, a road in Bayview), its heading and the speed it hits at (m/s, a
 /// stock car's top speed is about 70).

@@ -233,7 +233,7 @@ struct CarView<'a> {
     /// +0xCC..+0xE0, +0xE8), the performance class (+0xF0) and the
     /// shift-window scale (+0xE4).
     shift: ([[f32; 2]; 3], f32, usize, f32),
-    ai: Option<(&'a nfsu2::drive::AiControls, Option<&'a nfsu2::ai::actions::Actions>)>,
+    ai: Option<(&'a ob_sim::drive::AiControls, Option<&'a ob_sim::ai::actions::Actions>)>,
     /// The AI driver's target speed (+0x230), look-ahead point (+0x224)
     /// and path point count (+0x10).
     target: Option<f32>,
@@ -252,7 +252,7 @@ struct CarView<'a> {
     rdist: Option<f32>,
     /// A drag race (the AI's lane action).
     drag: bool,
-    laps: Option<&'a nfsu2::standings::Laps>,
+    laps: Option<&'a ob_sim::standings::Laps>,
     /// The race coordinate (car +0x8FC; the clone's `Progress::along`).
     coord: Option<f32>,
     place: Option<usize>,
@@ -260,8 +260,8 @@ struct CarView<'a> {
     /// A traffic car (the original's world list past +0x18; car +0x24 = 4).
     traffic: Option<&'a TrafficCar>,
     /// A racer's style manager and drift manager (racer +0x1D4 / +0x1D8).
-    style: Option<&'a nfsu2::drift::StyleManager>,
-    scorer: Option<&'a nfsu2::drift::DriftManager>,
+    style: Option<&'a ob_sim::drift::StyleManager>,
+    scorer: Option<&'a ob_sim::drift::DriftManager>,
     /// In an outrun: the racer's distance behind the leader (racer +0x24,
     /// 0x5FC520 less the first's, 0x607DBB).
     behind: Option<f32>,
@@ -300,7 +300,7 @@ fn car_value(c: &CarView, accessor: &str) -> Vec<f64> {
         // (type 7) unless AvoidAvoidable (1) took over.
         "ai_action" => vec![c.ai.and_then(|(_, a)| a).map_or(f64::NAN, |a| {
             if a.last_velocity.is_some() || !a.last_path.is_empty() {
-                if c.drag && a.kind == nfsu2::ai::actions::Kind::JustDrive { 7.0 } else { a.kind.type_id() as f64 }
+                if c.drag && a.kind == ob_sim::ai::actions::Kind::JustDrive { 7.0 } else { a.kind.type_id() as f64 }
             } else {
                 0.0
             }
@@ -487,13 +487,13 @@ fn car_value(c: &CarView, accessor: &str) -> Vec<f64> {
         // 1 pending, 2 idle, 3 banked, 4 lost; 0x56EAC0 / 0x56D510), the
         // total (+0x9C) and the drift manager's level (+0x1C).
         "drift_state" | "drift_pts" | "drift_bank" | "drift_mult" => {
-            vec![c.style.and_then(|m| m.trick(nfsu2::drift::DRIFT)).map_or(f64::NAN, |t| match accessor {
+            vec![c.style.and_then(|m| m.trick(ob_sim::drift::DRIFT)).map_or(f64::NAN, |t| match accessor {
                 "drift_state" => match t.state {
-                    nfsu2::drift::TrickState::Running => 0.0,
-                    nfsu2::drift::TrickState::Pending => 1.0,
-                    nfsu2::drift::TrickState::Idle => 2.0,
-                    nfsu2::drift::TrickState::Banked => 3.0,
-                    nfsu2::drift::TrickState::Lost => 4.0,
+                    ob_sim::drift::TrickState::Running => 0.0,
+                    ob_sim::drift::TrickState::Pending => 1.0,
+                    ob_sim::drift::TrickState::Idle => 2.0,
+                    ob_sim::drift::TrickState::Banked => 3.0,
+                    ob_sim::drift::TrickState::Lost => 4.0,
                 },
                 "drift_pts" => t.points as f64,
                 "drift_bank" => t.banked as f64,
@@ -853,8 +853,8 @@ fn enc_rows(game: &Game, out: &mut String) {
     for (i, c) in e.cars.iter().enumerate().filter(|(_, c)| c.active) {
         let a = c.controller.actions.as_ref();
         let pursuit = a.and_then(|a| match a.goal {
-            nfsu2::ai::actions::Goal::OffsetPursuit { distance, offset, .. } => Some((distance, offset)),
-            nfsu2::ai::actions::Goal::Race => None,
+            ob_sim::ai::actions::Goal::OffsetPursuit { distance, offset, .. } => Some((distance, offset)),
+            ob_sim::ai::actions::Goal::Race => None,
         });
         let goal = match (pursuit, c.controller.goal) {
             (Some(_), _) => 9,
@@ -909,9 +909,9 @@ fn start_encounter(game: &mut Game, path: &str, tick: Option<u32>) -> Result<()>
         let r = &mut e.cars[i];
         r.side.state = side;
         if action == 0x13 {
-            let a = r.controller.actions.get_or_insert_with(nfsu2::ai::actions::Actions::default);
-            a.set_pursuit(0, nfsu2::ai::actions::PURSUIT_DISTANCE, 0.0);
-            a.kind = nfsu2::ai::actions::Kind::OffsetPursuit;
+            let a = r.controller.actions.get_or_insert_with(ob_sim::ai::actions::Actions::default);
+            a.set_pursuit(0, ob_sim::ai::actions::PURSUIT_DISTANCE, 0.0);
+            a.kind = ob_sim::ai::actions::Kind::OffsetPursuit;
             a.priority = 0;
             a.near = near != 0;
         }
@@ -955,7 +955,7 @@ fn place_encounter(game: &mut Game, path: &str) -> Result<(usize, Vec<f32>, Vec<
         }
     }
     let i = slot.context("no encounter car out")?;
-    let put = |world: &nfsu2::world::World, car: &Car, p: &[f32]| {
+    let put = |world: &ob_assets::world::World, car: &Car, p: &[f32]| {
         let at = Vec3::new(p[0], p[1], p[2]);
         let fwd = Vec2::new(p[6], p[7]);
         let ground = world.road_height_below(at + Vec3::Z * 3.0).unwrap_or(at.z);
@@ -986,9 +986,9 @@ fn place_encounter(game: &mut Game, path: &str) -> Result<(usize, Vec<f32>, Vec<
         if let (Some(&left), Some(t)) = (rival.get(9), r.state.nitrous.as_mut()) {
             t.left = left as i32;
         }
-        r.state.melo = Some(nfsu2::melo::Melo::new(&r.car, &r.state, r.belt_rating));
+        r.state.melo = Some(ob_sim::melo::Melo::new(&r.car, &r.state, r.belt_rating));
         r.belt = Default::default();
-        r.route = nfsu2::ai::route::RacerRoute::start(
+        r.route = ob_sim::ai::route::RacerRoute::start(
             &e.routes,
             r.state.position,
             r.state.velocity.truncate().normalize_or(Vec2::X),
@@ -1189,10 +1189,10 @@ fn put_drivetrain(s: &mut CarState, v: &[f32]) {
     if let Some(d) = s.drivetrain.as_mut() {
         d.shown_rpm = Some(v[9]);
         d.shift = match v[10] as u8 {
-            0 => nfsu2::handling::Shift::Disengaging,
-            1 => nfsu2::handling::Shift::Changing,
-            2 => nfsu2::handling::Shift::Engaging,
-            _ => nfsu2::handling::Shift::Locked,
+            0 => ob_assets::handling::Shift::Disengaging,
+            1 => ob_assets::handling::Shift::Changing,
+            2 => ob_assets::handling::Shift::Engaging,
+            _ => ob_assets::handling::Shift::Locked,
         };
         d.gear = v[0] as usize;
         d.engine_w = v[1];
@@ -1349,7 +1349,7 @@ impl Taps {
 pub(crate) fn flow_parity(game: &mut Game, plan_path: &str) -> Result<()> {
     let plan = Plan::read(plan_path)?;
     let bytes = std::fs::read(&plan.save).with_context(|| format!("save {}", plan.save))?;
-    let save = nfsu2::formats::native_save::NativeSave::parse(&bytes)?;
+    let save = ob_formats::formats::native_save::NativeSave::parse(&bytes)?;
     profiles::write(&plan.profile, &save)?;
     flow_resume_to_explore(game, plan.profile.clone())?;
     let quick = match plan.quick.as_ref() {
@@ -1405,7 +1405,7 @@ pub(crate) fn flow_parity(game: &mut Game, plan_path: &str) -> Result<()> {
             r.replay.world_updates = n;
         }
         if let (Some(x), Mode::Race(r)) = (plan.world_rng, &mut game.mode) {
-            r.racers.cars.rng = nfsu2::opponents::GameRng(x);
+            r.racers.cars.rng = ob_core::game_rng::GameRng(x);
         }
     } else if let Some(pose) = plan.outrun.as_ref() {
         start_outrun(game, pose, plan.tick)?;
@@ -1439,7 +1439,7 @@ pub(crate) fn flow_parity(game: &mut Game, plan_path: &str) -> Result<()> {
     let mut out = String::new();
     out += &header(&plan, n, &ai, &traffic);
     out.push('\n');
-    let mut clock = nfsu2::frame_clock::FrameClock::default();
+    let mut clock = ob_core::frame_clock::FrameClock::default();
     let mut last_ticks = 0;
     let mut taps = Taps::default();
     // NFSU2_PARITY_PCM=<out.f32>: the run's mix through the offline mixer
@@ -1502,7 +1502,7 @@ pub(crate) fn flow_parity(game: &mut Game, plan_path: &str) -> Result<()> {
         {
             put_tyres(&mut d.state, v);
         }
-        nfsu2::audio::aems::log::set_log_time(f as f64 / 60.0);
+        ob_audio::audio::aems::log::set_log_time(f as f64 / 60.0);
         let (dt, ticks) = match plan.ticks.get(f + 1) {
             Some(&t) if t > 0 => (t as f32 / 1800.0, t),
             _ => clock.frame(1.0 / 60.0),

@@ -28,7 +28,7 @@ pub(super) const DRIVE_BOOST: f32 = 1.5;
 /// Lateral force curves (0x7FC7D4): one per 2° of slip angle from 0° to
 /// 12°+, each over scaled load 0..10 in 6 steps. The 0° curve's values sit
 /// in zero-filled data (0x86B34C) that nothing writes, so it is all zeros.
-pub(super) static LATERAL: crate::exe_tables::Table<[[f32; 6]; 7]> = crate::exe_tables::Table::new(|t| &t.lateral);
+pub(super) static LATERAL: ob_formats::exe_tables::Table<[[f32; 6]; 7]> = ob_formats::exe_tables::Table::new(|t| &t.lateral);
 
 /// One tyre, between the force pass and the friction circle.
 #[derive(Clone, Copy, Debug)]
@@ -159,7 +159,7 @@ pub(crate) fn surface_bump(x: f32, y: f32, surface: u8) -> f32 {
 }
 
 /// The arctangent's table (0x7EACB0), computed from its formula.
-pub(super) use crate::exe_tables::generated::atan_table;
+use ob_formats::exe_tables::generated::atan_table;
 
 /// The game's 16-bit two-argument arctangent (0x43C570, the tyres'
 /// slip angle among others): the smaller component over the larger, × 256
@@ -227,11 +227,11 @@ pub(crate) fn sample(values: &[f32], x0: f32, x1: f32, x: f32) -> f32 {
 pub(super) const MAX_ANGLE: [f32; 10] = [40.0, 20.0, 10.0, 5.0, 3.5, 3.1, 2.9, 2.9, 2.9, 2.9];
 pub(super) const STEER_SPEED: [f32; 10] = [1.0, 0.92, 0.78, 0.64, 0.54, 0.48, 0.42, 0.38, 0.34, 0.32];
 /// Stick response over input −1..1 (0x7E9E60): half a stick is 15%.
-pub(super) static STEER_RESPONSE: crate::exe_tables::Table<[f32; 21]> = crate::exe_tables::Table::new(|t| &t.steer_response);
+pub(super) static STEER_RESPONSE: ob_formats::exe_tables::Table<[f32; 21]> = ob_formats::exe_tables::Table::new(|t| &t.steer_response);
 /// The same in drift and URL races (0x7E9E9C → 0x7E9330).
-pub(super) static STEER_RESPONSE_DRIFT: crate::exe_tables::Table<[f32; 21]> = crate::exe_tables::Table::new(|t| &t.steer_response_drift);
+pub(super) static STEER_RESPONSE_DRIFT: ob_formats::exe_tables::Table<[f32; 21]> = ob_formats::exe_tables::Table::new(|t| &t.steer_response_drift);
 /// A wheel's response over input −1..1 (0x4061C0: 0x7E9E88 → 0x7E92D8).
-pub(super) static STEER_RESPONSE_WHEEL: crate::exe_tables::Table<[f32; 21]> = crate::exe_tables::Table::new(|t| &t.steer_response_wheel);
+pub(super) static STEER_RESPONSE_WHEEL: ob_formats::exe_tables::Table<[f32; 21]> = ob_formats::exe_tables::Table::new(|t| &t.steer_response_wheel);
 /// A wheel's maximum angle over speed 0..160 m/s, degrees (0x4061C0:
 /// 0x7E9EEC → 0x7E91A4), in place of [`MAX_ANGLE`].
 pub(super) const WHEEL_MAX_ANGLE: [f32; 10] = [45.0, 15.0, 11.0, 8.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0];

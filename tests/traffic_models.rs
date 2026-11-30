@@ -6,8 +6,8 @@
 
 mod common;
 
-use nfsu2::ai::traffic::{MAX_CARS, MAX_MODELS, assign_models};
-use nfsu2::opponents::GameRng;
+use ob_sim::ai::traffic::{MAX_CARS, MAX_MODELS, assign_models};
+use ob_core::game_rng::GameRng;
 
 #[test]
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
@@ -15,7 +15,7 @@ fn traffic_models_follow_the_zone_caps() {
     let root = common::game_root();
     let root = std::path::Path::new(&root);
     let globalb = std::fs::read(root.join("GLOBAL/GLOBALB.BUN")).unwrap();
-    let types: Vec<_> = nfsu2::car::parse_car_types(&globalb).unwrap().into_iter().filter(|t| t.traffic).collect();
+    let types: Vec<_> = ob_assets::car::parse_car_types(&globalb).unwrap().into_iter().filter(|t| t.traffic).collect();
     // The manager's entries in record order (0x41AAF0): TAXI first.
     assert_eq!(types[0].name, "TAXI");
     for zone in 0..5 {

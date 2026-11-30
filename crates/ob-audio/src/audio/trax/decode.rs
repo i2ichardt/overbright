@@ -1,5 +1,5 @@
 use super::Mpf;
-use crate::formats::viv::Viv;
+use ob_formats::formats::viv::Viv;
 
 /// How a decoder thread spreads a stream's decode over its playing time
 /// instead of decoding it whole at once (a song is 0.6–1.1 s of a full

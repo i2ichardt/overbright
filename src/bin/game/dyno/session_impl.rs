@@ -53,7 +53,7 @@ impl Game {
     /// session's reload put the car on mode 5 under 0xB3B2B197 for ~9 s
     /// before the Dyno Shop came back; the maintainer's private captures).
     pub(crate) fn dyno_enter_scene(&mut self, menu: Mode) -> Mode {
-        use nfsu2::shop_scene::{Scene, SceneKind, origin};
+        use ob_sim::shop_scene::{Scene, SceneKind, origin};
         let Some(d) = self.sim.drive.as_ref() else { return menu };
         let scene = match Scene::load(&self.game_data.root, SceneKind::DynoEnter) {
             Ok(s) => s,
@@ -69,9 +69,9 @@ impl Game {
         // start line's place (ground z) and heading, as a race intro's.
         let Some((line, heading)) = self.dyno_start_line() else { return menu };
         let ground = Vec3::new(line.x, line.y, d.world.grid_height(line));
-        let camera = scene.camera_track(&nfsu2::shop_scene::load_cameras(&self.game_data.root)).cloned();
+        let camera = scene.camera_track(&ob_sim::shop_scene::load_cameras(&self.game_data.root)).cloned();
         self.scenes.shop = Some(ShopRun {
-            audio: nfsu2::shop_scene::audio::Run::with_carry(self.pacing.cadence.clock.carry),
+            audio: ob_sim::shop_scene::audio::Run::with_carry(self.pacing.cadence.clock.carry),
             companion: None,
             car_slot: 1,
             scene,
@@ -110,7 +110,7 @@ impl Game {
     /// 0x43B000 → 0x431990 → 0x42FC60, the dyno's ForwardStartLine).
     /// Returns false (no scene) off the dyno track.
     pub(crate) fn exit_dyno_scene(&mut self) -> bool {
-        use nfsu2::shop_scene::{Scene, SceneKind, origin};
+        use ob_sim::shop_scene::{Scene, SceneKind, origin};
         if !self.on_dyno_track() || TEST_RUNS.get(self.dyno.tuning_mode as usize).is_none() {
             return false;
         }
@@ -124,9 +124,9 @@ impl Game {
         };
         let Some((line, heading)) = self.dyno_start_line() else { return false };
         let ground = Vec3::new(line.x, line.y, d.world.grid_height(line));
-        let camera = scene.camera_track(&nfsu2::shop_scene::load_cameras(&self.game_data.root)).cloned();
+        let camera = scene.camera_track(&ob_sim::shop_scene::load_cameras(&self.game_data.root)).cloned();
         self.scenes.shop = Some(ShopRun {
-            audio: nfsu2::shop_scene::audio::Run::with_carry(self.pacing.cadence.clock.carry),
+            audio: ob_sim::shop_scene::audio::Run::with_carry(self.pacing.cadence.clock.carry),
             companion: None,
             car_slot: 1,
             scene,
@@ -153,9 +153,9 @@ impl Game {
     pub(crate) fn dyno_start_line(&self) -> Option<(Vec3, f32)> {
         let track = self.game_data.career.tracks.get(&DYNO_TRACK)?;
         let markers =
-            career::load_markers(&nfsu2::game_fs::path(&self.game_data.root, &format!("TRACKS/ROUTES{}/TrackPosMarkersAll.bin", track.region)))
+            career::load_markers(&ob_core::game_fs::path(&self.game_data.root, &format!("TRACKS/ROUTES{}/TrackPosMarkersAll.bin", track.region)))
                 .ok()?;
-        let line = nfsu2::formats::hash::bin_hash("ForwardStartLine");
+        let line = ob_formats::formats::hash::bin_hash("ForwardStartLine");
         let m = markers.iter().find(|m| m.track == DYNO_TRACK && m.name == line)?;
         Some((m.position, m.heading))
     }
@@ -168,8 +168,8 @@ impl Game {
         // 43.23), heading 21844).
         let track = self.game_data.career.tracks.get(&DYNO_TRACK).context("dyno track 4706")?.clone();
         let markers =
-            career::load_markers(&nfsu2::game_fs::path(&self.game_data.root, &format!("TRACKS/ROUTES{}/TrackPosMarkersAll.bin", track.region)))?;
-        let start = nfsu2::formats::hash::bin_hash("ForwardStartingPosition");
+            career::load_markers(&ob_core::game_fs::path(&self.game_data.root, &format!("TRACKS/ROUTES{}/TrackPosMarkersAll.bin", track.region)))?;
+        let start = ob_formats::formats::hash::bin_hash("ForwardStartingPosition");
         let m = markers
             .iter()
             .filter(|m| m.track == DYNO_TRACK && m.name == start)
@@ -218,7 +218,7 @@ impl Game {
             let com = d.state.position + d.state.orientation * Vec3::from(d.car.car_type.handling.centre_of_mass);
             let world = &d.world;
             self.dyno.rollers =
-                Some(nfsu2::dyno::Rollers::place(&d.car.car_type, com, d.state.orientation, |p| world.grid_ground(p)));
+                Some(ob_sim::dyno::Rollers::place(&d.car.car_type, com, d.state.orientation, |p| world.grid_ground(p)));
         }
     }
 
@@ -231,7 +231,7 @@ impl Game {
     /// and tilted about 0.6° nose up under the pull and 0.9° down under
     /// the brake (car +0x90 forward z 0.0106 / −0.0153), the four wheels
     /// spinning to 162 rad/s. The clone runs the pull on a free car
-    /// ([`nfsu2::dyno::DynoPull`]) and carries its movement over to the
+    /// ([`ob_sim::dyno::DynoPull`]) and carries its movement over to the
     /// car on the rollers (**inferred** equivalent of the game's held car:
     /// the position spring 0x5A5C30 that keeps the body in place is not
     /// ported).
@@ -294,7 +294,7 @@ impl Game {
             Some((&self.game_data.career.tuning, &settings)),
         )
         .ok()
-        .map(|car| nfsu2::dyno::DynoPull::new(car).with_stability_off(self.settings.players[0].stability_off));
+        .map(|car| ob_sim::dyno::DynoPull::new(car).with_stability_off(self.settings.players[0].stability_off));
         Mode::Menu(Menu::DynoChart(screens::DynoChart {
             engine: h.engine,
             first,
@@ -355,7 +355,7 @@ impl Game {
         // 0x5B5820, the torque values and the top speed 0x5B5940 come from
         // the block the sliders tune.
         if let Some(mut h) = self.dyno_handling() {
-            nfsu2::handling::setup_performance(&mut h, RaceMode::FreeRoam);
+            ob_assets::handling::setup_performance(&mut h, RaceMode::FreeRoam);
             self.dyno.runs.record(screens::DynoRun::of(&h));
         }
     }

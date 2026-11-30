@@ -10,8 +10,8 @@
 //! 5.12 s. Ignored without NFSU2_ROOT.
 mod common;
 
-use nfsu2::car::Car;
-use nfsu2::dyno::DynoPull;
+use ob_assets::car::Car;
+use ob_sim::dyno::DynoPull;
 
 /// the finished-career save's Lancer as the dyno builds it: its fitted performance parts and
 /// unique parts (`Game::with_uniques`), Circuit's settings.
@@ -34,11 +34,11 @@ const ORIGINAL_THIRD: [(f32, f32, f32); 6] = [
 
 fn lancer() -> Car {
     let root = common::game_root();
-    let career = nfsu2::formats::jdlz::decompress(&std::fs::read(root.join("GLOBAL/GlobalB.lzc")).expect("reading GLOBAL/GlobalB.lzc")).expect("decompressing GlobalB.lzc");
-    let group = nfsu2::formats::bundle::chunks(&career, 0).find(|c| c.id == 0x8003_4A10).expect("career chunk 0x34A10");
-    let packages = nfsu2::performance::parse(group.child(0x34A15).expect("performance packages (0x34A15)").body);
-    let table = nfsu2::tuning::parse(group.child(0x34A1A).expect("tuning table (0x34A1A)").body);
-    let settings = nfsu2::tuning::Settings::default();
+    let career = ob_formats::formats::jdlz::decompress(&std::fs::read(root.join("GLOBAL/GlobalB.lzc")).expect("reading GLOBAL/GlobalB.lzc")).expect("decompressing GlobalB.lzc");
+    let group = ob_formats::formats::bundle::chunks(&career, 0).find(|c| c.id == 0x8003_4A10).expect("career chunk 0x34A10");
+    let packages = ob_assets::performance::parse(group.child(0x34A15).expect("performance packages (0x34A15)").body);
+    let table = ob_assets::tuning::parse(group.child(0x34A1A).expect("tuning table (0x34A1A)").body);
+    let settings = ob_assets::tuning::Settings::default();
     Car::load_physics(&root, "LANCEREVO8", &packages, &|id| PERF.contains(&id), Some((&table, &settings))).expect("loading the LANCEREVO8")
 }
 
@@ -48,7 +48,7 @@ fn dyno_pull_matches_the_original() {
     let car = lancer();
     // Recorded with the player's default, Stability Control Off.
     let mut pull = DynoPull::new(car).with_stability_off(true);
-    let frame = nfsu2::dyno::FRAME;
+    let frame = ob_sim::dyno::FRAME;
     // (time, gear, rpm, spin) each frame until the pull ends.
     let mut trace = Vec::new();
     let mut t = 0.0;

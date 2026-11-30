@@ -1,8 +1,8 @@
-use crate::formats::collision::FLAG_TALL;
-use crate::world::*;
+use ob_formats::formats::collision::FLAG_TALL;
+use ob_assets::world::*;
 use glam::{Mat4, Vec3};
 use std::collections::{HashMap, HashSet};
-use crate::tools::map::{CollisionEdit, MapMod, PropEdit};
+use ob_map::tools::map::format::{CollisionEdit, MapMod, PropEdit};
 
 fn l4ra() -> World {
     World::load(&crate::testkit::game_root(), "L4RA").unwrap()
@@ -131,7 +131,7 @@ fn add(solid: &str, at: Vec3) -> PropEdit {
 
 /// A car at `speed` m/s, full throttle, at `hz` steps a second, from 40 m
 /// before `target` straight at it: how far past `target` its centre gets.
-fn drive_at(w: &World, car: &crate::car::Car, target: Vec3, dir: Vec3, speed: f32, hz: f32) -> f32 {
+fn drive_at(w: &World, car: &ob_assets::car::Car, target: Vec3, dir: Vec3, speed: f32, hz: f32) -> f32 {
     let start = target - dir * 40.0 + Vec3::Z * 0.6;
     let mut s = crate::drive::CarState::new(start, dir.y.atan2(dir.x));
     s.velocity = dir * speed;
@@ -158,7 +158,7 @@ fn index_of_light_with_collision(w: &World) -> usize {
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn an_added_street_light_stops_a_car_at_top_speed_at_every_rate() {
     let root = crate::testkit::game_root();
-    let car = crate::car::Car::load(&root, "240SX").unwrap();
+    let car = ob_assets::car::Car::load(&root, "240SX").unwrap();
     let plain = l4ra();
     let lit = with_mod(vec![add(LIGHT, SPOT)]);
     assert_eq!(lit.map_overlay.collision.solids_with_collision, 1);
@@ -180,7 +180,7 @@ fn an_added_street_light_stops_a_car_at_top_speed_at_every_rate() {
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn a_moved_street_light_takes_its_collision_along() {
     let root = crate::testkit::game_root();
-    let car = crate::car::Car::load(&root, "240SX").unwrap();
+    let car = ob_assets::car::Car::load(&root, "240SX").unwrap();
     let plain = l4ra();
     let i = index_of_light_with_collision(&plain);
     let s = plain.placements[i].solid;
@@ -287,7 +287,7 @@ fn the_editors_live_world_has_the_collision_a_load_gives() {
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn a_street_light_moved_in_the_editor_blocks_at_once_where_it_now_stands() {
     let root = crate::testkit::game_root();
-    let car = crate::car::Car::load(&root, "240SX").unwrap();
+    let car = ob_assets::car::Car::load(&root, "240SX").unwrap();
     let mut live = l4ra();
     let i = index_of_light_with_collision(&live);
     let s = live.placements[i].solid;
@@ -339,7 +339,7 @@ fn drawn_wall() -> CollisionEdit {
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn a_drawn_wall_stops_a_car_at_every_rate_and_goes_with_its_undo() {
     let root = crate::testkit::game_root();
-    let car = crate::car::Car::load(&root, "240SX").unwrap();
+    let car = ob_assets::car::Car::load(&root, "240SX").unwrap();
     let mut live = l4ra();
     let original = collision_of(&live);
     let m = MapMod { collision: vec![drawn_wall()], ..Default::default() };
@@ -417,7 +417,7 @@ fn removed_original_walls_leave_what_a_deleted_light_leaves() {
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn a_car_stands_on_drawn_ground() {
     let root = crate::testkit::game_root();
-    let car = crate::car::Car::load(&root, "240SX").unwrap();
+    let car = ob_assets::car::Car::load(&root, "240SX").unwrap();
     let rest = |w: &World| {
         let mut s = crate::drive::CarState::new(SPOT + Vec3::Z * 1.0, 0.0);
         for _ in 0..180 {
@@ -663,7 +663,7 @@ fn deck(w: &World) -> Vec3 {
 }
 
 /// Where a car (the 240SX) let down 1 m over `at` comes to rest after 3 s at `hz` steps a second: its height.
-fn rest_at(w: &World, car: &crate::car::Car, at: Vec3, heading: f32, hz: f32) -> f32 {
+fn rest_at(w: &World, car: &ob_assets::car::Car, at: Vec3, heading: f32, hz: f32) -> f32 {
     let mut s = crate::drive::CarState::new(at + Vec3::Z * 1.0, heading);
     for _ in 0..(hz * 3.0) as usize {
         s.step(car, w, crate::drive::Controls::default(), 1.0 / hz);
@@ -678,7 +678,7 @@ fn rest_at(w: &World, car: &crate::car::Car, at: Vec3, heading: f32, hz: f32) ->
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn a_solids_floor_goes_where_it_goes() {
     let root = crate::testkit::game_root();
-    let car = crate::car::Car::load(&root, "240SX").unwrap();
+    let car = ob_assets::car::Car::load(&root, "240SX").unwrap();
     let plain = l4ra();
     let s = plain.solid_named(FLATBED).unwrap();
     let i = flatbed_with_floor(&plain);

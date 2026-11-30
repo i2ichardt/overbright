@@ -518,7 +518,7 @@ impl Atmosphere {
         let shadows = next
             .shadows
             .as_ref()
-            .filter(|(_, v)| tier.shafts && !v.is_empty() && !crate::env_set!("NFSU2_ATMO_NO_SHAFTS"));
+            .filter(|(_, v)| tier.shafts && !v.is_empty() && !ob_core::env_set!("NFSU2_ATMO_NO_SHAFTS"));
         let u = Uniform {
             clip_to_rel: clip_to_rel.to_cols_array_2d(),
             rel_to_prev: rel_to_prev.to_cols_array_2d(),
@@ -548,7 +548,7 @@ impl Atmosphere {
             smoke_dims: smoke
                 .map_or([1.0, 1.0, 1.0, l.knee], |s| [s.dims[0] as f32, s.dims[1] as f32, s.dims[2] as f32, l.knee]),
             size: [size.0 as f32, size.1 as f32, 1.0 / size.0.max(1) as f32, 1.0 / size.1.max(1) as f32],
-            wind: [1.6, 0.7, l.spot * next.spot_scale * scatter, if crate::env_set!("NFSU2_ATMO_DEBUG") { 1.0 } else { 0.0 }],
+            wind: [1.6, 0.7, l.spot * next.spot_scale * scatter, if ob_core::env_set!("NFSU2_ATMO_DEBUG") { 1.0 } else { 0.0 }],
             shape: [car.aureole.0, car.aureole.1, l.car_lamp * scatter, l.tile],
             tint: tint.map_or([0.0; 4], |[r, g, b]| [r, g, b, 0.0]),
         };

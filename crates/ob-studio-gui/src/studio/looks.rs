@@ -20,7 +20,7 @@ use super::changes::{small_button, thumb_image_at};
 use super::draw;
 use super::words;
 use crate::editor::theme::{self, LABEL, TITLE, font, rgb, tokens};
-use crate::world::World;
+use ob_assets::world::World;
 
 const PIC: f32 = 26.0;
 const PREVIEW: f32 = 176.0;

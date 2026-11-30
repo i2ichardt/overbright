@@ -42,8 +42,8 @@ fn a_setting_changed_between_a_tick_and_a_draw_is_drawn_from_the_next_tick() {
     super::test_isolation::exclusive();
     eprintln!(
         "FrameSettings {} B (RenderOptions {} B), TickSettings {} B",
-        std::mem::size_of::<nfsu2::render::FrameSettings>(),
-        std::mem::size_of::<nfsu2::render::RenderOptions>(),
+        std::mem::size_of::<ob_render::render::FrameSettings>(),
+        std::mem::size_of::<ob_render::render::RenderOptions>(),
         std::mem::size_of::<crate::sim::TickSettings>()
     );
     let mut game = Game::new().unwrap();
@@ -60,9 +60,9 @@ fn a_setting_changed_between_a_tick_and_a_draw_is_drawn_from_the_next_tick() {
     // Changed between the tick and the draw (as a menu's mouse or pad
     // input changes it after the tick took its settings).
     apply(&mut game, AFTER);
-    let frame = crate::render::frame::Stepped::of_frame(&nfsu2::render::FrameSettings::new(
+    let frame = crate::render::frame::Stepped::of_frame(&ob_render::render::FrameSettings::new(
         &game.settings.custom,
-        nfsu2::render::RenderOptions::in_force(),
+        ob_render::render::RenderOptions::in_force(),
     ));
     let drawn = crate::render::frame::Stepped::of_tick(&game.frame_poses(1.0).stepped.unwrap());
     assert_eq!(drawn, tick, "the draw shows the tick-stepped state with the tick's values");
@@ -82,7 +82,7 @@ fn a_setting_changed_between_a_tick_and_a_draw_is_drawn_from_the_next_tick() {
     let next = crate::render::frame::Stepped::of_tick(&game.frame_poses(1.0).stepped.unwrap());
     assert_eq!(next, frame, "from the next tick on, the new values");
     let d = game.sim.drive.as_ref().unwrap();
-    assert_eq!(d.fov_offset.to_bits(), nfsu2::qol::fov_offset().to_bits(), "the tick's Field Of View offset");
+    assert_eq!(d.fov_offset.to_bits(), ob_settings::qol::fov_offset().to_bits(), "the tick's Field Of View offset");
     assert!(d.camera.game_fov.unwrap() > fov, "the chase camera widened on the tick");
     apply(&mut game, BEFORE);
 }
@@ -104,12 +104,12 @@ enum Input {
 #[test]
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn an_option_changed_by_any_input_is_in_force_in_its_tick() {
-    use nfsu2::pad::host::Btn;
+    use ob_sim::pad::host::Btn;
     super::testkit::game();
     super::test_isolation::exclusive();
     let mut game = Game::new().unwrap();
     game.pacing.clock = Some(100.0);
-    game.platform.pads = nfsu2::pad::host::Host::scripted("0 connect 1 045e 0b12\n");
+    game.platform.pads = ob_sim::pad::host::Host::scripted("0 connect 1 045e 0b12\n");
     let category = options::Category::GraphicsGroup(options::GraphicsGroup::Effects);
     let tick = |game: &mut Game| {
         game.pacing.clock = game.pacing.clock.map(|t| t + 1.0 / 60.0);
@@ -128,7 +128,7 @@ fn an_option_changed_by_any_input_is_in_force_in_its_tick() {
         for _ in 0..30 {
             tick(&mut game);
         }
-        assert_eq!(nfsu2::qol::particles(), 0, "{input:?}: before");
+        assert_eq!(ob_settings::qol::particles(), 0, "{input:?}: before");
         assert_eq!(game.pacing.tick_settings.particles, 0, "{input:?}: before");
         let at = game.pacing.clocks.tick;
         match input {
@@ -136,10 +136,10 @@ fn an_option_changed_by_any_input_is_in_force_in_its_tick() {
             Input::Pad => game.platform.pads.devices[0].inputs.buttons[Btn::Right as usize] = true,
             Input::Mouse => {
                 game.mouse_record();
-                let r = nfsu2::frontend::mouse::slider_rows()
+                let r = ob_menus::frontend::mouse::slider_rows()
                     .into_iter()
                     .find(|r| r.0 == row)
-                    .unwrap_or_else(|| panic!("the Particles row laid out: {:?}", nfsu2::frontend::mouse::slider_rows()));
+                    .unwrap_or_else(|| panic!("the Particles row laid out: {:?}", ob_menus::frontend::mouse::slider_rows()));
                 let frame = game.ui_frame().unwrap();
                 let c = r.4.0 + r.4.1 * 0.5;
                 let p = Vec2::new(
@@ -152,7 +152,7 @@ fn an_option_changed_by_any_input_is_in_force_in_its_tick() {
         }
         // The one tick the input belongs to.
         tick(&mut game);
-        let now = nfsu2::qol::particles();
+        let now = ob_settings::qol::particles();
         assert_ne!(now, 0, "{input:?}: the input changed the Particles row");
         assert_eq!(game.pacing.tick_settings.particles, now, "{input:?}: the change is in force in its own tick");
         // Let go.

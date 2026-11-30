@@ -16,7 +16,7 @@ fn frames(hz: Option<u32>, n: usize) -> Vec<i64> {
     let mut s = 11u64;
     (0..n)
         .map(|_| match hz {
-            Some(hz) => nfsu2::frame_clock::UNITS / i64::from(hz),
+            Some(hz) => ob_core::frame_clock::UNITS / i64::from(hz),
             None => {
                 s = s.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
                 let ms = if (s >> 33) % 200 == 0 { 120 } else { 4 + ((s >> 20) % 37) as i64 };
@@ -118,7 +118,7 @@ fn run(hz: Option<u32>) -> Vec<Frame> {
     };
     let mut out = Vec::new();
     for &u in &frames(hz, n) {
-        let alpha = game.advance(u as f32 / nfsu2::frame_clock::UNITS as f32).unwrap();
+        let alpha = game.advance(u as f32 / ob_core::frame_clock::UNITS as f32).unwrap();
         let tick = game.pacing.clocks.tick - base;
         let between = game.frame_garage(alpha);
         if let Some(d) = between.as_ref() {
@@ -137,7 +137,7 @@ fn run(hz: Option<u32>) -> Vec<Frame> {
                     p.car_world.map(|m| m.to_cols_array().map(f32::to_bits))
                 );
             }
-            let within = nfsu2::render::native::fx::tick::within;
+            let within = ob_render::render::native::fx::tick::within;
             assert!(within(d.view.car_angle, a.car_angle, b.car_angle), "{hz:?} Hz tick {tick} α {alpha}: car angle");
             assert!(within(d.view.platform_angle, a.platform_angle, b.platform_angle));
             assert!(within(d.view.camera.fov, a.camera.fov, b.camera.fov));
@@ -314,7 +314,7 @@ fn garage_images_at_alpha_zero_are_the_ticks() {
     let depth = create_depth(&gpu, w, h);
     let draw = |game: &mut Game, alpha: f32, drawn: Option<&GarageDrawn>| -> Vec<u8> {
         let settings =
-            nfsu2::render::FrameSettings::new(&game.settings.custom, nfsu2::render::RenderOptions::in_force());
+            ob_render::render::FrameSettings::new(&game.settings.custom, ob_render::render::RenderOptions::in_force());
         let t = game.draw_clocks(alpha).seconds;
         let request = game.garage_fe.request.clone();
         assert!(render_garage(
@@ -334,7 +334,7 @@ fn garage_images_at_alpha_zero_are_the_ticks() {
             None,
             drawn,
         ));
-        nfsu2::render::read_back(&gpu, &target, w, h)
+        ob_render::render::read_back(&gpu, &target, w, h)
     };
     // The 60 Hz harness's pictures: each tick's own (α = 1).
     let mut reference = garage_game();
@@ -356,7 +356,7 @@ fn garage_images_at_alpha_zero_are_the_ticks() {
         game.input_at(base + 21, InputEvent::KeyUp(KeyCode::Enter));
         let (mut exact, mut between) = (0, 0);
         for &u in &frames(Some(hz), 50 * hz as usize / 60) {
-            let alpha = game.advance(u as f32 / nfsu2::frame_clock::UNITS as f32).unwrap();
+            let alpha = game.advance(u as f32 / ob_core::frame_clock::UNITS as f32).unwrap();
             let t = game.pacing.clocks.tick - base;
             if !(20..49).contains(&t) {
                 continue;

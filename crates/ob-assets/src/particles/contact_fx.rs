@@ -63,7 +63,7 @@ pub fn post_contact(surface: u8, at: Vec3, slide: f32, impulse: f32, velocity: V
     if let Some((group, lo, hi)) = fx.closing {
         if let Some(s) = share(slide, lo, hi) {
             bursts.push(Burst {
-                group: crate::formats::hash::bin_hash(group),
+                group: ob_formats::formats::hash::bin_hash(group),
                 at,
                 velocity,
                 share: s,
@@ -76,7 +76,7 @@ pub fn post_contact(surface: u8, at: Vec3, slide: f32, impulse: f32, velocity: V
     if let Some((group, lo, hi)) = fx.impulse {
         if let Some(s) = share(impulse, lo, hi) {
             bursts.push(Burst {
-                group: crate::formats::hash::bin_hash(group),
+                group: ob_formats::formats::hash::bin_hash(group),
                 at,
                 velocity,
                 share: s,
@@ -103,7 +103,7 @@ pub fn drain() -> Vec<Burst> {
 /// one whose table float +0x34 is larger (car 28: 0; the track's road and
 /// walls 0.1, grass 1, wood/plastic/glass 0.5). Ties keep the first.
 pub fn pair_surface(a: u8, b: u8) -> u8 {
-    static WEIGHT: crate::exe_tables::Table<[f32; 29]> = crate::exe_tables::Table::new(|t| &t.surface_weight);
+    static WEIGHT: ob_formats::exe_tables::Table<[f32; 29]> = ob_formats::exe_tables::Table::new(|t| &t.surface_weight);
     let w = |s: u8| WEIGHT.get(s as usize).copied().unwrap_or(0.0);
     if w(b) > w(a) { b } else { a }
 }

@@ -1125,7 +1125,7 @@ mod tests {
 
     #[test]
     fn auto_layout_resolves_per_pad() {
-        use crate::pad::extras::{resolved, LAYOUT_AUTO};
+        use ob_settings::pad::extras::{resolved, LAYOUT_AUTO};
         // Auto (the default): a standard pad Modern; a `legacy` device, a
         // product the original has a preset for (Logitech Dual Action) and
         // a wheel (0x800588's override) Original.

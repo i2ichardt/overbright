@@ -239,7 +239,7 @@ pub(super) fn quitgame(game: &mut Game, _cx: &ShotCtx) -> Result<Mode> {
 
 /// The boot's create question over MC_Background (no profile yet).
 pub(super) fn mc_boot(game: &mut Game, _cx: &ShotCtx) -> Result<Mode> {
-    game.fe.boot_profiles = Some(nfsu2::frontend::profiles::Boot::None);
+    game.fe.boot_profiles = Some(ob_menus::frontend::profiles::Boot::None);
     Ok(game.boot_profile_step())
 }
 
@@ -261,7 +261,7 @@ pub(super) fn mc_save(game: &mut Game, _cx: &ShotCtx) -> Result<Mode> {
 }
 
 pub(super) fn mc_done(game: &mut Game, _cx: &ShotCtx) -> Result<Mode> {
-    Ok(game.mc_tell(&game.mc_text(nfsu2::frontend::profiles::mc_text::LOAD_DONE, ""), McAct::To(MenuKind::Main)))
+    Ok(game.mc_tell(&game.mc_text(ob_menus::frontend::profiles::mc_text::LOAD_DONE, ""), McAct::To(MenuKind::Main)))
 }
 
 pub(super) fn mc_name(_game: &mut Game, _cx: &ShotCtx) -> Result<Mode> {

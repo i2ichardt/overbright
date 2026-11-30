@@ -10,8 +10,8 @@ use super::Hints;
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn outrun_result_callbacks_reach_offline_speech_for_every_win_voice() {
     let root = crate::testkit::game_root();
-    let mixer = crate::audio::mixer::Mixer::offline(22050);
-    let mut streams = crate::audio::streams::Streams::new(std::path::Path::new(&root));
+    let mixer = ob_audio::audio::mixer::Mixer::offline(22050);
+    let mut streams = ob_audio::audio::streams::Streams::new(std::path::Path::new(&root));
     let mut play = |tuple: &[u32]| {
         // Game::rachel_outrun stops the previous line, then submits
         // this tuple unchanged. No device or game renderer is opened.

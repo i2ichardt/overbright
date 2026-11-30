@@ -9,7 +9,7 @@ impl Game {
             return Ok(());
         }
         // The track, then UI_QRModeOptions (0x498240, every type).
-        let ty = nfsu2::frontend::quick_race::race_type(qr.mode);
+        let ty = ob_menus::frontend::quick_race::race_type(qr.mode);
         if qr.key(key, &mut self.settings.qr[ty], now, real).is_some() {
             self.quick.tracks = Some(qr.clone());
             let mode = qr.mode;
@@ -21,16 +21,16 @@ impl Game {
 
     pub(super) fn qr_options_key(&mut self, key: Key, now: f32) -> Result<()> {
         let Mode::Menu(Menu::QrOptions(o)) = &mut self.mode else { unreachable!() };
-        let ty = nfsu2::frontend::quick_race::race_type(o.mode);
+        let ty = ob_menus::frontend::quick_race::race_type(o.mode);
         let profile = self.profile.as_ref();
         let data = &self.game_data.career;
-        let open = nfsu2::frontend::quick_race::unlocked(data, self.settings.qr[ty].track, &|e| {
+        let open = ob_menus::frontend::quick_race::unlocked(data, self.settings.qr[ty].track, &|e| {
             profile.is_some_and(|p| p.won(data, e.unlock))
         });
         let pressed = o.key(key, &self.game_data.career, &mut self.settings.qr[ty], open, now);
         let o = o.clone();
         match pressed {
-            nfsu2::frontend::quick_race::QrOptionsKey::Back => {
+            ob_menus::frontend::quick_race::QrOptionsKey::Back => {
                 let _ = self.settings.save();
                 self.mode = match self.quick.tracks.clone() {
                     Some(mut qr) => {
@@ -40,14 +40,14 @@ impl Game {
                     None => self.icon_menu(MenuKind::QrMode),
                 };
             }
-            nfsu2::frontend::quick_race::QrOptionsKey::Continue => {
+            ob_menus::frontend::quick_race::QrOptionsKey::Continue => {
                 let _ = self.settings.save();
                 let mode = o.mode;
                 self.quick.options = Some(o);
                 let e = self.quick_event(mode);
                 self.mode = self.quick_car_select(Some(e));
             }
-            nfsu2::frontend::quick_race::QrOptionsKey::None => {}
+            ob_menus::frontend::quick_race::QrOptionsKey::None => {}
         }
         Ok(())
     }

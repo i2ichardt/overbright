@@ -765,7 +765,7 @@ mod native_tests {
     use super::*;
 
     fn handling() -> Handling {
-        crate::handling::parse_handling(&vec![0u8; 0x1000])
+        ob_assets::handling::parse_handling(&vec![0u8; 0x1000])
     }
 
     fn input(path: &[Vec3], target: f32) -> DriverInputs<'_> {
@@ -818,7 +818,7 @@ mod native_tests {
             for w in &mut car.wheels {
                 w.on_ground = true;
             }
-            let mut tank = crate::nitrous::Tank::new(6.0, 3);
+            let mut tank = ob_assets::nitrous::Tank::new(6.0, 3);
             if shot {
                 assert!(tank.start());
             }

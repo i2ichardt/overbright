@@ -9,7 +9,11 @@
 //!   texel's own colour — while the same art drawn as a fill stays plain bilinear.
 use anyhow::{Result, ensure};
 use glam::Vec2;
-use nfsu2::{frontend::{Assets, Quad}, render::{Gpu, ui::UiRenderer, display::Place}, formats::texture::{Texture, PixelFormat, Blend}};
+use ob_menus::frontend::{Assets, Quad};
+use ob_render::render::Gpu;
+use ob_render::render::ui::UiRenderer;
+use ob_render::render::display::Place;
+use ob_formats::formats::texture::{Texture, PixelFormat, Blend};
 
 const HASH: u32 = 0xDEAD1234;
 /// The fixture (8 × 8): a diagonal of two colours.
@@ -21,7 +25,7 @@ fn main() -> Result<()> {
     let root = std::path::PathBuf::from(std::env::var("NFSU2_ROOT")?);
     let pack = std::env::args().nth(1).as_deref() == Some("--pack");
     if !pack {
-        ensure!(!nfsu2::hd_ui_pack::active(), "run without NFSU2_TEXTURE_PACK");
+        ensure!(!ob_assets::hd_ui_pack::active(), "run without NFSU2_TEXTURE_PACK");
     }
     let mut assets = Assets::load(&root)?;
     let data: Vec<u8> = (0..64).flat_map(|i| texel(i % 8, i / 8)).collect();
@@ -42,7 +46,7 @@ fn main() -> Result<()> {
             let mut q = quad;
             q.place.fill = fill;
             ui.render(&gpu, &assets, &view, size, &[q], true);
-            outputs.push(nfsu2::render::read_back(&gpu, &target, size.0, size.1));
+            outputs.push(ob_render::render::read_back(&gpu, &target, size.0, size.1));
         }
         if !pack {
             ensure!(outputs[0] == outputs[1], "without a pack the art is not native bilinear at {size:?}");
@@ -56,7 +60,7 @@ fn main() -> Result<()> {
         // `UiRenderer::record`); where that lies in the middle of a pack
         // texel (0.3–0.7 on both axes), sharp bilinear gives the texel's
         // own colour, which plain bilinear does not.
-        let frame = nfsu2::render::display::UiFrame::new(size);
+        let frame = ob_render::render::display::UiFrame::new(size);
         let half = Vec2::new(0.5 / frame.scale.0, 0.5 / frame.scale.1);
         let (p0, p1) = (frame.to_pixels(a + half, Place::CENTRE), frame.to_pixels(b + half, Place::CENTRE));
         let (inset, span) = (0.5 / 8.0, 1.0 - 1.0 / 8.0);

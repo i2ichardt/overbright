@@ -114,7 +114,7 @@ fn the_dyno_hold_keeps_the_car_in_place() {
     let mut state = CarState::new(Vec3::new(0.0, 0.0, w.radius - w.position.z), 0.0);
     let settle = |s: &mut CarState, gas: f32, n: usize| {
         for _ in 0..n {
-            let input = Input::Ai(AiControls { gas, gear: if gas > 0.0 { 2 } else { crate::handling::NEUTRAL as i32 }, ..Default::default() });
+            let input = Input::Ai(AiControls { gas, gear: if gas > 0.0 { 2 } else { ob_assets::handling::NEUTRAL as i32 }, ..Default::default() });
             step_cars(&mut [Racer { car: &car, state: s, input }], &mut CarField::default(), &world, 1.0 / 60.0);
         }
     };

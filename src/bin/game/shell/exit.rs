@@ -41,7 +41,7 @@ impl Game {
         // The device's close can wait seconds (a sound server draining);
         // the process's end closes it. Muted first, so nothing plays on.
         if let Some(audio) = self.audio.take() {
-            audio.mixer.set_levels(nfsu2::audio::mixer::Levels { effects: 0.0, engine: 0.0, speech: 0.0, music: 0.0 });
+            audio.mixer.set_levels(ob_audio::audio::mixer::Levels { effects: 0.0, engine: 0.0, speech: 0.0, music: 0.0 });
             audio.mixer.set_stream_gain(0.0);
             std::mem::forget(audio);
         }

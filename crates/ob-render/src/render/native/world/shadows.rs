@@ -6,7 +6,7 @@ use crate::render::*;
 pub const MAX_SHADOWS: usize = 128;
 
 /// The shadows' quads at most: nine each, sixteen times that with the
-/// Graphics page's Shadow Quality Ultra ([`crate::shadow::Shadow::refine`]).
+/// Graphics page's Shadow Quality Ultra ([`ob_assets::shadow::Shadow::refine`]).
 pub(in crate::render) const MAX_SHADOW_QUADS: usize = MAX_SHADOWS * 9 * 16;
 
 impl WorldRenderer {
@@ -18,7 +18,7 @@ impl WorldRenderer {
     ///
     /// The Graphics page's Car Shadow / Neon **Ultra** (clone deviation,
     /// docs/notes/graphics/neon-quality.md): a `%s_NEON` underglow is uploaded rebuilt
-    /// ([`crate::neon_quality::enhance`]: 4× size, deblocked, border faded
+    /// ([`ob_assets::neon_quality::enhance`]: 4× size, deblocked, border faded
     /// to 0, half float) unless a texture pack replaces it; a tier change
     /// re-uploads it.
     pub fn add_shadow_texture(&mut self, gpu: &Gpu, t: &Texture, opts: &RenderOptions) {
@@ -32,7 +32,7 @@ impl WorldRenderer {
             return;
         }
         let rebuilt = enhanced
-            .then(|| crate::neon_quality::enhance(&t.decode_rgba(), t.width, t.height))
+            .then(|| ob_assets::neon_quality::enhance(&t.decode_rgba(), t.width, t.height))
             .flatten()
             .filter(|e| e.width <= max && e.height <= max);
         let bc = gpu.device.features().contains(wgpu::Features::TEXTURE_COMPRESSION_BC);
@@ -136,7 +136,7 @@ impl WorldRenderer {
         encoder: &mut wgpu::CommandEncoder,
         color: &wgpu::TextureView,
         depth: &wgpu::TextureView,
-        shadows: &[(u32, crate::shadow::Shadow)],
+        shadows: &[(u32, ob_assets::shadow::Shadow)],
     ) {
         let scene = self.scene_pipelines();
         // With the lamps' module (Contact Shadows), the alpha-blended
@@ -156,7 +156,7 @@ impl WorldRenderer {
         color: &wgpu::TextureView,
         depth: &wgpu::TextureView,
         view_proj: Mat4,
-        shadows: &[(u32, crate::shadow::Shadow)],
+        shadows: &[(u32, ob_assets::shadow::Shadow)],
     ) {
         let frame = FrameUniform {
             view_proj: view_proj.to_cols_array_2d(),
@@ -178,7 +178,7 @@ impl WorldRenderer {
         encoder: &mut wgpu::CommandEncoder,
         color: &wgpu::TextureView,
         depth: &wgpu::TextureView,
-        shadows: &[(u32, crate::shadow::Shadow)],
+        shadows: &[(u32, ob_assets::shadow::Shadow)],
         pipelines: &HashMap<PipelineKey, wgpu::RenderPipeline>,
         contact: Option<&HashMap<PipelineKey, wgpu::RenderPipeline>>,
         group: &wgpu::BindGroup,

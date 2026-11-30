@@ -14,7 +14,7 @@ pub(crate) fn run(command: &Command, args: &[String]) -> Result<()> {
         || window.then(super::start_ahead::StartAhead::start).flatten(),
         || {
             (window && !debug_env().headless_only).then(|| {
-                let _t = nfsu2::prof::span("start: event loop");
+                let _t = ob_core::prof::span("start: event loop");
                 EventLoop::new()
             })
         },
@@ -45,7 +45,7 @@ pub(crate) fn run(command: &Command, args: &[String]) -> Result<()> {
     // them in the background.
     #[cfg(feature = "dev-harness")]
     if command.headless(false) {
-        nfsu2::surface_maps::set_blocking(true);
+        ob_assets::surface_maps::set_blocking(true);
     }
     #[cfg(feature = "dev-harness")]
     if *command == Command::SelftestShowcase {
@@ -122,7 +122,7 @@ pub(crate) fn run(command: &Command, args: &[String]) -> Result<()> {
     }
     #[cfg(feature = "dev-harness")]
     if let Command::Shot(args) = command {
-        let _t = nfsu2::prof::span("shot total");
+        let _t = ob_core::prof::span("shot total");
         // NFSU2_AUDIO_WAV=file: the game's sounds on an offline mixer,
         // rendered along the updates' clock and written as a WAV (a check
         // aid for headless runs; shots are otherwise silent).
@@ -152,13 +152,13 @@ pub(crate) fn run(command: &Command, args: &[String]) -> Result<()> {
     // static seed).
     let boot_seed =
         std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as u64 >> 8);
-    game.rng = nfsu2::opponents::GameRng::boot(boot_seed);
+    game.rng = ob_core::game_rng::GameRng::boot(boot_seed);
     // The start-up's draws come after the seed (0x57ED5C before 0x57ED7C):
     // made again on the clock's state.
     game.boot_draws();
     // `--editor`: the modding tools can be opened (docs/modding/texture-editor.md).
     if args.iter().any(|a| a == "--editor") {
-        nfsu2::tools::texed::enable();
+        ob_menus::tools::texed::enable();
         log::info!("modding tools on: F7 opens the texture editor");
     }
     // A test run of the desktop map editor: straight onto the race's grid
@@ -169,7 +169,7 @@ pub(crate) fn run(command: &Command, args: &[String]) -> Result<()> {
     // (`NFSU2_KEEP_RUNNING`), run in a window nobody focuses: In the
     // background is Keep running for them.
     if test.is_some() || std::env::var_os("NFSU2_KEEP_RUNNING").is_some() {
-        nfsu2::extras::force_keep_running(true);
+        ob_settings::extras::force_keep_running(true);
         log::info!("in the background: keep running (test or scripted run)");
     }
     if let Some(t) = &test {
@@ -183,12 +183,12 @@ pub(crate) fn run(command: &Command, args: &[String]) -> Result<()> {
         }
     } else if !matches!(command, Command::Window { no_boot: true }) {
         // The boot screens first (0x4D9580), unless asked to skip them.
-        let _t = nfsu2::prof::span("start: boot screen");
+        let _t = ob_core::prof::span("start: boot screen");
         game.mode = game.boot_screen(BootStep::Blank);
     }
     // The window reads the real controllers too (hot-plug through gilrs).
-    let t = nfsu2::prof::span("start: controllers");
-    game.platform.pads = nfsu2::pad::host::Host::new(true);
+    let t = ob_core::prof::span("start: controllers");
+    game.platform.pads = ob_sim::pad::host::Host::new(true);
     drop(t);
     game.apply_pad_maps();
     // Development guard: with NFSU2_HEADLESS_ONLY set (the developers' and the
@@ -200,7 +200,7 @@ pub(crate) fn run(command: &Command, args: &[String]) -> Result<()> {
     // The game files' SHA-256 fingerprint on a background thread
     // (logged, a warning for an unknown or modified edition; kept for
     // crash reports and the Mark Spot report).
-    nfsu2::fingerprint::start(game.game_data.root.clone(), nfsu2::game_assets::log_report);
+    ob_core::fingerprint::start(game.game_data.root.clone(), ob_assets::game_assets::log_report);
     // The game start's PC_Loading (0x57FF20 → 0x57FF95), under the
     // 200 ms rule ([`BootLoading`]).
     game.loads.boot_loading = Some(BootLoading::new(now_ms(game.pacing.started)));
@@ -211,7 +211,7 @@ pub(crate) fn run(command: &Command, args: &[String]) -> Result<()> {
     event_loop.set_control_flow(ControlFlow::Poll);
     // 1 ms timer resolution while the game runs (Windows; the
     // frame limiter's sleeps), released when the loop ends.
-    let _timer = nfsu2::platform::timer::TimerResolution::one_ms();
+    let _timer = ob_core::platform::timer::TimerResolution::one_ms();
     match &test {
         Some(t) => run_test_loop(event_loop, &mut game, t)?,
         None => event_loop.run_app(&mut game)?,
@@ -306,7 +306,7 @@ pub(crate) fn language_arg(args: &[String]) -> std::result::Result<Option<String
     while i < args.len() {
         if args[i] == LANGUAGE_FLAG {
             let v = args.get(i + 1).ok_or_else(|| format!("{LANGUAGE_FLAG} needs a language name"))?;
-            if !nfsu2::game_assets::valid_language_name(v) {
+            if !ob_settings::qol::language::valid_language_name(v) {
                 return Err(format!("{LANGUAGE_FLAG}: `{v}` is not a language name (letters and digits, like German)"));
             }
             if found.replace(v.clone()).is_some() {
@@ -346,9 +346,9 @@ impl MapTest {
             if SIM_SWITCHES.contains(&flag) {
                 seen = true;
                 let m = if flag == "--simulate" {
-                    nfsu2::tools::map::sim::format::SimMode::Race
+                    ob_map::tools::map::sim::format::SimMode::Race
                 } else {
-                    nfsu2::tools::map::sim::format::SimMode::World
+                    ob_map::tools::map::sim::format::SimMode::World
                 };
                 if mode.replace(m).is_some() {
                     return Err("--simulate / --simulate-world given twice".into());
@@ -361,7 +361,7 @@ impl MapTest {
                 match flag {
                     "--map-mod" => {
                         twice(folder.is_some())?;
-                        if !nfsu2::tools::map::valid_id(&v) {
+                        if !ob_map::tools::map::format::valid_id(&v) {
                             return Err(format!("--map-mod: `{v}` is not a map mod folder name (a-z, 0-9, - and _)"));
                         }
                         folder = Some(v);
@@ -375,7 +375,7 @@ impl MapTest {
                     }
                     "--map-race" => {
                         twice(t.race.is_some())?;
-                        if !nfsu2::tools::map::valid_id(&v) {
+                        if !ob_map::tools::map::format::valid_id(&v) {
                             return Err(format!("--map-race: `{v}` is not a race id"));
                         }
                         t.race = Some(v);
@@ -408,15 +408,15 @@ impl MapTest {
                     }
                     "--map-car" => {
                         twice(t.car.is_some())?;
-                        if !nfsu2::tools::map::link::valid_car(&v) {
+                        if !ob_map::tools::map::link::valid_car(&v) {
                             return Err(format!("--map-car: `{v}` is not a car name"));
                         }
                         t.car = Some(v);
                     }
                     "--map-clock" => {
                         twice(t.clock.is_some())?;
-                        let n = v.parse::<f32>().ok().filter(|n| nfsu2::tools::map::link::Focus { car: None, clock: Some(*n) }.valid());
-                        t.clock = Some(n.ok_or_else(|| format!("--map-clock: `{v}` is not 1..{} seconds", nfsu2::tools::map::link::MAX_CLOCK))?);
+                        let n = v.parse::<f32>().ok().filter(|n| ob_map::tools::map::link::Focus { car: None, clock: Some(*n) }.valid());
+                        t.clock = Some(n.ok_or_else(|| format!("--map-clock: `{v}` is not 1..{} seconds", ob_map::tools::map::link::MAX_CLOCK))?);
                     }
                     "--map-mem-cap" => {
                         twice(t.mem_cap.is_some())?;
@@ -432,7 +432,7 @@ impl MapTest {
                     }
                     "--telemetry" => {
                         twice(t.telemetry.is_some())?;
-                        t.telemetry = Some(nfsu2::tools::map::sim::live::parse_target(&v)?);
+                        t.telemetry = Some(ob_map::tools::map::sim::live::parse_target(&v)?);
                     }
                     "--ghost" => {
                         twice(t.ghost.is_some())?;
@@ -467,7 +467,7 @@ impl MapTest {
             (Some(_), Some(_)) => return Err("--map-mod and --map-file cannot be used together".into()),
             (Some(f), None) => t.folder = f,
             (None, Some(p)) => {
-                t.folder = nfsu2::tools::map::store::folder_of_file(&p);
+                t.folder = ob_map::tools::map::store::folder_of_file(&p);
                 t.file = Some(p);
             }
             (None, None) => {
@@ -485,7 +485,7 @@ impl MapTest {
             (Some(_), Some(_)) => return Err("--map-race and --map-at cannot be used together".into()),
             _ => {}
         }
-        use nfsu2::tools::map::sim::format::SimMode;
+        use ob_map::tools::map::sim::format::SimMode;
         if channels.is_some() && mode.is_none() && t.record.is_none() {
             return Err("--run-channels needs --simulate, --simulate-world or --record".into());
         }
@@ -532,7 +532,7 @@ impl MapTest {
 /// `x,y,z,heading`, all finite and within the map format's range.
 fn parse_spot(s: &str) -> Option<(Vec3, f32)> {
     let v: Vec<f32> = s.split(',').map(|p| p.trim().parse::<f32>().ok()).collect::<Option<_>>()?;
-    let ok = |x: f32| x.is_finite() && x.abs() <= nfsu2::tools::map::MAX_COORD;
+    let ok = |x: f32| x.is_finite() && x.abs() <= ob_map::tools::map::format::MAX_COORD;
     match v[..] {
         [x, y, z, h] if ok(x) && ok(y) && ok(z) && h.is_finite() => Some((Vec3::new(x, y, z), h)),
         _ => None,
@@ -837,7 +837,7 @@ mod map_test_tests {
         let t = MapTest::parse(&args(&["--map-file", "/x/yard/map.obmap", "--map-at", "1,2,3,4", "--simulate-world"]))
             .unwrap()
             .unwrap();
-        assert_eq!((t.folder.as_str(), t.simulate.map(|s| s.mode)), ("yard", Some(nfsu2::tools::map::sim::format::SimMode::World)));
+        assert_eq!((t.folder.as_str(), t.simulate.map(|s| s.mode)), ("yard", Some(ob_map::tools::map::sim::format::SimMode::World)));
         assert_eq!(MapTest::parse(&args(&["--map-mod", "m", "--map-race", "r"])).unwrap().unwrap().file, None);
         for bad in [
             &["--map-file"][..],
@@ -866,7 +866,7 @@ mod map_test_tests {
 
     #[test]
     fn the_simulation_flags_parse_and_refuse() {
-        use nfsu2::tools::map::sim::format::SimMode;
+        use ob_map::tools::map::sim::format::SimMode;
         let t = MapTest::parse(&args(&["--map-mod", "m", "--map-race", "r", "--simulate", "--stream", "-", "--sim-seed", "9"]))
             .unwrap()
             .unwrap();

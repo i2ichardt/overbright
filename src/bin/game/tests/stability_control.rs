@@ -36,7 +36,7 @@ fn oversteer(off: bool) -> (f32, f32) {
     let at = Vec2::new(462.416, -46.1571);
     let z = d.world.road_height_below(at.extend(30.0)).unwrap();
     d.place_reset(at.extend(z), (-0.345541f32).atan2(0.938404));
-    let mut rng = nfsu2::opponents::GameRng::default();
+    let mut rng = ob_core::game_rng::GameRng::default();
     let (mut yaw, mut lateral) = (0.0f32, 0.0f32);
     for frame in 0..360 {
         let throttle = if frame >= 60 { 1.0 } else { 0.0 };

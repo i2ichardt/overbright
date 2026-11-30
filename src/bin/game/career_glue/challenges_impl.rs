@@ -7,7 +7,7 @@ impl Game {
     }
 
     /// The running challenge's record.
-    pub(crate) fn challenge_record(&self) -> Option<&nfsu2::frontend::sms::MagTrigger> {
+    pub(crate) fn challenge_record(&self) -> Option<&ob_menus::frontend::sms::MagTrigger> {
         self.career_world.challenge.and_then(|c| self.game_data.career.mag_triggers.get(c.index))
     }
 

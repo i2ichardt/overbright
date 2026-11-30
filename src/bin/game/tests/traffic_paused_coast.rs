@@ -137,7 +137,7 @@ fn a_path_planned_afresh_posts_driver_event_4() {
         routes.file.records.iter().enumerate().find_map(|(i, r)| (r.points.len() > 8).then_some((i, 2))).unwrap();
     let position = routes.file.records[rec].points[cp].position;
     let direction = routes.file.direction(rec, cp, false);
-    let mut route = nfsu2::ai::route::RacerRoute::start(&routes, position, direction).expect("a route");
+    let mut route = ob_sim::ai::route::RacerRoute::start(&routes, position, direction).expect("a route");
     let fwd = direction.extend(0.0);
     assert!(!route.take_replanned());
     // The first path: nothing to keep, planned from the car.
@@ -154,10 +154,10 @@ fn a_path_planned_afresh_posts_driver_event_4() {
     assert!(route.take_replanned());
     // The driver takes event 4 as one update without the trackers' rate.
     let mut driver =
-        nfsu2::ai::driver::AiDriver::new(&game.sim.drive.as_ref().unwrap().car.car_type.handling, false, 1.0);
+        ob_sim::ai::driver::AiDriver::new(&game.sim.drive.as_ref().unwrap().car.car_type.handling, false, 1.0);
     driver.event = 4;
     let d = game.sim.drive.as_ref().unwrap();
-    let input = nfsu2::ai::driver::DriverInputs {
+    let input = ob_sim::ai::driver::DriverInputs {
         path: &path,
         target_speed: 15.0,
         enabled: true,

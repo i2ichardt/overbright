@@ -21,7 +21,7 @@ use std::time::{Duration, Instant};
 /// A non-zero exit within this many seconds of the start is a failed
 /// start (the design's "within N seconds").
 pub const START_SECS: f32 = 10.0;
-pub use crate::launch::error::{ErrorKind, KIND_PREFIX, NO_WINDOW};
+pub use ob_menus::launch::error::{ErrorKind, KIND_PREFIX, NO_WINDOW};
 
 /// The output lines kept for the failure screen and the log.
 pub const TAIL: usize = 200;
@@ -62,7 +62,7 @@ impl Shared {
         if self.file_all
             && let Some(f) = self.file.as_mut()
         {
-            let _ = writeln!(f, "[{from}] {}", crate::qol::crash::scrub(&line));
+            let _ = writeln!(f, "[{from}] {}", ob_core::log_file::scrub(&line));
         }
         if kind.is_some() {
             return;
@@ -208,7 +208,7 @@ fn open_log(dir: &Path) -> std::io::Result<(PathBuf, std::fs::File)> {
     for old in to_prune(&names) {
         let _ = std::fs::remove_file(dir.join(old));
     }
-    let stamp = crate::qol::saves::timestamp(std::time::SystemTime::now());
+    let stamp = ob_core::log_file::timestamp(std::time::SystemTime::now());
     for n in 0..100 {
         let name = if n == 0 { format!("launcher-{stamp}.log") } else { format!("launcher-{stamp}-{n}.log") };
         let path = dir.join(name);
@@ -223,7 +223,7 @@ fn open_log(dir: &Path) -> std::io::Result<(PathBuf, std::fs::File)> {
 
 /// Whether the game writes its own log file for these arguments.
 pub fn game_logs_itself(args: &[String]) -> bool {
-    crate::qol::log_file::wanted(args, std::env::var("NFSU2_LOG_FILE").ok().as_deref())
+    ob_core::log_file::wanted(args, std::env::var("NFSU2_LOG_FILE").ok().as_deref())
 }
 
 /// Starts `exe` with `args`, its output read on two threads; the log in
@@ -264,13 +264,13 @@ fn start_marked(
                 let _ = writeln!(
                     w,
                     "Overbright launcher {} log, started {} UTC",
-                    crate::build_info::VERSION,
-                    crate::qol::saves::timestamp(std::time::SystemTime::now())
+                    ob_core::build_info::VERSION,
+                    ob_core::log_file::timestamp(std::time::SystemTime::now())
                 );
                 let _ = writeln!(
                     w,
                     "starting: {} {}",
-                    crate::qol::crash::scrub(&exe.display().to_string()),
+                    ob_core::log_file::scrub(&exe.display().to_string()),
                     args.join(" ")
                 );
                 if !shared.file_all {
@@ -428,7 +428,7 @@ impl Running {
             if e.failed() && !file_all {
                 let _ = writeln!(f, "the game's last output lines:");
                 for l in &e.tail {
-                    let _ = writeln!(f, "  {}", crate::qol::crash::scrub(l));
+                    let _ = writeln!(f, "  {}", ob_core::log_file::scrub(l));
                 }
             }
             let verdict = if e.during_start() {
@@ -628,7 +628,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_game_over_the_memory_cap_is_stopped() {
-        let dir = std::env::temp_dir().join(format!("ob-run-cap-{}", crate::unique_tag()));
+        let dir = std::env::temp_dir().join(format!("ob-run-cap-{}", ob_core::unique_tag()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let stub = dir.join("stub-game");
@@ -658,7 +658,7 @@ mod tests {
     /// exits 101: a failed start, the tail and the log file hold its lines.
     #[test]
     fn a_failed_start_is_seen_with_its_tail() {
-        let dir = std::env::temp_dir().join(format!("ob-run-{}", crate::unique_tag()));
+        let dir = std::env::temp_dir().join(format!("ob-run-{}", ob_core::unique_tag()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let stub = dir.join("stub-game");
@@ -717,7 +717,7 @@ mod tests {
     /// it, a failure; a clean exit is none.
     #[test]
     fn a_signal_kill_is_told_in_words() {
-        let dir = std::env::temp_dir().join(format!("ob-run-sig-{}", crate::unique_tag()));
+        let dir = std::env::temp_dir().join(format!("ob-run-sig-{}", ob_core::unique_tag()));
         std::fs::create_dir_all(&dir).unwrap();
         let stub = dir.join("stub-game");
         crate::testkit::write_script(&stub, "#!/bin/sh\necho 'stub: about to crash' >&2\nkill -SEGV $$\nsleep 5\n");
@@ -741,7 +741,7 @@ mod tests {
                 .map(String::from)
                 .to_vec();
         assert_eq!(to_prune(&names), ["launcher-1.log"], "four old ones and the new one");
-        let p = std::env::temp_dir().join(format!("ob-lock-{}/launcher.lock", crate::unique_tag()));
+        let p = std::env::temp_dir().join(format!("ob-lock-{}/launcher.lock", ob_core::unique_tag()));
         let a = single_instance(&p).unwrap();
         assert!(a.is_some());
         assert!(single_instance(&p).unwrap().is_none(), "a second launcher is refused");

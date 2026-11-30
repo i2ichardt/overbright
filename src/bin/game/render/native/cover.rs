@@ -7,9 +7,9 @@ pub(crate) struct CoverShot {
     pub(crate) renderer: Option<CarRenderer>,
     /// The shot is drawn and bound (once per view).
     pub(crate) drawn: bool,
-    pub(crate) streamed: Vec<nfsu2::formats::texture::Texture>,
-    pub(crate) envmap: Option<Vec<nfsu2::formats::texture::Texture>>,
-    pub(crate) rig: [nfsu2::render::lighting::RigLight; 3],
+    pub(crate) streamed: Vec<ob_formats::formats::texture::Texture>,
+    pub(crate) envmap: Option<Vec<ob_formats::formats::texture::Texture>>,
+    pub(crate) rig: [ob_render::render::lighting::RigLight; 3],
     /// The shot read back (RGBA, top down, width, height) for the reward's
     /// save (`LotDeal::SaveCover`).
     pub(crate) pixels: Option<(Vec<u8>, u32, u32)>,
@@ -63,13 +63,13 @@ pub(crate) fn movie_shown_update(mode: &mut Mode) {
 /// `CoverView::crop_for` (0x5C3130) and box-filtered down to it. `samples`
 /// is the front end's MSAA sample count.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn draw_cover(mode: &Mode, shot: &mut Option<CoverShot>, picture: &mut Option<Vec<u8>>, gpu: &Gpu, format: wgpu::TextureFormat, ui: &mut UiRenderer, assets: &Assets, settings: &nfsu2::render::FrameSettings, out: (u32, u32), samples: u32) {
+pub(crate) fn draw_cover(mode: &Mode, shot: &mut Option<CoverShot>, picture: &mut Option<Vec<u8>>, gpu: &Gpu, format: wgpu::TextureFormat, ui: &mut UiRenderer, assets: &Assets, settings: &ob_render::render::FrameSettings, out: (u32, u32), samples: u32) {
     let (display, opts) = (settings.display, &settings.opts);
     let Mode::Menu(Menu::Cover(view)) = mode else { return };
     // UI_MagazineView's loaded picture, as stored (the 512² capture texture).
     if view.picture {
         if let Some(rgba) = picture.take() {
-            let n = nfsu2::formats::native_save::PICTURE_SIZE;
+            let n = ob_formats::formats::native_save::PICTURE_SIZE;
             ui.set_rgba(gpu, screens::CoverView::shot(), n, n, &rgba);
         }
         return;
@@ -103,7 +103,7 @@ pub(crate) fn draw_cover(mode: &Mode, shot: &mut Option<CoverShot>, picture: &mu
     let depth = create_depth(gpu, width, height);
     let rig = &shot.rig;
     let renderer = shot.renderer.get_or_insert_with(|| CarRenderer::new(gpu, &shot.car, format, opts));
-    if let Some(cube) = shot.envmap.as_deref().and_then(|faces| nfsu2::render::car::static_envmap(gpu, faces)) {
+    if let Some(cube) = shot.envmap.as_deref().and_then(|faces| ob_render::render::car::static_envmap(gpu, faces)) {
         renderer.set_environment(gpu, &cube);
     }
     let mut encoder = gpu.device.create_command_encoder(&Default::default());
@@ -139,22 +139,22 @@ pub(crate) fn draw_cover(mode: &Mode, shot: &mut Option<CoverShot>, picture: &mu
     // and point are in that same world (eye ≈ (0, −4, 2.3), as GarageMain's
     // own shots, `garage::SHOTS`). The clone drew it at the origin with the
     // body's origin on the floor, 5.4 m too near and sunk.
-    let turn = nfsu2::garage::Turntable { platform_angle: 0.0, disc: 0, car_angle: camera.car[0] }.car_transform(&shot.car.car_type.wheels);
+    let turn = ob_sim::garage::Turntable { platform_angle: 0.0, disc: 0, car_angle: camera.car[0] }.car_transform(&shot.car.car_type.wheels);
     // +0x0C is the front wheels' steer in degrees: 0x4C2070 sets it as the
     // FE car's target (+0x25C) and current (0x7F45A4, 16 by default), and
     // the FE car's wheel matrices (0x4A6E8B) turn wheels 0 and 1 by it
     // about +z (0x5BAE70 → 0x5BACA0, deg × 65536 / 360).
     let steer = camera.car[1].to_radians();
-    let wheels: [nfsu2::car::WheelPose; 4] = std::array::from_fn(|i| nfsu2::car::WheelPose { steer: if i < 2 { steer } else { 0.0 }, ..Default::default() });
+    let wheels: [ob_assets::car::WheelPose; 4] = std::array::from_fn(|i| ob_assets::car::WheelPose { steer: if i < 2 { steer } else { 0.0 }, ..Default::default() });
     // No matching environment skips the native rig store. DEFAULT is
     // the existing approximation for that case; inherited FE state is open.
     // The native reward queue places SHADOWFE at (non-late, order 2,
     // effect 13), between car effect 5's order <=2 and later buckets.
     // Native capture: docs/evidence/cover-shadow, calls 60580460/485/510.
     let shadow = display.shadows.then(|| {
-        let texture = shot.car.texture_for(nfsu2::formats::hash::bin_hash(&format!("{}_SHADOWFE", shot.car.name)))?;
-        let grid = nfsu2::shadow::car_shadow(turn, shot.car.shadow_box, shot.car.car_type.wheels.map(|w| w.position), None)?
-            .toward_eye(eye.position, turn.w_axis.truncate(), nfsu2::shadow::shadow_pull(None));
+        let texture = shot.car.texture_for(ob_formats::formats::hash::bin_hash(&format!("{}_SHADOWFE", shot.car.name)))?;
+        let grid = ob_assets::shadow::car_shadow(turn, shot.car.shadow_box, shot.car.car_type.wheels.map(|w| w.position), None)?
+            .toward_eye(eye.position, turn.w_axis.truncate(), ob_assets::shadow::shadow_pull(None));
         Some((texture, grid))
     }).flatten();
     let mut shadow_renderer = shadow.as_ref().map(|(texture, _)| {
@@ -174,7 +174,7 @@ pub(crate) fn draw_cover(mode: &Mode, shot: &mut Option<CoverShot>, picture: &mu
     // multisampled back buffer, in the stored values as D3D9's).
     let ((cx, cy), size) = screens::CoverView::crop_for(base);
     let (x, y, big) = (cx * k, cy * k, (size.0 * k, size.1 * k));
-    match nfsu2::render::read_back_rgba8(gpu, &screen) {
+    match ob_render::render::read_back_rgba8(gpu, &screen) {
         Ok(all) => {
             let rgba = box_down(&all, width, (x, y), size, k);
             ui.set_rgba(gpu, screens::CoverView::shot(), size.0, size.1, &rgba);

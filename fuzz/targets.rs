@@ -12,8 +12,9 @@
 //! modulo 128 (alignment rules of the readers depend on it), then the chunk.
 #![allow(dead_code)]
 
-use nfsu2::formats::bundle::{self, Chunk, id};
-use nfsu2::formats::*;
+use ob_formats::formats::bundle;
+use ob_formats::formats::bundle::{Chunk, id};
+use ob_formats::formats::*;
 use std::hint::black_box;
 
 /// Where the smoke test finds real seeds for a target.
@@ -263,37 +264,37 @@ pub fn vp6(b: &[u8]) {
 /// The movie container (chunks), the audio header, and the EA-XA decode of
 /// the first block with the header's sample count.
 pub fn movie(b: &[u8]) {
-    if let Ok(m) = nfsu2::movie::Movie::parse(b.to_vec()) {
+    if let Ok(m) = ob_assets::movie::Movie::parse(b.to_vec()) {
         black_box(m.header.width);
         for (_, c) in m.frames.iter().take(2) {
             black_box(m.payload(c).len());
         }
         if let Some(a) = &m.audio {
             for c in m.blocks.iter().take(2) {
-                black_box(nfsu2::movie::decode_block(a, &mut [Default::default(); 8], m.payload(c)).len());
+                black_box(ob_assets::movie::decode_block(a, &mut [Default::default(); 8], m.payload(c)).len());
             }
         }
     }
-    black_box(nfsu2::movie::parse_audio_header(b));
+    black_box(ob_assets::movie::parse_audio_header(b));
 }
 
 pub fn feng_package(b: &[u8]) {
-    black_box(nfsu2::frontend::feng::parse(b).is_ok());
-    black_box(nfsu2::frontend::feng::parse_responses(b).len());
+    black_box(ob_assets::frontend::feng::parse::parse(b).is_ok());
+    black_box(ob_menus::frontend::feng::parse_responses(b).len());
 }
 
 pub fn feng_strings(b: &[u8]) {
-    if let Ok(s) = nfsu2::frontend::feng::strings::Strings::parse(b) {
+    if let Ok(s) = ob_assets::frontend::feng::strings::Strings::parse(b) {
         black_box(s.map.len());
     }
 }
 
 pub fn feng_font(b: &[u8]) {
-    black_box(nfsu2::frontend::feng::font::Font::parse(b).is_ok());
+    black_box(ob_assets::frontend::feng::font::Font::parse(b).is_ok());
 }
 
 pub fn options_text(b: &[u8]) {
-    let s = nfsu2::frontend::options::Settings::from_text(&String::from_utf8_lossy(b));
+    let s = ob_menus::frontend::options::Settings::from_text(&String::from_utf8_lossy(b));
     black_box(s.options_text().len());
 }
 
@@ -301,40 +302,40 @@ pub fn options_text(b: &[u8]) {
 /// table.
 pub fn profile_text(b: &[u8]) {
     let text = String::from_utf8_lossy(b);
-    let mut inbox = nfsu2::frontend::sms::Inbox::default();
+    let mut inbox = ob_menus::frontend::sms::Inbox::default();
     for l in text.lines().take(512) {
         inbox.load_line(l.strip_prefix("sms ").unwrap_or(l));
     }
     black_box(inbox.unread());
-    black_box(nfsu2::frontend::profiles::parse_loc(b).len());
+    black_box(ob_menus::frontend::profiles::parse_loc(b).len());
 }
 
 pub fn globalb(b: &[u8]) {
-    black_box(nfsu2::car::parse_car_types(b).map(|v| v.len()).ok());
-    black_box(nfsu2::car::parse_presets(b).len());
-    black_box(nfsu2::car::parse_light_materials(b).len());
-    black_box(nfsu2::drift::parse_tricks(b).len());
-    black_box(nfsu2::opponents::Bounds::parse(b).is_some());
-    black_box(nfsu2::particles::parse_descriptions(b).len());
-    black_box(nfsu2::tuning::parse(b).len());
+    black_box(ob_assets::car::parse_car_types(b).map(|v| v.len()).ok());
+    black_box(ob_assets::car::parse_presets(b).len());
+    black_box(ob_assets::car::parse_light_materials(b).len());
+    black_box(ob_sim::drift::parse_tricks(b).len());
+    black_box(ob_sim::opponents::Bounds::parse(b).is_some());
+    black_box(ob_assets::particles::parse_descriptions(b).len());
+    black_box(ob_assets::tuning::parse(b).len());
 }
 
 pub fn dds(b: &[u8]) {
-    black_box(nfsu2::upscale::parse_dds(b).is_some());
+    black_box(ob_assets::upscale::parse_dds(b).is_some());
 }
 
 /// Overbright packs (docs/modding/texture-packs.md): the manifest, the order file,
 /// a file stem's key and a DX10 DDS.
 pub fn obpack(b: &[u8]) {
     let text = String::from_utf8_lossy(b);
-    black_box(nfsu2::obpack::Manifest::parse(&text).map(|m| m.to_toml()).ok());
-    black_box(nfsu2::obpack::parse_order(&text).len());
-    black_box(nfsu2::obpack::index::key_of_stem(&text));
-    black_box(nfsu2::obpack::dds::parse_dx10(b).map(|e| e.data.len()));
+    black_box(ob_assets::obpack::Manifest::parse(&text).map(|m| m.to_toml()).ok());
+    black_box(ob_assets::obpack::parse_order(&text).len());
+    black_box(ob_assets::obpack::index::key_of_stem(&text));
+    black_box(ob_assets::obpack::dds::parse_dx10(b).map(|e| e.data.len()));
 }
 
 pub fn abk(b: &[u8]) {
-    if let Some(bank) = nfsu2::audio::abk::Bank::parse(b.to_vec()) {
+    if let Some(bank) = ob_audio::audio::abk::Bank::parse(b.to_vec()) {
         for i in 0..bank.samples.len().min(6) {
             black_box(bank.decode(i).map(|(_, p)| p.len()));
         }
@@ -348,14 +349,14 @@ pub fn abk(b: &[u8]) {
 }
 
 pub fn schl(b: &[u8]) {
-    black_box(nfsu2::audio::schl::decode(b).map(|p| p.samples.len()));
-    black_box(nfsu2::audio::codec::schl::stream_len(b));
+    black_box(ob_audio::audio::schl::decode(b).map(|p| p.samples.len()));
+    black_box(ob_audio::audio::codec::schl::stream_len(b));
 }
 
 /// Byte 0: channels (1..=2); the rest: EALayer3 frames.
 pub fn ealayer3(b: &[u8]) {
     let Some((&ch, d)) = b.split_first() else { return };
-    let mut dec = nfsu2::audio::ealayer3::Decoder::new();
+    let mut dec = ob_audio::audio::ealayer3::Decoder::new();
     let mut out = Vec::new();
     let mut at = 0;
     for _ in 0..16 {
@@ -368,7 +369,7 @@ pub fn ealayer3(b: &[u8]) {
 /// Byte 0 bit 0: the "rev3" flavour; the rest: a MicroTalk stream.
 pub fn utk(b: &[u8]) {
     let Some((&f, d)) = b.split_first() else { return };
-    let mut u = nfsu2::audio::codec::utk::Utk::new(d, f & 1 != 0);
+    let mut u = ob_audio::audio::codec::utk::Utk::new(d, f & 1 != 0);
     for _ in 0..8 {
         black_box(u.frame().len());
     }
@@ -377,9 +378,9 @@ pub fn utk(b: &[u8]) {
 }
 
 pub fn gin(b: &[u8]) {
-    if let Some(g) = nfsu2::audio::gin::Gin::parse(b) {
+    if let Some(g) = ob_audio::audio::gin::Gin::parse(b) {
         black_box((g.rpm_position(3000.0), g.cycle_at(100), g.cycle_length(2.0), g.cycle_position(5.0)));
-        let mut gr = nfsu2::audio::gin::Granular::new(g);
+        let mut gr = ob_audio::audio::gin::Granular::new(g);
         gr.set_rpm(4000.0, 10.0);
         let mut out = vec![0i16; gr.block()];
         for _ in 0..4 {
@@ -392,7 +393,8 @@ pub fn gin(b: &[u8]) {
 /// events are also requested through the library against the index read
 /// from the same bytes.
 pub fn speech_bank(d: &[u8]) {
-    use nfsu2::audio::speech::{self, Bank, BankId, Library};
+    use ob_audio::audio::speech;
+    use ob_audio::audio::speech::{Bank, BankId, Library};
     let k = d.len() as u8;
     let (events, event_switches) = speech::parse_evt_switches(d);
     let bank = Bank {

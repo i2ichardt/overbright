@@ -1,6 +1,7 @@
 use crate::photo::car_centre;
 use crate::*;
-use nfsu2::photo::{self as ph, Look, Row};
+use ob_sim::photo as ph;
+use ob_sim::photo::{Look, Row};
 
 /// `--photo OUTDIR [explore|race]` (check, headless): free roam (or a
 /// stage 1 circuit) driven for a while on an offscreen window
@@ -79,7 +80,7 @@ pub(crate) fn photo_check(game: &mut Game, out: &str, scene: &str, still: Option
     let dump = |game: &mut Game, name: &str| -> Result<()> {
         let w = game.platform.window.as_mut().unwrap();
         w.settle();
-        let mut px = nfsu2::render::read_back_rgba8(&w.gpu, w.offscreen.as_ref().unwrap())?;
+        let mut px = ob_render::render::read_back_rgba8(&w.gpu, w.offscreen.as_ref().unwrap())?;
         for p in px.chunks_exact_mut(4) {
             p[3] = 255;
         }

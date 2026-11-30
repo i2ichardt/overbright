@@ -18,7 +18,7 @@ fn rumble_runs_in_a_race_at_any_frame_rate() {
         let event = game.quick_event(screens::QrMode::Circuit);
         game.quick.car = Some("240SX".into());
         game.start_race(event, true, false).unwrap();
-        game.platform.pads = nfsu2::pad::host::Host::scripted("0 connect 1 045e 028e\n");
+        game.platform.pads = ob_sim::pad::host::Host::scripted("0 connect 1 045e 028e\n");
         game.platform.pads.poll(0.0);
         game.settings.enh.pad.rumble = 100;
         game.platform.pads.set_options(game.settings.enh.pad);
@@ -106,7 +106,7 @@ fn rumble_pulses_on_every_crash_by_its_strength() {
     let event = game.quick_event(screens::QrMode::Circuit);
     game.quick.car = Some("240SX".into());
     game.start_race(event, true, false).unwrap();
-    game.platform.pads = nfsu2::pad::host::Host::scripted("0 connect 1 045e 028e\n");
+    game.platform.pads = ob_sim::pad::host::Host::scripted("0 connect 1 045e 028e\n");
     game.platform.pads.poll(0.0);
     game.settings.enh.pad.rumble = 100;
     game.platform.pads.set_options(game.settings.enh.pad);
@@ -168,8 +168,8 @@ fn rumble_pulses_on_every_crash_by_its_strength() {
 
     for (what, s) in [("prop", prop), ("touch", touch), ("slow wall", slow), ("fast wall", fast)] {
         assert!(s.hit > 0.0, "{what}: a contact event");
-        assert!(s.peak >= nfsu2::pad::extras::HIT_FLOOR, "{what}: a clear pulse {s:?}");
-        assert!(s.peak >= nfsu2::pad::extras::hit_strength(s.hit) - 1e-6, "{what}: the pulse follows the hit {s:?}");
+        assert!(s.peak >= ob_settings::pad::extras::HIT_FLOOR, "{what}: a clear pulse {s:?}");
+        assert!(s.peak >= ob_settings::pad::extras::hit_strength(s.hit) - 1e-6, "{what}: the pulse follows the hit {s:?}");
     }
     assert!(slow.hit < fast.hit && slow.peak < fast.peak, "harder wall, harder pulse: {slow:?} {fast:?}");
     // The light hits change the speed by less than the jolt's 4 m/s: the
@@ -190,8 +190,8 @@ fn rumble_pulses_on_every_crash_by_its_strength() {
 #[test]
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn wheel_force_feedback_at_any_frame_rate() {
-    use nfsu2::pad::ff::{Command, Effect};
-    use nfsu2::pad::ff_out::Call;
+    use ob_sim::pad::ff::{Command, Effect};
+    use ob_sim::pad::ff_out::Call;
     testkit::game();
     let mut seen: Vec<Vec<(i64, Call)>> = Vec::new();
     for fps in [30.0f32, 60.0, 120.0, 200.0] {
@@ -200,7 +200,7 @@ fn wheel_force_feedback_at_any_frame_rate() {
         let event = game.quick_event(screens::QrMode::Circuit);
         game.quick.car = Some("240SX".into());
         game.start_race(event, true, false).unwrap();
-        game.platform.pads = nfsu2::pad::host::Host::scripted("0 connect 1 046d c24f ff\n0 axis 1 lx 0.1\n");
+        game.platform.pads = ob_sim::pad::host::Host::scripted("0 connect 1 046d c24f ff\n0 axis 1 lx 0.1\n");
         game.platform.pads.poll(0.0);
         assert!(game.platform.pads.force_feedback() && game.platform.pads.wheel_drives());
         // Past the start scene and the countdown, tick by tick, so the

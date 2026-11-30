@@ -11,7 +11,7 @@ pub(crate) struct Progress {
     pub(crate) locator: Locator,
     /// The racer's lap count, crossings and progress in laps (racer
     /// +0x04 … +0x30, 0x5F7C40); set by `place_on_road`.
-    pub(crate) laps: Option<nfsu2::standings::Laps>,
+    pub(crate) laps: Option<ob_sim::standings::Laps>,
     /// When the lap under way started (line 0's crossing), s on the race
     /// clock.
     pub(crate) lap_start: f32,
@@ -56,10 +56,10 @@ pub(crate) struct Progress {
 }
 
 /// The race's lines on its road (race status +0xBF8, 0x5EE630).
-pub(crate) fn race_lines(route: &Route) -> nfsu2::standings::RaceLines {
+pub(crate) fn race_lines(route: &Route) -> ob_sim::standings::RaceLines {
     let finish_at = if route.road.loops { route.start_at } else { route.finish_at };
-    nfsu2::standings::RaceLines::with_splits(
-        &nfsu2::standings::RaceRoad { road: &route.road, start_at: route.start_at, finish_at },
+    ob_sim::standings::RaceLines::with_splits(
+        &ob_sim::standings::RaceRoad { road: &route.road, start_at: route.start_at, finish_at },
         route.splits,
         route.backward,
     )
@@ -87,7 +87,7 @@ impl Progress {
         route.road.relocate(&mut self.locator, at);
         self.along = self.locator.along;
         let p = self.locator.fraction * 100.0;
-        let run = self.laps.get_or_insert_with(|| nfsu2::standings::Laps::new(&lines, p));
+        let run = self.laps.get_or_insert_with(|| ob_sim::standings::Laps::new(&lines, p));
         if run.crossed[0].is_none() {
             run.go(&lines, 0.0);
         }
@@ -116,7 +116,7 @@ impl Progress {
         laps: u32,
         clock: f32,
         leader: Option<i32>,
-        reference: &nfsu2::standings::LapReference,
+        reference: &ob_sim::standings::LapReference,
     ) {
         let laps = laps.max(1);
         let progress = self.progress();
@@ -187,7 +187,7 @@ impl Progress {
         self.locator = Default::default();
         route.road.locate(&mut self.locator, at);
         self.along = self.locator.along;
-        self.laps = Some(nfsu2::standings::Laps::new(&race_lines(route), self.locator.fraction * 100.0));
+        self.laps = Some(ob_sim::standings::Laps::new(&race_lines(route), self.locator.fraction * 100.0));
     }
 
     /// 0x5F7420's per-frame stats: the top speed with more than two
@@ -205,7 +205,7 @@ impl Progress {
         // mover (car +0x28 = 1, every racer here) and the transmission's
         // last up-shift rating (+0x68) is over 0.5.
         if let Some(t) = state.drivetrain.as_ref() {
-            let last = self.gear_seen.unwrap_or(nfsu2::handling::NEUTRAL);
+            let last = self.gear_seen.unwrap_or(ob_assets::handling::NEUTRAL);
             if t.gear > last && t.gear != 0 {
                 self.shifts += 1;
                 if t.shift_bonus > 0.5 {
@@ -227,7 +227,7 @@ impl Progress {
     /// probe from z 99999.1, 0x5E72F0), the count steps on and the place
     /// there takes the car's position (car +0x60) and heading (+0x40C) —
     /// all four the first time.
-    pub(crate) fn save_place(&mut self, state: &CarState, world: &nfsu2::world::World) {
+    pub(crate) fn save_place(&mut self, state: &CarState, world: &ob_assets::world::World) {
         let frame = self.frames;
         self.frames = self.frames.wrapping_add(1);
         if frame % 32 != 0 && self.place_index != 0 {

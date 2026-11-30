@@ -35,7 +35,7 @@
 //! (TAA / temporal upscaling: a history per drawn frame a probe would feed)
 //! is always cheap.
 use crate::*;
-use nfsu2::render::postfx::StreakFrame;
+use ob_render::render::postfx::StreakFrame;
 
 /// The streak buffer's commit bookkeeping (render side).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -366,7 +366,7 @@ impl GpuTimer {
     const SLOTS: usize = 8;
 
     fn new(gpu: &Gpu) -> Option<GpuTimer> {
-        if !gpu.device.features().contains(nfsu2::prof::gpu::FEATURES) {
+        if !gpu.device.features().contains(ob_render::prof::gpu::FEATURES) {
             return None;
         }
         let set = gpu.device.create_query_set(&wgpu::QuerySetDescriptor {
@@ -502,7 +502,7 @@ impl Game {
         self.platform.window.is_some()
             && Switches::from_custom(&self.settings.custom).streaks()
             && (self.sim.drive.is_some() || self.garage_fe.request.is_some())
-            && !nfsu2::qol::temporal()
+            && !ob_settings::qol::temporal()
     }
 
     /// The developer knob `NFSU2_STREAK_FORM` (dev-harness builds):
@@ -651,7 +651,7 @@ impl Game {
 
     /// The tick period at the state's rate now (s).
     pub(crate) fn tick_period_now(&self) -> f32 {
-        let rate = if self.scene_frame_cap() { nfsu2::frame_clock::SCENE } else { nfsu2::frame_clock::RACE };
+        let rate = if self.scene_frame_cap() { ob_core::frame_clock::SCENE } else { ob_core::frame_clock::RACE };
         rate.update as f32
     }
 }

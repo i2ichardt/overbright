@@ -35,7 +35,7 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
 /// the asset cache's folder (`cache::dir`: `NFSU2_CACHE_DIR` first, none
 /// with `NFSU2_NO_CACHE`; docs/developing/asset-cache.md). None: no cache.
 pub(super) fn check_cache_file(gpu: &Gpu) -> Option<std::path::PathBuf> {
-    let base = crate::cache::dir()?;
+    let base = ob_core::cache::dir()?;
     let info = gpu.adapter.get_info();
     let adapter = format!(
         "{}|{}|{}|{}|{}|{:?}",
@@ -540,7 +540,7 @@ mod cache_tests {
         let src = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/render/native/post/fused.rs"));
         let body = &src[src.find("fn check_cache_file").unwrap()..];
         let body = &body[..body.find("\n}\n").unwrap()];
-        assert!(body.contains("crate::cache::dir()?"), "{body}");
+        assert!(body.contains("ob_core::cache::dir()?"), "{body}");
         assert!(!body.contains("platform::dirs"), "{body}");
     }
 }

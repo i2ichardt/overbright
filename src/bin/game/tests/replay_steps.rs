@@ -5,7 +5,7 @@
 //! keyboard or a controller, with or without rain.
 
 use crate::*;
-use nfsu2::pad::host::Btn;
+use ob_sim::pad::host::Btn;
 use std::collections::BTreeMap;
 
 /// The state a race frame leaves, as bits: the player's car, the rivals,
@@ -32,7 +32,7 @@ fn step_hash(game: &Game, race: &Race) -> [u64; 4] {
             put(c.state.position, 2);
         }
     }
-    put(Vec3::new(race.racers.me.distance, race.timing.clock, nfsu2::weather::clock(&d.world)), 3);
+    put(Vec3::new(race.racers.me.distance, race.timing.clock, ob_sim::weather::clock(&d.world)), 3);
     hs.map(|h| h.finish())
 }
 
@@ -87,17 +87,17 @@ fn race_and_replay(seed: u32, how: Via, rain: bool, fps: f32, replay_fps: f32, t
         let mut game = Game::new().unwrap();
         if matches!(how, Via::Pad) {
             game.settings.custom[5] = 1;
-            game.platform.pads = nfsu2::pad::host::Host::scripted("0 connect 1 045e 0b12\n");
+            game.platform.pads = ob_sim::pad::host::Host::scripted("0 connect 1 045e 0b12\n");
             game.advance_for(1.0 / 60.0).unwrap();
             assert_eq!(game.platform.pads.devices.len(), 1);
         }
-        game.rng = nfsu2::opponents::GameRng(seed);
+        game.rng = ob_core::game_rng::GameRng(seed);
         let event = game.game_data.career.events.iter().position(|e| e.kind == career::EventKind::Circuit).unwrap();
         game.start_race(event, true, false).unwrap();
         let d = game.sim.drive.as_mut().unwrap();
         if let Some(c) = clock {
             d.clock = c;
-            nfsu2::weather::set_clock(&d.world, c);
+            ob_sim::weather::set_clock(&d.world, c);
         }
         let set = d.clock;
         let green = |game: &Game| matches!(&game.mode, Mode::Race(r) if r.replay.recording.is_some());
@@ -121,8 +121,8 @@ fn race_and_replay(seed: u32, how: Via, rain: bool, fps: f32, replay_fps: f32, t
         let c = (0..3600)
             .map(|k| k as f32 * 0.1)
             .find(|&c| {
-                nfsu2::weather::target_at(&d.world, at, c) == 0.0
-                    && nfsu2::weather::target_at(&d.world, at, c + span * 0.3) > 0.0
+                ob_sim::weather::target_at(&d.world, at, c) == 0.0
+                    && ob_sim::weather::target_at(&d.world, at, c + span * 0.3) > 0.0
             })
             .expect("a rain cycle at the start");
         game = start(Some(c - lead)).0;
@@ -137,7 +137,7 @@ fn race_and_replay(seed: u32, how: Via, rain: bool, fps: f32, replay_fps: f32, t
             if n > 0 && !live.contains_key(&n) {
                 live.insert(n, step_hash(game, r));
                 let d = game.sim.drive.as_ref().unwrap();
-                wet = wet.max(nfsu2::weather::wetness_at(&d.world, d.state.position.truncate()));
+                wet = wet.max(ob_sim::weather::wetness_at(&d.world, d.state.position.truncate()));
             }
             input(game, how, i);
             i += 1;
@@ -167,7 +167,7 @@ fn race_and_replay(seed: u32, how: Via, rain: bool, fps: f32, replay_fps: f32, t
                 seen = p.at;
                 let d = game.sim.drive.as_ref().unwrap();
                 if d.weather.raining() {
-                    let mut drops = nfsu2::weather::RainSnapshot::default();
+                    let mut drops = ob_sim::weather::RainSnapshot::default();
                     d.weather.capture(&mut drops);
                     let drops = format!("{drops:?}");
                     match &rain_at {
@@ -193,7 +193,7 @@ fn race_and_replay(seed: u32, how: Via, rain: bool, fps: f32, replay_fps: f32, t
                     bad = Some(format!(
                         "frame {} of {last}: {parts:?} differ; world clock {} car {:?}",
                         p.at,
-                        nfsu2::weather::clock(&d.world),
+                        ob_sim::weather::clock(&d.world),
                         d.state.position
                     ));
                 }

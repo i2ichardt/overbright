@@ -8,7 +8,7 @@
 //! it back (0x514E80, from 0x5293A3).
 
 #[cfg(test)]
-use crate::formats::hash::bin_hash;
+use ob_formats::formats::hash::bin_hash;
 
 mod inbox;
 mod table;
@@ -83,7 +83,7 @@ mod tests {
         assert_eq!(data.messages.len(), 167);
         let by = |name: &str| data.messages.iter().find(|m| m.name == name).unwrap().hash;
         let mut p = crate::frontend::career::Profile::new("T");
-        p.skip_intro(&data, &root, "PEUGOT", &mut crate::opponents::GameRng::default());
+        p.skip_intro(&data, &root, "PEUGOT", &mut ob_core::game_rng::GameRng::default());
         assert!(!p.inbox.contains(by("SMS_INSTRUCTION")));
         p.drive_time = 9.0;
         p.sms_drive(&data, 0.5);
@@ -96,11 +96,11 @@ mod tests {
             .filter(|e| e.stage == 1 && e.category == crate::frontend::career::Category::Normal && !e.suv)
             .cloned()
             .collect();
-        p.win(&data, &root, &normal[0], 60.0, (0, 0), &mut crate::opponents::GameRng::default());
+        p.win(&data, &root, &normal[0], 60.0, (0, 0), &mut ob_core::game_rng::GameRng::default());
         assert!(!p.inbox.contains(by("SMS_UNLOCK_01")));
-        p.win(&data, &root, &normal[1], 60.0, (0, 0), &mut crate::opponents::GameRng::default());
+        p.win(&data, &root, &normal[1], 60.0, (0, 0), &mut ob_core::game_rng::GameRng::default());
         assert!(p.inbox.contains(by("SMS_UNLOCK_01")));
-        p.outrun_result(&data, false, &mut crate::opponents::GameRng::default());
+        p.outrun_result(&data, false, &mut ob_core::game_rng::GameRng::default());
         assert!(p.inbox.contains(by("SMS_OUTRUN_DEFEAT")) && !p.inbox.contains(by("SMS_OUTRUN_VICTORY")));
         p.sms_shop_entered(&data, bin_hash("CRIB_1"));
         assert!(p.inbox.contains(by("SMS_LOC_EVENTS_OUT_THERE")));

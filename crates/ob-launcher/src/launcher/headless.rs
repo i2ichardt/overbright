@@ -161,9 +161,9 @@ pub const STATES: [(&str, Screen); 103] = [
 /// movies `movies_missing`; `unknown`: no data file is the known
 /// release's (another release).
 pub fn fake_check(missing: &[&str], different: &[&str], movies_missing: &[&str], unknown: bool) -> super::model::CheckResult {
-    use crate::fingerprint::{FILES, FilePrint, Fingerprint, State};
+    use ob_core::fingerprint::{FILES, FilePrint, Fingerprint, State};
     let root = FakeEnv::root();
-    let c = crate::qol::setup::Check {
+    let c = ob_assets::qol::setup::Check {
         missing: missing.iter().map(|f| f.to_string()).collect(),
         different: different.iter().map(|f| f.to_string()).collect(),
         assets: Some(super::model::fake_assets(&root, movies_missing)),
@@ -283,7 +283,7 @@ pub fn state_model(name: &str) -> Option<(Screen, Model)> {
             p.prepared = None;
             p.prepared_programs = None;
             p.gpu_class.clear();
-            p.error = Some(crate::platform::vulkan::line_for(true, Some("ID=ubuntu\nID_LIKE=debian\n")));
+            p.error = Some(ob_core::platform::vulkan::line_for(true, Some("ID=ubuntu\nID_LIKE=debian\n")));
             m.probe = ProbeState::Ready(p);
             m.settings_file = false;
         }
@@ -365,11 +365,11 @@ pub fn state_model(name: &str) -> Option<(Screen, Model)> {
             f.tail.clear();
             f.how = "the game program could not be started: No such file or directory (os error 2)".into();
             f.log = None;
-            f.kind = crate::launcher::run::ErrorKind::NoProgram;
+            f.kind = ob_menus::launch::error::ErrorKind::NoProgram;
         }
         "no-game-window" => {
             let f = m.failure.as_mut().expect("the fake data has a failure");
-            f.kind = crate::launcher::run::ErrorKind::NoWindow;
+            f.kind = ob_menus::launch::error::ErrorKind::NoWindow;
             f.how = "no game window, exit code 0".into();
             f.tail = vec!["could not open a window: the display refused the size".into()];
         }
@@ -399,7 +399,7 @@ pub fn state_model(name: &str) -> Option<(Screen, Model)> {
                     ],
                 ),
             };
-            f.kind = crate::launcher::run::ErrorKind::Crash;
+            f.kind = ob_menus::launch::error::ErrorKind::Crash;
             f.how = crate::launcher::run::Ended {
                 code,
                 signal,
@@ -497,7 +497,7 @@ pub fn state_model(name: &str) -> Option<(Screen, Model)> {
             }
         }
         "storage-custom" => {
-            use crate::platform::dirs::Location as L;
+            use ob_core::platform::dirs::Location as L;
             for r in &mut m.locations {
                 if r.loc == L::Screenshots {
                     r.path = Some(PathBuf::from("/data/player/Pictures/NFSU2"));
@@ -506,7 +506,7 @@ pub fn state_model(name: &str) -> Option<(Screen, Model)> {
             }
         }
         "storage-missing" => {
-            use crate::platform::dirs::Location as L;
+            use ob_core::platform::dirs::Location as L;
             for r in &mut m.locations {
                 if r.loc == L::Cache {
                     r.path = Some(PathBuf::from("/media/player/USB-SSD/overbright-cache"));
@@ -771,8 +771,8 @@ pub fn state_model(name: &str) -> Option<(Screen, Model)> {
             });
         }
         "mods-hud-waiting" => {
-            m.mods.hud_parts.hud = Some(crate::hud_mod::Source::Dir("/data/player/mods/hud-part".into()));
-            m.mods.hud_results = vec![(Mark::Info, crate::hud_mod::waiting_line(&m.mods.hud_parts).expect("one part"))];
+            m.mods.hud_parts.hud = Some(ob_assets::hud_mod::Source::Dir("/data/player/mods/hud-part".into()));
+            m.mods.hud_results = vec![(Mark::Info, ob_assets::hud_mod::waiting_line(&m.mods.hud_parts).expect("one part"))];
         }
         "mods-hud-converting" => {
             m.mods.hud_busy = Some("Converting the HUD mod: 315 of 710 images…".into());
@@ -784,7 +784,7 @@ pub fn state_model(name: &str) -> Option<(Screen, Model)> {
             m.mods.hud_results = out.lines;
         }
         "mods-hud-not-the-mod" => {
-            let mut parts = crate::hud_mod::Parts::default();
+            let mut parts = ob_assets::hud_mod::Parts::default();
             FakeEnv.hud_add(&mut parts, std::path::Path::new("/data/player/mods/hud-part.7z"));
             m.mods.hud_results = parts.notes.into_iter().map(|t| (Mark::Error, t)).collect();
         }

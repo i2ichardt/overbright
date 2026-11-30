@@ -1,7 +1,7 @@
 use crate::*;
 
 /// What the style detectors read of the player's car (see
-/// [`nfsu2::style::Detect`]); `tank_before`: the tank before the frame (a
+/// [`ob_sim::style::Detect`]); `tank_before`: the tank before the frame (a
 /// shot running), so a shot that started in the frame is the player's
 /// nitrous event (0x6034E6); `others`: the other cars' positions and
 /// velocities for the draft. The race's part is the caller's.
@@ -10,7 +10,7 @@ pub(crate) fn style_detect(
     others: &[(Vec3, Vec3)],
     tank_before: Option<bool>,
     dt: f32,
-) -> nfsu2::style::Detect {
+) -> ob_sim::style::Detect {
     let state = &mut d.state;
     let started = tank_before == Some(false) && state.nitrous.is_some_and(|t| t.running.is_some());
     let h = &d.car.car_type.handling;
@@ -26,7 +26,7 @@ pub(crate) fn style_detect(
         .ground_for(&mut query, state.position)
         .map_or(0.0, |(z, _, _)| state.position.z - h.centre_of_mass[2] - z);
     let wheel_slip = driven_wheel_slip(&state.wheels, h.gearbox.rear_split);
-    nfsu2::style::Detect {
+    ob_sim::style::Detect {
         forward_speed: state.speed(),
         speed: state.velocity.length(),
         shot_started: started,
@@ -41,7 +41,7 @@ pub(crate) fn style_detect(
         slip: if state.speed() > 1.0 { state.slip_degrees().to_radians() } else { 0.0 },
         yaw_rate: state.spin.z,
         heading: state.heading().to_degrees().rem_euclid(360.0),
-        draft: nfsu2::style::draft(state.position, others.iter().copied()),
+        draft: ob_sim::style::draft(state.position, others.iter().copied()),
         ghosted: state.ghost_timer > 0.0,
         wheel_slip,
         dt,
@@ -59,7 +59,7 @@ pub(crate) fn style_detect(
 /// 0x5F7755; the wheel's +0x100, 0 while the tyre grips), summed as it
 /// comes; the driven wheels are 0x592880's: the front pair under a rear
 /// share of 0.2, the rear pair over 0.8, else all four.
-pub(crate) fn driven_wheel_slip(wheels: &[nfsu2::drive::WheelState; 4], split: f32) -> f32 {
+pub(crate) fn driven_wheel_slip(wheels: &[ob_sim::drive::WheelState; 4], split: f32) -> f32 {
     let driven: &[usize] = if split < 0.2 {
         &[0, 1]
     } else if split <= 0.8 {
@@ -78,7 +78,7 @@ pub(crate) const ROAM_RACING: bool = true;
 /// racer too; the Race Breaker flag reads 1 there, observed): detectors,
 /// update, refill. Free roam is race type 0 and the racer never done.
 pub(crate) fn roam_style_frame(
-    roam: &mut (nfsu2::drift::StyleManager, f32, f32, nfsu2::style::Misc),
+    roam: &mut (ob_sim::drift::StyleManager, f32, f32, ob_sim::style::Misc),
     d: &mut Drive,
     others: &[(Vec3, Vec3)],
     shortcut: Option<usize>,
@@ -87,10 +87,10 @@ pub(crate) fn roam_style_frame(
 ) {
     let (style, base, clock, misc) = roam;
     *clock += dt;
-    let detect = nfsu2::style::Detect { racing: ROAM_RACING, shortcut, ..style_detect(d, others, tank_before, dt) };
-    nfsu2::style::detect(misc, style, &detect, *clock);
+    let detect = ob_sim::style::Detect { racing: ROAM_RACING, shortcut, ..style_detect(d, others, tank_before, dt) };
+    ob_sim::style::detect(misc, style, &detect, *clock);
     style.update(dt, *clock);
-    nfsu2::style::refill(style, base, d.state.nitrous.as_mut());
+    ob_sim::style::refill(style, base, d.state.nitrous.as_mut());
 }
 
 #[cfg(test)]
@@ -101,7 +101,7 @@ mod slip_tests {
     /// +0x3B4 + 8i): a gripping tyre's own slip does not count.
     #[test]
     fn burnout_reads_the_driven_wheels_exported_slip() {
-        let mut wheels = [nfsu2::drive::WheelState::default(); 4];
+        let mut wheels = [ob_sim::drive::WheelState::default(); 4];
         for w in &mut wheels {
             w.slip = 0.4;
         }

@@ -24,9 +24,9 @@
 
 use glam::{Mat3, Vec3};
 
-use crate::car::Car;
+use ob_assets::car::Car;
 use crate::drive::{AiControls, CarState};
-use crate::world::World;
+use ob_assets::world::World;
 
 /// Sub-steps per second (0x7FC040 = 1/70 s).
 const SUBSTEP: f32 = 1.0 / 70.0;
@@ -118,10 +118,10 @@ impl Melo {
     /// on the skills' 0–10 scale.
     pub fn new(car: &Car, state: &CarState, rating: f32) -> Melo {
         let h = &car.car_type.handling;
-        let (mut up_rpm, down_rpm) = crate::handling::shift_points(h);
+        let (mut up_rpm, down_rpm) = ob_assets::handling::shift_points(h);
         let split = h.gearbox.rear_split;
         let layout = if split > 0.8 { 2 } else if split >= 0.2 { 1 } else { 0 };
-        if let Some(u) = up_rpm.get_mut(crate::handling::NEUTRAL) {
+        if let Some(u) = up_rpm.get_mut(ob_assets::handling::NEUTRAL) {
             *u *= FIRST_SHIFT[layout];
         }
         let (gear, rpm) = state.drivetrain.as_ref().map_or((2, h.engine.idle_rpm), |d| (d.gear, d.rpm()));
@@ -309,8 +309,8 @@ impl Melo {
     fn suspension(
         &mut self,
         state: &mut CarState,
-        h: &crate::handling::Handling,
-        table: &[crate::car::Wheel; 4],
+        h: &ob_assets::handling::Handling,
+        table: &[ob_assets::car::Wheel; 4],
         world: &World,
         frame: &BodyFrame,
         preload: [f32; 4],
@@ -363,7 +363,7 @@ impl Melo {
     /// of both) through the gear's ratio; automatic shifts up past the
     /// gear's up-shift rpm and down under its down-shift rpm (from first
     /// gear up), 0 asks for reverse; held within idle … max.
-    fn gearbox(&mut self, h: &crate::handling::Handling, p: &Pedals) {
+    fn gearbox(&mut self, h: &ob_assets::handling::Handling, p: &Pedals) {
         for i in 0..4 {
             if p.brake > LOCK_BRAKE && self.spin[i].abs() < LOCK_SPIN {
                 self.locked[i] = true;
@@ -406,8 +406,8 @@ impl Melo {
     fn bump_stops(
         &self,
         state: &CarState,
-        h: &crate::handling::Handling,
-        table: &[crate::car::Wheel; 4],
+        h: &ob_assets::handling::Handling,
+        table: &[ob_assets::car::Wheel; 4],
         frame: &BodyFrame,
         force: &mut Vec3,
         torque: &mut Vec3,
@@ -439,7 +439,7 @@ impl Melo {
     fn tyre_forces(
         &mut self,
         state: &CarState,
-        table: &[crate::car::Wheel; 4],
+        table: &[ob_assets::car::Wheel; 4],
         p: &Pedals,
         frame: &BodyFrame,
         force: &mut Vec3,
@@ -504,7 +504,7 @@ impl Melo {
     /// speed (`REACTION`, ÷ 1.25 on a driven wheel). The rate is (drive +
     /// brake − reaction) / 0.008. Nitrous (+0x198) is never on for
     /// traffic.
-    fn spin_rates(&self, h: &crate::handling::Handling, speed: f32, p: &Pedals) -> [f32; 4] {
+    fn spin_rates(&self, h: &ob_assets::handling::Handling, speed: f32, p: &Pedals) -> [f32; 4] {
         let g = &h.gearbox;
         let e = &h.engine;
         let lever = crate::drive::graph(&REACTION, speed);
@@ -563,7 +563,7 @@ fn apply(force: &mut Vec3, torque: &mut Vec3, f: Vec3, arm: Vec3) {
 /// Returns |v| as the drag read it.
 fn aero_forces(
     state: &CarState,
-    h: &crate::handling::Handling,
+    h: &ob_assets::handling::Handling,
     p: &Pedals,
     frame: &BodyFrame,
     force: &mut Vec3,
@@ -599,7 +599,7 @@ fn aero_forces(
 #[allow(clippy::too_many_arguments)]
 fn integrate(
     state: &mut CarState,
-    h: &crate::handling::Handling,
+    h: &ob_assets::handling::Handling,
     p: &Pedals,
     rot: Mat3,
     com: Vec3,

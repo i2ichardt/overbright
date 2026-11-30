@@ -22,9 +22,9 @@ pub use self::typed_director::*;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::formats::ai_routes::RouteRecord;
-    use crate::formats::camera_tracks::CameraEntry;
-    use crate::formats::camera_tracks::CameraTrack;
+    use ob_formats::formats::ai_routes::RouteRecord;
+    use ob_formats::formats::camera_tracks::CameraEntry;
+    use ob_formats::formats::camera_tracks::CameraTrack;
     use glam::{Mat4, Vec3};
 
     fn entry(start: f32, eye: [[f32; 3]; 2], mover: u8) -> CameraEntry {
@@ -163,7 +163,7 @@ mod tests {
 #[cfg(test)]
 mod typed_tests {
     use super::*;
-    use crate::opponents::GameRng;
+    use ob_core::game_rng::GameRng;
     use glam::{Mat4, Vec3};
 
     /// The weights as 0x441AF0..0x441F3A compute them (docs/notes/parity/replay-cameras.md).
@@ -211,9 +211,9 @@ mod typed_tests {
     fn typed_groups_load_as_the_game_holds_them() {
         let root = crate::testkit::game_root();
         let data = std::fs::read(root.join("GLOBAL/InGameCommon.bun")).unwrap();
-        let groups = crate::formats::bundle::chunks(&data, 0)
-            .find(|c| c.id == crate::formats::camera_tracks::TYPED_CAMERAS)
-            .and_then(|c| crate::formats::camera_tracks::parse_camera_tracks(c).ok())
+        let groups = ob_formats::formats::bundle::chunks(&data, 0)
+            .find(|c| c.id == ob_formats::formats::camera_tracks::TYPED_CAMERAS)
+            .and_then(|c| ob_formats::formats::camera_tracks::parse_camera_tracks(c).ok())
             .unwrap();
         let got: Vec<(u32, usize)> = groups.iter().map(|g| (g.key, g.tracks.len())).collect();
         assert_eq!(
@@ -254,9 +254,9 @@ mod typed_tests {
 #[cfg(test)]
 mod native_fix_tests {
     use super::*;
-    use crate::formats::ai_routes::RouteRecord;
-    use crate::formats::camera_tracks::{CameraEntry, CameraGroup, CameraKind, CameraTrack};
-    use crate::opponents::GameRng;
+    use ob_formats::formats::ai_routes::RouteRecord;
+    use ob_formats::formats::camera_tracks::{CameraEntry, CameraGroup, CameraKind, CameraTrack};
+    use ob_core::game_rng::GameRng;
     use glam::{Mat3, Mat4, Vec3};
 
     fn entry(start: f32, eye: [[f32; 3]; 2], mover: u8) -> CameraEntry {

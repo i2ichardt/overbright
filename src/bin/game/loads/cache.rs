@@ -13,15 +13,15 @@ pub(crate) struct Memo<K, V>(pub(crate) std::sync::Mutex<Option<HashMap<K, MemoC
 #[derive(Default)]
 pub(crate) struct Caches {
     /// [`free_roam_routes`]'s networks.
-    pub(crate) free_roam: Memo<(PathBuf, u32), nfsu2::formats::ai_routes::RouteFile>,
+    pub(crate) free_roam: Memo<(PathBuf, u32), ob_formats::formats::ai_routes::RouteFile>,
     /// [`encounter_routes`]'s routes.
-    pub(crate) encounter: Memo<(PathBuf, u32, Option<(usize, bool, usize)>), nfsu2::ai::route::AiRoutes>,
+    pub(crate) encounter: Memo<(PathBuf, u32, Option<(usize, bool, usize)>), ob_sim::ai::route::AiRoutes>,
     /// [`typed_cameras`]'s groups.
     pub(crate) typed_cameras: std::sync::OnceLock<std::sync::Arc<Vec<CameraGroup>>>,
     /// FrontB's light setups (`frontend_rig_hash`).
-    pub(crate) rig_setups: std::sync::OnceLock<HashMap<u32, [nfsu2::render::lighting::RigLight; 3]>>,
+    pub(crate) rig_setups: std::sync::OnceLock<HashMap<u32, [ob_render::render::lighting::RigLight; 3]>>,
     /// PathsFreeRoam.bin's reset zones (`free_roam_reset_zones`).
-    pub(crate) reset_zones: std::sync::OnceLock<Vec<nfsu2::ai::route::ResetZone>>,
+    pub(crate) reset_zones: std::sync::OnceLock<Vec<ob_sim::ai::route::ResetZone>>,
 }
 
 impl<K, V> Default for Memo<K, V> {
@@ -57,15 +57,15 @@ pub(crate) fn free_roam_routes(
     caches: &Caches,
     root: &std::path::Path,
     stage: u32,
-) -> Result<std::sync::Arc<nfsu2::formats::ai_routes::RouteFile>> {
+) -> Result<std::sync::Arc<ob_formats::formats::ai_routes::RouteFile>> {
     caches.free_roam.get((root.to_path_buf(), stage), || {
-        let path = nfsu2::game_fs::path(&root, &format!("TRACKS/ROUTES{EXPLORE_REGION}/RoutesFreeRoam.bin"));
-        let mut file = nfsu2::formats::ai_routes::RouteFile::parse(
-            &nfsu2::game_fs::read_file(&path).with_context(|| format!("reading {}", path.display()))?,
+        let path = ob_core::game_fs::path(&root, &format!("TRACKS/ROUTES{EXPLORE_REGION}/RoutesFreeRoam.bin"));
+        let mut file = ob_formats::formats::ai_routes::RouteFile::parse(
+            &ob_core::game_fs::read_file(&path).with_context(|| format!("reading {}", path.display()))?,
         );
-        let paths = nfsu2::game_fs::path(&root, &format!("TRACKS/ROUTES{EXPLORE_REGION}/PathsFreeRoam.bin"));
+        let paths = ob_core::game_fs::path(&root, &format!("TRACKS/ROUTES{EXPLORE_REGION}/PathsFreeRoam.bin"));
         file.finalize_free_roam_paths(
-            &nfsu2::game_fs::read_file(&paths).with_context(|| format!("reading {}", paths.display()))?,
+            &ob_core::game_fs::read_file(&paths).with_context(|| format!("reading {}", paths.display()))?,
             4000,
             stage,
         );
@@ -81,13 +81,13 @@ pub(crate) fn encounter_routes(
     caches: &Caches,
     root: &std::path::Path,
     stage: u32,
-    curves: Option<&nfsu2::ai::route::ClassCurves>,
+    curves: Option<&ob_sim::ai::route::ClassCurves>,
     speeds: Option<(usize, bool, usize)>,
-) -> Result<std::sync::Arc<nfsu2::ai::route::AiRoutes>> {
+) -> Result<std::sync::Arc<ob_sim::ai::route::AiRoutes>> {
     let speeds = speeds.filter(|_| curves.is_some());
     caches.encounter.get((root.to_path_buf(), stage, speeds), || {
         let file = (*free_roam_routes(caches, root, stage)?).clone();
-        let mut routes = nfsu2::ai::route::AiRoutes {
+        let mut routes = ob_sim::ai::route::AiRoutes {
             file,
             track: 4000,
             backward: false,
@@ -108,8 +108,8 @@ pub(crate) fn typed_cameras(caches: &Caches, root: &std::path::Path) -> std::syn
     caches
         .typed_cameras
         .get_or_init(|| {
-            let Ok(data) = nfsu2::game_fs::read(&root, "GLOBAL/InGameCommon.bun") else { return Default::default() };
-            std::sync::Arc::new(chunks(&data, 0).find(|c| c.id == nfsu2::formats::camera_tracks::TYPED_CAMERAS).and_then(|c| parse_camera_tracks(c).ok()).unwrap_or_default())
+            let Ok(data) = ob_core::game_fs::read(&root, "GLOBAL/InGameCommon.bun") else { return Default::default() };
+            std::sync::Arc::new(chunks(&data, 0).find(|c| c.id == ob_formats::formats::camera_tracks::TYPED_CAMERAS).and_then(|c| parse_camera_tracks(c).ok()).unwrap_or_default())
         })
         .clone()
 }

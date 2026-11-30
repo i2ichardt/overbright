@@ -65,7 +65,7 @@ pub struct Prev {
     disk: Option<(u64, u64)>,
     gfx_ns: Option<u64>,
     threads: Vec<(u64, u64)>,
-    vrr: Option<(crate::latency::vrr::Vrr, Instant)>,
+    vrr: Option<(ob_sim::latency::vrr::Vrr, Instant)>,
 }
 
 /// Thread names as the overlay shows them: the main thread (the process's
@@ -96,7 +96,7 @@ pub fn sample(src: &Sources, prev: &mut Prev, started: Instant) -> Snapshot {
     }
     s.gpu = src.gpu();
     if src.root == std::path::Path::new("/")
-        && let Some((vram, gtt, gfx)) = crate::prof::gpu_memory()
+        && let Some((vram, gtt, gfx)) = ob_core::prof::gpu_memory()
     {
         s.own_vram = Some(vram * 1024);
         s.own_gtt = Some(gtt * 1024);
@@ -146,7 +146,7 @@ pub fn sample(src: &Sources, prev: &mut Prev, started: Instant) -> Snapshot {
     prev.threads = threads.iter().map(|t| (t.0, t.2)).collect();
     if src.root == std::path::Path::new("/") {
         if prev.vrr.as_ref().is_none_or(|(_, at)| now.duration_since(*at) > Duration::from_secs(2)) {
-            prev.vrr = Some((crate::latency::vrr::probe(), now));
+            prev.vrr = Some((ob_sim::latency::vrr::probe(), now));
         }
         if let Some((v, _)) = &prev.vrr {
             s.vrr = Some(v.describe());

@@ -8,7 +8,7 @@
 //! trick, "DRIFT"; the style manager's update (0x56FD20 → 0x56E930) runs
 //! each trick's state machine, banking a drift's points when it ends.
 
-use crate::formats::bundle::{chunks, read_f32, read_u32, walk};
+use ob_formats::formats::bundle::{chunks, read_f32, read_u32, walk};
 
 /// One entry of the trick table (chunk 0x34A07).
 #[derive(Clone, Debug, PartialEq)]
@@ -73,8 +73,8 @@ pub fn parse_tricks(globalb: &[u8]) -> Vec<TrickDef> {
 }
 
 /// The style manager's mode mask for a race (0x56EBF0).
-pub fn mode_mask(race: crate::race::RaceMode, point_to_point: bool) -> u8 {
-    use crate::race::RaceMode;
+pub fn mode_mask(race: ob_core::race_mode::RaceMode, point_to_point: bool) -> u8 {
+    use ob_core::race_mode::RaceMode;
     match race {
         RaceMode::Drift => 4,
         RaceMode::Drag => 2,
@@ -399,10 +399,10 @@ const START_SPEED: [f32; 4] = [11.111112, 9.722222, 8.333334, 6.944445];
 const KEEP_SPEED: [f32; 4] = [13.888889, 12.5, 11.111112, 8.333334];
 /// The multiplier levels' speeds, m/s (0x79DA78: [0] the 5 km/h margin,
 /// then levels 1..5).
-static LEVEL_SPEED: crate::exe_tables::Table<[f32; 6]> = crate::exe_tables::Table::new(|t| &t.drift_level_speed);
+static LEVEL_SPEED: ob_formats::exe_tables::Table<[f32; 6]> = ob_formats::exe_tables::Table::new(|t| &t.drift_level_speed);
 /// Points the current drift needs for the next level, by class and level
 /// (0x79DA90).
-static LEVEL_POINTS: crate::exe_tables::Table<[[i32; 4]; 4]> = crate::exe_tables::Table::new(|t| &t.drift_level_points);
+static LEVEL_POINTS: ob_formats::exe_tables::Table<[[i32; 4]; 4]> = ob_formats::exe_tables::Table::new(|t| &t.drift_level_points);
 /// The AI's drift points multiplier by difficulty (0x79DAF0).
 pub const AI_DIFFICULTY: [f32; 3] = [1.0, 1.25, 1.5];
 
@@ -725,7 +725,7 @@ pub fn downhill(track: u16) -> bool {
 /// lowest 0x5B5340 of the humans): the first rival the table's, the
 /// second × 0.95, the third × 0.9 (racer numbers 100, 101, 102).
 pub fn virtual_scores(track: u16, class: usize, difficulty: usize) -> Option<[f32; 3]> {
-    static TABLE: crate::exe_tables::Table<[(u16, [f32; 12]); 6]> = crate::exe_tables::Table::new(|t| &t.drift_virtual_scores);
+    static TABLE: ob_formats::exe_tables::Table<[(u16, [f32; 12]); 6]> = ob_formats::exe_tables::Table::new(|t| &t.drift_virtual_scores);
     let (_, row) = TABLE.iter().find(|(t, _)| *t == track)?;
     let s = row[class.min(3) * 3 + difficulty.min(2)];
     Some([s, s * 0.95, s * 0.9])

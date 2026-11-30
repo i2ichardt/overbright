@@ -3,25 +3,17 @@
 //! chunks, hashes, solids, scenery, textures, tracks, compressed packs, VIV
 //! archives, VP6 video, routes, saves, texture-mod packages) and the numbers,
 //! curves and names the original keeps in its executable
-//! (docs/original/exe-tables.md). On ob-core only; the library (`nfsu2`) re-exports
-//! both modules at their old paths.
-
-// The bottom layer's modules at the paths these files name (`crate::…`).
-pub(crate) use ob_core::{cache, draw, game_fs, game_rng, persist, persist_enum, prof};
-#[cfg(test)]
-use ob_core::{fingerprint, game_root};
+//! (docs/original/exe-tables.md). On ob-core only; the game and the other crates name
+//! both modules here.
 
 // The test kit (crates/ob-testkit, docs/developing/testing.md) for this crate's unit
-// tests, bound to this crate under the name the kit expects.
+// tests; the kit's hooks name this crate as `ob_formats`.
 #[cfg(test)]
-extern crate self as nfsu2;
+extern crate self as ob_formats;
 #[cfg(test)]
 mod testkit {
     ob_testkit::bind!();
 }
-// What the kit reads through `nfsu2::` besides this crate's own modules.
-#[cfg(test)]
-use ob_core::platform;
 
 /// This crate's build id (build_support/build_id.rs).
 pub const BUILD_ID: ob_core::cache::BuildId = ob_core::cache::BuildId::from_hex(env!("OB_BUILD_ID"));

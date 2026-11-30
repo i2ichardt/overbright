@@ -13,12 +13,14 @@ use egui::{Align2, Rect, Stroke, UiBuilder, pos2, vec2};
 use ob_render::render::Gpu;
 use ob_look::lamp::Mark;
 
-use crate::draw::camera::Camera;
+use ob_core::draw::camera::Camera;
 use crate::editor::app::{self, App};
 use crate::editor::menu;
-use crate::editor::state::{EditorState, Focus, Level, Mode, RacePoint};
-use crate::tools::map::assets::Place;
-use crate::tools::map::store;
+use crate::editor::state::{EditorState, Focus, Mode};
+use ob_studio::session::Level;
+use ob_map::tools::map::ops::RacePoint;
+use ob_menus::tools::map::assets::Place;
+use ob_map::tools::map::store;
 use crate::editor::theme::{font, rgb, tokens};
 
 use super::Studio;
@@ -50,7 +52,7 @@ pub struct Hosted {
 /// What the Stack chip's counts were made from (so they are made again only when it changes).
 pub(super) struct StackFrom {
     folder: String,
-    map: crate::tools::map::MapMod,
+    map: ob_map::tools::map::format::MapMod,
     enabled: Vec<String>,
     at: Instant,
     /// Counts up each time the stack was made again (what a preview made from it is kept against).
@@ -64,7 +66,7 @@ pub(super) struct Kept {
     pub race: Option<usize>,
     pub point: Option<RacePoint>,
     pub camera: Camera,
-    pub collision: crate::editor::collision::Show,
+    pub collision: ob_studio::collision_view::Show,
     pub tab: &'static str,
 }
 
@@ -158,7 +160,7 @@ impl Studio {
                     if prev.is_some() {
                         s.selection.clear();
                         s.point = None;
-                        s.collision = crate::editor::collision::Show::Off;
+                        s.collision = ob_studio::collision_view::Show::Off;
                     }
                     match ws {
                         Workspace::World => h.app.tab = "browser",
@@ -283,10 +285,10 @@ impl Studio {
     fn game_mods(
         &self,
         folder: &str,
-        map: &crate::tools::map::MapMod,
+        map: &ob_map::tools::map::format::MapMod,
         enabled: &[String],
-    ) -> Vec<(String, crate::tools::map::MapMod)> {
-        let mut mods: Vec<(String, crate::tools::map::MapMod)> = vec![];
+    ) -> Vec<(String, ob_map::tools::map::format::MapMod)> {
+        let mut mods: Vec<(String, ob_map::tools::map::format::MapMod)> = vec![];
         for f in enabled {
             if f == folder {
                 mods.push((f.clone(), map.clone()));
@@ -373,7 +375,7 @@ impl Studio {
             _ => {
                 let s = self.editor.as_ref()?.app.state.as_ref().filter(|_| self.editing())?;
                 let r = s.session.world.placement_ref(&s.session.region, *s.selection.first()?)?;
-                let key = ob_studio::changes::map::placement_key(&r);
+                let key = ob_assets::mod_packs::placement_key(&r);
                 let (f, _) = self.stack.first_of(ob_studio::changes::map::PLACEMENT, &key)?;
                 (ob_studio::changes::map::PLACEMENT.to_string(), key, f.to_string())
             }
@@ -575,7 +577,7 @@ impl Studio {
         let Some(folder) = self.open_mod().map(|m| m.folder.clone()) else { return };
         let Some(h) = self.editor.as_ref() else { return };
         let sim = h.app.panels.sim.clone();
-        let dir = crate::editor::sim::library::dir(&self.maps, &folder);
+        let dir = ob_studio::runs::library::dir(&self.maps, &folder);
         // A run the Simulate button just kept is in the list at once.
         if sim.borrow().running() {
             self.runs.changed();

@@ -14,13 +14,13 @@ pub(crate) fn rear_view_cars(
     encoder: &mut wgpu::CommandEncoder,
     color: &wgpu::TextureView,
     depth: &wgpu::TextureView,
-    camera: &nfsu2::render::camera::Camera,
+    camera: &ob_render::render::camera::Camera,
     settings: &options::Settings,
     world: &World,
     env: &wgpu::TextureView,
     renderers: &mut render::state::Keyed<CarRenderer>,
     cars: Vec<(&CarId, &CarState, &Car, LodDraw)>,
-    opts: &nfsu2::render::RenderOptions,
+    opts: &ob_render::render::RenderOptions,
 ) {
     let vp = camera.view_projection(1.0);
     let view = camera.view();

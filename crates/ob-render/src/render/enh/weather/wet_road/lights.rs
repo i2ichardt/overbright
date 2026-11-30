@@ -40,7 +40,7 @@ const TAIL_COLOUR: Vec3 = Vec3::new(1.0, 0.06, 0.03);
 /// the tick took it).
 pub fn car_extra(
     transform: Mat4,
-    flares: &[crate::glow::CarFlare],
+    flares: &[ob_assets::glow::CarFlare],
     headlight: [u8; 3],
     braking: bool,
     wheels: [(f32, f32, bool); 4],
@@ -53,7 +53,7 @@ pub fn car_extra(
     let lights = flares
         .iter()
         .filter_map(|f| {
-            use crate::glow::{CENTRE_BRAKELIGHT, LEFT_BRAKELIGHT, LEFT_HEADLIGHT, RIGHT_BRAKELIGHT, RIGHT_HEADLIGHT};
+            use ob_assets::glow::{CENTRE_BRAKELIGHT, LEFT_BRAKELIGHT, LEFT_HEADLIGHT, RIGHT_BRAKELIGHT, RIGHT_HEADLIGHT};
             // As 0x615640 lights them: the centre headlight never, the
             // centre brake light only while braking.
             let (kind, colour) = match f.hash {

@@ -20,7 +20,7 @@ impl Hud {
             // the 0x8CA76279 group turns ACTIVE.
             let message = fe_hash("Out_Run_Message");
             if self.meter_frames == 3 {
-                self.outrun_message = Some((crate::outrun::challenge(o.leading), now));
+                self.outrun_message = Some((ob_sim::outrun::challenge(o.leading), now));
                 s.run(message, "ZOOMIN", now);
             } else if self.meter_frames == 4 && self.groups.get(&fe_ids::OBJ_8CA76279) != Some(&"ACTIVE") {
                 s.run(fe_ids::OBJ_8CA76279, "ACTIVE", now);
@@ -29,7 +29,7 @@ impl Hud {
             if self.meter_frames < 4 {
                 self.meter_frames += 1;
             }
-            let m = crate::outrun::meter(o.value, self.meter_last, o.racing, input.options.metric);
+            let m = ob_sim::outrun::meter(o.value, self.meter_last, o.racing, input.options.metric);
             self.meter_last = o.value;
             if let Some(l) = m.message {
                 self.outrun_message = Some((l, now));
@@ -43,7 +43,7 @@ impl Hud {
             }
             s.color.insert(
                 fe_hash("Getaway_Distance_Bar"),
-                argb(if m.ahead { crate::outrun::AHEAD_COLOUR } else { crate::outrun::BEHIND_COLOUR }),
+                argb(if m.ahead { ob_sim::outrun::AHEAD_COLOUR } else { ob_sim::outrun::BEHIND_COLOUR }),
             );
             text(s, "Distance_Text", label(m.unit));
             text(s, "Distance_Number", grouped(i64::from(m.number)));

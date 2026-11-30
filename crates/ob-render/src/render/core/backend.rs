@@ -178,7 +178,7 @@ pub fn missing_line(backend: wgpu::Backend, m: &[(&str, &str)]) -> Option<String
 pub fn dxc_loads(dll: &Path) -> Result<(), String> {
     #[cfg(windows)]
     {
-        crate::platform::win::library_exports(dll, "DxcCreateInstance")
+        ob_core::platform::win::library_exports(dll, "DxcCreateInstance")
     }
     #[cfg(not(windows))]
     {

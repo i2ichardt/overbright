@@ -11,8 +11,8 @@ pub(crate) fn step_explore(
     e: Option<&mut Encounters>,
     player: Controls,
     dt: f32,
-    rng: &mut nfsu2::opponents::GameRng,
-    sounds: &mut nfsu2::drive::ContactSounds,
+    rng: &mut ob_core::game_rng::GameRng,
+    sounds: &mut ob_sim::drive::ContactSounds,
 ) {
     step_explore_traced(d, t, e, player, dt, None, rng, sounds);
 }
@@ -31,17 +31,17 @@ pub(crate) fn step_explore_traced(
     player: Controls,
     dt: f32,
     mut trace: Option<&mut Vec<RecoveryPhase>>,
-    rng: &mut nfsu2::opponents::GameRng,
-    sounds: &mut nfsu2::drive::ContactSounds,
+    rng: &mut ob_core::game_rng::GameRng,
+    sounds: &mut ob_sim::drive::ContactSounds,
 ) {
-    use nfsu2::drive::{Input, Racer, step_world};
+    use ob_sim::drive::{Input, Racer, step_world};
     if t.is_none() && e.as_ref().is_none_or(|e| e.cars.iter().all(|c| !c.active)) {
         d.state.near.clear();
         d.step(player, dt, rng, sounds);
         d.roam.save_place(&d.state, &d.world);
         return;
     }
-    let racers: Vec<nfsu2::ai::traffic::Other> = e
+    let racers: Vec<ob_sim::ai::traffic::Other> = e
         .as_deref()
         .map_or(Vec::new(), |e| e.cars.iter().filter(|c| c.active).map(|c| traffic_body(&c.car, &c.state)).collect());
     let before = t.as_deref_mut().map(|t| {
@@ -49,7 +49,7 @@ pub(crate) fn step_explore_traced(
             &d.world,
             t,
             &d.state,
-            nfsu2::ai::traffic::Other::half_box(&d.car.hull),
+            ob_sim::ai::traffic::Other::half_box(&d.car.hull),
             &racers,
             None,
             None,
@@ -173,7 +173,7 @@ pub(crate) fn step_explore_traced(
                 d.posed.extend(step_world(&mut cars, field, &mut d.props, &d.world, sub, sounds));
                 continue;
             }
-            d.posed.extend(nfsu2::drive::step_world_with_post_motion(
+            d.posed.extend(ob_sim::drive::step_world_with_post_motion(
                 &mut cars,
                 field,
                 &mut d.props,

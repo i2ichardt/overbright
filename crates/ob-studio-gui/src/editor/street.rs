@@ -15,7 +15,7 @@ use glam::Vec2;
 use std::collections::HashSet;
 
 use super::state::EditorState;
-use crate::formats::roads::RoadNet;
+use ob_formats::formats::roads::RoadNet;
 
 /// How far from the road's centre line a prop still belongs to the street (metres).
 pub const REACH: f32 = 14.0;
@@ -65,13 +65,13 @@ fn near(net: &RoadNet, k: usize, p: Vec2) -> f32 {
 
 /// The placements along the street of `net` that passes nearest `from`.
 pub fn along(s: &EditorState, net: &RoadNet, from: Vec2) -> Vec<usize> {
-    let Some(rp) = crate::tools::map::race::snap(net, from) else { return Vec::new() };
+    let Some(rp) = ob_map::tools::map::race::snap(net, from) else { return Vec::new() };
     let segments = chain(net, rp.segment);
-    let hidden = crate::world::HIDDEN_FLAG;
+    let hidden = ob_assets::world::HIDDEN_FLAG;
     (0..s.session.world.placements.len())
         .filter(|&i| s.session.world.placements[i].flags & hidden == 0)
         .filter(|&i| {
-            let Some((p, _)) = crate::tools::map::edit::placement_parts(&s.session.world, i) else { return false };
+            let Some((p, _)) = ob_assets::tools::map::edit::placement_parts(&s.session.world, i) else { return false };
             segments.iter().any(|&k| near(net, k, p.truncate()) <= REACH * REACH)
         })
         .collect()
@@ -84,7 +84,7 @@ pub fn select_street(s: &mut EditorState) {
         s.status = words::t(words::NO_STREET_HERE).into();
         return;
     };
-    let Some((p, _)) = crate::tools::map::edit::placement_parts(&s.session.world, first) else { return };
+    let Some((p, _)) = ob_assets::tools::map::edit::placement_parts(&s.session.world, first) else { return };
     let from = p.truncate();
     if let Some(t) = s.race.and_then(|k| s.session.map.races.get(k)).map(|r| r.track)
         && !s.nets.contains_key(&t)
@@ -110,7 +110,7 @@ pub fn select_street(s: &mut EditorState) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::formats::roads::Segment;
+    use ob_formats::formats::roads::Segment;
 
     fn seg(first: usize, end: usize, exits: [Vec<(usize, u8)>; 2]) -> Segment {
         Segment {
@@ -155,7 +155,7 @@ mod tests {
     #[test]
     fn select_street_stops_at_the_junction_and_a_copy_with_it() {
         use crate::editor::props::tests::state;
-        use crate::tools::map::edit;
+        use ob_assets::tools::map::edit;
         use glam::{Mat4, Vec3};
         let mut s = state();
         let put = |s: &mut EditorState, x: f32, y: f32| {
@@ -187,8 +187,8 @@ mod tests {
 #[cfg(test)]
 mod real_roads {
     use super::chain;
-    use crate::formats::roads::RoadNet;
-    use crate::tools::map::assets::{GameAssets, MapAssets};
+    use ob_formats::formats::roads::RoadNet;
+    use ob_menus::tools::map::assets::{GameAssets, MapAssets};
     use glam::Vec2;
 
     /// The point at end `e` (0: first node, 1: last) of segment `k`.

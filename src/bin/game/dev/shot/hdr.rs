@@ -6,12 +6,12 @@ use crate::*;
 /// that HDR signal (HDR Output's path without an HDR display).
 pub(crate) fn fake_hdr() {
     if let Some(signal) =
-        std::env::var("NFSU2_HDR_FAKE").ok().as_deref().and_then(nfsu2::render::hdr_output::Signal::parse)
+        std::env::var("NFSU2_HDR_FAKE").ok().as_deref().and_then(ob_render::render::hdr_output::Signal::parse)
     {
-        nfsu2::qol::set_hdr_output_support(Some(signal));
+        ob_settings::qol::set_hdr_output_support(Some(signal));
     }
     if std::env::var("NFSU2_HDR_PATTERN").is_ok_and(|v| v == "1") {
-        nfsu2::qol::set_hdr_pattern(Some(nfsu2::render::hdr_output::PATTERN_FALLBACK));
+        ob_settings::qol::set_hdr_pattern(Some(ob_render::render::hdr_output::PATTERN_FALLBACK));
     }
 }
 
@@ -21,12 +21,13 @@ pub(crate) fn hdr_shot(
     gpu: &Gpu,
     sdr: &wgpu::TextureView,
     unclipped: Option<&wgpu::TextureView>,
-    signal: nfsu2::render::hdr_output::Signal,
+    signal: ob_render::render::hdr_output::Signal,
     (width, height): (u32, u32),
     out: &str,
 ) -> Result<()> {
-    use nfsu2::render::hdr_output::{self, Signal};
-    let cal = nfsu2::qol::hdr_calibration();
+    use ob_render::render::hdr_output;
+    use ob_render::render::hdr_output::Signal;
+    let cal = ob_settings::qol::hdr_calibration();
     let target = gpu.device.create_texture(&wgpu::TextureDescriptor {
         label: Some("hdr shot"),
         size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
@@ -41,7 +42,7 @@ pub(crate) fn hdr_shot(
     let mut encoder = gpu.device.create_command_encoder(&Default::default());
     t.run(gpu, &mut encoder, sdr, unclipped, &target.create_view(&Default::default()), signal, &cal, (width, height));
     gpu.queue.submit([encoder.finish()]);
-    let nits = nfsu2::render::hdr_output::read_nits(gpu, &target, signal, (width, height));
+    let nits = ob_render::render::hdr_output::read_nits(gpu, &target, signal, (width, height));
     let pq16: Vec<u16> = nits
         .iter()
         .flat_map(|&c| {

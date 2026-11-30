@@ -9,7 +9,7 @@ use super::Studio;
 use super::browser::{Act, FIRST_RESULT, Page, Source};
 use super::shot::{frames, raw_input};
 use super::workspace::Workspace;
-use crate::world::{Placement, World};
+use ob_assets::world::{Placement, World};
 
 fn region() -> World {
     let mut w = World::flat(100.0);
@@ -142,7 +142,7 @@ fn ctrl_4_opens_it_and_it_draws_without_a_mod() {
     let dir = std::env::temp_dir().join(format!("ob-studio-browser-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("m")).unwrap();
-    std::fs::write(dir.join("m").join(crate::tools::map::store::FILE), "overbright-map 1\nname = M\n").unwrap();
+    std::fs::write(dir.join("m").join(ob_map::tools::map::store::FILE), "overbright-map 1\nname = M\n").unwrap();
     let mut s = Studio::new(dir.clone(), Some("m"));
     frames(&mut s, (1280, 800), 1.0, 1);
     let key = egui::Event::Key {

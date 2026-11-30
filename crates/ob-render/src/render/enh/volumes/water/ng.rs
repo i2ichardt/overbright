@@ -1863,7 +1863,7 @@ mod tests {
     #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
     fn bayview_charts() {
         let root = crate::testkit::game_root();
-        let world = crate::world::World::load(std::path::Path::new(&root), "L4RA").unwrap();
+        let world = ob_assets::world::World::load(std::path::Path::new(&root), "L4RA").unwrap();
         let mesh = crate::render::water::build(&world);
         let c = charts(&mesh);
         let names: std::collections::BTreeSet<String> =

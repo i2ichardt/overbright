@@ -42,8 +42,8 @@ impl Game {
             match state {
                 // No FE car built yet (only a headless shot's keys
                 // come before the first draw): as shut.
-                Some(nfsu2::part_anim::State::Shut) | None => open[channel] = true,
-                Some(nfsu2::part_anim::State::Open) => open[channel] = false,
+                Some(ob_assets::part_anim::State::Shut) | None => open[channel] = true,
+                Some(ob_assets::part_anim::State::Open) => open[channel] = false,
                 _ => return Ok(true),
             }
             if channel == 2 {
@@ -175,7 +175,7 @@ impl Game {
             && let Some(p) = self.profile.as_ref()
         {
             let slot = c.slot;
-            let fitted = nfsu2::car::perf_visual_parts(&p.installed, &self.game_data.parts, &p.car, &self.game_data.career.packages, &|id| {
+            let fitted = ob_assets::car::perf_visual_parts(&p.installed, &self.game_data.parts, &p.car, &self.game_data.career.packages, &|id| {
                 p.perf.contains(&id)
             });
             let level = |s: u8| fitted.get(&s).and_then(|&h| self.car_part(s, h)).map_or(0, |x| x.level);

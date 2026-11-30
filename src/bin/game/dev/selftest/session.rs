@@ -42,11 +42,11 @@ impl Drop for UnlockAll {
 
 /// Enhancements applied for a while (`Enhancements::apply`, process-wide);
 /// the settings' own applied again on drop.
-pub(crate) struct EnhApplied(nfsu2::qol::Enhancements);
+pub(crate) struct EnhApplied(ob_settings::qol::Enhancements);
 
 impl EnhApplied {
     /// `enh` applied; `settings` (the game's own) applied on drop.
-    pub(crate) fn apply(enh: nfsu2::qol::Enhancements, settings: nfsu2::qol::Enhancements) -> Self {
+    pub(crate) fn apply(enh: ob_settings::qol::Enhancements, settings: ob_settings::qol::Enhancements) -> Self {
         enh.apply();
         Self(settings)
     }

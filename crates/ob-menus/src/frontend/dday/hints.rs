@@ -117,14 +117,14 @@ pub(super) const SECOND: i32 = 4000;
 
 /// 0x511240's table 0x7FA3F0 (20 × {cover, Career_Magazine value}; other
 /// covers 0x10).
-static MAGAZINE_LINES: crate::exe_tables::Table<[(u32, u32); 20]> = crate::exe_tables::Table::new(|t| &t.magazine_lines);
+static MAGAZINE_LINES: ob_formats::exe_tables::Table<[(u32, u32); 20]> = ob_formats::exe_tables::Table::new(|t| &t.magazine_lines);
 
 /// 0x511260's table 0x7FA490 (10 × {cover, Career_Dvd value}; other
 /// covers 1).
-static DVD_LINES: crate::exe_tables::Table<[(u32, u32); 10]> = crate::exe_tables::Table::new(|t| &t.dvd_lines);
+static DVD_LINES: ob_formats::exe_tables::Table<[(u32, u32); 10]> = ob_formats::exe_tables::Table::new(|t| &t.dvd_lines);
 
 /// 0x53E0C0 case 15's table 0x7FA4DC (Career_Dvd value by rating).
-static RATING_LINES: crate::exe_tables::Table<[u32; 11]> = crate::exe_tables::Table::new(|t| &t.rating_lines);
+static RATING_LINES: ob_formats::exe_tables::Table<[u32; 11]> = ob_formats::exe_tables::Table::new(|t| &t.rating_lines);
 
 /// What a fired hint does besides Rachel's line (0x53E0C0).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -148,7 +148,7 @@ pub struct Fired {
     pub line: Option<Vec<u32>>,
 }
 
-use crate::audio::speech::lines;
+use ob_audio::audio::speech::lines;
 
 impl Hints {
     /// 0x5111F0: the first free slot (kind 0) takes the post.

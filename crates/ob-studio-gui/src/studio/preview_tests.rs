@@ -13,7 +13,7 @@ use super::preview::{self, Change, Preview, Role};
 use super::shot::frames;
 use super::workspace::Workspace;
 use crate::testkit::Scratch;
-use crate::tools::map::{PropEdit, PropRef};
+use ob_map::tools::map::format::{PropEdit, PropRef};
 
 const KEY: &str = "L4RA/1407/XO_DOME_ROOF/-860.2:-297.1:12/0";
 

@@ -16,7 +16,7 @@ pub(in crate::render) fn enclose(spheres: &[(Vec3, f32)]) -> (Vec3, f32) {
 
 // Each placement's matrix as the road reflection draws it (m22
 // negated when it has a matrix), and how far each stretches.
-fn mirror(p: &crate::world::Placement) -> Mat4 {
+fn mirror(p: &ob_assets::world::Placement) -> Mat4 {
     let mut m = p.transform;
     if p.flags & NO_MATRIX_FLAG == 0 {
         m.z_axis.z = -m.z_axis.z;
@@ -153,7 +153,7 @@ pub(in crate::render) fn build_draws(
     let mut draws = Vec::new();
     let mut sky_instances = Vec::new();
     let only_texture = debug_env::nfs_only_texture();
-    let t_spheres = crate::prof::span("WorldRenderer::new: solid spheres");
+    let t_spheres = ob_core::prof::span("WorldRenderer::new: solid spheres");
     // Each solid's bounding sphere (all its vertices), and per instance
     // group the sphere around all its instances.
     let solid_spheres: Vec<(Vec3, f32)> = {
@@ -177,7 +177,7 @@ pub(in crate::render) fn build_draws(
         .collect()
     };
     drop(t_spheres);
-    let t_groups = crate::prof::span("WorldRenderer::new: groups and draws");
+    let t_groups = ob_core::prof::span("WorldRenderer::new: groups and draws");
     let mut group_bounds: Vec<(Vec3, f32)> = Vec::with_capacity(groups.len());
     let mut mirrored_bounds: Vec<(Vec3, f32)> = Vec::with_capacity(groups.len());
     let mut slot_group: Vec<u32> = Vec::with_capacity(world.placements.len());

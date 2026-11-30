@@ -45,7 +45,7 @@ impl Game {
     /// UI_QRTrackSelect for a mode on its record's track (0x4CDED0), the
     /// tracks' maps loaded (the widget loads TRACKMAP<n> as it shows it).
     pub(crate) fn quick_track_select(&mut self, mode: screens::QrMode, now: f32) -> Option<QuickRace> {
-        let ty = nfsu2::frontend::quick_race::race_type(mode);
+        let ty = ob_menus::frontend::quick_race::race_type(mode);
         let (data, profile) = (&self.game_data.career, self.profile.as_ref());
         let won = |e: &career::Event| profile.is_some_and(|p| p.won(data, e.unlock));
         let qr = QuickRace::for_mode(&self.game_data.career, mode, &mut self.settings.qr[ty], &won, now)?;
@@ -58,18 +58,18 @@ impl Game {
     /// Whether a track is open in Quick Race (0x5156F0).
     pub(crate) fn quick_track_open(&self, track: u16) -> bool {
         let profile = self.profile.as_ref();
-        nfsu2::frontend::quick_race::unlocked(&self.game_data.career, track, &|e| {
+        ob_menus::frontend::quick_race::unlocked(&self.game_data.career, track, &|e| {
             profile.is_some_and(|p| p.won(&self.game_data.career, e.unlock))
         })
     }
 
     /// UI_QRModeOptions for the mode's record.
     pub(crate) fn quick_options_screen(&self, mode: screens::QrMode, now: f32) -> Mode {
-        let ty = nfsu2::frontend::quick_race::race_type(mode);
+        let ty = ob_menus::frontend::quick_race::race_type(mode);
         let r = &self.settings.qr[ty];
         let rows =
-            nfsu2::frontend::quick_race::rows(ty, self.game_data.career.tracks.get(&r.track), self.quick_track_open(r.track), r);
-        Mode::Menu(Menu::QrOptions(nfsu2::frontend::quick_race::QrOptions::new(mode, &rows, now)))
+            ob_menus::frontend::quick_race::rows(ty, self.game_data.career.tracks.get(&r.track), self.quick_track_open(r.track), r);
+        Mode::Menu(Menu::QrOptions(ob_menus::frontend::quick_race::QrOptions::new(mode, &rows, now)))
     }
 
     /// The race the mode's record sets up (0x53F160 / 0x53EEA0), as an
@@ -78,11 +78,11 @@ impl Game {
     /// at the record's difficulty) drawn now; drift tracks with +0x80 = 1
     /// race alone (0x4CD7A0: 0x89E7C4 = 0).
     pub(crate) fn quick_event(&mut self, mode: screens::QrMode) -> usize {
-        let ty = nfsu2::frontend::quick_race::race_type(mode);
+        let ty = ob_menus::frontend::quick_race::race_type(mode);
         let r = self.settings.qr[ty];
         let alone = ty == 3 && self.game_data.career.tracks.get(&r.track).is_some_and(|t| t.drift_kind == 1);
         let n = if alone { 0 } else { r.opponents as usize };
-        let names = nfsu2::frontend::quick_race::draw_names(&mut self.rng, n);
+        let names = ob_menus::frontend::quick_race::draw_names(&mut self.rng, n);
         let mut rows: Vec<u8> = (0..n)
             .map(|_| {
                 self.sim.ai.as_ref().map_or(0, |a| a.tuning.random_row(r.difficulty as usize, self.rng.unit(1.0))) as u8
@@ -104,7 +104,7 @@ impl Game {
                 self.game_data.career.events.len()
             }
         };
-        let e = nfsu2::frontend::quick_race::event(mode, &r, index, false, names, &rows);
+        let e = ob_menus::frontend::quick_race::event(mode, &r, index, false, names, &rows);
         if index < self.game_data.career.events.len() {
             self.game_data.career.events[index] = e;
         } else {
@@ -152,9 +152,9 @@ impl Game {
     /// title (`cheats`). Under Wine with all eight codes: Navigator, H2,
     /// Eclipse, IS 300, Corolla, G35, Escalade, GTO.
     pub(crate) fn sponsor_cars(&self) -> Vec<CarChoice> {
-        nfsu2::frontend::cheats::SPONSOR_CARS
+        ob_menus::frontend::cheats::SPONSOR_CARS
             .iter()
-            .filter(|&&name| nfsu2::frontend::cheats::sponsor_car(name))
+            .filter(|&&name| ob_menus::frontend::cheats::sponsor_car(name))
             .filter_map(|&name| {
                 let preset = self.game_data.presets.iter().find(|x| x.name == name)?;
                 let mut c = CarChoice::new(&self.game_data.assets, &preset.car, None);
@@ -275,7 +275,7 @@ pub(crate) struct QuickRaceState {
     pub(crate) filter: u32,
     pub(crate) tracks: Option<QuickRace>,
     /// UI_QRModeOptions as left for the car select (its Back returns there).
-    pub(crate) options: Option<nfsu2::frontend::quick_race::QrOptions>,
+    pub(crate) options: Option<ob_menus::frontend::quick_race::QrOptions>,
     /// The event slot a Quick Race races on (see `quick_event`) and the
     /// mode it was set up for.
     pub(crate) event: Option<usize>,

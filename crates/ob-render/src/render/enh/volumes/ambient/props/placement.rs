@@ -164,12 +164,12 @@ pub(crate) fn tri_distance(p: Vec2, t: &[Vec3; 3]) -> f32 {
 /// the output; std's SipHash made the city's ground grid ~0.1 s).
 pub(crate) struct Grid {
     cell: f32,
-    pub(super) map: crate::fxhash::FxHashMap<(i32, i32), Vec<u32>>,
+    pub(super) map: ob_core::fxhash::FxHashMap<(i32, i32), Vec<u32>>,
 }
 
 impl Grid {
     pub fn new<'a>(tris: impl Iterator<Item = &'a [Vec3; 3]>, cell: f32) -> Grid {
-        let mut map: crate::fxhash::FxHashMap<(i32, i32), Vec<u32>> = Default::default();
+        let mut map: ob_core::fxhash::FxHashMap<(i32, i32), Vec<u32>> = Default::default();
         for (i, t) in tris.enumerate() {
             let lo = t[0].min(t[1]).min(t[2]);
             let hi = t[0].max(t[1]).max(t[2]);
@@ -233,18 +233,18 @@ pub(crate) enum SlotUse {
 
 /// [`surfaces`]' decision for texture `t` drawn by a solid that is (or is
 /// not) worldreflect, and whether its ground is loose. It reads the
-/// texture's name, blend, cut-out flag and size ([`crate::surface_maps::slot_class`])
+/// texture's name, blend, cut-out flag and size ([`ob_assets::surface_maps::slot_class`])
 /// and `reflect` alone, so one decision per texture and `reflect` holds
 /// for every material that draws it.
-fn slot_use(t: &crate::formats::texture::Texture, reflect: bool) -> (SlotUse, bool) {
-    let class = crate::surface_maps::slot_class(t, reflect, false);
+fn slot_use(t: &ob_formats::formats::texture::Texture, reflect: bool) -> (SlotUse, bool) {
+    let class = ob_assets::surface_maps::slot_class(t, reflect, false);
     let upper = t.name.to_ascii_uppercase();
     let used = if is_grill(&t.name) {
         SlotUse::Grill
     } else {
         match class {
-            crate::surface_maps::Class::Concrete if is_pavement(&t.name) => SlotUse::Pave,
-            crate::surface_maps::Class::Asphalt if reflect => SlotUse::Road,
+            ob_assets::surface_maps::Class::Concrete if is_pavement(&t.name) => SlotUse::Pave,
+            ob_assets::surface_maps::Class::Asphalt if reflect => SlotUse::Road,
             _ if upper.starts_with("RDP_") => SlotUse::Other,
             _ => SlotUse::Unused,
         }
@@ -263,13 +263,13 @@ impl SlotUses {
     /// not in the world.
     fn of(
         &mut self,
-        world: &crate::world::World,
-        solid: &crate::formats::solid::Solid,
-        m: &crate::formats::solid::Material,
+        world: &ob_assets::world::World,
+        solid: &ob_formats::formats::solid::Solid,
+        m: &ob_formats::formats::solid::Material,
     ) -> Option<(SlotUse, bool)> {
         let &h = solid.textures.get(m.texture_slot as usize)?;
         let t = world.textures.get(&h)?;
-        let reflect = solid.mesh_flags & crate::formats::solid::MESH_FLAG_REFLECTIVE != 0;
+        let reflect = solid.mesh_flags & ob_formats::formats::solid::MESH_FLAG_REFLECTIVE != 0;
         Some(*self.0.entry((h, reflect)).or_insert_with(|| slot_use(t, reflect)))
     }
 }
@@ -277,14 +277,14 @@ impl SlotUses {
 /// The world's pavement and road triangles (main LOD, placements not
 /// hidden), in world space, upward-facing ([`surfaces_with`], the tests).
 #[cfg(test)]
-pub(crate) fn surfaces(world: &crate::world::World) -> Surfaces {
+pub(crate) fn surfaces(world: &ob_assets::world::World) -> Surfaces {
     surfaces_with(world, &mut SlotUses::default())
 }
 
 /// The world's pavement and road triangles (main LOD, placements not
 /// hidden), in world space, upward-facing, with the slot decisions made so
 /// far (`uses`).
-pub(crate) fn surfaces_with(world: &crate::world::World, uses: &mut SlotUses) -> Surfaces {
+pub(crate) fn surfaces_with(world: &ob_assets::world::World, uses: &mut SlotUses) -> Surfaces {
     let mut s =
         Surfaces { pave: Vec::new(), road: Vec::new(), other: Vec::new(), gravel: Vec::new(), grills: Vec::new() };
     let mut gravel = (Vec::new(), Vec::new(), Vec::new());
@@ -306,7 +306,7 @@ pub(crate) fn surfaces_with(world: &crate::world::World, uses: &mut SlotUses) ->
             };
             let idx = &solid.indices[m.first_index as usize..(m.first_index + m.index_count) as usize];
             for tri in idx.chunks_exact(3) {
-                let v: [&crate::formats::solid::Vertex; 3] = [
+                let v: [&ob_formats::formats::solid::Vertex; 3] = [
                     &solid.vertices[tri[0] as usize],
                     &solid.vertices[tri[1] as usize],
                     &solid.vertices[tri[2] as usize],
@@ -353,7 +353,7 @@ pub(crate) struct SurfaceInputs {
 }
 
 impl SurfaceInputs {
-    pub(crate) fn of(world: &crate::world::World, uses: &mut SlotUses) -> SurfaceInputs {
+    pub(crate) fn of(world: &ob_assets::world::World, uses: &mut SlotUses) -> SurfaceInputs {
         let used: Vec<bool> = world
             .solids
             .iter()
@@ -366,7 +366,7 @@ impl SurfaceInputs {
     }
 
     /// The state of `world`'s placements that draw a solid of use.
-    fn state<'a>(world: &'a crate::world::World, used: &'a [bool]) -> impl Iterator<Item = PlacementInput> + 'a {
+    fn state<'a>(world: &'a ob_assets::world::World, used: &'a [bool]) -> impl Iterator<Item = PlacementInput> + 'a {
         world
             .placements
             .iter()
@@ -376,7 +376,7 @@ impl SurfaceInputs {
     }
 
     /// `world` gives the [`surfaces`] these were taken with.
-    pub(crate) fn same(&self, world: &crate::world::World) -> bool {
+    pub(crate) fn same(&self, world: &ob_assets::world::World) -> bool {
         self.used.len() == world.solids.len()
             && self.placements == world.placements.len()
             && self.textures == world.textures.len()

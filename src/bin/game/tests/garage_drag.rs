@@ -35,13 +35,13 @@ fn drag(hz: Option<u32>, button: fn(bool) -> InputEvent) -> (Vec<(u64, u32)>, Ve
     let mut s = 11u64;
     while game.pacing.clocks.tick < base + 120 {
         let units = match hz {
-            Some(hz) => nfsu2::frame_clock::UNITS / i64::from(hz),
+            Some(hz) => ob_core::frame_clock::UNITS / i64::from(hz),
             None => {
                 s = s.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
                 (4 + ((s >> 20) % 37) as i64) * 36
             }
         };
-        let alpha = game.advance(units as f32 / nfsu2::frame_clock::UNITS as f32).unwrap();
+        let alpha = game.advance(units as f32 / ob_core::frame_clock::UNITS as f32).unwrap();
         let tick = game.pacing.clocks.tick - base;
         if let Some(r) = game.garage_fe.request.as_ref()
             && tick >= 20

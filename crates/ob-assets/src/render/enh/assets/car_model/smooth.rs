@@ -26,7 +26,7 @@
 //!
 //! Off (the default) = the files as shipped: [`apply`] returns at once.
 //! The CPU pass runs once per car load (measured in docs/notes/graphics/assets-distance.md).
-use crate::formats::solid::Solid;
+use ob_formats::formats::solid::Solid;
 use glam::Vec3;
 use std::collections::HashMap;
 
@@ -49,7 +49,7 @@ const SAME_NORMAL: f32 = 0.9995;
 
 /// Whether the pass is in force (the Graphics row).
 pub fn enabled() -> bool {
-    crate::qol::smooth_cars()
+    ob_settings::qol::smooth_cars()
 }
 
 /// Parts left alone after the per-car review (docs/notes/graphics/assets-distance.md):
@@ -126,7 +126,7 @@ pub fn apply_always(solids: &mut [Solid]) -> Stats {
 /// The pass on the [`wanted`] solids `pick` accepts (the car load: the
 /// fitted parts' models).
 pub fn apply_where(solids: &mut [Solid], pick: &dyn Fn(&Solid) -> bool) -> Stats {
-    let _t = crate::prof::span("Car: smooth shapes");
+    let _t = ob_core::prof::span("Car: smooth shapes");
     let mut all = Stats::default();
     for s in solids.iter_mut().filter(|s| wanted(s) && pick(s)) {
         all.add(&smooth_solid(s, LEVEL));
@@ -471,7 +471,7 @@ pub fn smooth_solid(s: &mut Solid, level: usize) -> Stats {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::formats::solid::{Material, Vertex};
+    use ob_formats::formats::solid::{Material, Vertex};
 
     fn solid(name: &str, verts: &[([f32; 3], [f32; 3])], tris: &[[u16; 3]]) -> Solid {
         Solid {
@@ -587,9 +587,9 @@ mod tests {
         for car in ["240SX", "350Z", "GOLF", "SKYLINE", "HUMMER"] {
             let Ok(data) = std::fs::read(root.join("CARS").join(car).join("GEOMETRY.BIN")) else { continue };
             let mut solids = Vec::new();
-            for l in crate::formats::bundle::chunks(&data, 0).filter(|c| c.id == crate::formats::bundle::id::SOLID_LIST)
+            for l in ob_formats::formats::bundle::chunks(&data, 0).filter(|c| c.id == ob_formats::formats::bundle::id::SOLID_LIST)
             {
-                solids.extend(crate::formats::solid::parse_solid_list(l).unwrap());
+                solids.extend(ob_formats::formats::solid::parse_solid_list(l).unwrap());
             }
             let st = apply_always(&mut solids);
             assert!(st.solids_changed > 0, "{car}: {st:?}");

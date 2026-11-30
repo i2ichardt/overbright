@@ -21,12 +21,12 @@ const SIZE: (u32, u32) = (320, 240);
 /// What the drawn frames made on the game's device.
 fn made_by_frames(game: &mut Game, frames: usize) -> Vec<String> {
     let tag = game.platform.window.as_ref().unwrap().gpu.build_tag();
-    nfsu2::render::record_builds(Some(tag));
+    ob_render::render::record_builds(Some(tag));
     for _ in 0..frames {
         game.step_for(1.0 / 60.0).unwrap();
         game.draw().unwrap();
     }
-    nfsu2::render::record_builds(None)
+    ob_render::render::record_builds(None)
 }
 
 /// The frame just drawn, read back from the offscreen target once its end
@@ -38,7 +38,7 @@ fn made_by_frames(game: &mut Game, frames: usize) -> Vec<String> {
 fn picture(game: &mut Game) -> Vec<u8> {
     let w = game.platform.window.as_mut().unwrap();
     w.settle();
-    nfsu2::render::read_back(&w.gpu, w.offscreen.as_ref().unwrap(), SIZE.0, SIZE.1)
+    ob_render::render::read_back(&w.gpu, w.offscreen.as_ref().unwrap(), SIZE.0, SIZE.1)
 }
 
 /// The casino square, the car facing its round fountains (their arcing
@@ -50,7 +50,7 @@ fn at_the_fountains(game: &mut Game) {
     game.explore(Some((Vec3::new(x, y, z), heading))).unwrap();
 }
 
-fn game_at(preset: nfsu2::qol::Preset) -> Game {
+fn game_at(preset: ob_settings::qol::Preset) -> Game {
     let mut game = Game::new().unwrap();
     let mut profile = Profile::new("FIRST_USE_TEST");
     profile.skip_intro(&game.game_data.career, &game.game_data.root, "PEUGOT", &mut game.rng);
@@ -70,7 +70,7 @@ fn game_at(preset: nfsu2::qol::Preset) -> Game {
 fn a_loaded_drive_draws_without_making_programs() {
     // The Graphics rows are process-wide: no other game test beside this one.
     super::test_isolation::exclusive();
-    for preset in nfsu2::qol::PRESETS {
+    for preset in ob_settings::qol::PRESETS {
         let mut game = game_at(preset);
         game.explore(None).unwrap();
         let made = made_by_frames(&mut game, 20);
@@ -103,8 +103,8 @@ fn a_loaded_drive_draws_without_making_programs() {
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn the_cluster_loop_forms_draw_the_same_and_are_ready() {
     super::test_isolation::exclusive();
-    nfsu2::surface_maps::set_blocking(true);
-    let run = |preset: nfsu2::qol::Preset, subgroups: bool, lamps: bool| -> Vec<Vec<u8>> {
+    ob_assets::surface_maps::set_blocking(true);
+    let run = |preset: ob_settings::qol::Preset, subgroups: bool, lamps: bool| -> Vec<Vec<u8>> {
         // The device is made in `game_at` (the offscreen window).
         if subgroups {
             unsafe { std::env::remove_var("NFSU2_GPU_DROP") };
@@ -151,13 +151,13 @@ fn the_cluster_loop_forms_draw_the_same_and_are_ready() {
         }
         pictures
     };
-    for preset in [nfsu2::qol::Preset::Modern, nfsu2::qol::Preset::Ultra] {
+    for preset in [ob_settings::qol::Preset::Modern, ob_settings::qol::Preset::Ultra] {
         let scalar = run(preset, true, true);
         let plain = run(preset, false, true);
         for (i, (a, b)) in scalar.iter().zip(&plain).enumerate() {
             assert!(a == b, "{}: frame {i} differs between the cluster loop's forms", preset.name());
         }
-        if preset == nfsu2::qol::Preset::Modern {
+        if preset == ob_settings::qol::Preset::Modern {
             let unlit = run(preset, true, false);
             assert!(unlit[..3] != scalar[..3], "free roam's lamps are in view");
         }
@@ -175,15 +175,15 @@ fn the_cluster_loop_forms_draw_the_same_and_are_ready() {
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn the_occlusion_glow_rectangles_draw_the_same() {
     super::test_isolation::exclusive();
-    nfsu2::surface_maps::set_blocking(true);
-    let run = |preset: nfsu2::qol::Preset, strength: Option<u8>, rects: bool| -> Vec<Vec<u8>> {
-        nfsu2::render::ssao::set_glow_rects_off(!rects);
+    ob_assets::surface_maps::set_blocking(true);
+    let run = |preset: ob_settings::qol::Preset, strength: Option<u8>, rects: bool| -> Vec<Vec<u8>> {
+        ob_render::render::ssao::set_glow_rects_off(!rects);
         let mut game = game_at(preset);
         if let Some(s) = strength {
             game.settings.enh.ssao = s;
             game.settings.apply_enhancements();
         }
-        assert!(nfsu2::render::RenderOptions::in_force().ssao > 0.0, "the occlusion on");
+        assert!(ob_render::render::RenderOptions::in_force().ssao > 0.0, "the occlusion on");
         let race = game
             .game_data
             .career
@@ -204,14 +204,14 @@ fn the_occlusion_glow_rectangles_draw_the_same() {
                 pictures.push(picture(&mut game));
             }
         }
-        nfsu2::render::ssao::set_glow_rects_off(false);
+        ob_render::render::ssao::set_glow_rects_off(false);
         pictures
     };
     for (preset, strength) in [
-        (nfsu2::qol::Preset::Modern, None),
-        (nfsu2::qol::Preset::Ultra, None),
-        (nfsu2::qol::Preset::Extreme, None),
-        (nfsu2::qol::Preset::Ultra, Some(25)),
+        (ob_settings::qol::Preset::Modern, None),
+        (ob_settings::qol::Preset::Ultra, None),
+        (ob_settings::qol::Preset::Extreme, None),
+        (ob_settings::qol::Preset::Ultra, Some(25)),
     ] {
         let with = run(preset, strength, true);
         let without = run(preset, strength, false);
@@ -228,10 +228,10 @@ fn the_occlusion_glow_rectangles_draw_the_same() {
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn a_row_switched_on_is_ready_before_its_first_frame() {
     super::test_isolation::exclusive();
-    let mut game = game_at(nfsu2::qol::Preset::Original);
+    let mut game = game_at(ob_settings::qol::Preset::Original);
     game.explore(None).unwrap();
     assert!(made_by_frames(&mut game, 5).is_empty());
-    for preset in nfsu2::qol::PRESETS.into_iter().skip(1) {
+    for preset in ob_settings::qol::PRESETS.into_iter().skip(1) {
         preset.apply(&mut game.settings.enh);
         game.settings.enh.photo_mode = true;
         game.settings.apply_enhancements();
@@ -242,13 +242,13 @@ fn a_row_switched_on_is_ready_before_its_first_frame() {
     // Photo Mode from the pause menu (the last preset's rows in force).
     let tag = game.platform.window.as_ref().unwrap().gpu.build_tag();
     game.mode = game.icon_menu(MenuKind::ExplorePause);
-    nfsu2::render::record_builds(Some(tag));
+    ob_render::render::record_builds(Some(tag));
     game.act(Action::PhotoMode, MenuKind::ExplorePause).unwrap();
     assert!(game.photo.is_some(), "photo mode opened");
     for _ in 0..5 {
         game.draw().unwrap();
     }
-    let made = nfsu2::render::record_builds(None);
+    let made = ob_render::render::record_builds(None);
     assert!(made.is_empty(), "photo mode: made in its frames: {made:?}");
 }
 
@@ -270,8 +270,8 @@ fn the_ray_traced_rows_are_ready_before_their_first_frame() {
     let mut profile = Profile::new("FIRST_USE_TEST");
     profile.skip_intro(&game.game_data.career, &game.game_data.root, "PEUGOT", &mut game.rng);
     game.profile = Some(profile);
-    nfsu2::qol::Preset::Extreme.apply(&mut game.settings.enh);
-    nfsu2::qol::set_ray_traced(&mut game.settings.enh, true);
+    ob_settings::qol::Preset::Extreme.apply(&mut game.settings.enh);
+    ob_settings::qol::set_ray_traced(&mut game.settings.enh, true);
     // SSAA 2x: the scene's depth single-sampled.
     game.settings.enh.post_aa = 6;
     game.settings.apply_enhancements();
@@ -279,10 +279,10 @@ fn the_ray_traced_rows_are_ready_before_their_first_frame() {
     super::tick_effects::offscreen_window(&mut game, SIZE.0, SIZE.1);
     let gpu = &game.platform.window.as_ref().unwrap().gpu;
     assert!(
-        nfsu2::render::rt::available(gpu) && nfsu2::qol::rt_reflections(),
+        ob_render::render::rt::available(gpu) && ob_settings::qol::rt_reflections(),
         "this test needs a GPU that traces rays (Vulkan ray queries on a discrete GPU)"
     );
-    let list = nfsu2::render::rt::list_path(gpu);
+    let list = ob_render::render::rt::list_path(gpu);
     game.explore(None).unwrap();
     let made = made_by_frames(&mut game, 20);
     assert!(made.is_empty(), "ray traced (list {list}) free roam: made in its frames: {made:?}");
@@ -301,11 +301,11 @@ fn the_ray_traced_rows_are_ready_before_their_first_frame() {
     let made = made_by_frames(&mut game, 10);
     assert!(made.is_empty(), "ray traced (list {list}) race: made in its frames: {made:?}");
     // Off, a new free roam; then on again in it.
-    nfsu2::qol::set_ray_traced(&mut game.settings.enh, false);
+    ob_settings::qol::set_ray_traced(&mut game.settings.enh, false);
     game.settings.apply_enhancements();
     game.explore(None).unwrap();
     assert!(made_by_frames(&mut game, 5).is_empty());
-    nfsu2::qol::set_ray_traced(&mut game.settings.enh, true);
+    ob_settings::qol::set_ray_traced(&mut game.settings.enh, true);
     game.settings.apply_enhancements();
     game.warm_for_settings();
     let made = made_by_frames(&mut game, 10);
@@ -329,7 +329,7 @@ fn the_ray_traced_rows_are_ready_before_their_first_frame() {
 fn rain_starting_mid_drive_makes_no_programs() {
     super::test_isolation::exclusive();
     let mut wet_presets = 0;
-    for preset in nfsu2::qol::PRESETS {
+    for preset in ob_settings::qol::PRESETS {
         for rt in [false, true] {
             let mut game = game_at(preset);
             if !game.settings.enh.wet_roads {
@@ -337,7 +337,7 @@ fn rain_starting_mid_drive_makes_no_programs() {
             }
             wet_presets += usize::from(!rt);
             if rt {
-                if !nfsu2::qol::rt_supported() {
+                if !ob_settings::qol::rt_supported() {
                     continue;
                 }
                 game.settings.enh.modern_lighting = 3;
@@ -371,18 +371,18 @@ fn rain_starting_mid_drive_makes_no_programs() {
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn the_temporal_rows_are_ready_before_their_first_frame() {
     super::test_isolation::exclusive();
-    let rows: Vec<(String, u8, u8)> = std::iter::once(("TAA".to_string(), nfsu2::qol::TAA, 0))
-        .chain((1..=nfsu2::qol::UPSCALE_MAX).map(|u| (format!("Upscaling {u}"), 0, u)))
+    let rows: Vec<(String, u8, u8)> = std::iter::once(("TAA".to_string(), ob_settings::qol::TAA, 0))
+        .chain((1..=ob_settings::qol::UPSCALE_MAX).map(|u| (format!("Upscaling {u}"), 0, u)))
         .collect();
-    let levels = [Some(nfsu2::qol::Level::Low), Some(nfsu2::qol::Level::Medium), Some(nfsu2::qol::Level::High), None];
+    let levels = [Some(ob_settings::qol::Level::Low), Some(ob_settings::qol::Level::Medium), Some(ob_settings::qol::Level::High), None];
     for level in levels {
         let level_name = level.map_or("Extreme", |l| l.name());
         for (name, aa, up) in &rows {
             for after_menus in [false, true] {
-                let mut game = game_at(nfsu2::qol::Preset::Original);
+                let mut game = game_at(ob_settings::qol::Preset::Original);
                 match level {
                     Some(l) => l.apply(&mut game.settings.enh),
-                    None => nfsu2::qol::Preset::Extreme.apply(&mut game.settings.enh),
+                    None => ob_settings::qol::Preset::Extreme.apply(&mut game.settings.enh),
                 }
                 if *aa != 0 {
                     game.settings.enh.post_aa = *aa;
@@ -394,9 +394,9 @@ fn the_temporal_rows_are_ready_before_their_first_frame() {
                     menus_until_made(&mut game);
                 }
                 let tag = game.platform.window.as_ref().unwrap().gpu.build_tag();
-                nfsu2::render::record_builds(Some(tag));
+                ob_render::render::record_builds(Some(tag));
                 game.explore(None).unwrap();
-                let made = nfsu2::render::record_builds(None);
+                let made = ob_render::render::record_builds(None);
                 if after_menus {
                     assert!(made.is_empty(), "{level_name} {name}: the load after the menus made: {made:?}");
                 }
@@ -415,7 +415,7 @@ fn the_temporal_rows_are_ready_before_their_first_frame() {
 fn water_at_each_tier_is_ready_before_its_first_frame() {
     super::test_isolation::exclusive();
     for tier in 1..=3u8 {
-        let mut game = game_at(nfsu2::qol::Preset::Original);
+        let mut game = game_at(ob_settings::qol::Preset::Original);
         game.settings.enh.water = tier;
         game.settings.apply_enhancements();
         at_the_fountains(&mut game);
@@ -426,7 +426,7 @@ fn water_at_each_tier_is_ready_before_its_first_frame() {
     // The tiers switched to in turn at the fountains (the settings warm-up
     // first, as the options screen's next frame does), then Extreme's rows
     // with Next-Gen water (the scene's other passes and samples beside it).
-    let mut game = game_at(nfsu2::qol::Preset::Original);
+    let mut game = game_at(ob_settings::qol::Preset::Original);
     at_the_fountains(&mut game);
     assert!(made_by_frames(&mut game, 5).is_empty());
     for tier in [1u8, 2, 3, 2, 1] {
@@ -436,7 +436,7 @@ fn water_at_each_tier_is_ready_before_its_first_frame() {
         let made = made_by_frames(&mut game, 10);
         assert!(made.is_empty(), "switched to water tier {tier}: made in its frames: {made:?}");
     }
-    nfsu2::qol::Preset::Extreme.apply(&mut game.settings.enh);
+    ob_settings::qol::Preset::Extreme.apply(&mut game.settings.enh);
     game.settings.enh.water = 3;
     game.settings.apply_enhancements();
     game.warm_for_settings();
@@ -470,28 +470,28 @@ fn menus_until_made(game: &mut Game) {
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn a_load_after_the_menus_makes_no_program() {
     super::test_isolation::exclusive();
-    for preset in nfsu2::qol::PRESETS {
+    for preset in ob_settings::qol::PRESETS {
         let mut game = game_at(preset);
         menus_until_made(&mut game);
         let tag = game.platform.window.as_ref().unwrap().gpu.build_tag();
-        nfsu2::render::record_builds(Some(tag));
+        ob_render::render::record_builds(Some(tag));
         game.explore(None).unwrap();
-        let made = nfsu2::render::record_builds(None);
+        let made = ob_render::render::record_builds(None);
         assert!(made.is_empty(), "{}: the load after the menus made: {made:?}", preset.name());
         let made = made_by_frames(&mut game, 10);
         assert!(made.is_empty(), "{}: its frames made: {made:?}", preset.name());
     }
     // A preset switched to in the menus: the next pass makes its programs.
-    let mut game = game_at(nfsu2::qol::Preset::Original);
+    let mut game = game_at(ob_settings::qol::Preset::Original);
     menus_until_made(&mut game);
-    nfsu2::qol::Preset::Extreme.apply(&mut game.settings.enh);
+    ob_settings::qol::Preset::Extreme.apply(&mut game.settings.enh);
     game.settings.apply_enhancements();
     game.loads.preload = None;
     menus_until_made(&mut game);
     let tag = game.platform.window.as_ref().unwrap().gpu.build_tag();
-    nfsu2::render::record_builds(Some(tag));
+    ob_render::render::record_builds(Some(tag));
     game.explore(None).unwrap();
-    let made = nfsu2::render::record_builds(None);
+    let made = ob_render::render::record_builds(None);
     assert!(made.is_empty(), "Extreme after Original in the menus: the load made: {made:?}");
 }
 
@@ -534,7 +534,7 @@ fn quick_race_loads_its_region_ahead() {
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn the_menus_garage_scene_after_the_boot_screens_makes_no_program() {
     super::test_isolation::exclusive();
-    for preset in nfsu2::qol::PRESETS {
+    for preset in ob_settings::qol::PRESETS {
         let mut game = game_at(preset);
         game.mode = game.boot_screen(BootStep::Blank);
         for _ in 0..3000 {
@@ -576,7 +576,7 @@ fn ahead_done(game: &Game) -> bool {
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn the_race_traffic_takes_renderers_built_ahead() {
     super::test_isolation::exclusive();
-    let mut game = game_at(nfsu2::qol::Preset::Original);
+    let mut game = game_at(ob_settings::qol::Preset::Original);
     let e = game
         .game_data
         .career
@@ -614,8 +614,8 @@ fn the_race_traffic_takes_renderers_built_ahead() {
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn the_race_rivals_take_renderers_built_with_their_loads() {
     super::test_isolation::exclusive();
-    nfsu2::surface_maps::set_blocking(true);
-    let run = |preset: nfsu2::qol::Preset, engage: bool, ahead: bool| -> Vec<Vec<u8>> {
+    ob_assets::surface_maps::set_blocking(true);
+    let run = |preset: ob_settings::qol::Preset, engage: bool, ahead: bool| -> Vec<Vec<u8>> {
         crate::render::cars_ahead::set_with_loads_off(!ahead);
         let mut game = game_at(preset);
         let e = game
@@ -676,7 +676,7 @@ fn the_race_rivals_take_renderers_built_with_their_loads() {
         }
         pictures
     };
-    for preset in [nfsu2::qol::Preset::Original, nfsu2::qol::Preset::Modern] {
+    for preset in [ob_settings::qol::Preset::Original, ob_settings::qol::Preset::Modern] {
         for engage in [false, true] {
             let ahead = run(preset, engage, true);
             let in_place = run(preset, engage, false);
@@ -699,10 +699,10 @@ fn the_race_rivals_take_renderers_built_with_their_loads() {
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn the_race_start_bakes_its_nearest_probes_with_a_read_back_in_flight() {
     super::test_isolation::exclusive();
-    nfsu2::surface_maps::set_blocking(true);
+    ob_assets::surface_maps::set_blocking(true);
     let run = |lag: bool| -> Vec<Vec<u8>> {
-        nfsu2::render::probes::set_read_back_lag(lag);
-        let mut game = game_at(nfsu2::qol::Preset::Modern);
+        ob_render::render::probes::set_read_back_lag(lag);
+        let mut game = game_at(ob_settings::qol::Preset::Modern);
         assert!(game.settings.enh.light_probes, "Light Probes on at the Modern preset");
         let e = game
             .game_data
@@ -734,7 +734,7 @@ fn the_race_start_bakes_its_nearest_probes_with_a_read_back_in_flight() {
             game.draw().unwrap();
             pictures.push(picture(&mut game));
         }
-        nfsu2::render::probes::set_read_back_lag(false);
+        ob_render::render::probes::set_read_back_lag(false);
         pictures
     };
     let idle = run(false);
@@ -757,8 +757,8 @@ fn a_water_kept_across_a_car_change_is_a_new_one() {
     super::test_isolation::exclusive();
     // Surface Detail's maps before the first frame, as the headless modes
     // make them (in the background their timing would differ run to run).
-    nfsu2::surface_maps::set_blocking(true);
-    let run = |preset: nfsu2::qol::Preset, keep: bool| -> (u64, Vec<Vec<u8>>) {
+    ob_assets::surface_maps::set_blocking(true);
+    let run = |preset: ob_settings::qol::Preset, keep: bool| -> (u64, Vec<Vec<u8>>) {
         let mut game = game_at(preset);
         at_the_fountains(&mut game);
         for _ in 0..30 {
@@ -791,9 +791,9 @@ fn a_water_kept_across_a_car_change_is_a_new_one() {
         (digest, pictures)
     };
     let mut tiers = Vec::new();
-    for preset in [nfsu2::qol::Preset::Modern, nfsu2::qol::Preset::Ultra, nfsu2::qol::Preset::Extreme] {
+    for preset in [ob_settings::qol::Preset::Modern, ob_settings::qol::Preset::Ultra, ob_settings::qol::Preset::Extreme] {
         let (kept, kept_pictures) = run(preset, true);
-        let opts = nfsu2::render::RenderOptions::in_force();
+        let opts = ob_render::render::RenderOptions::in_force();
         tiers.push(if opts.animated_water { opts.water_tier.max(1) } else { 0 });
         let (new, new_pictures) = run(preset, false);
         assert_eq!(kept, new, "{}: the kept water's state is a new one's", preset.name());
@@ -820,9 +820,9 @@ fn a_water_kept_across_a_car_change_is_a_new_one() {
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn a_car_change_made_ready_in_the_menus_is_the_one_made_at_the_exit() {
     super::test_isolation::exclusive();
-    nfsu2::surface_maps::set_blocking(true);
-    type Sections = Vec<(String, nfsu2::cache::Bytes)>;
-    let run = |preset: nfsu2::qol::Preset, ahead: bool| -> (Sections, u64, Vec<Vec<u8>>) {
+    ob_assets::surface_maps::set_blocking(true);
+    type Sections = Vec<(String, ob_core::cache::Bytes)>;
+    let run = |preset: ob_settings::qol::Preset, ahead: bool| -> (Sections, u64, Vec<Vec<u8>>) {
         crate::render::cars_ahead::set_with_loads_off(!ahead);
         let mut game = game_at(preset);
         at_the_fountains(&mut game);
@@ -870,7 +870,7 @@ fn a_car_change_made_ready_in_the_menus_is_the_one_made_at_the_exit() {
         }
         (world, digest, pictures)
     };
-    for preset in [nfsu2::qol::Preset::Modern, nfsu2::qol::Preset::Ultra, nfsu2::qol::Preset::Extreme] {
+    for preset in [ob_settings::qol::Preset::Modern, ob_settings::qol::Preset::Ultra, ob_settings::qol::Preset::Extreme] {
         let (world, water, pictures) = run(preset, true);
         let (world_new, water_new, pictures_new) = run(preset, false);
         crate::render::cars_ahead::set_with_loads_off(false);
@@ -893,7 +893,7 @@ fn a_car_change_made_ready_in_the_menus_is_the_one_made_at_the_exit() {
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn the_shops_garage_scenes_after_a_load_make_no_program() {
     super::test_isolation::exclusive();
-    for preset in nfsu2::qol::PRESETS {
+    for preset in ob_settings::qol::PRESETS {
         let mut game = game_at(preset);
         game.explore(None).unwrap();
         for _ in 0..5 {
@@ -931,8 +931,8 @@ fn the_shops_garage_scenes_after_a_load_make_no_program() {
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn a_lost_race_ending_takes_the_companion_built_ahead() {
     super::test_isolation::exclusive();
-    nfsu2::surface_maps::set_blocking(true);
-    let run = |preset: nfsu2::qol::Preset, kind: career::EventKind, ahead: bool| -> (Vec<[u64; 5]>, bool) {
+    ob_assets::surface_maps::set_blocking(true);
+    let run = |preset: ob_settings::qol::Preset, kind: career::EventKind, ahead: bool| -> (Vec<[u64; 5]>, bool) {
         crate::render::cars_ahead::set_with_loads_off(!ahead);
         let mut game = game_at(preset);
         let e = game
@@ -991,7 +991,7 @@ fn a_lost_race_ending_takes_the_companion_built_ahead() {
         assert_eq!(states.len(), 5, "an ending with the companion played");
         (states, offered == Some(true))
     };
-    for preset in [nfsu2::qol::Preset::Original, nfsu2::qol::Preset::Modern] {
+    for preset in [ob_settings::qol::Preset::Original, ob_settings::qol::Preset::Modern] {
         for kind in [career::EventKind::Drag, career::EventKind::Sprint] {
             let (ahead, offered) = run(preset, kind, true);
             let (in_place, offered_in_place) = run(preset, kind, false);
@@ -1014,8 +1014,8 @@ fn a_lost_race_ending_takes_the_companion_built_ahead() {
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn ambient_props_made_ahead_reach_the_first_frame() {
     super::test_isolation::exclusive();
-    use nfsu2::render::ambient_detail::{AmbientDetail, placements_made};
-    let mut game = game_at(nfsu2::qol::Preset::Original);
+    use ob_render::render::ambient_detail::{AmbientDetail, placements_made};
+    let mut game = game_at(ob_settings::qol::Preset::Original);
     game.settings.enh.ambient_detail = 1;
     game.settings.apply_enhancements();
     let gpu = game.platform.window.as_ref().unwrap().gpu.clone();
@@ -1086,18 +1086,18 @@ fn ambient_props_made_ahead_reach_the_first_frame() {
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn the_mask_from_the_main_view_is_ready_before_its_first_frame() {
     super::test_isolation::exclusive();
-    let mut game = game_at(nfsu2::qol::Preset::Original);
-    nfsu2::qol::Level::High.apply(&mut game.settings.enh);
+    let mut game = game_at(ob_settings::qol::Preset::Original);
+    ob_settings::qol::Level::High.apply(&mut game.settings.enh);
     game.settings.custom[14] = 0;
     game.settings.apply_enhancements();
     crate::dev::hooks::SHOT_RAIN_CLOCK.store(162f32.to_bits(), std::sync::atomic::Ordering::Relaxed);
     game.explore(None).unwrap();
-    let before = nfsu2::render::native::world::plan::ssr_mask_from_main();
+    let before = ob_render::render::native::world::plan::ssr_mask_from_main();
     let made = made_by_frames(&mut game, 10);
-    let from_main = nfsu2::render::native::world::plan::ssr_mask_from_main() - before;
+    let from_main = ob_render::render::native::world::plan::ssr_mask_from_main() - before;
     crate::dev::hooks::SHOT_RAIN_CLOCK.store(0, std::sync::atomic::Ordering::Relaxed);
     assert!(made.is_empty(), "made in its frames: {made:?}");
-    let device = nfsu2::render::native::world::plan::MASK_FROM_MAIN_DEVICE.load(std::sync::atomic::Ordering::Relaxed);
+    let device = ob_render::render::native::world::plan::MASK_FROM_MAIN_DEVICE.load(std::sync::atomic::Ordering::Relaxed);
     assert!(device != 1 || from_main >= 5, "the mask from the main view in {from_main} of 10 frames");
 }
 
@@ -1116,9 +1116,9 @@ fn the_mask_from_the_main_view_is_ready_before_its_first_frame() {
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn a_kept_world_draws_the_next_drives_props() {
     super::test_isolation::exclusive();
-    use nfsu2::render::ambient_detail::{AmbientDetail, placements_made};
+    use ob_render::render::ambient_detail::{AmbientDetail, placements_made};
     use screens::QrMode;
-    let mut game = game_at(nfsu2::qol::Preset::Original);
+    let mut game = game_at(ob_settings::qol::Preset::Original);
     game.settings.enh.ambient_detail = 1;
     game.settings.apply_enhancements();
     let gpu = game.platform.window.as_ref().unwrap().gpu.clone();
@@ -1137,7 +1137,7 @@ fn a_kept_world_draws_the_next_drives_props() {
     // ahead places props on its own threads too), and whether a world was
     // made ready in the menus for it.
     let race = |game: &mut Game, mode: QrMode, track: u16, car: &str, menu: bool| -> ((usize, usize), bool) {
-        let ty = nfsu2::frontend::quick_race::race_type(mode);
+        let ty = ob_menus::frontend::quick_race::race_type(mode);
         game.quick.tracks = game.quick_track_select(mode, 0.0);
         game.settings.qr[ty].track = track;
         game.settings.qr[ty].reversed = false;

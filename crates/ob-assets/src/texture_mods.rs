@@ -42,7 +42,7 @@ pub fn list_file() -> PathBuf {
 
 /// Where packages are kept: `<packs>/imported`.
 pub fn packages_dir() -> PathBuf {
-    crate::platform::dirs::packs().join("imported")
+    ob_core::platform::dirs::packs().join("imported")
 }
 
 /// One line of the list.
@@ -101,7 +101,7 @@ pub fn save(list: &[Entry]) -> std::io::Result<()> {
             _ => Ok(()),
         };
     }
-    crate::qol::saves::write_atomic(&f, format(list).as_bytes(), false)
+    ob_core::platform::fs::write_atomic(&f, format(list).as_bytes(), false)
 }
 
 /// The folders of the packages that are on, in order, for the car or the
@@ -268,13 +268,13 @@ pub fn free_space(dir: &Path) -> Option<u64> {
 /// A package read from the player's files.
 pub enum Package {
     /// A TexMod package (`.tpf`, or a folder of loose TexMod files).
-    TexMod(crate::formats::tpf::Package),
+    TexMod(ob_formats::formats::tpf::Package),
     /// A TexWizard pack (`formats::texwizard`).
-    TexWizard(crate::formats::texwizard::Pack),
+    TexWizard(ob_formats::formats::texwizard::Pack),
 }
 
-impl From<crate::formats::tpf::Package> for Package {
-    fn from(p: crate::formats::tpf::Package) -> Package {
+impl From<ob_formats::formats::tpf::Package> for Package {
+    fn from(p: ob_formats::formats::tpf::Package) -> Package {
         Package::TexMod(p)
     }
 }
@@ -336,8 +336,8 @@ pub struct Outcome {
 /// TexWizard pack folder (a ZIP of TexWizard packs: [`read_sources`]).
 pub fn read_source(path: &Path) -> Result<Package> {
     if path.is_dir() {
-        if crate::formats::texwizard::is_pack_dir(path) {
-            return Ok(Package::TexWizard(crate::formats::texwizard::read_dir(path)?));
+        if ob_formats::formats::texwizard::is_pack_dir(path) {
+            return Ok(Package::TexWizard(ob_formats::formats::texwizard::read_dir(path)?));
         }
         Ok(Package::TexMod(crate::tpf_import::read_folder(path).map_err(|e| {
             e.context("not a TexMod folder (texmod.def) nor a TexWizard pack (meta.json and textures.bin)")
@@ -348,7 +348,7 @@ pub fn read_source(path: &Path) -> Result<Package> {
         Ok(v.remove(0).1)
     } else {
         let raw = std::fs::read(path).with_context(|| path.display().to_string())?;
-        Ok(Package::TexMod(crate::formats::tpf::read(&raw)?))
+        Ok(Package::TexMod(ob_formats::formats::tpf::read(&raw)?))
     }
 }
 
@@ -364,8 +364,8 @@ pub fn read_sources(path: &Path) -> Result<Vec<(String, Package)>> {
     if !(path.is_file() && is_zip_name(path)) {
         return Ok(vec![(file, read_source(path)?)]);
     }
-    let zip = crate::formats::zip::Zip::open(path)?;
-    let packs = crate::formats::texwizard::zip_packs(&zip);
+    let zip = ob_formats::formats::zip::Zip::open(path)?;
+    let packs = ob_formats::formats::texwizard::zip_packs(&zip);
     ensure!(!packs.is_empty(), "{file}: no TexWizard pack in this archive (no meta.json with a textures.bin)");
     let stem = path.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let n = packs.len();
@@ -373,7 +373,7 @@ pub fn read_sources(path: &Path) -> Result<Vec<(String, Package)>> {
         .into_iter()
         .map(|(dir, name)| {
             let name = if name.is_empty() { stem.clone() } else { name };
-            let pack = crate::formats::texwizard::read_zip_pack(&zip, &dir, &name)
+            let pack = ob_formats::formats::texwizard::read_zip_pack(&zip, &dir, &name)
                 .with_context(|| format!("{file}: {}", if dir.is_empty() { "the pack" } else { &dir }))?;
             Ok((if n == 1 { file.clone() } else { format!("{file}: {name}") }, Package::TexWizard(pack)))
         })
@@ -382,7 +382,7 @@ pub fn read_sources(path: &Path) -> Result<Vec<(String, Package)>> {
 
 /// A ZIP archive that holds a TexWizard pack (its directory only is read).
 pub fn zip_has_texwizard_pack(path: &Path) -> bool {
-    crate::formats::zip::Zip::open(path).is_ok_and(|z| !crate::formats::texwizard::zip_packs(&z).is_empty())
+    ob_formats::formats::zip::Zip::open(path).is_ok_and(|z| !ob_formats::formats::texwizard::zip_packs(&z).is_empty())
 }
 
 /// Imports `package` (read from `source`) for the game textures `sources`

@@ -39,13 +39,13 @@ impl Game {
             return;
         }
         let (Some(name), installed, perf) = self.main_menu_ride() else { return };
-        let platform = nfsu2::garage::PLATFORMS[1].to_string();
+        let platform = ob_sim::garage::PLATFORMS[1].to_string();
         let car: GarageCarKey = (name, installed, perf);
         let (root, caches, packages) =
             (self.game_data.root.clone(), self.game_data.caches.clone(), self.game_data.career.packages.clone());
         let (p, key) = (platform.clone(), car.clone());
         let job = std::thread::Builder::new().name("garage ahead".into()).spawn(move || {
-            let _t = nfsu2::prof::span("garage ahead");
+            let _t = ob_core::prof::span("garage ahead");
             // The parallel parts on the loads' own pool (`Preload::pool`):
             // the frame's parallel work never queues behind them. This thread
             // only waits; no pool thread waits for another.
@@ -86,7 +86,7 @@ impl Game {
         if !a.job.is_finished() {
             return;
         }
-        let _t = nfsu2::prof::span("garage ahead: taken");
+        let _t = ob_core::prof::span("garage ahead: taken");
         let Ok(Some((mut g, car))) = a.job.join() else { return };
         let (name, installed, perf) = a.car;
         g.car = Some((name, installed, car, None));

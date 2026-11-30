@@ -255,7 +255,7 @@ pub fn emissive_geometry(world: &World, g: &mut Geometry) -> Geometry {
     let mut layers: HashMap<u32, u32> = g.layers.iter().enumerate().map(|(i, &h)| (h, i as u32)).collect();
     for p in &world.placements {
         let Some(solid) = world.solids.get(p.solid) else { continue };
-        if solid.name == crate::render::SKYDOME_SOLID || p.flags & crate::world::HIDDEN_FLAG != 0 {
+        if solid.name == crate::render::SKYDOME_SOLID || p.flags & ob_assets::world::HIDDEN_FLAG != 0 {
             continue;
         }
         let m = p.transform;
@@ -331,7 +331,7 @@ impl Glow {
     /// A flare of `kind` at `intensity` (1 for the street lamps, the
     /// brake lights' 0.85), its first layer; None for a type without one.
     pub fn from_flare(position: Vec3, direction: Vec3, kind: u8, flags: u8, intensity: f32) -> Option<Glow> {
-        let l = crate::glow::TYPES.get(kind as usize)?[0]?;
+        let l = ob_assets::glow::TYPES.get(kind as usize)?[0]?;
         let alpha = (l.alpha * 2.0 * intensity).min(255.0) / 255.0;
         let size = l.size[0] + (l.size[1] - l.size[0]) * intensity;
         Some(Glow {
@@ -409,7 +409,7 @@ pub fn world_glows(world: &World) -> Vec<Glow> {
 /// headlights' type 0, the brake lights' type 1 at the native 0.85 (not
 /// braking: the traced scene does not know the brake), as 0x615640 lights them.
 pub fn car_glows(car: &Car, m: Mat4, out: &mut Vec<Glow>) {
-    use crate::glow::{LEFT_BRAKELIGHT, LEFT_HEADLIGHT, RIGHT_BRAKELIGHT, RIGHT_HEADLIGHT};
+    use ob_assets::glow::{LEFT_BRAKELIGHT, LEFT_HEADLIGHT, RIGHT_BRAKELIGHT, RIGHT_HEADLIGHT};
     for f in &car.light_flares {
         let (kind, intensity) = match f.hash {
             LEFT_HEADLIGHT | RIGHT_HEADLIGHT => (0, 1.0),
@@ -435,7 +435,7 @@ pub(in crate::render) const CAR_LOD: u8 = 1 << 2;
 pub fn car_geometry(car: &Car, means: &mut HashMap<u32, [f32; 4]>) -> Geometry {
     let take = |lod: u8| {
         car.parts.iter().filter(move |p| {
-            p.scene != crate::car::Scene::FrontEnd
+            p.scene != ob_assets::car::Scene::FrontEnd
                 && !p.is_wheel
                 && p.follows_wheel.is_none()
                 && p.lods.is_none_or(|l| l & lod != 0)

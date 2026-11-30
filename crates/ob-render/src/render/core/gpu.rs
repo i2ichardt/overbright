@@ -82,8 +82,8 @@ pub struct Gpu {
 /// Which adapter (the software-GPU check reads it).
 fn log_adapter(adapter: &wgpu::Adapter) {
     let i = adapter.get_info();
-    crate::diag::events::record(
-        crate::diag::events::Kind::Gpu,
+    ob_core::diag::events::record(
+        ob_core::diag::events::Kind::Gpu,
         format!("adapter chosen: {} ({:?}, {:?}, driver {} {})", i.name, i.device_type, i.backend, i.driver, i.driver_info),
     );
     log::info!("GPU adapter: {} ({:?}, {:?})", adapter.get_info().name, adapter.get_info().device_type, adapter.get_info().backend);
@@ -118,7 +118,7 @@ impl GpuAhead {
             log::info!("gpu ahead: {} cannot show the window; another opened with it", gpu.adapter.get_info().name);
             return None;
         }
-        crate::qol::crash::set_adapter(&gpu.adapter.get_info());
+        ob_settings::qol::crash::set_adapter(&gpu.adapter.get_info());
         log_adapter(&gpu.adapter);
         gpu.publish();
         Some(gpu)
@@ -142,8 +142,8 @@ impl Gpu {
             for a in &adapters {
                 let i = a.get_info();
                 log::info!("GPU candidate: {} ({:?}, {:?}, driver {})", i.name, i.device_type, i.backend, i.driver);
-                crate::diag::events::record(
-                    crate::diag::events::Kind::Gpu,
+                ob_core::diag::events::record(
+                    ob_core::diag::events::Kind::Gpu,
                     format!("candidate: {} ({:?}, {:?}, driver {})", i.name, i.device_type, i.backend, i.driver),
                 );
             }
@@ -153,8 +153,8 @@ impl Gpu {
                     Ok(g) => return Ok(g),
                     Err(e) => {
                         log::warn!("GPU {} ({:?}) did not open: {e:#}; trying the next", adapters[i].get_info().name, adapters[i].get_info().backend);
-                        crate::diag::events::record(
-                            crate::diag::events::Kind::Gpu,
+                        ob_core::diag::events::record(
+                            ob_core::diag::events::Kind::Gpu,
                             format!("{} ({:?}) did not open: {e:#}", adapters[i].get_info().name, adapters[i].get_info().backend),
                         );
                         last = Some(e);
@@ -166,7 +166,7 @@ impl Gpu {
         // Linux: the player's line (no Vulkan loader or driver, and the
         // packages to install; `platform::vulkan`).
         let adapter = instance.request_adapter(&Gpu::adapter_options(compatible_surface)).await.with_context(|| {
-            if cfg!(target_os = "linux") { crate::platform::vulkan::no_adapter_line() } else { "no GPU adapter".into() }
+            if cfg!(target_os = "linux") { ob_core::platform::vulkan::no_adapter_line() } else { "no GPU adapter".into() }
         })?;
         Self::open(instance, adapter).await
     }
@@ -181,7 +181,7 @@ impl Gpu {
     /// it. Call it after the options are in force (the Ray Traced tier asks
     /// for ray queries as the device is made).
     pub fn ahead() -> GpuAhead {
-        let _t = crate::prof::span("gpu ahead");
+        let _t = ob_core::prof::span("gpu ahead");
         let instance = Gpu::new_instance();
         let opened = pollster::block_on(Self::pick_quiet(&instance));
         GpuAhead { instance, opened }
@@ -212,7 +212,7 @@ impl Gpu {
     /// The device and queue on `adapter`, with every optional feature it
     /// offers (each has a fallback, `backend::FALLBACKS`).
     async fn open(instance: wgpu::Instance, adapter: wgpu::Adapter) -> Result<Gpu> {
-        crate::qol::crash::set_adapter(&adapter.get_info());
+        ob_settings::qol::crash::set_adapter(&adapter.get_info());
         log_adapter(&adapter);
         let gpu = Self::open_quiet(instance, adapter).await?;
         gpu.publish();
@@ -337,19 +337,19 @@ impl Gpu {
                 return;
             }
             log::error!("GPU device lost ({reason:?}): {message}");
-            crate::diag::events::record(crate::diag::events::Kind::Gpu, format!("device lost ({reason:?}): {message}"));
-            crate::diag::events::dump_to_log("GPU device lost");
-            crate::qol::log_file::flush(std::time::Duration::from_millis(300));
+            ob_core::diag::events::record(ob_core::diag::events::Kind::Gpu, format!("device lost ({reason:?}): {message}"));
+            ob_core::diag::events::dump_to_log("GPU device lost");
+            ob_core::log_file::flush(std::time::Duration::from_millis(300));
         });
-        crate::qol::set_rt_support(device.features().contains(rt::FEATURE));
-        crate::qol::set_rt_offered(rt::adapter_can(adapter));
-        crate::qol::set_gpu_caps(device.limits().max_texture_dimension_2d, adapter.get_info().device_type);
-        crate::upscale_pack::set_adapter(&adapter.get_info());
-        crate::qol::set_gpu_class(crate::qol::classify_gpu(
+        ob_settings::qol::set_rt_support(device.features().contains(rt::FEATURE));
+        ob_settings::qol::set_rt_offered(rt::adapter_can(adapter));
+        ob_settings::qol::set_gpu_caps(device.limits().max_texture_dimension_2d, adapter.get_info().device_type);
+        ob_assets::upscale_pack::set_adapter(&adapter.get_info());
+        ob_settings::qol::set_gpu_class(ob_settings::qol::classify_gpu(
             adapter.get_info().device_type,
-            crate::upscale_pack::vram_bytes(),
+            ob_assets::upscale_pack::vram_bytes(),
         ));
-        log::info!("GPU class: {} (the presets' effect tiers)", crate::qol::gpu_class().name());
+        log::info!("GPU class: {} (the presets' effect tiers)", ob_settings::qol::gpu_class().name());
         let specific = device.features().contains(wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES);
         let mut mask = 1;
         for n in [2u32, 4, 8, 16] {
@@ -363,8 +363,8 @@ impl Gpu {
                 mask |= 1 << n.ilog2();
             }
         }
-        crate::qol::set_msaa_support(mask);
-        crate::qol::set_hdr_support(hdr_supported(adapter, specific, mask));
+        ob_settings::qol::set_msaa_support(mask);
+        ob_settings::qol::set_hdr_support(hdr_supported(adapter, specific, mask));
     }
 
     /// The pipeline cache to build pipelines with (None: none). Every

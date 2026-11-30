@@ -27,7 +27,7 @@ impl Game {
         if self.render.world.is_none() {
             return;
         }
-        let _span = nfsu2::prof::acc::span("tick: enhanced hook");
+        let _span = ob_core::prof::acc::span("tick: enhanced hook");
         // The tick's index from boot (`GameClock::tick`, the same tick at
         // every display rate).
         let tick = self.pacing.clocks.tick;
@@ -35,7 +35,7 @@ impl Game {
         // The tick's settings (`Pacing::tick_settings`).
         let ts = self.pacing.tick_settings;
         // The weather the cars and the spray read (`wet_car::publish_weather`'s).
-        let scene = ts.weather_fx.then_some(nfsu2::render::wet_car::Scene {
+        let scene = ts.weather_fx.then_some(ob_render::render::wet_car::Scene {
             rain: d.weather.amount,
             road_wet: d.weather.road_wet,
             car_wet: d.weather.car_wet,
@@ -71,13 +71,13 @@ impl Game {
         if let Some(t) = traffic {
             drawn.extend(t.cars.iter().filter(|c| c.lane.is_some() && c.active).map(|c| (&c.id, &c.state)));
         }
-        let wet_span = nfsu2::prof::acc::span("tick: wet car");
+        let wet_span = ob_core::prof::acc::span("tick: wet car");
         let mut cars = Vec::new();
         for (id, state) in drawn {
             if let Some(cr) = self.render.cars.get_mut(id)
                 && let Some(sample) = cr.tick_wet(scene.as_ref(), state.transform())
             {
-                nfsu2::render::weather_fx::add_car(&mut cars, sample);
+                ob_render::render::weather_fx::add_car(&mut cars, sample);
             }
         }
         drop(wet_span);
@@ -90,9 +90,9 @@ impl Game {
         if glows {
             let mut car = |car: &Car, state: &CarState, holds: bool| {
                 let t = state.transform();
-                nfsu2::render::wet_road::add_extra(
+                ob_render::render::wet_road::add_extra(
                     &mut extras,
-                    nfsu2::render::wet_road::car_extra(
+                    ob_render::render::wet_road::car_extra(
                         t,
                         &car.light_flares,
                         car.headlight_pool_color,
@@ -101,9 +101,9 @@ impl Game {
                         ts.wet_interaction,
                     ),
                 );
-                nfsu2::render::ambient_detail::add_car(
+                ob_render::render::ambient_detail::add_car(
                     &mut ambient,
-                    nfsu2::render::ambient_detail::car_in(
+                    ob_render::render::ambient_detail::car_in(
                         t,
                         state.velocity,
                         car.car_type.wheels.each_ref().map(|w| (w.position, w.radius)),
@@ -126,7 +126,7 @@ impl Game {
             let ring = ts.pop_free && ts.lod_fade;
             for c in traffic.iter().flat_map(|t| t.cars.iter().filter(|c| crate::render::frame::traffic_drawn(c))) {
                 let share = if ring {
-                    nfsu2::ai::traffic::ring_presence(c.state.position.distance(d.state.position))
+                    ob_sim::ai::traffic::ring_presence(c.state.position.distance(d.state.position))
                 } else {
                     1.0
                 };
@@ -136,7 +136,7 @@ impl Game {
             }
         }
         let sky = d.time_of_day.sky();
-        let t = nfsu2::render::weather_fx::EnhTick {
+        let t = ob_render::render::weather_fx::EnhTick {
             tick,
             dt,
             camera: d.camera,
@@ -147,7 +147,7 @@ impl Game {
             cars,
             extras,
             ambient,
-            sky: Some(nfsu2::render::sky_ng::SkyTick {
+            sky: Some(ob_render::render::sky_ng::SkyTick {
                 tick,
                 eye: d.camera.position,
                 time,
@@ -184,7 +184,7 @@ impl Game {
         if let Some(d) = self.sim.drive.as_ref() {
             let e = &d.effects;
             out[5] = e.sparks_fire.sim.digest();
-            let f = |f: &nfsu2::render::gpu_particles::Feeder| {
+            let f = |f: &ob_render::render::gpu_particles::Feeder| {
                 f.time.to_bits() ^ u64::from(f.wet.unwrap_or(-1.0).to_bits()).rotate_left(29)
             };
             out[6] = f(&e.cinematic.feeder);

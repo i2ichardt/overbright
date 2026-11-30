@@ -3,7 +3,7 @@
 
 mod common;
 
-use nfsu2::world::World;
+use ob_assets::world::World;
 
 #[test]
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
@@ -27,12 +27,12 @@ fn bayview_loads_completely() {
     // The JDLZ-compressed dynamic textures decode, including the night sky.
     // HUFF-coded ones too.
     for name in ["SKY_NIGHT_A", "SKY_NIGHT_A_CAP", "SKY_SUNRISE_A", "SKY_SUNRISE_A_CAP", "SKY_SUNSET_A"] {
-        assert!(world.textures.contains_key(&nfsu2::formats::hash::bin_hash(name)), "{name} missing");
+        assert!(world.textures.contains_key(&ob_formats::formats::hash::bin_hash(name)), "{name} missing");
     }
 
     // Fog comes from the "Normal Fog" parameter map: a start distance
     // inside the 250-unit far plane, strength in 0..1, a 0..255 colour.
-    let fog = nfsu2::fog::FogState::default()
+    let fog = ob_assets::fog::FogState::default()
         .update(&world, glam::Vec2::new(-1405.9, 250.0))
         .expect("fog map present");
     assert!(fog.value[1] > 0.0 && fog.value[2] <= 0.6, "{fog:?}");
@@ -41,7 +41,7 @@ fn bayview_loads_completely() {
     // The screen tint (0x5D7800): "Sunrise Screen Tint" alone (weight 1).
     // Row 0 of both maps is all zero (slot off); at the explore shot's
     // camera the row is (189, 62, 113, 0.88, 0.42, 0.77, 0.091).
-    let mut tint = nfsu2::screen_tint::ScreenTintState::default();
+    let mut tint = ob_sim::screen_tint::ScreenTintState::default();
     let t = tint.update(&world, glam::Vec2::new(1706.87, -885.67), 1.0);
     assert!(t.enabled && (t.bleach - 0.88).abs() < 1e-4 && (t.grey - 0.091).abs() < 1e-4, "{t:?}");
     assert!(t.color.iter().all(|c| (0.0..=1.0).contains(c)), "{t:?}");
@@ -51,15 +51,15 @@ fn bayview_loads_completely() {
     let fx = &world.emitters;
     assert_eq!(fx.descriptions.len(), 92 + 37);
     assert_eq!(fx.descriptions[0].name, "XEBO_ROAD_DirtA01");
-    let names = |g: &str| -> Vec<String> { fx.group(nfsu2::formats::hash::bin_hash(g)).into_iter().map(|i| fx.descriptions[i].name.clone()).collect() };
+    let names = |g: &str| -> Vec<String> { fx.group(ob_formats::formats::hash::bin_hash(g)).into_iter().map(|i| fx.descriptions[i].name.clone()).collect() };
     assert_eq!(names("XECS_SOLID_WALL"), ["XECS_SolidWall_GlowA", "XECS_SolidWall_SprksA"]);
     assert_eq!(names("XECI_CAR"), ["XECI_Car_SmokeA", "XECI_Car_SprksA"]);
     assert_eq!(names("XETT_ROAD_SK"), ["XETT_RoadSk_SmkA"]);
     assert_eq!(names("CARFX_NITRO"), ["XES_NOS_FlameA"]);
     for g in ["XEBO_ROAD", "XECS_SOLID_WALL", "XECI_CAR", "XETT_ROAD_SK", "XETT_ROAD_SP", "CARFX_NITRO"] {
-        for i in fx.group(nfsu2::formats::hash::bin_hash(g)) {
+        for i in fx.group(ob_formats::formats::hash::bin_hash(g)) {
             let d = &fx.descriptions[i];
-            assert_eq!(d.hash, nfsu2::formats::hash::bin_hash(&d.name));
+            assert_eq!(d.hash, ob_formats::formats::hash::bin_hash(&d.name));
             assert!(world.textures.contains_key(&d.texture), "{}'s texture missing", d.name);
         }
     }
@@ -71,7 +71,7 @@ fn bayview_loads_completely() {
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn stock_240sx_assembles() {
     let root = common::game_root();
-    let car = nfsu2::car::Car::load(std::path::Path::new(&root), "240SX").unwrap();
+    let car = ob_assets::car::Car::load(std::path::Path::new(&root), "240SX").unwrap();
     // Body, base, 4 wheels + 4 brakes.
     assert_eq!(car.parts.iter().filter(|p| p.is_wheel && p.lods.is_none_or(|m| m & 1 != 0)).count(), 4);
     assert!(car.parts.len() >= 20, "{} parts", car.parts.len());
@@ -81,7 +81,7 @@ fn stock_240sx_assembles() {
     assert!((w.radius - 0.3135).abs() < 1e-3);
     // The generated skin exists and every lit car mesh has a normal per
     // vertex (the prelit TRUNK_UNDER has none).
-    assert!(car.textures.contains_key(&nfsu2::car::skin_hash("240SX")));
+    assert!(car.textures.contains_key(&ob_assets::car::skin_hash("240SX")));
     assert!(car.parts.iter().all(|p| {
         let s = &car.solids[p.solid];
         s.normals.is_empty() || s.normals.len() == s.vertices.len()
@@ -94,14 +94,14 @@ fn stock_240sx_assembles() {
     // The hatch glass draws GLOBALB's REAR_DEFROSTER (0x615290), blended,
     // and the glass keeps the stock tint's light material, WINDSHIELD
     // (0x638DC5: the slot 0x99 part's attribute 0x6BA02C05).
-    let defroster = car.texture_for(nfsu2::formats::hash::bin_hash("REAR_DEFROSTER")).expect("REAR_DEFROSTER");
-    assert_eq!(defroster.blend, nfsu2::formats::texture::Blend::Alpha);
-    assert_eq!(car.light_material_for(nfsu2::formats::hash::bin_hash("WINDSHIELD")).unwrap().name, "WINDSHIELD");
+    let defroster = car.texture_for(ob_formats::formats::hash::bin_hash("REAR_DEFROSTER")).expect("REAR_DEFROSTER");
+    assert_eq!(defroster.blend, ob_formats::formats::texture::Blend::Alpha);
+    assert_eq!(car.light_material_for(ob_formats::formats::hash::bin_hash("WINDSHIELD")).unwrap().name, "WINDSHIELD");
 }
 
 #[test]
 fn scenery_cull_flags_follow_the_views() {
-    use nfsu2::render::WorldView;
+    use ob_render::render::WorldView;
     // 0x4888A0 as 0x5B9C30 sets the views up in game.
     assert_eq!(WorldView::Main.cull_flags(false), 0x601A);
     assert_eq!(WorldView::RoadReflection.cull_flags(true), 0x854);
@@ -123,19 +123,19 @@ fn scenery_cull_flags_follow_the_views() {
 fn front_end_light_setups_load() {
     let root = common::game_root();
     let raw = std::fs::read(std::path::Path::new(&root).join("FRONTEND/FrontB.lzc")).unwrap();
-    let setups = nfsu2::render::lighting::parse_light_setups(&nfsu2::formats::jdlz::decompress(&raw).unwrap());
+    let setups = ob_render::render::lighting::parse_light_setups(&ob_formats::formats::jdlz::decompress(&raw).unwrap());
     assert_eq!(setups.len(), 10);
-    let showroom = setups[&nfsu2::formats::hash::bin_hash("SHOWROOM")];
+    let showroom = setups[&ob_formats::formats::hash::bin_hash("SHOWROOM")];
     assert_eq!((showroom[0].theta, showroom[0].phi), (149.0, 100.0));
     assert!((showroom[1].intensity - 0.5).abs() < 1e-5);
-    assert!(setups.contains_key(&nfsu2::formats::hash::bin_hash("CRIB01")));
+    assert!(setups.contains_key(&ob_formats::formats::hash::bin_hash("CRIB01")));
 }
 
 /// A car at rest on the road at `start`, facing `heading` (radians).
-fn car_on_road(world: &nfsu2::world::World, car: &nfsu2::car::Car, start: glam::Vec3, heading: f32) -> nfsu2::drive::CarState {
+fn car_on_road(world: &ob_assets::world::World, car: &ob_assets::car::Car, start: glam::Vec3, heading: f32) -> ob_sim::drive::CarState {
     let road = world.road_height_below(start).expect("road under start");
     let w = &car.car_type.wheels[0];
-    nfsu2::drive::CarState::new(glam::Vec3::new(start.x, start.y, road - (w.position.z - w.radius)), heading)
+    ob_sim::drive::CarState::new(glam::Vec3::new(start.x, start.y, road - (w.position.z - w.radius)), heading)
 }
 
 #[test]
@@ -143,12 +143,12 @@ fn car_on_road(world: &nfsu2::world::World, car: &nfsu2::car::Car, start: glam::
 fn driving_stays_on_the_road() {
     let root = common::game_root();
     let root = std::path::Path::new(&root);
-    let world = nfsu2::world::World::load(root, "L4RA").unwrap();
-    let car = nfsu2::car::Car::load(root, "240SX").unwrap();
+    let world = ob_assets::world::World::load(root, "L4RA").unwrap();
+    let car = ob_assets::car::Car::load(root, "240SX").unwrap();
     // Down a Chinatown street.
     let start = glam::Vec3::new(361.0, -462.0, 30.0);
     let mut state = car_on_road(&world, &car, start, (-113.0f32).to_radians());
-    let throttle = nfsu2::drive::Controls { throttle: 1.0, ..Default::default() };
+    let throttle = ob_sim::drive::Controls { throttle: 1.0, ..Default::default() };
     for _ in 0..2000 {
         state.step(&car, &world, throttle, 0.001);
     }
@@ -160,7 +160,7 @@ fn driving_stays_on_the_road() {
     assert!((state.position.z - under).abs() < 1.0);
     // Steering right turns clockwise.
     let before = state.heading();
-    let right = nfsu2::drive::Controls { throttle: 0.5, steer: 1.0, ..Default::default() };
+    let right = ob_sim::drive::Controls { throttle: 0.5, steer: 1.0, ..Default::default() };
     for _ in 0..500 {
         state.step(&car, &world, right, 0.001);
     }
@@ -170,15 +170,15 @@ fn driving_stays_on_the_road() {
 /// Drive with `controls` for `seconds`; panics if the car's centre crosses
 /// a wall.
 fn drive_without_crossing(
-    world: &nfsu2::world::World,
-    car: &nfsu2::car::Car,
-    state: &mut nfsu2::drive::CarState,
-    controls: nfsu2::drive::Controls,
+    world: &ob_assets::world::World,
+    car: &ob_assets::car::Car,
+    state: &mut ob_sim::drive::CarState,
+    controls: ob_sim::drive::Controls,
     seconds: f32,
 ) {
-    for _ in 0..(seconds / nfsu2::drive::STEP) as u32 {
+    for _ in 0..(seconds / ob_sim::drive::STEP) as u32 {
         let before = state.position + glam::Vec3::Z * 0.6;
-        state.step(car, world, controls, nfsu2::drive::STEP);
+        state.step(car, world, controls, ob_sim::drive::STEP);
         let after = state.position + glam::Vec3::Z * 0.6;
         assert!(world.wall_hit(before, after).is_none(), "went through a wall at {before}");
     }
@@ -189,19 +189,19 @@ fn drive_without_crossing(
 fn buildings_stop_the_car() {
     let root = common::game_root();
     let root = std::path::Path::new(&root);
-    let world = nfsu2::world::World::load(root, "L4RA").unwrap();
-    let car = nfsu2::car::Car::load(root, "240SX").unwrap();
+    let world = ob_assets::world::World::load(root, "L4RA").unwrap();
+    let car = ob_assets::car::Car::load(root, "240SX").unwrap();
     // Square on to a building front about 13 m ahead.
     let start = glam::Vec3::new(355.0, -472.0, 30.0);
     let mut state = car_on_road(&world, &car, start, (-28.6f32).to_radians());
-    let throttle = nfsu2::drive::Controls { throttle: 1.0, ..Default::default() };
+    let throttle = ob_sim::drive::Controls { throttle: 1.0, ..Default::default() };
     drive_without_crossing(&world, &car, &mut state, throttle, 4.0);
     let travelled = state.position.truncate().distance(start.truncate());
     assert!(travelled > 5.0 && travelled < 13.0, "travelled {travelled} m");
     assert!(state.speed().abs() < 0.5, "pinned at {} m/s", state.speed());
     assert!(world.road_height_below(state.position + glam::Vec3::Z * 3.0).is_some_and(|z| (state.position.z - z).abs() < 1.0));
     // Holding the brake selects reverse and backs away.
-    let brake = nfsu2::drive::Controls { brake: 1.0, ..Default::default() };
+    let brake = ob_sim::drive::Controls { brake: 1.0, ..Default::default() };
     drive_without_crossing(&world, &car, &mut state, brake, 2.0);
     assert_eq!(state.gear_name(), "R");
     assert!(state.speed() < -2.0, "reversing at {} m/s", state.speed());
@@ -212,12 +212,12 @@ fn buildings_stop_the_car() {
 fn a_glancing_wall_turns_the_car() {
     let root = common::game_root();
     let root = std::path::Path::new(&root);
-    let world = nfsu2::world::World::load(root, "L4RA").unwrap();
-    let car = nfsu2::car::Car::load(root, "240SX").unwrap();
+    let world = ob_assets::world::World::load(root, "L4RA").unwrap();
+    let car = ob_assets::car::Car::load(root, "240SX").unwrap();
     // Facing -y, a wall at 35° to the street a few metres ahead.
     let start = glam::Vec3::new(365.0, -470.0, 30.0);
     let mut state = car_on_road(&world, &car, start, -std::f32::consts::FRAC_PI_2);
-    let throttle = nfsu2::drive::Controls { throttle: 1.0, ..Default::default() };
+    let throttle = ob_sim::drive::Controls { throttle: 1.0, ..Default::default() };
     drive_without_crossing(&world, &car, &mut state, throttle, 4.0);
     let turned = (state.heading().to_degrees() + 90.0).abs();
     assert!(turned > 10.0, "turned {turned}°");
@@ -229,8 +229,8 @@ fn a_glancing_wall_turns_the_car() {
 fn drivetrain_launches_shifts_and_reverses() {
     let root = common::game_root();
     let root = std::path::Path::new(&root);
-    let world = nfsu2::world::World::load(root, "L4RA").unwrap();
-    let car = nfsu2::car::Car::load(root, "240SX").unwrap();
+    let world = ob_assets::world::World::load(root, "L4RA").unwrap();
+    let car = ob_assets::car::Car::load(root, "240SX").unwrap();
     let h = &car.car_type.handling;
     assert_eq!(h.gearbox.ratios.len(), 7, "reverse, neutral, 5 forward");
     assert_eq!(h.gearbox.rear_split, 1.0, "240SX is rear-wheel drive");
@@ -240,10 +240,10 @@ fn drivetrain_launches_shifts_and_reverses() {
     // limiter.
     let start = glam::Vec3::new(361.0, -462.0, 30.0);
     let mut state = car_on_road(&world, &car, start, (-113.0f32).to_radians());
-    let throttle = nfsu2::drive::Controls { throttle: 1.0, ..Default::default() };
+    let throttle = ob_sim::drive::Controls { throttle: 1.0, ..Default::default() };
     let mut top_gear = 0;
-    for _ in 0..(6.0 / nfsu2::drive::STEP) as u32 {
-        state.step(&car, &world, throttle, nfsu2::drive::STEP);
+    for _ in 0..(6.0 / ob_sim::drive::STEP) as u32 {
+        state.step(&car, &world, throttle, ob_sim::drive::STEP);
         let d = state.drivetrain.as_ref().unwrap();
         top_gear = top_gear.max(d.gear);
         assert!(d.rpm() <= h.engine.max_rpm + 1.0);
@@ -252,9 +252,9 @@ fn drivetrain_launches_shifts_and_reverses() {
     assert!(state.speed() > 10.0, "speed {}", state.speed());
 
     // Brake to a stop, then hold it: reverse.
-    let brake = nfsu2::drive::Controls { brake: 1.0, ..Default::default() };
-    for _ in 0..(3.5 / nfsu2::drive::STEP) as u32 {
-        state.step(&car, &world, brake, nfsu2::drive::STEP);
+    let brake = ob_sim::drive::Controls { brake: 1.0, ..Default::default() };
+    for _ in 0..(3.5 / ob_sim::drive::STEP) as u32 {
+        state.step(&car, &world, brake, ob_sim::drive::STEP);
     }
     assert_eq!(state.gear_name(), "R");
     assert!(state.speed() < -1.0, "reversing at {} m/s", state.speed());
@@ -264,7 +264,7 @@ fn drivetrain_launches_shifts_and_reverses() {
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn collision_floor_matches_the_drawn_street() {
     let root = common::game_root();
-    let world = nfsu2::world::World::load(std::path::Path::new(&root), "L4RA").unwrap();
+    let world = ob_assets::world::World::load(std::path::Path::new(&root), "L4RA").unwrap();
     // The drive start: the drawn street is at about 17.8 m.
     let z = world.road_height_below(glam::Vec3::new(361.0, -462.0, 30.0)).expect("floor");
     assert!((z - 17.8).abs() < 0.2, "floor at {z}");
@@ -274,7 +274,7 @@ fn collision_floor_matches_the_drawn_street() {
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn car_collision_hull_loads() {
     let root = common::game_root();
-    let car = nfsu2::car::Car::load(std::path::Path::new(&root), "240SX").unwrap();
+    let car = ob_assets::car::Car::load(std::path::Path::new(&root), "240SX").unwrap();
     // `240SX_CV`: 37 points around the body.
     assert_eq!(car.hull.len(), 37);
     let (lo, hi) = car.hull.iter().fold((glam::Vec3::MAX, glam::Vec3::MIN), |(l, h), p| (l.min(*p), h.max(*p)));
@@ -286,9 +286,9 @@ fn car_collision_hull_loads() {
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn ground_query_finds_the_street() {
     let root = common::game_root();
-    let world = nfsu2::world::World::load(std::path::Path::new(&root), "L4RA").unwrap();
+    let world = ob_assets::world::World::load(std::path::Path::new(&root), "L4RA").unwrap();
     // The game's query (0x5E72F0) through section 1601's pack.
-    let mut query = nfsu2::ground::GroundQuery::default();
+    let mut query = ob_assets::ground::GroundQuery::default();
     let (z, n, _) = world.ground_for(&mut query, glam::Vec3::new(361.0, -462.0, 18.3)).expect("ground");
     assert!((z - 17.8).abs() < 0.2 && n.z > 0.9, "ground {z} {n}");
     // It agrees with the plain floor lookup down the street (here a
@@ -309,14 +309,14 @@ fn ground_query_finds_the_street() {
 #[test]
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn race_modes_drive() {
-    use nfsu2::race::RaceMode;
+    use ob_core::race_mode::RaceMode;
     let root = common::game_root();
     let root = std::path::Path::new(&root);
-    let world = nfsu2::world::World::load(root, "L4RA").unwrap();
+    let world = ob_assets::world::World::load(root, "L4RA").unwrap();
     let start = glam::Vec3::new(361.0, -462.0, 30.0);
-    let throttle = nfsu2::drive::Controls { throttle: 1.0, ..Default::default() };
+    let throttle = ob_sim::drive::Controls { throttle: 1.0, ..Default::default() };
     for race in [RaceMode::FreeRoam, RaceMode::Drag, RaceMode::Drift, RaceMode::StreetX, RaceMode::Url] {
-        let mut car = nfsu2::car::Car::load(root, "240SX").unwrap();
+        let mut car = ob_assets::car::Car::load(root, "240SX").unwrap();
         car.set_race(race);
         let (h, stock) = (&car.car_type.handling, &car.car_type.stock);
         // The 240SX is rear-wheel drive: the tunes' third rows.
@@ -341,11 +341,11 @@ fn race_modes_drive() {
         }
         // A drag race's gearbox is manual (0x5EB440): shift up as the
         // engine nears its maximum.
-        for _ in 0..(4.0 / nfsu2::drive::STEP) as u32 {
+        for _ in 0..(4.0 / ob_sim::drive::STEP) as u32 {
             if state.manual && (state.gear_name() == "N" || state.rpm() > car.car_type.handling.engine.redline_rpm - 200.0) {
                 state.shift(&car, true);
             }
-            state.step(&car, &world, throttle, nfsu2::drive::STEP);
+            state.step(&car, &world, throttle, ob_sim::drive::STEP);
             assert!(state.position.is_finite() && state.velocity.is_finite());
         }
         eprintln!("{race:?}: class {} speed {:.2} m/s gear {}", h.performance_class, state.speed(), state.gear_name());
@@ -356,19 +356,19 @@ fn race_modes_drive() {
 #[test]
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn drift_assist_damps_a_slide() {
-    use nfsu2::race::RaceMode;
+    use ob_core::race_mode::RaceMode;
     let root = common::game_root();
     let root = std::path::Path::new(&root);
-    let world = nfsu2::world::World::load(root, "L4RA").unwrap();
+    let world = ob_assets::world::World::load(root, "L4RA").unwrap();
     let start = glam::Vec3::new(361.0, -462.0, 30.0);
     let mut yaw = Vec::new();
     // The drift tune also scales record +0x270, the ground yaw-inertia
     // factor; both runs take the drift car's so only the assist differs.
-    let mut drift_car = nfsu2::car::Car::load(root, "240SX").unwrap();
+    let mut drift_car = ob_assets::car::Car::load(root, "240SX").unwrap();
     drift_car.set_race(RaceMode::Drift);
     let k = drift_car.car_type.handling.unknown_270;
     for race in [RaceMode::FreeRoam, RaceMode::Drift] {
-        let mut car = nfsu2::car::Car::load(root, "240SX").unwrap();
+        let mut car = ob_assets::car::Car::load(root, "240SX").unwrap();
         car.set_race(race);
         car.car_type.handling.unknown_270 = k;
         let mut state = car_on_road(&world, &car, start, (-113.0f32).to_radians());
@@ -383,9 +383,9 @@ fn drift_assist_damps_a_slide() {
         state.angular_momentum = rot * glam::Vec3::new(0.0, 0.0, 1.5 * h.inertia[2] * h.unknown_270);
         state.ground_inertia = true;
         state.spin = glam::Vec3::Z * 1.5;
-        let coast = nfsu2::drive::Controls::default();
-        for _ in 0..(0.3 / nfsu2::drive::STEP) as u32 {
-            state.step(&car, &world, coast, nfsu2::drive::STEP);
+        let coast = ob_sim::drive::Controls::default();
+        for _ in 0..(0.3 / ob_sim::drive::STEP) as u32 {
+            state.step(&car, &world, coast, ob_sim::drive::STEP);
         }
         if race == RaceMode::Drift {
             assert!(state.wheels[2].assist_grip != 1.0, "rear assist grip set");
@@ -403,11 +403,11 @@ fn drift_assist_damps_a_slide() {
 /// (the world collision step 0x5FFA60 with car pairs): a gentle bump
 /// trades momentum between the equal cars and leaves them apart; a hard
 /// one (an impulse of 30 or more, 0x59FB80) puts both in crash mode.
-fn head_on(speed: f32) -> (nfsu2::drive::CarState, nfsu2::drive::CarState, glam::Vec3) {
-    use nfsu2::drive::{CarField, Controls, Racer, Touching, step_cars};
+fn head_on(speed: f32) -> (ob_sim::drive::CarState, ob_sim::drive::CarState, glam::Vec3) {
+    use ob_sim::drive::{CarField, Controls, Racer, Touching, step_cars};
     let root = common::game_root();
-    let world = nfsu2::world::World::load(&root, "L4RA").unwrap();
-    let car = nfsu2::car::Car::load(&root, "240SX").unwrap();
+    let world = ob_assets::world::World::load(&root, "L4RA").unwrap();
+    let car = ob_assets::car::Car::load(&root, "240SX").unwrap();
     let heading = (-113.0f32).to_radians();
     let dir = glam::Vec3::new(heading.cos(), heading.sin(), 0.0);
     let start = glam::Vec3::new(361.0, -462.0, 30.0);
@@ -416,11 +416,11 @@ fn head_on(speed: f32) -> (nfsu2::drive::CarState, nfsu2::drive::CarState, glam:
     // Settle on the springs, then set them rolling at each other.
     let mut field = CarField::new(1);
     for _ in 0..30 {
-        step_cars(&mut [Racer { car: &car, state: &mut a, input: nfsu2::drive::Input::Player(Controls::default()) }, Racer { car: &car, state: &mut b, input: nfsu2::drive::Input::Player(Controls::default()) }], &mut field, &world, nfsu2::drive::STEP);
+        step_cars(&mut [Racer { car: &car, state: &mut a, input: ob_sim::drive::Input::Player(Controls::default()) }, Racer { car: &car, state: &mut b, input: ob_sim::drive::Input::Player(Controls::default()) }], &mut field, &world, ob_sim::drive::STEP);
     }
     // ContactNote.impulse sums pushes for that pair. Ground impulses also
     // update hardest_impulse, so that field cannot establish that cars met.
-    let car_push = |s: &nfsu2::drive::CarState| s.contacts.iter().any(|c| matches!(c.touching, Touching::Car { .. }) && c.impulse > 0.0);
+    let car_push = |s: &ob_sim::drive::CarState| s.contacts.iter().any(|c| matches!(c.touching, Touching::Car { .. }) && c.impulse > 0.0);
     assert!(!car_push(&a) && !car_push(&b), "cars must start without a car-pair push");
     a.velocity = dir * speed;
     // Synthetic initial/test motion explicitly establishes its exported scalar.
@@ -431,7 +431,7 @@ fn head_on(speed: f32) -> (nfsu2::drive::CarState, nfsu2::drive::CarState, glam:
     let before = a.velocity + b.velocity;
     let mut hit = false;
     for _ in 0..90 {
-        step_cars(&mut [Racer { car: &car, state: &mut a, input: nfsu2::drive::Input::Player(Controls::default()) }, Racer { car: &car, state: &mut b, input: nfsu2::drive::Input::Player(Controls::default()) }], &mut field, &world, nfsu2::drive::STEP);
+        step_cars(&mut [Racer { car: &car, state: &mut a, input: ob_sim::drive::Input::Player(Controls::default()) }, Racer { car: &car, state: &mut b, input: ob_sim::drive::Input::Player(Controls::default()) }], &mut field, &world, ob_sim::drive::STEP);
         hit |= car_push(&a) && car_push(&b);
         if hit {
             break;
@@ -439,9 +439,9 @@ fn head_on(speed: f32) -> (nfsu2::drive::CarState, nfsu2::drive::CarState, glam:
     }
     assert!(hit, "both cars must record a positive car-pair push");
     // A frame later: no overlap.
-    step_cars(&mut [Racer { car: &car, state: &mut a, input: nfsu2::drive::Input::Player(Controls::default()) }, Racer { car: &car, state: &mut b, input: nfsu2::drive::Input::Player(Controls::default()) }], &mut field, &world, nfsu2::drive::STEP);
-    let hull = |s: &nfsu2::drive::CarState| -> Vec<glam::Vec3> { car.hull.iter().map(|p| s.position + s.orientation * *p).collect() };
-    let gap = nfsu2::narrow::distance(&hull(&a), &hull(&b), nfsu2::narrow::EXACT, &mut None).0;
+    step_cars(&mut [Racer { car: &car, state: &mut a, input: ob_sim::drive::Input::Player(Controls::default()) }, Racer { car: &car, state: &mut b, input: ob_sim::drive::Input::Player(Controls::default()) }], &mut field, &world, ob_sim::drive::STEP);
+    let hull = |s: &ob_sim::drive::CarState| -> Vec<glam::Vec3> { car.hull.iter().map(|p| s.position + s.orientation * *p).collect() };
+    let gap = ob_assets::narrow::distance(&hull(&a), &hull(&b), ob_assets::narrow::EXACT, &mut None).0;
     // The native query deliberately returns zero when the initial support
     // points' squared gap <= 1e-5 (0x5B36CE / 0x7A1934). That includes
     // separated hulls about 3 mm apart; zero is not proof of penetration.
@@ -460,14 +460,14 @@ fn head_on(speed: f32) -> (nfsu2::drive::CarState, nfsu2::drive::CarState, glam:
 #[test]
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn held_car_refreshes_clutch_without_advancing_time() {
-    use nfsu2::drive::Controls;
-    use nfsu2::handling::Shift;
+    use ob_sim::drive::Controls;
+    use ob_assets::handling::Shift;
     let root = common::game_root();
     let root = std::path::Path::new(&root);
-    let world = nfsu2::world::World::load(root, "L4RA").unwrap();
-    let car = nfsu2::car::Car::load(root, "240SX").unwrap();
+    let world = ob_assets::world::World::load(root, "L4RA").unwrap();
+    let car = ob_assets::car::Car::load(root, "240SX").unwrap();
     let mut state = car_on_road(&world, &car, glam::Vec3::new(361.0, -462.0, 30.0), (-113.0f32).to_radians());
-    for _ in 0..120 { state.step(&car, &world, Controls::default(), nfsu2::drive::STEP); }
+    for _ in 0..120 { state.step(&car, &world, Controls::default(), ob_sim::drive::STEP); }
     assert_eq!(state.rest, 2);
     let t = state.drivetrain.as_mut().unwrap();
     t.gear = 2; t.target_gear = 2; t.pending = true;
@@ -486,12 +486,12 @@ fn held_car_refreshes_clutch_without_advancing_time() {
 #[test]
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn opening_bump_stop_still_refreshes_components() {
-    use nfsu2::drive::Controls;
-    use nfsu2::handling::Shift;
+    use ob_sim::drive::Controls;
+    use ob_assets::handling::Shift;
     let root = common::game_root();
     let root = std::path::Path::new(&root);
-    let world = nfsu2::world::World::load(root, "L4RA").unwrap();
-    let car = nfsu2::car::Car::load(root, "240SX").unwrap();
+    let world = ob_assets::world::World::load(root, "L4RA").unwrap();
+    let car = ob_assets::car::Car::load(root, "240SX").unwrap();
     let mut state = car_on_road(&world, &car, glam::Vec3::new(361.0, -462.0, 30.0), (-113.0f32).to_radians());
     state.step(&car, &world, Controls::default(), 0.0);
     state.position.z -= 0.5;
@@ -539,25 +539,25 @@ fn hard_hits_crash_both_cars() {
 #[test]
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn drag_engine_blows_over_the_redline() {
-    use nfsu2::race::RaceMode;
+    use ob_core::race_mode::RaceMode;
     let root = common::game_root();
     let root = std::path::Path::new(&root);
-    let world = nfsu2::world::World::load(root, "L4RA").unwrap();
-    let mut car = nfsu2::car::Car::load(root, "240SX").unwrap();
+    let world = ob_assets::world::World::load(root, "L4RA").unwrap();
+    let mut car = ob_assets::car::Car::load(root, "240SX").unwrap();
     car.set_race(RaceMode::Drag);
     let mut state = car_on_road(&world, &car, glam::Vec3::new(361.0, -462.0, 30.0), (-113.0f32).to_radians());
     state.start_race(RaceMode::Drag);
-    let throttle = nfsu2::drive::Controls { throttle: 1.0, ..Default::default() };
+    let throttle = ob_sim::drive::Controls { throttle: 1.0, ..Default::default() };
     // Into 1st and held there on full gas: past the redline the heat
     // climbs 0.45/s and the engine blows at 1.2 (0x5A11F0, 0x5942D0).
     state.shift(&car, true);
     let (mut red, mut blown_at) = (false, None);
-    for i in 0..(8.0 / nfsu2::drive::STEP) as u32 {
-        state.step(&car, &world, throttle, nfsu2::drive::STEP);
+    for i in 0..(8.0 / ob_sim::drive::STEP) as u32 {
+        state.step(&car, &world, throttle, ob_sim::drive::STEP);
         let t = state.drivetrain.as_ref().unwrap();
         red |= t.drag_shift_light(&car.car_type.handling, t.gear) == Some(-1.0);
         if t.blown() {
-            blown_at = Some(i as f32 * nfsu2::drive::STEP);
+            blown_at = Some(i as f32 * ob_sim::drive::STEP);
             break;
         }
     }
@@ -572,7 +572,7 @@ fn drag_engine_blows_over_the_redline() {
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn smokeable_group_lists_every_prop() {
     let root = common::game_root();
-    let world = nfsu2::world::World::load(std::path::Path::new(&root), "L4RA").unwrap();
+    let world = ob_assets::world::World::load(std::path::Path::new(&root), "L4RA").unwrap();
     let props: std::collections::HashSet<u16> = world.smackables.iter().map(|p| p.scenery).collect();
     assert_eq!(props.len(), 514);
     let smokeable = world.scenery_groups.iter().find(|g| g.name == "SMOKEABLE").expect("SMOKEABLE");
@@ -589,7 +589,7 @@ fn smokeable_group_lists_every_prop() {
 fn props_carry_their_contact_data() {
     let root = common::game_root();
     let root = std::path::Path::new(&root);
-    let world = nfsu2::world::World::load(root, "L4RA").unwrap();
+    let world = ob_assets::world::World::load(root, "L4RA").unwrap();
     assert!(world.smackables.len() > 400, "{}", world.smackables.len());
     let mut seen = std::collections::BTreeMap::new();
     for p in &world.smackables {
@@ -608,7 +608,7 @@ fn props_carry_their_contact_data() {
 fn props_stand_in_for_their_scenery_instances() {
     let root = common::game_root();
     let root = std::path::Path::new(&root);
-    let world = nfsu2::world::World::load(root, "L4RA").unwrap();
+    let world = ob_assets::world::World::load(root, "L4RA").unwrap();
     // Paired through the 0x34107 table (0x5D6440), each prop's placement
     // stands where the prop's own transform says.
     assert!(world.smackables.len() > 500, "{}", world.smackables.len());
@@ -629,8 +629,8 @@ fn props_stand_in_for_their_scenery_instances() {
 fn a_car_knocks_a_prop_over_and_it_comes_to_rest() {
     let root = common::game_root();
     let root = std::path::Path::new(&root);
-    let world = nfsu2::world::World::load(root, "L4RA").unwrap();
-    let car = nfsu2::car::Car::load(root, "240SX").unwrap();
+    let world = ob_assets::world::World::load(root, "L4RA").unwrap();
+    let car = ob_assets::car::Car::load(root, "240SX").unwrap();
     // A light prop with no break impulse, standing on a road with room to
     // drive at it along x.
     let (k, prop) = world
@@ -652,12 +652,12 @@ fn a_car_knocks_a_prop_over_and_it_comes_to_rest() {
     state.velocity = glam::Vec3::X * 12.0;
     // Synthetic initial/test motion explicitly establishes its exported scalar.
     state.publish_forward_speed();
-    let mut props = nfsu2::smackable::Props::new(&world);
+    let mut props = ob_sim::smackable::Props::new(&world);
     let mut last = None;
     let mut last_at = 0;
     let dt = 0.004;
     for i in 0..(6.0 / dt) as u32 {
-        for (placement, m) in state.step_with_props(&car, &world, &mut props, nfsu2::drive::Controls::default(), dt, &mut Default::default()) {
+        for (placement, m) in state.step_with_props(&car, &world, &mut props, ob_sim::drive::Controls::default(), dt, &mut Default::default()) {
             assert_eq!(placement, prop.placement);
             assert!(m.is_finite());
             if last != Some(m) {
@@ -683,8 +683,9 @@ fn a_car_knocks_a_prop_over_and_it_comes_to_rest() {
 #[test]
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn camera_tracks_parse() {
-    use nfsu2::formats::bundle::chunks;
-    use nfsu2::formats::camera_tracks::{CameraKind, CameraKind::*, parse_camera_tracks};
+    use ob_formats::formats::bundle::chunks;
+    use ob_formats::formats::camera_tracks::{CameraKind, parse_camera_tracks};
+    use ob_formats::formats::camera_tracks::CameraKind::*;
     let root = common::game_root();
     let root = std::path::Path::new(&root);
     for (file, kind, groups) in [("TRACKS/L4RA.BUN", Route, 35), ("GLOBAL/InGameRace.bun", Generic, 38), ("GLOBAL/InGameCommon.bun", Typed, 6)] {
@@ -713,12 +714,13 @@ fn camera_tracks_parse() {
 #[test]
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn track_director_follows_a_route_camera() {
-    use nfsu2::ai::route::AiRoutes;
-    use nfsu2::formats::bundle::chunks;
-    use nfsu2::formats::camera_tracks::{ROUTE_CAMERAS, parse_camera_tracks};
-    use nfsu2::frontend::career::{self, CareerData};
-    use nfsu2::opponents::GameRng;
-    use nfsu2::track_camera::{TrackDirector, route_group};
+    use ob_sim::ai::route::AiRoutes;
+    use ob_formats::formats::bundle::chunks;
+    use ob_formats::formats::camera_tracks::{ROUTE_CAMERAS, parse_camera_tracks};
+    use ob_menus::frontend::career;
+    use ob_menus::frontend::career::CareerData;
+    use ob_core::game_rng::GameRng;
+    use ob_sim::track_camera::{TrackDirector, route_group};
     let root = common::game_root();
     let data = CareerData::load(&root).unwrap();
     let track = &data.tracks[&4001];
@@ -731,7 +733,7 @@ fn track_director_follows_a_route_camera() {
     // A view looking straight up passes 0x448280's direction tests for
     // every candidate that looks down (e·d in (−0.5, 0]); the sight test
     // finds nothing in the way.
-    let up = nfsu2::track_camera::View { eye: glam::Vec3::new(0.0, 0.0, 2.0), forward: glam::Vec3::Z, fov: 1.2, velocity: glam::Vec3::ZERO };
+    let up = ob_sim::track_camera::View { eye: glam::Vec3::new(0.0, 0.0, 2.0), forward: glam::Vec3::Z, fov: 1.2, velocity: glam::Vec3::ZERO };
     let mut shown = 0;
     for group in &groups {
         let (id, bit) = group.route_key();
@@ -765,7 +767,7 @@ fn track_director_follows_a_route_camera() {
 #[test]
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn races_switch_their_barriers_on_and_free_roam_off() {
-    use nfsu2::world::{BarrierSetup, HIDDEN_FLAG};
+    use ob_assets::world::{BarrierSetup, HIDDEN_FLAG};
     let root = common::game_root();
     let mut world = World::load(std::path::Path::new(&root), "L4RA").unwrap();
     let group = |w: &World, name: &str| w.barrier_groups.iter().position(|g| g.name == name).unwrap() as u8;
@@ -790,7 +792,7 @@ fn races_switch_their_barriers_on_and_free_roam_off() {
     assert_eq!(shown(&world, scenery(&world, "BARRIERS_4002")), 0);
     assert!(!world.take_changed().is_empty());
     // A racer's height query takes its list on and leaves it off.
-    let mut q = nfsu2::ground::GroundQuery::default();
+    let mut q = ob_assets::ground::GroundQuery::default();
     q.barriers = world.racer_barriers(&setup);
     assert_eq!(q.barriers, vec![own, race]);
     assert!(world.ground_for(&mut q, glam::Vec3::new(361.0, -462.0, 18.3)).is_some());
@@ -839,8 +841,8 @@ fn races_switch_their_barriers_on_and_free_roam_off() {
 fn barrel_run(kmh: f32) -> Vec<(f32, f32, f32, f32)> {
     let root = common::game_root();
     let root = std::path::Path::new(&root);
-    let world = nfsu2::world::World::load(root, "L4RA").unwrap();
-    let car = nfsu2::car::Car::load(root, "PEUGOT").unwrap();
+    let world = ob_assets::world::World::load(root, "L4RA").unwrap();
+    let car = ob_assets::car::Car::load(root, "PEUGOT").unwrap();
     let group: Vec<usize> = (0..world.smackables.len())
         .filter(|&k| {
             let p = &world.smackables[k];
@@ -860,8 +862,8 @@ fn barrel_run(kmh: f32) -> Vec<(f32, f32, f32, f32)> {
     let forward = glam::Vec3::new(x.x, x.y, 0.0).normalize();
     state.velocity = x * kmh / 3.6;
     state.publish_forward_speed();
-    let mut props = nfsu2::smackable::Props::new(&world);
-    let throttle = nfsu2::drive::Controls { throttle: 1.0, ..Default::default() };
+    let mut props = ob_sim::smackable::Props::new(&world);
+    let throttle = ob_sim::drive::Controls { throttle: 1.0, ..Default::default() };
     let centre = |k: usize, m: glam::Mat4| m.transform_point3(world.smackables[k].info.centre_of_mass);
     let mut track: Vec<Vec<glam::Vec3>> = vec![Vec::new(); group.len()];
     for _ in 0..300 {
@@ -944,24 +946,24 @@ fn car_car_queries_match_the_originals() {
     use glam::{Mat3, Vec3};
     let root = common::game_root();
     let root = std::path::Path::new(&root);
-    let (a, b) = (nfsu2::car::Car::load(root, "PEUGOT").unwrap(), nfsu2::car::Car::load(root, "FOCUS").unwrap());
+    let (a, b) = (ob_assets::car::Car::load(root, "PEUGOT").unwrap(), ob_assets::car::Car::load(root, "FOCUS").unwrap());
     assert!((a.hull_offset() - Vec3::new(0.3, 0.0, 0.3)).length() < 1e-4, "{}", a.hull_offset());
     assert!((b.hull_offset() - Vec3::new(0.19, 0.0, 0.27)).length() < 1e-4, "{}", b.hull_offset());
     let at = |t: &[f32; 9]| -> (Vec3, Mat3) {
         let (x, y) = (Vec3::new(t[3], t[4], t[5]), Vec3::new(t[6], t[7], t[8]));
         (Vec3::new(t[0], t[1], t[2]), Mat3::from_cols(x, y, x.cross(y)))
     };
-    let world = |car: &nfsu2::car::Car, p: Vec3, r: Mat3| -> Vec<Vec3> {
+    let world = |car: &ob_assets::car::Car, p: Vec3, r: Mat3| -> Vec<Vec3> {
         car.hull.iter().map(|v| p + r * (*v - car.hull_offset())).collect()
     };
     let mut cache = None;
     for (k, (want, ta, tb)) in CAR_CAR_QUERIES.iter().enumerate() {
         let ((pa, ra), (pb, rb)) = (at(ta), at(tb));
         let raw = [
-            nfsu2::narrow::Side::hull(ra * a.hull_offset(), &a.hull_links),
-            nfsu2::narrow::Side::hull(rb * b.hull_offset(), &b.hull_links),
+            ob_assets::narrow::Side::hull(ra * a.hull_offset(), &a.hull_links),
+            ob_assets::narrow::Side::hull(rb * b.hull_offset(), &b.hull_links),
         ];
-        let d = nfsu2::narrow::distance(&world(&a, pa, ra), &world(&b, pb, rb), raw, &mut cache).0;
+        let d = ob_assets::narrow::distance(&world(&a, pa, ra), &world(&b, pb, rb), raw, &mut cache).0;
         println!("query {k}: original {want:.6} clone {d:.6}");
         assert!((d - want).abs() < 2e-3, "query {k}: original {want} clone {d}");
     }
@@ -1015,7 +1017,7 @@ const WALL_FACE: [[f32; 3]; 4] = [[385.25, -1494.625, 36.171875], [385.25, -1494
 fn wall_push_out_rebuilds_the_kept_edge_as_the_original() {
     use glam::{Mat3, Quat, Vec3};
     let root = common::game_root();
-    let car = nfsu2::car::Car::load(std::path::Path::new(&root), "PEUGOT").unwrap();
+    let car = ob_assets::car::Car::load(std::path::Path::new(&root), "PEUGOT").unwrap();
     let f = f32::from_bits;
     let origin = Vec3::new(f(0x44d6_7122), f(0xc45d_d260), f(0x41be_6bdb));
     let rot = Mat3::from_quat(Quat::from_xyzw(f(0x3814_8d68), f(0xb7cc_7e56), f(0xbdb4_cceb), f(0x3f7f_001f)));
@@ -1027,10 +1029,10 @@ fn wall_push_out_rebuilds_the_kept_edge_as_the_original() {
     ];
     let normal = Vec3::new(-0.98451763, 0.17528504, 0.0);
     let com = origin + rot * Vec3::from(car.car_type.handling.centre_of_mass);
-    let side = nfsu2::narrow::Side::hull(rot * car.hull_offset(), &car.hull_links);
+    let side = ob_assets::narrow::Side::hull(rot * car.hull_offset(), &car.hull_links);
     let push = |hull: &[Vec3]| {
-        let mut cache = Some(nfsu2::narrow::PairCache::warm(vec![31, 21], vec![2, 0, 1]));
-        let offset = nfsu2::contact::push_out(hull, &wall, com, normal, side, &mut cache);
+        let mut cache = Some(ob_assets::narrow::PairCache::warm(vec![31, 21], vec![2, 0, 1]));
+        let offset = ob_sim::contact::push_out(hull, &wall, com, normal, side, &mut cache);
         (offset.length(), cache.unwrap().kept().0.to_vec())
     };
     let toward = |p: Vec3| -(p - wall[0]).dot(normal);
@@ -1056,18 +1058,18 @@ fn wall_push_out_rebuilds_the_kept_edge_as_the_original() {
 fn wall_contact_takes_the_searchs_last_points() {
     use glam::{Mat3, Vec3};
     let root = common::game_root();
-    let car = nfsu2::car::Car::load(std::path::Path::new(&root), "PEUGOT").unwrap();
+    let car = ob_assets::car::Car::load(std::path::Path::new(&root), "PEUGOT").unwrap();
     let h = &car.car_type.handling;
     let at = |t: &[f32; 9]| -> (Vec3, Mat3) {
         let (x, y) = (Vec3::new(t[3], t[4], t[5]), Vec3::new(t[6], t[7], t[8]));
         (Vec3::new(t[0], t[1], t[2]), Mat3::from_cols(x, y, x.cross(y)))
     };
     let face: Vec<Vec3> = WALL_FACE.iter().map(|p| Vec3::from(*p)).collect();
-    let query = |t: &[f32; 9], cache: &mut Option<nfsu2::narrow::PairCache>| {
+    let query = |t: &[f32; 9], cache: &mut Option<ob_assets::narrow::PairCache>| {
         let (p, r) = at(t);
         let hull: Vec<Vec3> = car.hull.iter().map(|v| p + r * (*v - car.hull_offset())).collect();
-        let raw = [nfsu2::narrow::Side::hull(r * car.hull_offset(), &car.hull_links), nfsu2::narrow::Side::NONE];
-        nfsu2::narrow::distance_at(&hull, &face, p, Vec3::ZERO, raw, cache)
+        let raw = [ob_assets::narrow::Side::hull(r * car.hull_offset(), &car.hull_links), ob_assets::narrow::Side::NONE];
+        ob_assets::narrow::distance_at(&hull, &face, p, Vec3::ZERO, raw, cache)
     };
     let mut cache = None;
     for (k, (want, t)) in WALL_QUERIES.iter().enumerate() {
@@ -1087,8 +1089,8 @@ fn wall_contact_takes_the_searchs_last_points() {
     let (com, rot) = at(&WALL_QUERIES[13].1);
     // The ground tensor (0x59B950: yaw term × record +0x270), the car on its wheels.
     let inertia = Vec3::from(h.inertia) * Vec3::new(1.0, 1.0, h.unknown_270);
-    let (e, mu) = nfsu2::contact::materials(0.0, 4);
-    let body = nfsu2::contact::Body {
+    let (e, mu) = ob_sim::contact::materials(0.0, 4);
+    let body = ob_sim::contact::Body {
         velocity: Vec3::new(-0.03429770842194557, 33.91706466674805, -0.8905678391456604),
         spin: Vec3::new(0.013581253588199615, 0.0778525322675705, -0.0007016605231910944),
         mass: h.mass,
@@ -1098,7 +1100,7 @@ fn wall_contact_takes_the_searchs_last_points() {
         crash: false,
     };
     let normal = Vec3::new(-0.939357340335846, -0.34294000267982483, 0.0);
-    let (dp, dl) = nfsu2::contact::impulse(&body, point - com, normal, e, mu).unwrap();
+    let (dp, dl) = ob_sim::contact::impulse(&body, point - com, normal, e, mu).unwrap();
     // The original's rigid body: momentum and angular momentum before and after.
     let want_dp = Vec3::new(-9.436842918395996, 31.359561920166016, -0.9121862053871155)
         - Vec3::new(-0.03618408739566803, 35.78250503540039, -0.9395491480827332);
@@ -1122,11 +1124,12 @@ fn wall_contact_takes_the_searchs_last_points() {
 #[cfg_attr(not(all(ob_game, ob_private)), ignore = "needs NFSU2_ROOT (the player's own game files) and OB_PRIVATE (private captures and saves)")]
 fn wall_and_barrel_queries_match_the_original_to_the_bit() {
     use glam::{Mat3, Vec3};
-    use nfsu2::narrow::{self, Body, PairCache, Side};
+    use ob_assets::narrow;
+    use ob_assets::narrow::{Body, PairCache, Side};
     let root = common::game_root();
     let root = std::path::Path::new(&root);
-    let world = nfsu2::world::World::load(root, "L4RA").unwrap();
-    let car = nfsu2::car::Car::load(root, "PEUGOT").unwrap();
+    let world = ob_assets::world::World::load(root, "L4RA").unwrap();
+    let car = ob_assets::car::Car::load(root, "PEUGOT").unwrap();
     let text = common::private_str("docs/evidence/prop-hits/query-bits.tsv");
     let bits = |s: &str| -> Vec<f32> { s.split(',').filter(|t| !t.is_empty()).map(|t| f32::from_bits(u32::from_str_radix(t, 16).unwrap())).collect() };
     let v3 = |s: &str| -> Vec3 { Vec3::from_slice(&bits(s)) };
@@ -1160,7 +1163,7 @@ fn wall_and_barrel_queries_match_the_original_to_the_bit() {
                 .iter()
                 .filter(|p| p.info.name == "ZCS_Barrel_A")
                 .min_by(|p, q| {
-                    let d = |p: &nfsu2::smackable::Prop| p.rest.transform_point3(p.info.centre_of_mass).distance(pb);
+                    let d = |p: &ob_assets::world::Prop| p.rest.transform_point3(p.info.centre_of_mass).distance(pb);
                     d(p).total_cmp(&d(q))
                 })
                 .unwrap();
@@ -1195,21 +1198,22 @@ fn wall_and_barrel_queries_match_the_original_to_the_bit() {
 #[cfg_attr(not(all(ob_game, ob_private)), ignore = "needs NFSU2_ROOT (the player's own game files) and OB_PRIVATE (private captures and saves)")]
 fn car_car_contacts_take_the_last_querys_points() {
     use glam::{Mat3, Vec3};
-    use nfsu2::narrow::{self, Body, PairCache, Side};
+    use ob_assets::narrow;
+    use ob_assets::narrow::{Body, PairCache, Side};
     let root = common::game_root();
     let root = std::path::Path::new(&root);
-    let player = nfsu2::car::Car::load(root, "PEUGOT").unwrap();
+    let player = ob_assets::car::Car::load(root, "PEUGOT").unwrap();
     let text = common::private_str("docs/evidence/prop-hits/carcar-contacts.tsv");
     let bits = |s: &str| -> Vec<f32> { s.split(',').filter(|t| !t.is_empty()).map(|t| f32::from_bits(u32::from_str_radix(t, 16).unwrap())).collect() };
     let v3 = |s: &str| -> Vec3 { Vec3::from_slice(&bits(s)) };
     let ints = |s: &str| -> Vec<usize> { s.split(',').filter(|t| !t.is_empty()).map(|t| t.parse().unwrap()).collect() };
     let same = |a: Vec3, b: Vec3| a.to_array().map(f32::to_bits) == b.to_array().map(f32::to_bits);
     let lines: Vec<Vec<&str>> = text.lines().filter(|l| !l.starts_with('#')).map(|l| l.split('\t').collect()).collect();
-    let mut models: std::collections::HashMap<&str, nfsu2::car::Car> = Default::default();
+    let mut models: std::collections::HashMap<&str, ob_assets::car::Car> = Default::default();
     for c in &lines {
-        models.entry(c[1]).or_insert_with(|| nfsu2::car::Car::load(root, c[1]).unwrap());
+        models.entry(c[1]).or_insert_with(|| ob_assets::car::Car::load(root, c[1]).unwrap());
     }
-    let side = |car: &'_ nfsu2::car::Car, f: &str| -> (Vec<Vec3>, Mat3, Vec3, Vec3) {
+    let side = |car: &'_ ob_assets::car::Car, f: &str| -> (Vec<Vec3>, Mat3, Vec3, Vec3) {
         let w: Vec<Vec3> = f.split(' ').map(v3).collect();
         let (off, at, rot) = (w[0], w[1], Mat3::from_cols(w[2], w[3], w[4]));
         (car.hull.iter().map(|v| narrow::body_point(rot, at, *v - off)).collect(), rot, at, off)
@@ -1248,7 +1252,7 @@ fn car_car_contacts_take_the_last_querys_points() {
 
 /// A light prop with no break impulse on a road with room to drive at it
 /// along x: its index among the knock-over props.
-fn open_road_props(world: &nfsu2::world::World) -> Vec<usize> {
+fn open_road_props(world: &ob_assets::world::World) -> Vec<usize> {
     (0..world.smackables.len())
         .filter(|&k| {
             let p = &world.smackables[k];
@@ -1265,15 +1269,15 @@ fn open_road_props(world: &nfsu2::world::World) -> Vec<usize> {
 
 /// The placements a car at 12 m/s along x from 8 m short of `at` moves
 /// within 3 s (each knocked prop's).
-fn knocked_driving_at(world: &nfsu2::world::World, car: &nfsu2::car::Car, at: glam::Vec3) -> std::collections::BTreeSet<usize> {
+fn knocked_driving_at(world: &ob_assets::world::World, car: &ob_assets::car::Car, at: glam::Vec3) -> std::collections::BTreeSet<usize> {
     let mut state = car_on_road(world, car, at - glam::Vec3::X * 8.0 + glam::Vec3::Z * 2.0, 0.0);
     state.velocity = glam::Vec3::X * 12.0;
     state.publish_forward_speed();
-    let mut props = nfsu2::smackable::Props::new(world);
+    let mut props = ob_sim::smackable::Props::new(world);
     let mut moved = std::collections::BTreeSet::new();
     let dt = 0.004;
     for _ in 0..(3.0 / dt) as u32 {
-        for (placement, _) in state.step_with_props(car, world, &mut props, nfsu2::drive::Controls::default(), dt, &mut Default::default()) {
+        for (placement, _) in state.step_with_props(car, world, &mut props, ob_sim::drive::Controls::default(), dt, &mut Default::default()) {
             moved.insert(placement);
         }
     }
@@ -1287,11 +1291,11 @@ fn knocked_driving_at(world: &nfsu2::world::World, car: &nfsu2::car::Car, at: gl
 #[test]
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn an_added_or_moved_knock_over_prop_is_knocked_over_where_it_stands() {
-    use nfsu2::tools::map::{MapMod, PropEdit};
+    use ob_map::tools::map::format::{MapMod, PropEdit};
     let root = common::game_root();
     let root = std::path::Path::new(&root);
-    let world = nfsu2::world::World::load(root, "L4RA").unwrap();
-    let car = nfsu2::car::Car::load(root, "240SX").unwrap();
+    let world = ob_assets::world::World::load(root, "L4RA").unwrap();
+    let car = ob_assets::car::Car::load(root, "240SX").unwrap();
     let open = open_road_props(&world);
     // The prop to copy, and a free spot on open road far from it: another
     // such prop's, which the mod deletes.
@@ -1317,10 +1321,10 @@ fn an_added_or_moved_knock_over_prop_is_knocked_over_where_it_stands() {
         let q = p.placed_at(s, p.rest);
         assert_eq!((q.world_min, q.world_max, q.radius), (p.world_min, p.world_max, p.radius));
     }
-    let rotation = nfsu2::world::parts_of(from).1;
+    let rotation = ob_assets::world::parts_of(from).1;
     let delete_b = PropEdit::Delete { target: world.placement_ref("L4RA", pb).unwrap() };
     // Added (the game's load of a map mod).
-    let mut added = nfsu2::world::World::load(root, "L4RA").unwrap();
+    let mut added = ob_assets::world::World::load(root, "L4RA").unwrap();
     let add = PropEdit::Add { id: "a1".into(), region: "L4RA".into(), solid: solid.clone(), position: to, rotation };
     added.apply_map_mods("L4RA", &[("t".into(), MapMod { props: vec![delete_b.clone(), add], ..Default::default() })]);
     let new = *added.map_overlay.added.keys().next().expect("added");
@@ -1331,7 +1335,7 @@ fn an_added_or_moved_knock_over_prop_is_knocked_over_where_it_stands() {
     assert_eq!(knocked_driving_at(&added, &car, from.w_axis.truncate()), [pa].into(), "the original stays");
     // Added after deleting the placement it takes after (its nearest of
     // the same solid): still a knock-over prop.
-    let mut again = nfsu2::world::World::load(root, "L4RA").unwrap();
+    let mut again = ob_assets::world::World::load(root, "L4RA").unwrap();
     let solid_b = world.solids[world.placements[pb].solid].name.clone();
     let add_b = PropEdit::Add { id: "b1".into(), region: "L4RA".into(), solid: solid_b, position: to + glam::Vec3::X * 0.5, rotation };
     again.apply_map_mods("L4RA", &[("t".into(), MapMod { props: vec![delete_b.clone(), add_b], ..Default::default() })]);
@@ -1339,7 +1343,7 @@ fn an_added_or_moved_knock_over_prop_is_knocked_over_where_it_stands() {
     assert!(again.smackables.iter().any(|p| p.placement == new_b), "a copy of a deleted prop is a knock-over prop");
     assert_eq!(knocked_driving_at(&again, &car, to + glam::Vec3::X * 0.5), [new_b].into(), "the copy of the deleted prop");
     // Moved (a turn-free move carries the stored box along exactly).
-    let mut moved = nfsu2::world::World::load(root, "L4RA").unwrap();
+    let mut moved = ob_assets::world::World::load(root, "L4RA").unwrap();
     let mv = PropEdit::Move { target: world.placement_ref("L4RA", pa).unwrap(), position: to, rotation };
     moved.apply_map_mods("L4RA", &[("t".into(), MapMod { props: vec![delete_b, mv], ..Default::default() })]);
     let m = moved.smackables.iter().find(|p| p.placement == pa).unwrap();
@@ -1352,7 +1356,7 @@ fn an_added_or_moved_knock_over_prop_is_knocked_over_where_it_stands() {
     let m = moved.smackables.iter().find(|p| p.placement == pa).unwrap();
     assert!((m.world_min - a.world_min).abs().max_element() < 1e-3 && (m.world_max - a.world_max).abs().max_element() < 1e-3);
     // Deleted: gone.
-    let mut deleted = nfsu2::world::World::load(root, "L4RA").unwrap();
+    let mut deleted = ob_assets::world::World::load(root, "L4RA").unwrap();
     deleted.hide_placement(pa);
     assert!(knocked_driving_at(&deleted, &car, from.w_axis.truncate()).is_empty(), "the deleted prop");
     println!("{solid}: added at {to}, {:.0} m from the original", d.length());

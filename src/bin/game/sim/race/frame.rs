@@ -13,8 +13,8 @@ pub(crate) fn race_frame(
     triggers: &career::RouteTriggers,
     lap_info: bool,
     replaying: bool,
-    rng: &mut nfsu2::opponents::GameRng,
-    sounds: &mut nfsu2::drive::ContactSounds,
+    rng: &mut ob_core::game_rng::GameRng,
+    sounds: &mut ob_sim::drive::ContactSounds,
 ) {
     let dt = frame.dt;
     if replaying {
@@ -153,7 +153,7 @@ pub(crate) fn reset_to_road(d: &mut Drive, race: &Race) {
             let f = &routes.file;
             let node = race.autopilot.as_ref().and_then(|a| a.route.as_ref()).and_then(|r| r.node()).or_else(|| {
                 let h = st.heading();
-                nfsu2::ai::route::RacerRoute::find_flagged(
+                ob_sim::ai::route::RacerRoute::find_flagged(
                     routes,
                     at,
                     Vec2::new(h.cos(), h.sin()),
@@ -199,7 +199,7 @@ pub(crate) fn reset_to_road(d: &mut Drive, race: &Race) {
 /// at lateral 0. No 150 m test as for the human. **Not ported**: the
 /// drag lane's offset (0x403DB0 / 0x5E2DB0). The clone takes the walk's
 /// current FuturePoint for the node (`RacerRoute::node`, inferred).
-pub(crate) fn reset_rival(world: &World, r: &mut Rival, routes: &nfsu2::ai::route::AiRoutes, road: Vec2) {
+pub(crate) fn reset_rival(world: &World, r: &mut Rival, routes: &ob_sim::ai::route::AiRoutes, road: Vec2) {
     let Some((record, cp, backward)) = r.route.as_ref().and_then(|x| x.node()) else { return };
     let st = &r.state;
     let forward = st.forward().truncate().normalize_or_zero();
@@ -220,7 +220,7 @@ pub(crate) fn reset_rival(world: &World, r: &mut Rival, routes: &nfsu2::ai::rout
     // Car_PlaceOnRoad with the stamp flag (0x601512 pushes 1 → 0x5FC027
     // → 0x5EBF80): the 2 s hold, ghosted against the other cars
     // (0x5EBFB0) and drawn blinking (0x60D500).
-    r.state.ghost_timer = nfsu2::racer_reset::PLACE_HOLD;
+    r.state.ghost_timer = ob_sim::racer_reset::PLACE_HOLD;
     // The placement 0x5F52D0 keeps the car's mode (+0x28), switches to mode
     // 0 (0x5F46B0(0) at 0x5F52E7: the old mover is destroyed) and, once the
     // car is reset and laid on the road, back to the kept mode (0x5F53F4): a

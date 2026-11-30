@@ -3,7 +3,7 @@
 use crate::frontend::fe_ids;
 use glam::Vec2;
 
-use crate::formats::hash::fe_hash;
+use ob_formats::formats::hash::fe_hash;
 use crate::frontend::options::*;
 use crate::frontend::{Assets, ScreenState};
 
@@ -171,7 +171,7 @@ pub(crate) fn draw_rows_n(
             let has = |name: &str| {
                 package
                     .object(h)
-                    .is_some_and(|o| o.scripts.iter().any(|sc| sc.name == crate::formats::hash::fe_hash(name)))
+                    .is_some_and(|o| o.scripts.iter().any(|sc| sc.name == ob_formats::formats::hash::fe_hash(name)))
             };
             if feedback_off && (h == parts.name || h == parts.data) {
                 if has("DISABLED") {
@@ -314,7 +314,7 @@ fn place_slider(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::frontend::screens::Key;
+    use ob_core::input::Key;
 
     /// The scripts' start times on the list's objects after a move
     /// (0x50DB10): the new row's Highlight and the old row's UnHighlight

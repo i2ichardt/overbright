@@ -6,9 +6,10 @@
 
 use crate::*;
 use glam::Vec2;
-use nfsu2::frontend::mouse as fm;
-use nfsu2::tools::overlay::{Built, Input, NavKey, PLACE};
-use nfsu2::tools::texed::{self, Dirs, Editor};
+use ob_menus::frontend::mouse as fm;
+use ob_menus::tools::overlay::{Built, Input, NavKey, PLACE};
+use ob_menus::tools::texed;
+use ob_menus::tools::texed::{Dirs, Editor};
 use std::sync::Mutex;
 
 /// The hotkey.
@@ -147,7 +148,7 @@ impl Game {
         let Some(font) = self.game_data.assets.fonts.values().find(|f| f.name.contains("tt21i")) else { return };
         let renderer = self.render.world.as_ref();
         let textures = self.sim.drive.as_ref().map(|d| &d.world.textures);
-        let world = |slot: usize| -> Option<nfsu2::formats::texture::Texture> {
+        let world = |slot: usize| -> Option<ob_formats::formats::texture::Texture> {
             let hash = renderer?.slot_hash(slot)?;
             textures?.get(&hash).cloned()
         };

@@ -18,7 +18,7 @@ impl Game {
             return Vec::new();
         }
         let preview = self.profile.as_ref().map_or(0.0, |p| self.visual_rating_of(&self.preview_ride(&p.installed)));
-        nfsu2::frontend::status::shop_rating_quads(&self.game_data.assets, self.visual_rating(), preview, now)
+        ob_menus::frontend::status::shop_rating_quads(&self.game_data.assets, self.visual_rating(), preview, now)
     }
 
     /// Whether the widget is up over `menu`, and
@@ -97,7 +97,7 @@ impl Game {
         if car.is_empty() {
             return ride;
         }
-        nfsu2::car::with_derived_slots(&ride, &self.game_data.parts, &car)
+        ob_assets::car::with_derived_slots(&ride, &self.game_data.parts, &car)
     }
 
     pub(crate) fn preview_ride_parts(
@@ -162,7 +162,7 @@ impl Game {
             if slot == 0x22 {
                 let car = self.profile.as_ref().map(|p| p.car.clone()).unwrap_or_default();
                 for s in 0x23u8..=0x2E {
-                    match nfsu2::car::trunk_component(&self.game_data.parts, &car, s as usize) {
+                    match ob_assets::car::trunk_component(&self.game_data.parts, &car, s as usize) {
                         Some(h) => ride.insert(s, h),
                         None => ride.remove(&s),
                     };

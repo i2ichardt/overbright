@@ -296,11 +296,11 @@ impl Car {
 /// The car's convex hull and its vertex links: the `<CAR>_CV` volume in
 /// its geometry, else the [`DEFAULT_HULL`] box (no links: a box shape's
 /// support is not the hull's climb).
-pub fn collision_hull(geometry: &[u8], name: &str) -> (Vec<Vec3>, crate::formats::collision::HullLinks) {
+pub fn collision_hull(geometry: &[u8], name: &str) -> (Vec<Vec3>, ob_formats::formats::collision::HullLinks) {
     let cv = format!("{name}_CV");
     let volume = bundle::chunks(geometry, 0)
-        .filter(|c| c.id == crate::formats::collision::COLLISION_VOLUMES)
-        .flat_map(crate::formats::collision::parse_collision_volumes)
+        .filter(|c| c.id == ob_formats::formats::collision::COLLISION_VOLUMES)
+        .flat_map(ob_formats::formats::collision::parse_collision_volumes)
         .find(|v| v.name == cv && !v.vertices.is_empty());
     if let Some(v) = volume {
         return (v.vertices, v.links);
@@ -384,7 +384,7 @@ pub const PART_PAINT_SLOTS: [usize; 7] = [0x44, 0x45, 0x46, 0x47, 0x48, 0x4B, 0x
 /// PERF_PART_AE_SPOILER_L3); the slot it hides is the name's index, through
 /// the slot table 0x802DE8 whose entry i is slot i (so DECAL_HOOD, type
 /// 0x25, hides slot 0x25).
-pub static PART_TYPE_NAMES: crate::exe_tables::Table<[&str; 0x69]> = crate::exe_tables::Table::new(|t| &t.part_type_names);
+pub static PART_TYPE_NAMES: ob_formats::exe_tables::Table<[&str; 0x69]> = ob_formats::exe_tables::Table::new(|t| &t.part_type_names);
 
 /// The mirror markers' hashes (0x635048 / 0x63505A; their names are not
 /// in the EXE): left at y > 0; the right one's matrix mirrors y.

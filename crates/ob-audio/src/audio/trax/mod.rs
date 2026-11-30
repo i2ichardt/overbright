@@ -49,12 +49,12 @@ pub use playlist::*;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::formats::viv::Viv;
+    use ob_formats::formats::viv::Viv;
 
     #[test]
     #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
     fn front_end_contexts() {
-        use crate::formats::hash::bin_hash;
+        use ob_formats::formats::hash::bin_hash;
         assert_eq!(front_end_context(false, Some(("CARLOT01.BUN", 0))), 0x1C);
         assert_eq!(front_end_context(true, None), 0x1D);
         assert_eq!(front_end_context(true, Some(("CARLOT01", 0))), 0x17);
@@ -74,7 +74,7 @@ mod tests {
 
     #[test]
     fn playlist_sides_and_modes() {
-        use crate::opponents::GameRng;
+        use ob_core::game_rng::GameRng;
         let mut rng = GameRng::default();
         // A fresh profile: the first six songs Menu, the rest Racing.
         let states: Vec<u8> = (0..27).map(|i| if i < 6 { 1 } else { 2 }).collect();
@@ -113,7 +113,7 @@ mod tests {
     /// at the first position).
     #[test]
     fn the_title_starts_song_0() {
-        use crate::opponents::GameRng;
+        use ob_core::game_rng::GameRng;
         let states: Vec<u8> = (0..27).map(|i| if i < 6 { 1 } else { 2 }).collect();
         for seed in [0x1234_5678u32, 1, 0xA420_A8BC, 0xDEAD_BEEF, 0x99_2721_90] {
             let mut rng = GameRng(seed);
@@ -155,8 +155,8 @@ mod tests {
     #[test]
     #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
     fn the_title_plays_riders_on_the_storm_in_the_game() {
-        use crate::opponents::GameRng;
-        let t = crate::exe_tables::tables();
+        use ob_core::game_rng::GameRng;
+        let t = ob_formats::exe_tables::tables();
         let states: Vec<u8> = t
             .ea_trax_where
             .iter()
@@ -220,10 +220,10 @@ mod tests {
     #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
     fn the_score_context_is_the_ambience_map_at_the_car() {
         let root = crate::testkit::game_root();
-        let raw = std::fs::read(crate::game_fs::path(&root, "TRACKS/L4RA.BUN")).expect("TRACKS/L4RA.BUN");
-        let data = if raw.starts_with(b"JDLZ") { crate::formats::jdlz::decompress(&raw).expect("JDLZ") } else { raw };
-        let maps = crate::formats::parameter_map::parse_parameter_maps(&data).expect("parameter maps");
-        let ambience = maps.get(&crate::formats::hash::bin_hash("Ambience")).expect("the Ambience map");
+        let raw = std::fs::read(ob_core::game_fs::path(&root, "TRACKS/L4RA.BUN")).expect("TRACKS/L4RA.BUN");
+        let data = if raw.starts_with(b"JDLZ") { ob_formats::formats::jdlz::decompress(&raw).expect("JDLZ") } else { raw };
+        let maps = ob_formats::formats::parameter_map::parse_parameter_maps(&data).expect("parameter maps");
+        let ambience = maps.get(&ob_formats::formats::hash::bin_hash("Ambience")).expect("the Ambience map");
         let at = |x: f32, y: f32| ambience.sample(glam::Vec2::new(x, y))[0].to_bits() as i32;
         assert_eq!(at(462.4, -46.2), 0);
         assert_eq!(at(352.6, -1445.0), 5);

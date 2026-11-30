@@ -1,5 +1,5 @@
-use nfsu2::frontend::screens::{ShowcasePreview, ShowcaseKey, ShowcaseMode, showcase};
-use nfsu2::frontend::screens::Key;
+use ob_menus::frontend::screens::{ShowcasePreview, ShowcaseKey, ShowcaseMode, showcase};
+use ob_core::input::Key;
 
 #[test]
 fn native_crop_keeps_fixed_pixel_offsets_at_each_output_size() {
@@ -53,8 +53,8 @@ fn captured_pixels_preserve_scene_orientation_and_roundtrip_native_container() {
     let mut bgra=pixels.clone();
     for p in bgra.chunks_exact_mut(4) { p.swap(0,2); }
     assert_eq!(showcase::capture_rgba(&bgra,size,true).unwrap().0, rgba);
-    let file=nfsu2::formats::native_save::picture(&rgba,w,h);
-    let saved=nfsu2::formats::native_save::read_picture(&file).unwrap();
+    let file=ob_formats::formats::native_save::picture(&rgba,w,h);
+    let saved=ob_formats::formats::native_save::read_picture(&file).unwrap();
     assert_eq!(saved.len(),512*512*4);
     assert!(saved.chunks_exact(4).all(|p|p[3]==255));
     assert!(showcase::capture_rgba(&pixels[..100],size,false).is_none());

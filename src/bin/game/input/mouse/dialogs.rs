@@ -4,7 +4,8 @@
 
 use super::MouseCtx;
 use crate::{Game, Menu, Mode};
-use nfsu2::frontend::screens::{self, Key};
+use ob_menus::frontend::screens;
+use ob_core::input::Key;
 
 impl Game {
     // MC_Main's Yes / No (the profile questions): as the dialogs

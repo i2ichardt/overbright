@@ -33,7 +33,7 @@ impl Separators {
 static ACTIVE: std::sync::OnceLock<Separators> = std::sync::OnceLock::new();
 
 /// Fixes the number text's separators for the rest of the run from the
-/// text language ([`crate::game_assets::set_text_language`]'s name). Called
+/// text language ([`ob_assets::game_assets::set_text_language`]'s name). Called
 /// once at start; English's apply until then (and in every test).
 pub fn set_separators(language: &str) -> bool {
     ACTIVE.set(Separators::of(language)).is_ok()

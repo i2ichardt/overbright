@@ -134,7 +134,7 @@ pub struct Input {
     /// The player's name (the leader board's row).
     pub name: String,
     /// The race type (its HUD package and features).
-    pub race: crate::race::RaceMode,
+    pub race: ob_core::race_mode::RaceMode,
     /// The drift element's values in a drift race.
     pub drift: Option<DriftHud>,
     /// The player's place (racer status +0x0A) and the race time the
@@ -212,8 +212,8 @@ pub struct Input {
     /// and the cash paid (+0x26 plus the rating's share).
     pub cash_reward: Option<(u8, i32)>,
     /// The tricks the player's style manager reported this frame
-    /// (0x56FD20 → 0x4DA6F0 → 0x4C88E0), see [`crate::drift::TrickReport`].
-    pub tricks: Vec<crate::drift::TrickReport>,
+    /// (0x56FD20 → 0x4DA6F0 → 0x4C88E0), see [`ob_sim::drift::TrickReport`].
+    pub tricks: Vec<ob_sim::drift::TrickReport>,
     /// The style element's +0x79 (0x4F7AD0 at 0x4F8034): the player's car
     /// has a tank (car +0x454 neither 0 nor 0x7FFFFFFF, its +0x414 over 0)
     /// and the Race Breaker flag 0x89E7E7 is set: the popup's points show.

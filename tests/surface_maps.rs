@@ -4,13 +4,14 @@
 //! round-trips the cache's bytes. Ignored without NFSU2_ROOT.
 mod common;
 
-use nfsu2::surface_maps::{self as sm, Class, NormalVerdict};
+use ob_assets::surface_maps as sm;
+use ob_assets::surface_maps::{Class, NormalVerdict};
 
 #[test]
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn bayview_textures_classes_and_maps() {
     let root = common::game_root();
-    let world = nfsu2::world::World::load(&root, "L4RA").expect("L4RA");
+    let world = ob_assets::world::World::load(&root, "L4RA").expect("L4RA");
     let by_name = |n: &str| world.textures.values().find(|t| t.name == n).unwrap_or_else(|| panic!("{n}"));
     let cases: [(&str, bool, Class, Option<NormalVerdict>); 8] = [
         ("RDP_LANEA_YS_AA_KT", true, Class::Asphalt, Some(NormalVerdict::Map)),

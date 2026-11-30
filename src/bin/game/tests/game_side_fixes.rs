@@ -111,11 +111,11 @@ fn the_free_roam_reset_is_gated_and_puts_the_car_on_the_road() {
     game.explore(None).unwrap();
     // One free-roam update: the saved places fill.
     let d = game.sim.drive.as_mut().unwrap();
-    step_explore(d, None, None, Controls::default(), 1.0 / 60.0, &mut nfsu2::opponents::GameRng::default(), &mut Default::default());
+    step_explore(d, None, None, Controls::default(), 1.0 / 60.0, &mut ob_core::game_rng::GameRng::default(), &mut Default::default());
     assert_ne!(d.roam.place_index, 0, "the first update fills the ring (0x602AEE)");
     let start = d.state.position;
     let mut acts = [false; 18];
-    acts[nfsu2::frontend::options::action::RESET] = true;
+    acts[ob_menus::frontend::options::action::RESET] = true;
     // Above 60 mph the key does nothing.
     d.state.velocity = d.state.forward() * (61.0 / 2.237);
     game.dispatch(None, None, acts, &mut || {}).unwrap();
@@ -163,7 +163,7 @@ fn the_reset_swings_the_camera_and_ghosts_the_car_for_the_hold() {
     let dt = 1.0 / 60.0;
     // One free-roam update: the saved places fill.
     let d = game.sim.drive.as_mut().unwrap();
-    step_explore(d, None, None, Controls::default(), dt, &mut nfsu2::opponents::GameRng::default(), &mut Default::default());
+    step_explore(d, None, None, Controls::default(), dt, &mut ob_core::game_rng::GameRng::default(), &mut Default::default());
     // Stopped across the road (the reset faces the road's way), the camera
     // settled behind.
     let d = game.sim.drive.as_mut().unwrap();
@@ -174,10 +174,10 @@ fn the_reset_swings_the_camera_and_ghosts_the_car_for_the_hold() {
     }
     let old = d.camera.forward().truncate().normalize();
     let mut acts = [false; 18];
-    acts[nfsu2::frontend::options::action::RESET] = true;
+    acts[ob_menus::frontend::options::action::RESET] = true;
     game.dispatch(None, None, acts, &mut || {}).unwrap();
     let d = game.sim.drive.as_mut().unwrap();
-    assert_eq!(d.state.ghost_timer, nfsu2::racer_reset::PLACE_HOLD, "the placement's hold ghosts the car");
+    assert_eq!(d.state.ghost_timer, ob_sim::racer_reset::PLACE_HOLD, "the placement's hold ghosts the car");
     let heading = d.state.forward().truncate().normalize();
     let turn = old.angle_to(heading).abs();
     assert!(turn > 0.2, "the test needs a heading change ({turn} rad)");
@@ -187,7 +187,7 @@ fn the_reset_swings_the_camera_and_ghosts_the_car_for_the_hold() {
     let mut angles = Vec::new();
     for _ in 0..150 {
         let d = game.sim.drive.as_mut().unwrap();
-        step_explore(d, None, None, Controls::default(), dt, &mut nfsu2::opponents::GameRng::default(), &mut Default::default());
+        step_explore(d, None, None, Controls::default(), dt, &mut ob_core::game_rng::GameRng::default(), &mut Default::default());
         d.chase_view(dt);
         angles.push(d.camera.forward().truncate().normalize().angle_to(d.state.forward().truncate().normalize()).abs());
     }

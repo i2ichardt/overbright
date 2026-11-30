@@ -49,7 +49,7 @@ pub struct CoverView {
     pub dvd: bool,
     pub opened: f32,
     /// The photo-shoot camera picked, when the setups loaded.
-    pub camera: Option<crate::formats::magazines::PhotoCamera>,
+    pub camera: Option<ob_formats::formats::magazines::PhotoCamera>,
     /// The picked layers (0x5105C0): background, masthead, model, extra.
     pub layers: [u32; 4],
     /// UI_MagazineReward after the photo shoot instead of UI_MagazineView.
@@ -120,7 +120,7 @@ impl CoverView {
     /// "MagazineExtra"); a zero pick hides its object. `layers` is
     /// [background, masthead, model, extra].
     pub fn layer_quads(assets: &Assets, layers: [u32; 4]) -> (Vec<Quad>, Vec<Quad>) {
-        let fe = crate::formats::hash::fe_hash;
+        let fe = ob_formats::formats::hash::fe_hash;
         let one = |package: &str, objects: &[(&str, u32)]| {
             let Some(package) = assets.package(package) else { return Vec::new() };
             let mut state = ScreenState::default();
@@ -146,7 +146,7 @@ impl CoverView {
 
     /// The texture key the shot is bound under: "SCREENSHOTHASH".
     pub fn shot() -> u32 {
-        crate::formats::hash::bin_hash("SCREENSHOTHASH")
+        ob_formats::formats::hash::bin_hash("SCREENSHOTHASH")
     }
 
     /// UI_MagazineReward's layer images (MagazineMast, MagazineChick,

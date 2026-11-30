@@ -7,7 +7,7 @@ use super::*;
 impl Settings {
     pub fn path() -> PathBuf {
         // Overbright's settings folder (`platform::dirs::config`).
-        crate::platform::dirs::config().join("options.txt")
+        ob_core::platform::dirs::config().join("options.txt")
     }
 
     /// The options in force: the display options and the key map from
@@ -83,7 +83,7 @@ impl Settings {
                         .filter(|&(w, h)| w > 0 && h > 0 && w <= 16384 && h <= 16384)
                     {
                         // At least the original's 640 × 480.
-                        s.resolution = crate::render::display::clamp_min_size((w, h), "options.txt resolution");
+                        s.resolution = ob_render::render::display::clamp_min_size((w, h), "options.txt resolution");
                     }
                 }
                 "fullscreen" => s.fullscreen = b.unwrap_or(s.fullscreen),
@@ -224,7 +224,7 @@ impl Settings {
         // a crash or a full disk mid-write leaves the old options.txt whole
         // rather than a cut-off one; the bytes are the same either way.
         let path = Settings::path();
-        if let Err(e) = crate::qol::saves::write_atomic(&path, self.options_text().as_bytes(), false) {
+        if let Err(e) = ob_core::platform::fs::write_atomic(&path, self.options_text().as_bytes(), false) {
             log::warn!("options not saved to {}: {e}", path.display());
             return Err(e.into());
         }

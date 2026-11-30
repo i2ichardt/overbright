@@ -30,7 +30,8 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use crate::formats::native_save::{self as ns, NativeSave};
+use ob_formats::formats::native_save as ns;
+use ob_formats::formats::native_save::NativeSave;
 
 /// One saved magazine cover or DVD picture of a profile.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -142,7 +143,7 @@ pub fn fields(s: &NativeSave) -> (u32, u32, u32, u32, Car) {
 /// found as the game finds it, `profiles::store::find_in`). `dirs`: the
 /// root's folder names (for the covers).
 pub fn read(root: &Path, name: &str, dirs: &[String]) -> Summary {
-    let file = crate::frontend::profiles::find_in(root, name);
+    let file = ob_menus::frontend::profiles::find_in(root, name);
     let meta = std::fs::metadata(&file).ok();
     let mut s = Summary {
         name: name.to_string(),
@@ -173,7 +174,7 @@ pub fn read(root: &Path, name: &str, dirs: &[String]) -> Summary {
         .into_iter()
         .filter_map(|d| {
             let (_, dvd, n) = cover_parts(d)?;
-            let f = crate::frontend::profiles::find_in(root, d);
+            let f = ob_menus::frontend::profiles::find_in(root, d);
             let bytes = std::fs::metadata(&f).ok().filter(|m| m.is_file())?.len();
             Some(Cover { name: d.clone(), dvd, n, bytes })
         })
@@ -198,7 +199,7 @@ pub fn dirs_in(root: &Path) -> Vec<String> {
 /// profiles (`list_in` wants a file of the folder's own name).
 pub fn list(root: &Path) -> Vec<Summary> {
     let dirs = dirs_in(root);
-    let mut v: Vec<Summary> = crate::frontend::profiles::list_in(root).iter().map(|n| read(root, n, &dirs)).collect();
+    let mut v: Vec<Summary> = ob_menus::frontend::profiles::list_in(root).iter().map(|n| read(root, n, &dirs)).collect();
     v.sort_by(|a, b| {
         b.modified.cmp(&a.modified).then_with(|| a.name.to_ascii_uppercase().cmp(&b.name.to_ascii_uppercase()))
     });
@@ -212,8 +213,8 @@ pub struct CarNames(pub HashMap<u32, String>);
 
 impl CarNames {
     pub fn load(game: &Path) -> Option<CarNames> {
-        let globalb = crate::game_fs::read(game, "GLOBAL/GLOBALB.BUN").ok()?;
-        let types = crate::car::parse_car_types(&globalb).ok()?;
+        let globalb = ob_core::game_fs::read(game, "GLOBAL/GLOBALB.BUN").ok()?;
+        let types = ob_assets::car::parse_car_types(&globalb).ok()?;
         Some(CarNames(
             types
                 .into_iter()
@@ -223,7 +224,7 @@ impl CarNames {
                     } else {
                         format!("{} {}", t.manufacturer, t.name)
                     };
-                    (crate::formats::hash::bin_hash(&t.name), label)
+                    (ob_formats::formats::hash::bin_hash(&t.name), label)
                 })
                 .collect(),
         ))
@@ -294,7 +295,7 @@ mod tests {
     /// A made-up profile: the fields read back; a damaged header flagged.
     #[test]
     fn a_profile_and_a_broken_one() {
-        let root = std::env::temp_dir().join(format!("ob-summary-{}", crate::unique_tag()));
+        let root = std::env::temp_dir().join(format!("ob-summary-{}", ob_core::unique_tag()));
         let mut s = NativeSave { payload: vec![0; ns::PAYLOAD_LEN] };
         s.set_name("Kim");
         s.set_u32(ns::STAGE, 2);
@@ -305,7 +306,7 @@ mod tests {
         let slot = s.slot(1);
         s.set_u32(slot + ns::SLOT_ID, 77);
         s.set_u8(slot + ns::SLOT_HAS_CAR, 1);
-        s.set_u32(slot + ns::SLOT_RECORD + ns::REC_CAR, crate::formats::hash::bin_hash("350Z"));
+        s.set_u32(slot + ns::SLOT_RECORD + ns::REC_CAR, ob_formats::formats::hash::bin_hash("350Z"));
         s.set_u32(ns::CURRENT_SLOT, 77);
         let put = |rel: &str, b: &[u8]| {
             let p = root.join(rel);
@@ -323,7 +324,7 @@ mod tests {
         assert_eq!(kimmy.payload_name.as_deref(), Some("Kim"));
         assert_eq!(kimmy.covers.len(), 1);
         assert!(kimmy.problem.is_none());
-        let names = CarNames([(crate::formats::hash::bin_hash("350Z"), "NISSAN 350Z".to_string())].into());
+        let names = CarNames([(ob_formats::formats::hash::bin_hash("350Z"), "NISSAN 350Z".to_string())].into());
         assert_eq!(CarNames::label(Some(&names), &kimmy.car), "NISSAN 350Z");
         assert_eq!(CarNames::label(None, &kimmy.car), "Car not known");
         assert_eq!(CarNames::label(None, &Car::None), "No car yet");

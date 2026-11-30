@@ -39,7 +39,7 @@ pub(crate) fn pump_audio_capture(mixer: &Mixer, frames: usize, state: &dyn Fn() 
     let Some((samples, _)) = c.as_mut() else { return };
     mixer.pump(frames, samples);
     // NFSU2_AUDIO_STEMS=file: each source's RMS (dBFS) per 0.5 s of capture.
-    if nfsu2::audio::mixer::stems::enabled() {
+    if ob_audio::audio::mixer::stems::enabled() {
         static STEMS: std::sync::Mutex<(usize, Vec<(String, f64)>)> = std::sync::Mutex::new((0, Vec::new()));
         let mut st = STEMS.lock().unwrap();
         st.0 += frames;
@@ -65,7 +65,7 @@ pub(crate) fn pump_audio_capture(mixer: &Mixer, frames: usize, state: &dyn Fn() 
             st.1.clear();
         }
     }
-    nfsu2::audio::aems::log::set_log_time(samples.len() as f64 / 2.0 / f64::from(audio_capture_rate()));
+    ob_audio::audio::aems::log::set_log_time(samples.len() as f64 / 2.0 / f64::from(audio_capture_rate()));
     if let Some(window) = audio_meter_window() {
         let mut m = AUDIO_METER.lock().unwrap();
         for f in samples[samples.len() - frames * 2..].chunks(2) {
@@ -91,7 +91,7 @@ pub(crate) fn pump_audio_capture(mixer: &Mixer, frames: usize, state: &dyn Fn() 
     // NFSU2_AUDIO_DEBUG: the voices playing, every 5 s of capture.
     let n = samples.len() / 2;
     let every = audio_capture_rate() as usize * 5;
-    if nfsu2::env_set!("NFSU2_AUDIO_DEBUG") && n / every != (n - frames) / every {
+    if ob_core::env_set!("NFSU2_AUDIO_DEBUG") && n / every != (n - frames) / every {
         eprintln!("audio: {} s, {} voices", n / audio_capture_rate() as usize, mixer.voices());
     }
 }

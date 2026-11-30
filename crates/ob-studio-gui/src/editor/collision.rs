@@ -26,10 +26,11 @@ use glam::{Vec2, Vec3};
 
 use super::overlay::{Overlay, colour, line2d};
 use super::state::EditorState;
-use crate::tools::map::CollisionEdit;
-use crate::tools::map::collision::{self, Layer, Mine, Wall};
+use ob_map::tools::map::format::CollisionEdit;
+use ob_map::tools::map::collision;
+use ob_map::tools::map::collision::{Layer, Mine, Wall};
 // Named `Target` here: the controls test reads every `Key::` as a key.
-use crate::tools::map::ops::{CollisionKey as Target, Op};
+use ob_map::tools::map::ops::{CollisionKey as Target, Op};
 
 /// A drawing tool armed (Edit ▸ Draw wall / Draw ground) and its points so far.
 #[derive(Clone, Debug, PartialEq)]
@@ -163,8 +164,8 @@ pub mod key {
     /// The colours of the mod's own collision, set apart from the original's in every mode (an added prop's, a
     /// moved prop's, a drawn wall or ground).
     pub fn mine(m: collision::Mine) -> Option<Color32> {
-        let t = crate::launch::theme::THEME_A;
-        let rgb = |c: crate::launch::theme::Rgb| Color32::from_rgb(c.0, c.1, c.2);
+        let t = ob_look::theme::THEME_A;
+        let rgb = |c: ob_look::theme::Rgb| Color32::from_rgb(c.0, c.1, c.2);
         match m {
             collision::Mine::Original => None,
             collision::Mine::Added => Some(rgb(t.info)),
@@ -291,7 +292,7 @@ impl super::app::Overlay for CollisionOverlay {
 /// How the view puts a world point on the screen: the 3D camera, the
 /// overview (Top). The race tools read the same views.
 pub enum Proj {
-    Camera(crate::draw::camera::Camera, Rect),
+    Camera(ob_core::draw::camera::Camera, Rect),
     Top(super::camera::TopView, Rect),
 }
 
@@ -378,7 +379,7 @@ fn snap_corners(o: &mut CollisionOverlay, s: &EditorState, proj: &Proj, g: Vec3)
         drawn.iter().any(|&(a, b)| {
             let ab = b - a;
             let t = ((p - a).dot(ab) / ab.length_squared().max(1e-6)).clamp(0.0, 1.0);
-            (a + ab * t).distance(p) <= crate::tools::map::draw::WALL_THICKNESS
+            (a + ab * t).distance(p) <= ob_map::tools::map::draw::WALL_THICKNESS
         })
     };
     let layer = o.layer(s);
@@ -502,7 +503,7 @@ fn draw_input(
                 if proj.is_2d() {
                     poly(proj, painter, &[a, b], false, colour::SELECT, 2.0);
                 } else {
-                    for side in crate::tools::map::draw::wall_box(a, b, h) {
+                    for side in ob_map::tools::map::draw::wall_box(a, b, h) {
                         poly(proj, painter, &side, true, colour::SELECT, 1.5);
                     }
                 }
@@ -540,7 +541,7 @@ fn draw_input(
                     true
                 }
                 Some((_, Some(at))) => {
-                    if points.len() < crate::tools::map::format::MAX_OUTLINE {
+                    if points.len() < ob_map::tools::map::format::MAX_OUTLINE {
                         points.push(at);
                     }
                     true
@@ -812,7 +813,7 @@ fn picked_wall(s: &EditorState, layer: &Layer, w: &Wall) -> Picked {
             let (a, b) = (from.truncate(), to.truncate());
             let ab = b - a;
             let t = ((mid - a).dot(ab) / ab.length_squared().max(1e-6)).clamp(0.0, 1.0);
-            ((a + ab * t).distance(mid) <= crate::tools::map::draw::WALL_THICKNESS).then(|| (id.clone(), *from, *to))
+            ((a + ab * t).distance(mid) <= ob_map::tools::map::draw::WALL_THICKNESS).then(|| (id.clone(), *from, *to))
         }
         _ => None,
     });
@@ -919,7 +920,7 @@ pub fn remove_picked(s: &mut EditorState) -> bool {
 /// The Properties panel for the selected wall or ground, or the armed
 /// drawing tool.
 pub fn panel(s: &mut EditorState, ui: &mut egui::Ui) -> bool {
-    use crate::launch::theme::THEME_A;
+    use ob_look::theme::THEME_A;
     use egui::RichText;
     let dim = |t: &str| RichText::new(t).small().color(super::theme::rgb(THEME_A.dim));
     if let Some(d) = s.draw.clone() {
@@ -932,7 +933,7 @@ pub fn panel(s: &mut EditorState, ui: &mut egui::Ui) -> bool {
                 ui.label("Height");
                 ui.add(
                     egui::DragValue::new(&mut s.draw_settings.height)
-                        .range(crate::tools::map::format::MIN_WALL_HEIGHT..=crate::tools::map::format::MAX_WALL_HEIGHT)
+                        .range(ob_map::tools::map::format::MIN_WALL_HEIGHT..=ob_map::tools::map::format::MAX_WALL_HEIGHT)
                         .speed(0.05)
                         .suffix(" m"),
                 );

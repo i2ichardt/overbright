@@ -31,21 +31,21 @@ pub(crate) struct Kept {
     /// world's reset succeeded, on the device it was made on.
     renderer: Option<(wgpu::Device, WorldRenderer)>,
     /// The world's emitters for the load to make the loaded ones.
-    emitters: Vec<nfsu2::render::lamps::Lamp>,
+    emitters: Vec<ob_render::render::lamps::Lamp>,
     /// The water and the smoke's GPU halves built for `set`.
-    set: Option<nfsu2::render::enh::warm::ProgramSet>,
-    water: Option<nfsu2::render::water::Water>,
-    cinematic: nfsu2::render::smoke_cinematic::Cinematic,
-    detail: nfsu2::render::gpu_particles::Detail,
+    set: Option<ob_render::render::enh::warm::ProgramSet>,
+    water: Option<ob_render::render::water::Water>,
+    cinematic: ob_render::render::smoke_cinematic::Cinematic,
+    detail: ob_render::render::gpu_particles::Detail,
 }
 
 /// What the kept world's load takes besides the world and its renderer
 /// (`drive_in_loaded`).
 pub(crate) struct KeptExtras {
     /// The renderer's instances are reset; the emitters are left to set.
-    pub(crate) emitters: Vec<nfsu2::render::lamps::Lamp>,
+    pub(crate) emitters: Vec<ob_render::render::lamps::Lamp>,
     /// The smoke's GPU halves, built for the settings in force at the load.
-    pub(crate) smoke: Option<(nfsu2::render::smoke_cinematic::Cinematic, nfsu2::render::gpu_particles::Detail)>,
+    pub(crate) smoke: Option<(ob_render::render::smoke_cinematic::Cinematic, ob_render::render::gpu_particles::Detail)>,
 }
 
 impl KeptAhead {
@@ -77,9 +77,9 @@ impl Game {
         let job = std::thread::Builder::new()
             .name("kept world".into())
             .spawn(move || {
-                let _t = nfsu2::prof::span("kept world ahead");
+                let _t = ob_core::prof::span("kept world ahead");
                 let reset = {
-                    let _t = nfsu2::prof::span("kept world ahead: reset");
+                    let _t = ob_core::prof::span("kept world ahead: reset");
                     world.reset_to_loaded(false)
                 };
                 if !reset {
@@ -95,12 +95,12 @@ impl Game {
                 }
                 let same_device = renderer.as_ref().is_some_and(|(d, _)| *d == gpu.device);
                 if let Some((_, r)) = renderer.as_mut().filter(|_| same_device) {
-                    let _t = nfsu2::prof::span("kept world ahead: instances");
+                    let _t = ob_core::prof::span("kept world ahead: instances");
                     r.reset_instances(&gpu, &world);
                 }
                 let emitters = {
-                    let _t = nfsu2::prof::span("kept world ahead: emitters");
-                    nfsu2::render::modern_light_bold::emitters(&world)
+                    let _t = ob_core::prof::span("kept world ahead: emitters");
+                    ob_render::render::modern_light_bold::emitters(&world)
                 };
                 // The per-drive halves a load's warm-up makes (`warm_passes`):
                 // the water at its tier and the smoke's GPU half, for the
@@ -109,9 +109,9 @@ impl Game {
                 let (mut cinematic, mut detail) = (Default::default(), Default::default());
                 let set = set.filter(|_| same_device);
                 if let Some(set) = &set {
-                    let _t = nfsu2::prof::span("kept world ahead: water, smoke");
+                    let _t = ob_core::prof::span("kept world ahead: water, smoke");
                     let opts = &set.opts;
-                    let scene = nfsu2::render::enh::warm::scene_format(opts, set.format);
+                    let scene = ob_render::render::enh::warm::scene_format(opts, set.format);
                     if let Some(water) = water.as_mut().filter(|_| opts.animated_water) {
                         let tier = opts.water_tier.max(1);
                         water.build(&gpu, &world, tier);
@@ -119,11 +119,11 @@ impl Game {
                     }
                     let targets = if opts.temporal { [(scene, 1, 1)] } else { [(scene, set.samples, set.samples)] };
                     let row = opts.particles;
-                    let is_cinematic = nfsu2::render::smoke_cinematic::active(row);
-                    let c: &mut nfsu2::render::smoke_cinematic::Cinematic = &mut cinematic;
+                    let is_cinematic = ob_render::render::smoke_cinematic::active(row);
+                    let c: &mut ob_render::render::smoke_cinematic::Cinematic = &mut cinematic;
                     c.prebuild(&gpu, is_cinematic, &world.emitters, &world.textures, &targets);
                     if !is_cinematic {
-                        let d: &mut nfsu2::render::gpu_particles::Detail = &mut detail;
+                        let d: &mut ob_render::render::gpu_particles::Detail = &mut detail;
                         d.prebuild(&gpu, row, &world.emitters, &world.textures, &targets);
                     }
                 }
@@ -147,7 +147,7 @@ impl Game {
         self.render.kept_extras = None;
         let ahead = self.loads.kept_ahead.take()?;
         let kept = {
-            let _t = nfsu2::prof::span("drive_in: kept world joined");
+            let _t = ob_core::prof::span("drive_in: kept world joined");
             ahead.job.join().expect("the kept world's thread")
         };
         if ahead.region != region {

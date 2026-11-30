@@ -2,22 +2,12 @@
 //! and mods laid over them: the world and the cars (with the records a car installs: handling, performance,
 //! tuning, part animation, the narrow phase's body points, nitrous, race tunes), the game's data and the front
 //! end's parsers, the texture packs and mods, the map tools' world side, the particle and effect tables. On
-//! ob-core, ob-formats, ob-map and ob-settings; the library (`nfsu2`) re-exports every module at its old path.
-
-// The lower layers' modules at the paths these files name (`crate::…`).
-pub(crate) use ob_core::{
-    cache, draw, failed_load, fingerprint, fxhash, game_fs, game_rng, platform, prof, race_mode, region,
-};
-pub(crate) use ob_core::{game_root, persist};
-pub(crate) use ob_formats::{exe_tables, formats};
+//! ob-core, ob-formats, ob-map and ob-settings.
 
 /// This crate's build id (build_support/build_id.rs): the asset caches its code makes are named and checked by it.
 pub const BUILD_ID: ob_core::cache::BuildId = ob_core::cache::BuildId::from_hex(env!("OB_BUILD_ID"));
 
-// The test kit (crates/ob-testkit, docs/developing/testing.md) for this crate's unit tests, bound to this crate
-// under the name the kit expects.
-#[cfg(test)]
-extern crate self as nfsu2;
+// The test kit (crates/ob-testkit, docs/developing/testing.md) for this crate's unit tests, bound to this crate.
 #[cfg(test)]
 mod testkit {
     ob_testkit::bind!();

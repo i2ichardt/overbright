@@ -181,7 +181,7 @@ impl Engage {
         // object takes the texture TRACKMAP<track> (+0x58, 0x537A70 →
         // 0x50C990) and shows (0x50CA50), else stays hidden. The package's
         // own texture on it is never drawn.
-        let map = crate::formats::hash::bin_hash(&format!("TRACKMAP{}", e.track));
+        let map = ob_formats::formats::hash::bin_hash(&format!("TRACKMAP{}", e.track));
         if assets.textures.contains_key(&map) {
             state.image.insert(engage::MAP, map);
             state.shown.insert(engage::MAP);

@@ -10,10 +10,10 @@
 //! Objects that belong to no element keep the package's own state.
 
 use crate::frontend::fe_ids;
-use crate::fxhash::FxHashSet as HashSet;
+use ob_core::fxhash::FxHashSet as HashSet;
 
 use super::{Assets, Quad, ScreenState, argb, grouped, layout};
-use crate::formats::hash::fe_hash;
+use ob_formats::formats::hash::fe_hash;
 
 mod bars;
 mod board;
@@ -53,8 +53,8 @@ pub const PACKAGE: &str = "HUD_SingleRace";
 /// HUD_Drift in a drift race or with the 0x89E7E2 flag (the clone's
 /// `Url`), HUD_Short_Track with the 0x89E7E3 flag (street X), otherwise
 /// HUD_SingleRace.
-pub fn package_for(race: crate::race::RaceMode) -> &'static str {
-    use crate::race::RaceMode;
+pub fn package_for(race: ob_core::race_mode::RaceMode) -> &'static str {
+    use ob_core::race_mode::RaceMode;
     match race {
         RaceMode::Drag => "HUD_Drag",
         RaceMode::Drift | RaceMode::Url => "HUD_Drift",
@@ -77,7 +77,7 @@ pub struct Hud {
     /// The engage prompt's queue ([`Prompts`]).
     prompt: Prompts,
     /// The group scripts 0x4CA090 last ran, by object.
-    groups: crate::fxhash::FxHashMap<u32, &'static str>,
+    groups: ob_core::fxhash::FxHashMap<u32, &'static str>,
     wrong_way: bool,
     race_over: bool,
     /// 0x4DA190's leader board phase: since when (ms of `Input::race_age`;
@@ -125,7 +125,7 @@ pub struct Hud {
     features: (u32, u32),
     /// The race kind the last [`Hud::step`] built for: its package
     /// ([`package_for`]) is the one [`Hud::layout`] lays out.
-    race: crate::race::RaceMode,
+    race: ob_core::race_mode::RaceMode,
 }
 
 /// The HUD elements' objects as `Hud::quads` finds them in a package:
@@ -141,7 +141,7 @@ struct ElementObjects {
     turbo: bool,
     elements: Vec<(u32, u32, Vec<u32>)>,
     // Immutable package hierarchy, in the original object-list order.
-    children: crate::fxhash::FxHashMap<u32, Vec<(u32, u32)>>,
+    children: ob_core::fxhash::FxHashMap<u32, Vec<(u32, u32)>>,
     /// The hidden set the masks give (below), for the last (low mask, high
     /// mask, drift race): a function of those and of this package alone,
     /// so it is worked out again only when one of them changes.
@@ -234,7 +234,7 @@ pub(super) struct QuadsFrame<'a> {
 }
 
 /// The HUD package of `race`, or HUD_SingleRace when the archive lacks it.
-fn package_of(assets: &Assets, race: crate::race::RaceMode) -> Option<&super::feng::Package> {
+fn package_of(assets: &Assets, race: ob_core::race_mode::RaceMode) -> Option<&super::feng::Package> {
     assets.package(package_for(race)).or_else(|| assets.package(PACKAGE))
 }
 

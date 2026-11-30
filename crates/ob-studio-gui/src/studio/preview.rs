@@ -115,10 +115,10 @@ pub fn key_place(key: &str) -> Option<(String, Vec3)> {
 }
 
 /// The placement the key names as the map format has it (None: not an original placement's key).
-pub fn prop_ref(key: &str) -> Option<crate::tools::map::PropRef> {
+pub fn prop_ref(key: &str) -> Option<ob_map::tools::map::format::PropRef> {
     let parts: Vec<&str> = key.split('/').collect();
     let (solid, at) = key_place(key)?;
-    Some(crate::tools::map::PropRef {
+    Some(ob_map::tools::map::format::PropRef {
         region: parts.first()?.to_string(),
         section: parts.get(1)?.parse().ok()?,
         solid,
@@ -286,10 +286,10 @@ fn paint(s: &EditorState, p: &Preview, painter: &Painter, rect: Rect) {
             let own = prop_ref(key)
                 .and_then(|r| world.find_placement(&r))
                 .and_then(|i| world.placements.get(i))
-                .map(|pl| crate::world::parts_of(pl.transform).1);
+                .map(|pl| ob_assets::world::parts_of(pl.transform).1);
             let rot = heading.map(rotation_of).or(own).unwrap_or(Mat3::IDENTITY);
             for st in stands {
-                let tr = crate::world::transform_of(st.at, rot);
+                let tr = ob_assets::world::transform_of(st.at, rot);
                 let c = colour(st.role);
                 o.box_outline(tr, lo, hi, c, if st.role == Role::Original { 1.5 } else { 2.0 });
                 let top = tr.transform_point3((lo + hi) * 0.5 + Vec3::Z * ((hi.z - lo.z) * 0.5 + 0.5));

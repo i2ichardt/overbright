@@ -36,8 +36,8 @@ use std::sync::RwLock;
 use ob_asset_format::layering::{self, Clash, KindRules};
 use ob_asset_format::modpack::{self, BaseId};
 
-use crate::tools::map::MapMod;
-use crate::tools::map::store;
+use ob_map::tools::map::format::MapMod;
+use ob_map::tools::map::store;
 
 static BASE: RwLock<Option<BaseId>> = RwLock::new(None);
 /// The mounted packs and where each is read from, weakest first.
@@ -70,7 +70,7 @@ pub fn test_lock() -> std::sync::MutexGuard<'static, ()> {
 
 /// `<app>/mods`.
 pub fn mods_dir() -> PathBuf {
-    modpack::mods_dir(&crate::platform::dirs::app())
+    modpack::mods_dir(&ob_core::platform::dirs::app())
 }
 
 /// This Overbright's version.
@@ -110,7 +110,7 @@ pub fn base_of(spec: &str, base_dir: &Path) -> Option<BaseId> {
 /// The base set a start would mount: the one the game mounted, else the active one on disk (the launcher and the
 /// command-line tools use this one).
 pub fn base_in_use() -> Option<BaseId> {
-    mounted_base().or_else(|| base_of("active", &crate::platform::dirs::app().join("base")))
+    mounted_base().or_else(|| base_of("active", &ob_core::platform::dirs::app().join("base")))
 }
 
 /// What the game mounts from the packs.
@@ -283,7 +283,7 @@ pub fn materialize(p: &modpack::Installed) -> Result<PathBuf, String> {
     };
     let b = Bundle::open(file, bundle::Kind::PackFile).map_err(|e| e.to_string())?;
     let key = b.digest().to_string().replace(':', "-");
-    let cache = crate::cache::dir().unwrap_or_else(|| std::env::temp_dir().join("overbright-cache"));
+    let cache = ob_core::cache::dir().unwrap_or_else(|| std::env::temp_dir().join("overbright-cache"));
     let root = cache.join("mod-packs").join(format!("{}-{}", p.id, &key[..key.len().min(24)]));
     if root.join(".complete").is_file() {
         return Ok(root);
@@ -298,8 +298,8 @@ pub fn materialize(p: &modpack::Installed) -> Result<PathBuf, String> {
     let r = (|| -> Result<(), String> {
         for e in b.entries().iter().filter(|e| wanted(&e.path)) {
             total += e.size;
-            if total > crate::tools::map::share::MAX_BYTES
-                || (e.path == store::FILE && e.size > crate::tools::map::format::MAX_FILE_BYTES)
+            if total > ob_map::tools::map::share::MAX_BYTES
+                || (e.path == store::FILE && e.size > ob_map::tools::map::format::MAX_FILE_BYTES)
             {
                 return Err("too large for a mod".into());
             }

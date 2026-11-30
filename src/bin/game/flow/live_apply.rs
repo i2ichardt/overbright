@@ -13,7 +13,7 @@
 //! moment but no load. Anything else (the run's own race, the car or clock) starts the run over
 //! as before, and the status says so.
 use crate::*;
-use nfsu2::tools::map::MapMod;
+use ob_map::tools::map::format::MapMod;
 
 /// What the renderer's slots were made from for the added placements
 /// (everything after the originals): the solids and the section.
@@ -80,7 +80,7 @@ impl Game {
                 }
             }
         }
-        nfsu2::render::modern_light_bold::load_emitters(&d.world);
+        ob_render::render::modern_light_bold::load_emitters(&d.world);
         Ok(if rebuilt { "applied live (scenery rebuilt)" } else { "applied live" })
     }
 }
@@ -89,15 +89,17 @@ impl Game {
 mod tests {
     use super::*;
     use crate::flow::race_setup::map_test_tests::sprint_mod;
-    use nfsu2::tools::map::ops::PropKey;
-    use nfsu2::tools::map::{CollisionEdit, PropEdit, PropLook, TextureSwap, store};
+    use ob_map::tools::map::ops::PropKey;
+    use ob_menus::tools::map::{PropLook, TextureSwap};
+    use ob_map::tools::map::format::{CollisionEdit, PropEdit};
+    use ob_map::tools::map::store;
     use glam::{Mat3, Mat4};
 
     /// The races are the run's start, not its world: only a change of the run's own race starts it over.
     #[test]
     fn only_the_runs_own_race_starts_it_over() {
         let race = |id: &str, laps: u32| {
-            let mut r = nfsu2::tools::map::CustomRace::new(id, 1, nfsu2::tools::map::RaceKind::Circuit);
+            let mut r = ob_map::tools::map::format::CustomRace::new(id, 1, ob_map::tools::map::format::RaceKind::Circuit);
             r.laps = laps;
             r
         };
@@ -117,12 +119,12 @@ mod tests {
 
     /// The nearest original placement to `at` that is plain scenery (no
     /// knock-over prop): its reference and position.
-    fn scenery_near(world: &World, region: &str, at: Vec3) -> (nfsu2::tools::map::PropRef, Mat4, String) {
+    fn scenery_near(world: &World, region: &str, at: Vec3) -> (ob_map::tools::map::format::PropRef, Mat4, String) {
         let n = world.map_overlay.first_added.unwrap_or(world.placements.len());
         let i = (0..n)
             .filter(|&i| {
                 let p = &world.placements[i];
-                p.flags & nfsu2::world::HIDDEN_FLAG == 0
+                p.flags & ob_assets::world::HIDDEN_FLAG == 0
                     && !world.smackables.iter().any(|s| s.placement == i)
                     && world.solids.get(p.solid).is_some_and(|s| !s.name.is_empty())
             })
@@ -137,7 +139,7 @@ mod tests {
 
     fn save(m: &MapMod) {
         store::save(&store::maps_dir(), FOLDER, m).unwrap();
-        nfsu2::tools::map::reload_active();
+        ob_assets::tools::map::reload_active();
     }
 
     /// What a frame would draw and the car would hit: every placement (but
@@ -146,7 +148,7 @@ mod tests {
     /// knock-over props' rest poses and the static collision's size.
     fn world_of(w: &World) -> (Vec<(usize, [u32; 16], u16)>, Vec<(usize, [u32; 16], [u32; 6])>, usize) {
         (
-            w.placements.iter().map(|p| (p.solid, p.transform.to_cols_array().map(f32::to_bits), p.flags & !nfsu2::world::HIDDEN_FLAG)).collect(),
+            w.placements.iter().map(|p| (p.solid, p.transform.to_cols_array().map(f32::to_bits), p.flags & !ob_assets::world::HIDDEN_FLAG)).collect(),
             props_of(w),
             w.collision().triangle_count(),
         )
@@ -166,11 +168,11 @@ mod tests {
     /// The world a load of `m` makes (the plain way, no link).
     fn fresh(game: &Game, region: &str, m: &MapMod) -> World {
         save(m);
-        nfsu2::tools::map::set_live(false);
-        let w = nfsu2::tools::map::load_world(&game.game_data.root, region).unwrap();
+        ob_assets::tools::map::set_live(false);
+        let w = ob_assets::tools::map::load_world(&game.game_data.root, region).unwrap();
         assert!(!w.has_live_base(), "without the link a world keeps nothing for live edits");
-        nfsu2::tools::map::set_live(true);
-        assert_eq!(nfsu2::tools::map::active().len(), 1, "the edited mod is the run's mod (it passed its checks)");
+        ob_assets::tools::map::set_live(true);
+        assert_eq!(ob_assets::tools::map::active().len(), 1, "the edited mod is the run's mod (it passed its checks)");
         w
     }
 
@@ -184,7 +186,7 @@ mod tests {
     )]
     fn an_edit_applies_in_place_and_matches_a_fresh_load() {
         let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
-        nfsu2::tools::map::set_live(true);
+        ob_assets::tools::map::set_live(true);
         let mut game = Game::new().unwrap();
         let (race, route) = sprint_mod(&game, FOLDER);
         game.profile = None;
@@ -252,7 +254,7 @@ mod tests {
         let mut old = base.clone();
         let mut tris = 0;
         for (k, m) in steps.iter().enumerate() {
-            let hid_before = game.sim.drive.as_ref().unwrap().world.placements.iter().filter(|p| p.flags & nfsu2::world::HIDDEN_FLAG != 0).count();
+            let hid_before = game.sim.drive.as_ref().unwrap().world.placements.iter().filter(|p| p.flags & ob_assets::world::HIDDEN_FLAG != 0).count();
             save(m);
             let how = game.apply_map_live(&old, m, FOLDER, Some(&race.id)).unwrap_or_else(|e| panic!("step {k}: {e}"));
             let expect_rebuilt = matches!(k, 2 | 4 | 6 | 7 | 8);
@@ -277,7 +279,7 @@ mod tests {
             }
             tris = got.2;
             assert_eq!(d.state.position, car, "step {k}: the car stays");
-            let hidden = |w: &World| w.placements.iter().filter(|p| p.flags & nfsu2::world::HIDDEN_FLAG != 0).count();
+            let hidden = |w: &World| w.placements.iter().filter(|p| p.flags & ob_assets::world::HIDDEN_FLAG != 0).count();
             let deleted = m.props.iter().any(|e| matches!(e, PropEdit::Delete { .. }));
             if deleted {
                 assert_eq!(hidden(&d.world), hid_before + 1, "step {k}: the deleted prop is hidden");
@@ -292,7 +294,7 @@ mod tests {
         // A free-roam run, or another race's run, takes it as it is.
         assert!(game.apply_map_live(&base, &other, FOLDER, None).is_ok());
         assert!(game.apply_map_live(&other, &base, FOLDER, Some("another")).is_ok());
-        nfsu2::tools::map::set_live(false);
+        ob_assets::tools::map::set_live(false);
     }
 
     /// The same drive over a second at each frame rate: an edit applied in
@@ -305,7 +307,7 @@ mod tests {
     )]
     fn an_applied_edit_drives_as_a_fresh_start_at_any_frame_rate() {
         let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
-        nfsu2::tools::map::set_live(true);
+        ob_assets::tools::map::set_live(true);
         for fps in [30.0f32, 60.0, 120.0, 200.0] {
             let run = |in_place: bool| {
                 let mut game = Game::new().unwrap();
@@ -343,7 +345,7 @@ mod tests {
             };
             assert!(run(true) == run(false), "{fps} fps: in place and fresh differ");
         }
-        nfsu2::tools::map::set_live(false);
+        ob_assets::tools::map::set_live(false);
     }
 
     /// A knock-over prop added from Studio in the road ahead of the car is
@@ -357,7 +359,7 @@ mod tests {
     fn an_added_knock_over_prop_is_knocked_over_live_and_on_a_fresh_start() {
         use winit::keyboard::KeyCode;
         let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
-        nfsu2::tools::map::set_live(true);
+        ob_assets::tools::map::set_live(true);
         let mut game = Game::new().unwrap();
         let (race, route) = sprint_mod(&game, FOLDER);
         game.profile = None;
@@ -393,7 +395,7 @@ mod tests {
         assert!(knocked(&mut game), "{solid} added live is knocked over");
         game.restart_map_test(&t).unwrap();
         assert!(knocked(&mut game), "{solid} on a fresh start is knocked over");
-        nfsu2::tools::map::set_live(false);
+        ob_assets::tools::map::set_live(false);
     }
 
     /// What the game does with an edit of the races, or with a car or clock, over the link (`studio_link::apply`):
@@ -406,13 +408,13 @@ mod tests {
     )]
     fn races_apply_in_place_or_start_over_with_a_reason() {
         use crate::shell::studio_link::apply;
-        use nfsu2::tools::map::link::{Command, Focus, Op};
+        use ob_map::tools::map::link::{Command, Focus, Op};
         let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
-        nfsu2::tools::map::set_live(true);
+        ob_assets::tools::map::set_live(true);
         let mut game = Game::new().unwrap();
         let (race, _) = sprint_mod(&game, FOLDER);
         game.profile = None;
-        let known_now = || nfsu2::tools::map::active().first().map(|m| m.1.clone());
+        let known_now = || ob_assets::tools::map::active().first().map(|m| m.1.clone());
         let cmd = |focus: Option<Focus>| Command { seq: 1, op: Op::Apply, aim: None, focus };
         let mut other = race.clone();
         other.id = "second".into();
@@ -460,6 +462,6 @@ mod tests {
             };
             assert!(drive(true) == drive(false), "{fps} fps: after the start over the run differs");
         }
-        nfsu2::tools::map::set_live(false);
+        ob_assets::tools::map::set_live(false);
     }
 }

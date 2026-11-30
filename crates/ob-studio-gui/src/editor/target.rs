@@ -15,7 +15,8 @@ use glam::Vec3;
 use super::state::EditorState;
 use super::testplay::Target;
 use crate::studio::words;
-use crate::tools::map::link::{self, Focus};
+use ob_map::tools::map::link;
+use ob_map::tools::map::link::Focus;
 
 /// The `[test]` table of an `editor.toml` that was read: the target and the car and clock. Anything that does not
 /// read, or that the game would not take, is dropped (the file is never trusted).

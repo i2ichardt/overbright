@@ -15,7 +15,8 @@ use glam::{Mat3, Vec3};
 use ob_map::tools::map::format::{MapMod, PropEdit, RaceKind};
 use ob_map::tools::map::ops::{Change, Op, PropKey};
 
-use crate::changes::map::{PLACEMENT, RACE, added_key, placement_key};
+use crate::changes::map::{PLACEMENT, RACE};
+use ob_assets::mod_packs::{added_key, placement_key};
 use crate::changes::{From, Row, Value};
 use crate::registry;
 use crate::session::MapSession;
@@ -431,7 +432,7 @@ fn op_for_in(
                     let position = moved_to
                         .or_else(|| position_of(map, pack, key))
                         .ok_or("Its position is in the game's files")?;
-                    let now = crate::changes::map::heading(rotation) as f32;
+                    let now = ob_assets::mod_packs::heading(rotation) as f32;
                     let to: f32 = text.trim().parse().map_err(|_| format!("\"{text}\" is not a number of degrees"))?;
                     Ok(Op::Place { key: pk, position, rotation: turn(rotation, to - now) })
                 }

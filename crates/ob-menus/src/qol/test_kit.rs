@@ -19,6 +19,6 @@ pub(crate) struct TestGlobals(#[allow(dead_code)] std::sync::MutexGuard<'static,
 impl Drop for TestGlobals {
     fn drop(&mut self) {
         Enhancements::default().apply();
-        crate::render::blur_dof::set_photo_mode(false);
+        ob_render::render::blur_dof::set_photo_mode(false);
     }
 }

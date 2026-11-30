@@ -14,7 +14,7 @@ pub const PLANES_DRAG: [(u32, u32); 5] =
 /// 0x7ED760: a URL race.
 pub const PLANES_URL: [(u32, u32); 3] = [(1, 0x0912_3E81), (2, 0x0912_3E82), (3, 0x0912_3E83)];
 /// 0x7ED798: the trains.
-pub static TRAINS: crate::exe_tables::Table<[(u32, u32); 24]> = crate::exe_tables::Table::new(|t| &t.trains);
+pub static TRAINS: ob_formats::exe_tables::Table<[(u32, u32); 24]> = ob_formats::exe_tables::Table::new(|t| &t.trains);
 /// 0x7F0D70 (variant 0) and 0x7F0B80 (variant 1): the fountains.
 pub const FOUNTAINS_0: [[f32; 3]; 7] = [
     [-154.0, -615.0, 16.0],

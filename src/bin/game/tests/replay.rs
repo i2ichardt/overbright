@@ -144,7 +144,7 @@ fn replay_camera_cycles_and_picks() {
     // Reads the process-wide extended-cameras switch its neighbour sets:
     // not while that test runs.
     super::test_isolation::exclusive();
-    let mut rng = nfsu2::opponents::GameRng::default();
+    let mut rng = ob_core::game_rng::GameRng::default();
     let mut cam = ReplayCamera::default();
     cam.direct(&mut rng, 0.0, 0.0, false);
     let first = cam.view.unwrap();
@@ -204,7 +204,7 @@ fn replay_chase_views_hold_before_a_track_camera() {
     // the draw off under 1.5 s.
     cam.track_started(15.0);
     assert_eq!(cam.since, Some(15.0));
-    let mut rng = nfsu2::opponents::GameRng::default();
+    let mut rng = ob_core::game_rng::GameRng::default();
     cam.direct(&mut rng, 30.0, 20.0, true);
     assert_eq!(cam.gate(20.5, false), Some(false));
     assert_eq!(cam.gate(21.6, false), None);
@@ -220,7 +220,7 @@ fn replay_chase_views_hold_before_a_track_camera() {
 #[test]
 fn replay_extended_cameras_follow_the_native_six() {
     super::test_isolation::exclusive();
-    let mut e = nfsu2::qol::Enhancements::default();
+    let mut e = ob_settings::qol::Enhancements::default();
     e.extras.replay_cameras = true;
     e.apply();
     let mut cam = ReplayCamera::default();
@@ -233,8 +233,8 @@ fn replay_extended_cameras_follow_the_native_six() {
     assert_eq!(seq, [1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 1]);
     // Leaving an extra keeps the chase view it had.
     assert!(cam.view.is_some());
-    assert!(nfsu2::render::blur_dof::dof_scene(0x200 + 6));
-    nfsu2::qol::Enhancements::default().apply();
+    assert!(ob_render::render::blur_dof::dof_scene(0x200 + 6));
+    ob_settings::qol::Enhancements::default().apply();
     let mut cam = ReplayCamera::default();
     let seq: Vec<usize> = (0..7)
         .map(|_| {
@@ -271,7 +271,7 @@ fn replay_track_cameras_show_the_players_car_in_the_bumper_view() {
     let hidden = |game: &Game, photo| view_leaves_out_player(&game.mode, game.sim.drive.as_ref().unwrap(), None, photo);
     assert!(hidden(&game, false), "replay on the bumper chase view");
     let Mode::Race(r) = &mut game.mode else { panic!() };
-    r.replay.playback.as_mut().unwrap().typed_shot = Some(nfsu2::track_camera::TypedShot { group: 0, track: 0, start: 0.0, mirror: false });
+    r.replay.playback.as_mut().unwrap().typed_shot = Some(ob_sim::track_camera::TypedShot { group: 0, track: 0, start: 0.0, mirror: false });
     assert!(!hidden(&game, false), "replay on a typed track camera shows the car");
     let Mode::Race(r) = &mut game.mode else { panic!() };
     let p = r.replay.playback.as_mut().unwrap();

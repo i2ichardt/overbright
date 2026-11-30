@@ -12,7 +12,7 @@ use glam::Vec2;
 use super::quick_race;
 use super::career::{CareerData, Event, Profile};
 use super::{Assets, Place, Quad, ScreenState, layout};
-use crate::formats::hash::{bin_hash, fe_hash};
+use ob_formats::formats::hash::{bin_hash, fe_hash};
 
 pub mod brand_select;
 pub mod sms_mailbox;
@@ -24,7 +24,7 @@ mod action;
 pub use action::Action;
 pub use super::format::{fixed2, fixed3, signed_time};
 pub(crate) use super::format::{fixed_grouped, grouped_1};
-pub use crate::input::Key;
+pub use ob_core::input::Key;
 pub use super::widgets::arrow_blink::{ARROW_BLINK_MS, ArrowBlink, SCROLLBAR_ARROWS};
 pub(crate) use super::widgets::footer::footer;
 pub use super::widgets::footer::total_cost;
@@ -146,7 +146,7 @@ mod world_map_widget_tests {
         (0..n)
             .map(|i| {
                 let dt = [30u32, 29, 31][i % 3] as f32 * (1.0f32 / 1800.0);
-                r += u64::from(crate::game_clock::clock_4000(dt));
+                r += u64::from(ob_core::game_clock::clock_4000(dt));
                 (r, dt)
             })
             .collect()
@@ -415,7 +415,7 @@ pub struct ShowcasePreview {
     /// The camera set (+0x78, an index into `Showcase::setups`) and the
     /// picks (+0x80..+0x90; 0x4B57B0(0, 0) at the constructor).
     pub setup: Option<usize>,
-    pub picks: crate::formats::magazines::ShowcasePicks,
+    pub picks: ob_formats::formats::magazines::ShowcasePicks,
     /// Hood, doors, trunk (+0xE9, +0xEA, +0xEB): whether Show Off has them
     /// open.
     pub open: [bool; 3],
@@ -578,7 +578,7 @@ impl ShowcasePreview {
     pub fn quads_hover(&self, assets: &Assets, now: f32, hover: Option<(u32, f32)>) -> Vec<Quad> {
         use showcase::*;
         let Some(package) = assets.package("UI_ShowCase_Preview") else { return Vec::new() };
-        let fe = crate::formats::hash::fe_hash;
+        let fe = ob_formats::formats::hash::fe_hash;
         let label = |h: u32| assets.strings.get(h).unwrap_or("").to_string();
         let mut state = ScreenState::default();
         state.chained.extend(FRAMES);

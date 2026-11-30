@@ -11,8 +11,8 @@ use egui::{Align2, Color32, FontId, Painter, Pos2, Rect, Shape, Stroke};
 use glam::{Mat4, Vec3};
 
 use super::camera::{project, project_segment};
-use crate::draw::camera::Camera;
-use crate::launch::theme::{Rgb, Rgba, THEME_A};
+use ob_core::draw::camera::Camera;
+use ob_look::theme::{Rgb, Rgba, THEME_A};
 
 /// An opaque token as an egui colour.
 pub const fn rgb(c: Rgb) -> Color32 {
@@ -98,7 +98,7 @@ impl<'a> Overlay<'a> {
     }
 
     /// The selection outline of placement `i` of `world` (lime box).
-    pub fn selection(&self, world: &crate::world::World, i: usize) {
+    pub fn selection(&self, world: &ob_assets::world::World, i: usize) {
         if let Some((transform, lo, hi)) = placement_box(world, i) {
             self.box_outline(transform, lo, hi, colour::SELECT, 2.0);
         }
@@ -161,7 +161,7 @@ pub const BOX_EDGES: [(usize, usize); 12] =
     [(0, 1), (2, 3), (4, 5), (6, 7), (0, 2), (1, 3), (4, 6), (5, 7), (0, 4), (1, 5), (2, 6), (3, 7)];
 
 /// Placement `i`'s transform and its solid's local box.
-pub fn placement_box(world: &crate::world::World, i: usize) -> Option<(Mat4, Vec3, Vec3)> {
+pub fn placement_box(world: &ob_assets::world::World, i: usize) -> Option<(Mat4, Vec3, Vec3)> {
     let p = world.placements.get(i)?;
     let s = world.solids.get(p.solid)?;
     Some((p.transform, Vec3::from_array(s.bbox_min), Vec3::from_array(s.bbox_max)))
@@ -196,7 +196,7 @@ pub fn label2d(painter: &Painter, at: Pos2, text: &str, color: Color32) {
 mod tests {
     use super::*;
 
-    use crate::draw::camera::Camera;
+    use ob_core::draw::camera::Camera;
 
     #[test]
     fn box_edges_join_corners_one_axis_apart() {

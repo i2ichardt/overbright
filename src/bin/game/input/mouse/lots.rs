@@ -5,8 +5,8 @@
 
 use super::{ARROW_1, ARROW_2, LT_ARROW, MouseCtx, PAGE, RT_ARROW, in_box};
 use crate::{Game, Menu, Mode};
-use nfsu2::frontend::mouse as fm;
-use nfsu2::frontend::screens::Key;
+use ob_menus::frontend::mouse as fm;
+use ob_core::input::Key;
 
 impl Game {
     // The car selects (UI_CareerCarSelect 0x4DFC50, UI_CareerCarLot
@@ -16,7 +16,7 @@ impl Game {
     // 0x4EED10; their "Blink" is not ported).
     pub(super) fn mouse_car_lot(&mut self, c: &MouseCtx) -> anyhow::Result<()> {
         let Mode::Menu(Menu::CarLot(lot)) = &self.mode else { return Ok(()) };
-        use nfsu2::frontend::screens::LotState;
+        use ob_menus::frontend::screens::LotState;
         let (package, prefix) = match lot.state {
             LotState::QuickRace(_) | LotState::Customize => ("UI_QRCarSelect", "ScrollBar"),
             LotState::CribSelect => ("UI_CareerCarSelect", "Scroll_Bar"),

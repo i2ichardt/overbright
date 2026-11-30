@@ -99,7 +99,7 @@ pub const STOCK_RIMS: u32 = fe_ids::STOCK_RIMS;
 /// [`SUV_RIM_BRANDS`], equal to that switch for every listed brand).
 pub fn rim_brand_name(
     brands: &[crate::frontend::career::Brand],
-    strings: &crate::frontend::feng::strings::Strings,
+    strings: &ob_assets::frontend::feng::strings::Strings,
     brand: u32,
 ) -> String {
     if let Some(b) = brands.iter().find(|b| b.hash == brand) {
@@ -176,7 +176,7 @@ pub const ASS_SCRIPT: u32 = 0x0000_9326;
 /// How long the column stays drawn after a list closes (ASS's 100 package
 /// ms in screen ms).
 fn ass_ms() -> f32 {
-    100.0 / crate::frontend::feng::script::FE_RATE
+    100.0 / ob_core::game_clock::FE_RATE
 }
 
 /// What a parts browser's scrollers and list are doing (both scrollers are
@@ -337,7 +337,7 @@ impl PartsBrowser {
                 Key::Accept => match self.categories.get(self.category).filter(|c| !c.locked) {
                     Some(c) if c.action == CategoryAction::Open => return BrowserKey::Open,
                     Some(c) if matches!(c.action, CategoryAction::Toggle(_)) => return BrowserKey::Toggle,
-                    Some(c) if !c.parts.is_empty() => self.part = self.opening_part(crate::qol::lists_open_installed()),
+                    Some(c) if !c.parts.is_empty() => self.part = self.opening_part(ob_settings::qol::lists_open_installed()),
                     _ => {}
                 },
                 Key::Back => return BrowserKey::Leave,

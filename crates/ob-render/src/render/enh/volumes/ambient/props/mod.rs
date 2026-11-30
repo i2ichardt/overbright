@@ -5,7 +5,7 @@
 //! placement is CPU-side at load and
 //! **deterministic** (a SplitMix64 hash of the triangle: the same props every
 //! run), from the world's own geometry and the Surface Detail material
-//! classes ([`crate::surface_maps::slot_class`]): pavements are the Concrete
+//! classes ([`ob_assets::surface_maps::slot_class`]): pavements are the Concrete
 //! slots named SIDEWALK / CURB / KERB / PAVE / COBBLE / COURTGD; road is the
 //! worldreflect Asphalt slots, of which only the **gutter** (within 1 m of a
 //! pavement triangle) takes props, so nothing lands on the driving lanes or
@@ -102,7 +102,7 @@ mod tests {
     #[test]
     #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
     fn bayview_placement_deterministic() {
-        let world = crate::world::World::load(&crate::testkit::game_root(), "L4RA").unwrap();
+        let world = ob_assets::world::World::load(&crate::testkit::game_root(), "L4RA").unwrap();
         let s = surfaces(&world);
         let a = place(&s);
         let b = place(&s);
@@ -119,7 +119,7 @@ mod tests {
     /// [`surfaces`] as it was made before the slot decisions were kept per
     /// texture: each material's class and name tests made again for every
     /// placement. The reference the kept decisions are checked against.
-    fn surfaces_per_material(world: &crate::world::World) -> Surfaces {
+    fn surfaces_per_material(world: &ob_assets::world::World) -> Surfaces {
         let mut s =
             Surfaces { pave: Vec::new(), road: Vec::new(), other: Vec::new(), gravel: Vec::new(), grills: Vec::new() };
         let mut gravel = (Vec::new(), Vec::new(), Vec::new());
@@ -128,21 +128,21 @@ mod tests {
                 continue;
             }
             let solid = &world.solids[pl.solid];
-            let reflect = solid.mesh_flags & crate::formats::solid::MESH_FLAG_REFLECTIVE != 0;
+            let reflect = solid.mesh_flags & ob_formats::formats::solid::MESH_FLAG_REFLECTIVE != 0;
             for m in &solid.materials {
                 let Some(t) = solid.textures.get(m.texture_slot as usize).and_then(|h| world.textures.get(h)) else {
                     continue;
                 };
-                let class = crate::surface_maps::slot_class(t, reflect, false);
+                let class = ob_assets::surface_maps::slot_class(t, reflect, false);
                 let upper = t.name.to_ascii_uppercase();
                 let (target, mut flags) = if is_grill(&t.name) {
                     (&mut s.grills, None)
                 } else {
                     match class {
-                        crate::surface_maps::Class::Concrete if is_pavement(&t.name) => {
+                        ob_assets::surface_maps::Class::Concrete if is_pavement(&t.name) => {
                             (&mut s.pave, Some(&mut gravel.0))
                         }
-                        crate::surface_maps::Class::Asphalt if reflect => (&mut s.road, Some(&mut gravel.1)),
+                        ob_assets::surface_maps::Class::Asphalt if reflect => (&mut s.road, Some(&mut gravel.1)),
                         _ if upper.starts_with("RDP_") => (&mut s.other, Some(&mut gravel.2)),
                         _ => continue,
                     }
@@ -150,7 +150,7 @@ mod tests {
                 let loose = is_gravel(&t.name);
                 let idx = &solid.indices[m.first_index as usize..(m.first_index + m.index_count) as usize];
                 for tri in idx.chunks_exact(3) {
-                    let v: [&crate::formats::solid::Vertex; 3] = [
+                    let v: [&ob_formats::formats::solid::Vertex; 3] = [
                         &solid.vertices[tri[0] as usize],
                         &solid.vertices[tri[1] as usize],
                         &solid.vertices[tri[2] as usize],
@@ -216,7 +216,7 @@ mod tests {
     /// every career stage (with and without a car of its own, in and out
     /// of a career), and each race track it has groups for, run forward and
     /// backward.
-    fn barrier_setups(world: &crate::world::World) -> Vec<crate::world::BarrierSetup> {
+    fn barrier_setups(world: &ob_assets::world::World) -> Vec<ob_assets::world::BarrierSetup> {
         let mut tracks: std::collections::BTreeSet<i32> = world
             .scenery_groups
             .iter()
@@ -229,7 +229,7 @@ mod tests {
         let mut out = Vec::new();
         for stage in 0..=5u8 {
             for (career, owns_car) in [(true, true), (true, false), (false, true)] {
-                out.push(crate::world::BarrierSetup {
+                out.push(ob_assets::world::BarrierSetup {
                     track: 4000,
                     free_roam: true,
                     career,
@@ -241,7 +241,7 @@ mod tests {
         }
         for track in tracks {
             for reversed in [false, true] {
-                out.push(crate::world::BarrierSetup {
+                out.push(ob_assets::world::BarrierSetup {
                     track,
                     free_roam: false,
                     career: true,
@@ -257,7 +257,7 @@ mod tests {
     /// `world` set up for `setup` as a drive's load sets it up (from its
     /// groups as loaded): the barriers, then the track's world animations.
     /// The number of placements that changed.
-    fn set_up(world: &mut crate::world::World, setup: &crate::world::BarrierSetup) -> usize {
+    fn set_up(world: &mut ob_assets::world::World, setup: &ob_assets::world::BarrierSetup) -> usize {
         world.reset_groups();
         let _ = world.take_changed();
         world.set_up_barriers(setup);
@@ -275,7 +275,7 @@ mod tests {
     #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
     fn kept_slot_decisions_give_the_same_props() {
         let root = crate::testkit::game_root();
-        let free_roam = |stage, owns_car| crate::world::BarrierSetup {
+        let free_roam = |stage, owns_car| ob_assets::world::BarrierSetup {
             track: 4000,
             free_roam: true,
             career: true,
@@ -283,7 +283,7 @@ mod tests {
             reversed: false,
             owns_car,
         };
-        let race = |track, reversed| crate::world::BarrierSetup {
+        let race = |track, reversed| ob_assets::world::BarrierSetup {
             track,
             free_roam: false,
             career: true,
@@ -291,7 +291,7 @@ mod tests {
             reversed,
             owns_car: true,
         };
-        let cases: [(&str, Vec<Option<crate::world::BarrierSetup>>); 2] = [
+        let cases: [(&str, Vec<Option<ob_assets::world::BarrierSetup>>); 2] = [
             (
                 "L4RA",
                 vec![
@@ -305,7 +305,7 @@ mod tests {
             ("L4RC", vec![None, Some(race(4306, false)), Some(race(4306, true))]),
         ];
         for (region, setups) in cases {
-            let mut world = crate::world::World::load(&root, region).unwrap();
+            let mut world = ob_assets::world::World::load(&root, region).unwrap();
             for setup in setups {
                 if let Some(setup) = &setup {
                     assert!(set_up(&mut world, setup) > 0, "{region} {setup:?}: nothing changed");
@@ -331,7 +331,7 @@ mod tests {
     fn surface_inputs_follow_the_barriers() {
         let root = crate::testkit::game_root();
         for region in ["L4RA", "L4RB", "L4RC", "L4RD", "L4RF", "L4RG", "L4RH", "L4RR"] {
-            let mut world = crate::world::World::load(&root, region).unwrap();
+            let mut world = ob_assets::world::World::load(&root, region).unwrap();
             let mut uses = SlotUses::default();
             let loaded = surfaces_with(&world, &mut uses);
             let inputs = SurfaceInputs::of(&world, &mut uses);
@@ -373,7 +373,7 @@ mod tests {
         let root = crate::testkit::game_root();
         let mut with_water = 0;
         for region in ["L4RA", "L4RB", "L4RC", "L4RD", "L4RF", "L4RG", "L4RH", "L4RR"] {
-            let mut world = crate::world::World::load(&root, region).unwrap();
+            let mut world = ob_assets::world::World::load(&root, region).unwrap();
             let water: std::collections::BTreeSet<usize> =
                 crate::render::water::build(&world).records.iter().map(|r| r.placement).collect();
             with_water += usize::from(!water.is_empty());

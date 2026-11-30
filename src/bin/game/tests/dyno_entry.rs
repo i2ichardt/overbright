@@ -44,7 +44,7 @@ fn drawn_cars_ground(game: &Game) -> usize {
 )]
 fn dyno_entry_with_an_encounter_racer_about() {
     testkit::game();
-    let save = nfsu2::formats::native_save::NativeSave::parse(&testkit::private(
+    let save = ob_formats::formats::native_save::NativeSave::parse(&testkit::private(
         "tests/fixtures/native_saves/career_complete.sav",
     ))
     .unwrap();

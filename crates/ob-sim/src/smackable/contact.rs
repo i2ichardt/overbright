@@ -209,14 +209,14 @@ pub(super) fn car_contact(prop: &Prop, b: &mut Body, k: usize, i: usize, car: &C
     // At least a 0.3 m/s push (0x5AF0F0: 0.3 / the larger 1/m′).
     let j = (-(1.0 + e) * vn / (car_k + prop_k)).max(0.3 / car_inv_mass.max(prop_inv_mass));
     let impulse = contact_impulse(normal, j, v - normal * vn, mu);
-    if crate::env_value_os!("NFSU2_PROP_LOG").is_some() {
+    if ob_core::env_value_os!("NFSU2_PROP_LOG").is_some() {
         eprintln!(
             "PROPCAR @{} {k} {} speed {:.3} stuck {stuck} normal {:.4} {:.4} {:.4} point {:.3} {:.3} {:.3} centre {:.3} {:.3} {:.3} J {:.4} {:.4} {:.4} car {:.3} {:.3} {:.3}",
             super::log_step(), prop.info.name, state.velocity.length(), normal.x, normal.y, normal.z, point.x, point.y, point.z,
             b.centre.x, b.centre.y, b.centre.z, impulse.x, impulse.y, impulse.z, state.position.x, state.position.y, state.position.z
         );
     }
-    if crate::env_value_os!("NFSU2_SUBSTEP_DUMP")
+    if ob_core::env_value_os!("NFSU2_SUBSTEP_DUMP")
         .is_some_and(|n| car.car_type.name.eq_ignore_ascii_case(&n.to_string_lossy()))
     {
         eprintln!(
@@ -280,7 +280,7 @@ pub(super) fn prop_sound(prop: &Prop, b: &mut Body, partner: Partner, point: Vec
     let inverse_mass = if b.break_left > 0.0 { 0.0 } else { 1.0 / prop.mass() };
     let volume = sound::volume(impulse.length() * inverse_mass, kind);
     let plays = sound::prop_plays(kind, volume, sounding);
-    if crate::env_value_os!("NFSU2_PROP_LOG").is_some() {
+    if ob_core::env_value_os!("NFSU2_PROP_LOG").is_some() {
         eprintln!(
             "PROPSOUND {} @{} {partner:?} kind {kind} |J| {:.4} volume {volume} plays {plays} at {:.2} {:.2} {:.2}",
             prop.info.name,
@@ -340,7 +340,7 @@ pub(super) fn pair_time<'a, 'b>(
         mid = (hi - lo) * 0.5 + lo;
         let ((sa, pa, ra), (sb, pb, rb)) = (a(mid), b(mid));
         let d = narrow::distance_at(&sa, &sb, pa, pb, [ra, rb], pair).0;
-        if crate::env_value_os!("NFSU2_PROP_LOG").is_some()
+        if ob_core::env_value_os!("NFSU2_PROP_LOG").is_some()
             && let Some((_, x, y)) = pair.as_ref().and_then(|p| p.last())
         {
             eprintln!(
@@ -494,7 +494,7 @@ pub(super) fn prop_pair(
     let point_v = |body: &Body, r: Vec3| body.velocity + body.spin.cross(r);
     let v = point_v(b, rb) - point_v(a, ra);
     let vn = v.dot(normal);
-    if crate::env_value_os!("NFSU2_PROP_LOG").is_some() {
+    if ob_core::env_value_os!("NFSU2_PROP_LOG").is_some() {
         eprintln!(
             "PROPPAIR @{} {ka} {kb} stuck {stuck} vn {vn:.4} normal {:.4} {:.4} {:.4} point {:.3} {:.3} {:.3}",
             super::log_step(),

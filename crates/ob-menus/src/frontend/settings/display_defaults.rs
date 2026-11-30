@@ -18,7 +18,7 @@ impl Default for Settings {
             engine: 1.0,
             tires: 1.0,
             stereo: true,
-            resolution: crate::render::display::DEFAULT_MODE,
+            resolution: ob_render::render::display::DEFAULT_MODE,
             fullscreen: false,
             aspect: 0,
             vsync_off_mailbox: true,
@@ -27,7 +27,7 @@ impl Default for Settings {
             jump_camera: true,
             rearview: true,
             // +0x16 is "the language is not English" (0x512360).
-            metric: Settings::metric_default(crate::game_assets::text_language()),
+            metric: Settings::metric_default(ob_assets::game_assets::text_language()),
             // The profile reset 0x515AA0 (0x534700, on every new profile)
             // sets the career difficulty +0x250 = 1 (Medium, 0x515B15) and
             // the save options +0xA0F8 = 1 (prompts), +0xA0F9 = 0 (no
@@ -49,7 +49,7 @@ impl Default for Settings {
             pad_blocks: Vec::new(),
             players: [PlayerSettings::default(); 2],
             qr: std::array::from_fn(super::quick_race::QrRecord::new_profile),
-            enh: crate::qol::Enhancements::default(),
+            enh: ob_settings::qol::Enhancements::default(),
             custom_raised: [None; 22],
             overlay: crate::overlay::Settings::default(),
         }
@@ -60,7 +60,7 @@ impl Settings {
     /// The Metric option's default for a text language: on for every
     /// language but English (SetLanguage 0x512360, docs/original/tracing/language.md).
     pub fn metric_default(language: &str) -> bool {
-        language != crate::game_assets::DEFAULT_LANGUAGE
+        language != ob_settings::qol::language::DEFAULT_LANGUAGE
     }
 
     /// The deviations from native switched on (the F3 overlay's
@@ -89,7 +89,7 @@ impl Settings {
         // L1: the launcher's own choice (`launcher.skip`) is not a
         // deviation of the game: Restore Native leaves it too.
         let launcher_skip = self.enh.launcher_skip;
-        self.enh = crate::qol::Enhancements::default();
+        self.enh = ob_settings::qol::Enhancements::default();
         self.enh.pad.layout = layout;
         self.enh.launcher_skip = launcher_skip;
         self.overlay = crate::overlay::Settings::default();
@@ -114,26 +114,26 @@ impl Settings {
         // The settings page's Compare shows the original's look (the
         // Original preset's graphics values, QoL kept) without changing or
         // saving anything (docs/developing/settings-page.md).
-        if crate::qol::comparing() {
+        if ob_settings::qol::comparing() {
             let mut e = self.enh;
-            crate::qol::Preset::Original.apply(&mut e);
+            ob_settings::qol::Preset::Original.apply(&mut e);
             e.apply();
         } else {
             self.enh.apply();
         }
-        crate::qol::crash::set_deviations(self.deviations().join(", "));
+        ob_settings::qol::crash::set_deviations(self.deviations().join(", "));
     }
 
     /// "Default Settings" (0x5CECA0): resolution index 0 and the detail
     /// estimated from the hardware ([`estimate_detail`]).
     pub fn reset_display(&mut self, card: (u32, u32)) {
         // Index 0: 640 × 480 (the clone options keep theirs).
-        self.resolution = crate::render::display::NATIVE_MODES[0];
+        self.resolution = ob_render::render::display::NATIVE_MODES[0];
         self.estimated_detail(estimate_detail(card.0, card.1, cpu_mhz()));
         // 0x5BE880 above detail 3 on a score-5 card (ftol(0x5C0CE0) > 4):
         // index 1, 800 × 600 (0x5BE9B6).
         if self.detail > 3 && super::gpu_rating::card_score(card.0, card.1) > 4 {
-            self.resolution = crate::render::display::NATIVE_MODES[1];
+            self.resolution = ob_render::render::display::NATIVE_MODES[1];
         }
     }
 

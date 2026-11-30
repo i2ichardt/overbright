@@ -7,7 +7,9 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
-use crate::registry::{self, Command, Field, Req};
+use crate::registry;
+use crate::registry::Command;
+use ob_asset_format::fields::{Field, Req};
 
 /// The flags every command takes (beside its own arguments).
 pub const COMMON: &[(&str, &str)] = &[

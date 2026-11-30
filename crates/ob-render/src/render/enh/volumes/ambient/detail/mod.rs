@@ -106,7 +106,7 @@ mod tests {
 
     #[test]
     fn off_by_default() {
-        assert_eq!(crate::qol::Enhancements::default().ambient_detail, 0);
+        assert_eq!(ob_settings::qol::Enhancements::default().ambient_detail, 0);
     }
 }
 

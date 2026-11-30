@@ -9,8 +9,8 @@
 use std::collections::HashMap;
 
 use super::*;
-use crate::formats::hash::bin_hash;
-use crate::tools::map::ops::PropKey;
+use ob_formats::formats::hash::bin_hash;
+use ob_map::tools::map::ops::PropKey;
 use crate::tools::map::PropLook;
 
 /// What the looks made on one world (`Applied::looks`).
@@ -45,7 +45,7 @@ pub struct LookState {
 }
 
 /// What a texture must match for a swap to keep the model's edges and blending: the cut-out and the blend mode.
-fn edge_class(t: &Texture) -> (bool, crate::formats::texture::Blend) {
+fn edge_class(t: &Texture) -> (bool, ob_formats::formats::texture::Blend) {
     (t.alpha_test, t.blend)
 }
 
@@ -277,9 +277,10 @@ impl World {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::formats::solid::{Material, Vertex};
-    use crate::formats::texture::{Blend, PixelFormat, Scroll};
-    use crate::tools::map::{PropRef, TextureSwap};
+    use ob_formats::formats::solid::{Material, Vertex};
+    use ob_formats::formats::texture::{Blend, PixelFormat, Scroll};
+    use crate::tools::map::TextureSwap;
+    use ob_map::tools::map::format::PropRef;
     use glam::{Mat4, Vec3};
 
     const REGION: &str = "L4RA";

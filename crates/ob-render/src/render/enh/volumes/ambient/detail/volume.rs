@@ -19,7 +19,7 @@ pub struct AmbientDetail {
     made_from: props::SurfaceInputs,
     props: Vec<Placed>,
     /// The props by 32 m cell (only looked up: the fast hasher).
-    cells: crate::fxhash::FxHashMap<(i32, i32), Vec<u32>>,
+    cells: ob_core::fxhash::FxHashMap<(i32, i32), Vec<u32>>,
     ground: props::Ground,
     vents: Vec<Vec3>,
     loose: std::collections::HashMap<u32, Loose>,
@@ -71,7 +71,7 @@ fn cell_of(p: Vec3) -> (i32, i32) {
 }
 
 impl AmbientDetail {
-    pub fn new(gpu: &Gpu, world: &crate::world::World) -> AmbientDetail {
+    pub fn new(gpu: &Gpu, world: &ob_assets::world::World) -> AmbientDetail {
         let t = std::time::Instant::now();
         PLACED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let mut uses = props::SlotUses::default();
@@ -81,7 +81,7 @@ impl AmbientDetail {
         let mut vents: Vec<Vec3> = placement.drains.iter().filter(|d| d.1).map(|d| d.0).collect();
         vents.extend(props::grill_vents(&s.grills));
         let ground = props::Ground::new(&s);
-        let mut cells: crate::fxhash::FxHashMap<(i32, i32), Vec<u32>> = Default::default();
+        let mut cells: ob_core::fxhash::FxHashMap<(i32, i32), Vec<u32>> = Default::default();
         for (i, p) in placement.props.iter().enumerate() {
             cells.entry(cell_of(Vec3::from_slice(&p.inst.pos_s[..3]))).or_default().push(i as u32);
         }
@@ -198,7 +198,7 @@ impl AmbientDetail {
     /// the placements that hold their surfaces are shown, hidden, placed
     /// and sectioned as then ([`props::SurfaceInputs`]). Made again, they
     /// would be the same list.
-    pub fn made_for(&self, world: &crate::world::World) -> bool {
+    pub fn made_for(&self, world: &ob_assets::world::World) -> bool {
         self.made_from.same(world)
     }
 

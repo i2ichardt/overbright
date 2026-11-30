@@ -27,7 +27,7 @@ pub const REPLACED: &str = "update-replaced-by.txt";
 /// The program's name beside which the files live.
 const PROGRAM: &str = if cfg!(windows) { "overbright.exe" } else { "overbright" };
 /// A portable install's data folder is never removed with the old folder.
-const KEEP: &str = crate::platform::dirs::PORTABLE_DATA;
+const KEEP: &str = ob_core::platform::dirs::PORTABLE_DATA;
 /// More than this many bytes unpacked: the archive is refused.
 const UNPACKED_LIMIT: u64 = 16 << 30;
 
@@ -314,7 +314,7 @@ pub fn unpack(archive: &Path, dest: &Path) -> Result<(), String> {
     let bad = |e: &dyn std::fmt::Display| format!("The archive could not be unpacked ({e}). Nothing was installed.");
     let mut total = 0u64;
     if name.ends_with(".zip") {
-        let z = crate::formats::zip::Zip::open(archive).map_err(|e| bad(&format!("{e:#}")))?;
+        let z = ob_formats::formats::zip::Zip::open(archive).map_err(|e| bad(&format!("{e:#}")))?;
         for e in &z.entries {
             let rel = safe_rel(&e.name).ok_or_else(|| bad(&format!("{} leaves the folder", e.name)))?;
             total += e.size as u64;
@@ -436,8 +436,8 @@ fn stage_in(
         n += 1;
     }
     let src = top.path();
-    if crate::platform::dirs::is_portable(own) {
-        for name in [crate::platform::dirs::PORTABLE_FILE, crate::platform::dirs::PORTABLE_FOLDER, KEEP] {
+    if ob_core::platform::dirs::is_portable(own) {
+        for name in [ob_core::platform::dirs::PORTABLE_FILE, ob_core::platform::dirs::PORTABLE_FOLDER, KEEP] {
             let from = own.join(name);
             if from.is_dir() {
                 copy_tree(&from, &src.join(name)).map_err(|e| format!("{}: {e}", from.display()))?;

@@ -14,8 +14,9 @@ mod common;
 #[path = "../fuzz/targets.rs"]
 mod targets;
 
-use nfsu2::formats::bundle::{self, Chunk};
-use nfsu2::formats::reader::Limits;
+use ob_formats::formats::bundle;
+use ob_formats::formats::bundle::Chunk;
+use ob_formats::formats::reader::Limits;
 use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
@@ -419,14 +420,14 @@ fn read(rel: &str) -> std::sync::Arc<Vec<u8>> {
         return b.clone();
     }
     let root = common::game_root();
-    let p = nfsu2::formats::viv::find_ci(&root, rel).unwrap_or_else(|| panic!("seed file {rel} is not in the game"));
+    let p = ob_formats::formats::viv::find_ci(&root, rel).unwrap_or_else(|| panic!("seed file {rel} is not in the game"));
     let mut b = Vec::new();
     {
         use std::io::Read;
         std::fs::File::open(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display())).take(160 << 20).read_to_end(&mut b).unwrap();
     }
-    if b.starts_with(nfsu2::formats::jdlz::MAGIC) {
-        b = nfsu2::formats::jdlz::decompress(&b).unwrap_or_else(|e| panic!("{rel}: {e}"));
+    if b.starts_with(ob_formats::formats::jdlz::MAGIC) {
+        b = ob_formats::formats::jdlz::decompress(&b).unwrap_or_else(|e| panic!("{rel}: {e}"));
     }
     let a = std::sync::Arc::new(b);
     files().lock().unwrap().insert(rel.to_string(), a.clone());
@@ -495,8 +496,8 @@ fn seeds_of(t: &Target) -> Vec<Vec<u8>> {
             }
             Seed::Viv(file, magic) => {
                 let root = common::game_root();
-                let p = nfsu2::formats::viv::find_ci(&root, file).unwrap_or_else(|| panic!("{file} is not in the game"));
-                let viv = nfsu2::formats::viv::Viv::open(&p).unwrap_or_else(|| panic!("{file} does not open"));
+                let p = ob_formats::formats::viv::find_ci(&root, file).unwrap_or_else(|| panic!("{file} is not in the game"));
+                let viv = ob_formats::formats::viv::Viv::open(&p).unwrap_or_else(|| panic!("{file} does not open"));
                 let mut all = Vec::new();
                 for e in &viv.entries {
                     if let Some(h) = viv.read_range(e, 0, 4096)
@@ -542,7 +543,7 @@ fn seeds_of(t: &Target) -> Vec<Vec<u8>> {
                         all.push((c.body.len(), c.body.to_vec()));
                         if let Some(at) = c.body.windows(4).take(32).position(|w| w == b"JDLZ" || w == b"HUFF") {
                             let p = &c.body[at..];
-                            let u = if p.starts_with(b"JDLZ") { nfsu2::formats::jdlz::decompress(p) } else { nfsu2::formats::huff::decompress(p) };
+                            let u = if p.starts_with(b"JDLZ") { ob_formats::formats::jdlz::decompress(p) } else { ob_formats::formats::huff::decompress(p) };
                             if let Ok(u) = u
                                 && u.len() < MAX_SEED
                             {
@@ -562,7 +563,7 @@ fn seeds_of(t: &Target) -> Vec<Vec<u8>> {
 /// A one-entry stored ZIP (no game sample exists for `.tpf`, a mod format).
 fn zip() -> Vec<u8> {
     let body = b"texture bytes".to_vec();
-    let crc = nfsu2::formats::tpf::zip_crc(&body);
+    let crc = ob_formats::formats::tpf::zip_crc(&body);
     let name = b"SPEED2.EXE_0x12345678.dds";
     let mut z = Vec::new();
     let le16 = |v: &mut Vec<u8>, x: u16| v.extend_from_slice(&x.to_le_bytes());
@@ -612,7 +613,7 @@ fn text_seeds(kind: &str) -> Vec<Vec<u8>> {
                 .to_vec(),
         ],
         "save" => {
-            let mut v = vec![nfsu2::frontend::career::fresh_save("FUZZ").to_bytes(), nfsu2::formats::native_save::picture(&[128; 16 * 16 * 4], 16, 16)];
+            let mut v = vec![ob_menus::frontend::career::fresh_save("FUZZ").to_bytes(), ob_formats::formats::native_save::picture(&[128; 16 * 16 * 4], 16, 16)];
             // The original's save of a finished career, with the private set (OB_PRIVATE).
             if cfg!(ob_private) {
                 v.push(common::private("tests/fixtures/native_saves/career_complete.sav").to_vec());
@@ -620,7 +621,7 @@ fn text_seeds(kind: &str) -> Vec<Vec<u8>> {
             v
         }
         "options" => {
-            let mut s = nfsu2::frontend::options::Settings::default();
+            let mut s = ob_menus::frontend::options::Settings::default();
             s.enh.parse("enh.hud_scale", "120");
             vec![s.options_text().into_bytes()]
         }
@@ -651,7 +652,7 @@ fn text_seeds(kind: &str) -> Vec<Vec<u8>> {
         }
         "vp6" => {
             if cfg!(ob_game) {
-                let m = nfsu2::movie::Movie::parse(read("MOVIES/blank.vp6").to_vec()).expect("blank.vp6");
+                let m = ob_assets::movie::Movie::parse(read("MOVIES/blank.vp6").to_vec()).expect("blank.vp6");
                 m.frames.iter().take(4).map(|(_, c)| m.payload(c).to_vec()).collect()
             } else {
                 Vec::new()

@@ -183,4 +183,4 @@ mod tests {
     }
 }
 
-crate::persist!(ParameterMap { name_hash, min, max, rows, tree });
+ob_core::persist!(ParameterMap { name_hash, min, max, rows, tree });

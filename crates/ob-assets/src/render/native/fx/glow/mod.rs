@@ -12,8 +12,8 @@
 
 use glam::{Mat4, Vec3, Vec4};
 
-use crate::formats::hash::bin_hash;
-use crate::formats::lights::{Flare, FlarePack};
+use ob_formats::formats::hash::bin_hash;
+use ob_formats::formats::lights::{Flare, FlarePack};
 use crate::particles::Quad;
 
 mod pools;
@@ -29,7 +29,7 @@ mod tests {
 
     fn view() -> View {
         let eye = Vec3::ZERO;
-        let camera = crate::draw::camera::Camera::looking_at(eye, Vec3::new(0.0, 10.0, 0.0));
+        let camera = ob_core::draw::camera::Camera::looking_at(eye, Vec3::new(0.0, 10.0, 0.0));
         View {
             eye,
             right: Vec3::X,

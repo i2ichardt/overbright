@@ -1,16 +1,16 @@
 //! `car_check CAR` — load a car the way the renderer will and report gaps;
 //! `car_check preset NAME` loads a GLOBALB preset car with its parts.
-use nfsu2::car::Car;
+use ob_assets::car::Car;
 
 fn main() -> anyhow::Result<()> {
     // A developer tool: the developer cache, never the player's (docs/developing/asset-cache.md).
-    nfsu2::platform::dirs::developer_program();
+    ob_core::platform::dirs::developer_program();
     let name = std::env::args().nth(1).unwrap_or_else(|| "240SX".into());
-    let root = nfsu2::game_root();
+    let root = ob_core::game_root();
     let car = if name == "preset" {
         let wanted = std::env::args().nth(2).unwrap_or_else(|| "DDAY_PLAYER_CAR".into());
-        let globalb = nfsu2::game_fs::read(&root, "GLOBAL/GLOBALB.BUN")?;
-        let preset = nfsu2::car::parse_presets(&globalb).into_iter().find(|p| p.name == wanted).ok_or_else(|| anyhow::anyhow!("no preset {wanted}"))?;
+        let globalb = ob_core::game_fs::read(&root, "GLOBAL/GLOBALB.BUN")?;
+        let preset = ob_assets::car::parse_presets(&globalb).into_iter().find(|p| p.name == wanted).ok_or_else(|| anyhow::anyhow!("no preset {wanted}"))?;
         Car::load_with(&root, &preset.car, &preset.installed())?
     } else {
         Car::load(&root, &name)?

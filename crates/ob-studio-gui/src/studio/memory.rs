@@ -89,7 +89,7 @@ impl Memories {
 
     /// The file of the mod in `dir`.
     pub fn path(mod_dir: &Path) -> PathBuf {
-        mod_dir.join(crate::tools::map::store::EDITOR_DIR).join(FILE)
+        mod_dir.join(ob_map::tools::map::store::EDITOR_DIR).join(FILE)
     }
 
     pub fn load(mod_dir: &Path) -> Memories {
@@ -98,7 +98,7 @@ impl Memories {
 
     pub fn save(&self, mod_dir: &Path) -> Result<()> {
         let p = Self::path(mod_dir);
-        crate::qol::saves::write_atomic(&p, self.write().as_bytes(), false)
+        ob_core::platform::fs::write_atomic(&p, self.write().as_bytes(), false)
             .with_context(|| format!("writing {}", p.display()))?;
         Ok(())
     }

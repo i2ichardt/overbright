@@ -17,11 +17,11 @@ pub mod nis;
 
 use glam::{Mat3, Mat4, Quat, Vec3};
 
-use crate::car::{Car, WheelPose};
+use ob_assets::car::{Car, WheelPose};
 use crate::contact;
-use crate::handling::{Drivetrain, Handling, NEUTRAL};
-use crate::narrow;
-use crate::world::World;
+use ob_assets::handling::{Drivetrain, Handling, NEUTRAL};
+use ob_assets::narrow;
+use ob_assets::world::World;
 
 mod collide;
 mod force;
@@ -112,7 +112,7 @@ mod tests {
     }
 
     use super::*;
-    use crate::race::RaceMode;
+    use ob_core::race_mode::RaceMode;
 
     #[test]
     #[cfg_attr(not(all(ob_game, ob_private)), ignore = "needs NFSU2_ROOT (the player's own game files) and OB_PRIVATE (private captures and saves)")]
@@ -128,7 +128,7 @@ mod tests {
                 world
                     .barrier_groups
                     .iter()
-                    .position(|group| group.name == *name && group.hash == crate::formats::hash::bin_hash(name))
+                    .position(|group| group.name == *name && group.hash == ob_formats::formats::hash::bin_hash(name))
                     .expect("captured barrier missing") as u8
             })
             .collect();
@@ -175,7 +175,7 @@ mod tests {
     #[test]
     #[cfg_attr(not(all(ob_game, ob_private)), ignore = "needs NFSU2_ROOT (the player's own game files) and OB_PRIVATE (private captures and saves)")]
     fn native_next_force_uses_final_suspension_loads() {
-        let h = crate::handling::parse_handling(&crate::testkit::handling_peugot());
+        let h = ob_assets::handling::parse_handling(&crate::testkit::handling_peugot());
         let rows: Vec<Vec<f32>> =
             crate::testkit::private_str("docs/evidence/suspension-load-phase/loads.csv")
                 .lines()
@@ -231,7 +231,7 @@ mod tests {
     #[test]
     #[cfg_attr(not(all(ob_game, ob_private)), ignore = "needs NFSU2_ROOT (the player's own game files) and OB_PRIVATE (private captures and saves)")]
     fn native_zero_refresh_recomputes_suspension_loads() {
-        let h = crate::handling::parse_handling(&crate::testkit::handling_peugot());
+        let h = ob_assets::handling::parse_handling(&crate::testkit::handling_peugot());
         let rows: Vec<Vec<f32>> =
             crate::testkit::private_str("docs/evidence/boundary-replay/loads.csv")
                 .lines()
@@ -410,7 +410,7 @@ mod tests {
     /// the lock is 45° × (1 × 0.5 + 1) = 67.5°, capped at 45°.
     #[test]
     fn wheel_steering() {
-        let mut h = crate::handling::parse_handling(&vec![0u8; 0x1000]);
+        let mut h = ob_assets::handling::parse_handling(&vec![0u8; 0x1000]);
         h.steering_ratio = 1.0;
         let wheel = |steer: f32, range: f32| {
             let mut s = CarState::new(Vec3::ZERO, 0.0);
@@ -541,7 +541,7 @@ mod tests {
     /// and the frame's end slips give the original's count 3 and grip
     /// 0.195188; the loads one sub-step older pick another wheel.
     fn hop_reads_the_end_state_load_term() {
-        let mut h = crate::handling::parse_handling(&vec![0u8; 0x1000]);
+        let mut h = ob_assets::handling::parse_handling(&vec![0u8; 0x1000]);
         h.gearbox.rear_split = 0.5;
         h.performance_class = 0;
         h.race = RaceMode::Drag;
@@ -575,30 +575,30 @@ mod tests {
     fn drag_hold_and_launch() {
         let mut r = vec![0u8; 0x1000];
         r[0x300..0x304].copy_from_slice(&800.0f32.to_le_bytes());
-        let mut h = crate::handling::parse_handling(&r);
+        let mut h = ob_assets::handling::parse_handling(&r);
         h.race = RaceMode::Drag;
         let mut car = CarState::new(Vec3::ZERO, 0.0);
         car.start_race(RaceMode::Drag);
         car.held = true;
         assert!(car.manual && car.gear_request.is_none() && car.launch_timer == 0.0);
         let gas = Controls { throttle: 1.0, ..Default::default() };
-        let p = car.pedals(&h, gas, crate::handling::NEUTRAL, 900.0, 0.1);
+        let p = car.pedals(&h, gas, ob_assets::handling::NEUTRAL, 900.0, 0.1);
         assert_eq!(p.brake, 1.0);
         // Under idle + 1000 rpm the pedal over 0.6 gets 0.6 at once.
         assert!((p.throttle - 0.6).abs() < 1e-6, "{}", p.throttle);
         // Above it the gas climbs at most 1/s from last frame's.
-        let p = car.pedals(&h, gas, crate::handling::NEUTRAL, 3000.0, 0.1);
+        let p = car.pedals(&h, gas, ob_assets::handling::NEUTRAL, 3000.0, 0.1);
         assert!((p.throttle - 0.7).abs() < 1e-5, "{}", p.throttle);
         // In gear the pedal passes as it is.
-        let p = car.pedals(&h, gas, crate::handling::NEUTRAL + 1, 3000.0, 0.1);
+        let p = car.pedals(&h, gas, ob_assets::handling::NEUTRAL + 1, 3000.0, 0.1);
         assert_eq!(p.throttle, 1.0);
         car.release_hold(RaceMode::Drag);
         assert!(!car.held);
-        assert_eq!(car.gear_request, Some(crate::handling::NEUTRAL + 1));
+        assert_eq!(car.gear_request, Some(ob_assets::handling::NEUTRAL + 1));
         assert_eq!(car.launch_timer, 0.25);
         // The launch window: the gas doubled, at least 0.7.
         let p =
-            car.pedals(&h, Controls { throttle: 0.2, ..Default::default() }, crate::handling::NEUTRAL + 1, 3000.0, 0.1);
+            car.pedals(&h, Controls { throttle: 0.2, ..Default::default() }, ob_assets::handling::NEUTRAL + 1, 3000.0, 0.1);
         assert!((p.throttle - 0.7).abs() < 1e-6, "{}", p.throttle);
         // The automatic gearbox: no request, no window.
         let mut auto = CarState::new(Vec3::ZERO, 0.0);
@@ -610,14 +610,14 @@ mod tests {
         car.gear_request = None;
         car.launch_timer = 0.0;
         car.reverse_requested = true;
-        car.pedals(&h, Controls::default(), crate::handling::NEUTRAL + 1, 3000.0, 0.1);
-        assert_eq!(car.gear_request, Some(crate::handling::NEUTRAL + 1));
+        car.pedals(&h, Controls::default(), ob_assets::handling::NEUTRAL + 1, 3000.0, 0.1);
+        assert_eq!(car.gear_request, Some(ob_assets::handling::NEUTRAL + 1));
         assert_eq!(car.launch_timer, 0.25);
     }
 
     #[test]
     fn scripted_spin_replaces_stale_momentum_and_roundtrips() {
-        let mut h = crate::handling::parse_handling(&vec![0u8; 0x1000]);
+        let mut h = ob_assets::handling::parse_handling(&vec![0u8; 0x1000]);
         h.inertia = [2.0, 3.0, 4.0];
         h.unknown_270 = 1.7;
         for ground in [false, true] {
@@ -638,7 +638,7 @@ mod tests {
 
     #[test]
     fn drag_pushes_total_a_car() {
-        let mut h = crate::handling::parse_handling(&vec![0u8; 0x1000]);
+        let mut h = ob_assets::handling::parse_handling(&vec![0u8; 0x1000]);
         let mut car = CarState::new(Vec3::ZERO, 0.0);
         h.race = RaceMode::Drag;
         car.check_totaled(&h, 29.9);

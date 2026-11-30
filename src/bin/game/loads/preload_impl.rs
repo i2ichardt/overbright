@@ -39,7 +39,7 @@ impl Game {
     /// on the same thread after it ([`CarRendererAhead`]).
     pub(crate) fn spawn_car_load_drawn(&self, key: &CarKey) -> (std::thread::JoinHandle<Result<Car>>, Option<CarRendererAhead>) {
         let w = self.platform.window.as_ref().filter(|_| crate::loads::kept::KeptAhead::enabled());
-        let Some(draw) = w.map(|w| (w.gpu.clone(), w.config.format, nfsu2::render::RenderOptions::in_force())) else {
+        let Some(draw) = w.map(|w| (w.gpu.clone(), w.config.format, ob_render::render::RenderOptions::in_force())) else {
             return (self.spawn_car_load(key), None);
         };
         let slot = CarRendererAhead::default();
@@ -62,7 +62,7 @@ impl Game {
                 });
                 if let Ok(car) = &car {
                     let (gpu, format, opts) = draw;
-                    let _t = nfsu2::prof::span("preload car: renderer");
+                    let _t = ob_core::prof::span("preload car: renderer");
                     *to.lock().unwrap() = crate::render::cars_ahead::build(&gpu, car, format, &opts);
                 }
                 car
@@ -88,7 +88,7 @@ impl Game {
     /// built on the same thread after it ([`CarRendererAhead`]).
     pub(crate) fn spawn_rival_load_drawn(&self, key: &RivalKey) -> (std::thread::JoinHandle<Result<Car>>, Option<CarRendererAhead>) {
         let w = self.platform.window.as_ref().filter(|_| crate::render::cars_ahead::with_loads());
-        let Some(draw) = w.map(|w| (w.gpu.clone(), w.config.format, nfsu2::render::RenderOptions::in_force())) else {
+        let Some(draw) = w.map(|w| (w.gpu.clone(), w.config.format, ob_render::render::RenderOptions::in_force())) else {
             return (self.spawn_rival_load(key), None);
         };
         let slot = CarRendererAhead::default();
@@ -400,7 +400,7 @@ impl Game {
             // and is loaded by the start.
             (Mode::Menu(m), None) => {
                 let track = match m {
-                    Menu::QrOptions(o) => Some(self.settings.qr[nfsu2::frontend::quick_race::race_type(o.mode)].track),
+                    Menu::QrOptions(o) => Some(self.settings.qr[ob_menus::frontend::quick_race::race_type(o.mode)].track),
                     Menu::CarLot(l) => match l.state {
                         LotState::QuickRace(Some(e)) => self.game_data.career.events.get(e).map(|event| event.races.first().map_or(event.track, |r| r.0)),
                         _ => None,
@@ -455,7 +455,7 @@ impl Game {
             let gpu = self.platform.window.as_ref().map(|w| (w.gpu.clone(), w.config.format));
             // The encounter racers' speeds: free roam's track record's
             // mode, the player's pool (SUVs for an SUV).
-            let mode = self.game_data.career.tracks.get(&4000).map(|t| nfsu2::ai::route::speed_mode(t.flags, t.number));
+            let mode = self.game_data.career.tracks.get(&4000).map(|t| ob_sim::ai::route::speed_mode(t.flags, t.number));
             let suv = self.game_data.car_types.iter().find(|t| t.name.eq_ignore_ascii_case(&key.0)).is_some_and(|t| t.suv);
             let curves = self.sim.ai.as_ref().and_then(|a| a.curves.clone());
             let warm = self.profile.is_some().then_some((stage, curves, mode, suv));

@@ -39,7 +39,7 @@ pub(crate) struct RenderMut<'a> {
     pub(crate) state: &'a mut RenderState,
     pub(crate) window: &'a mut Option<WindowState>,
     pub(crate) rear_view_bound: &'a mut Option<wgpu::TextureView>,
-    pub(crate) ui_uploads: &'a mut Vec<nfsu2::formats::texture::Texture>,
+    pub(crate) ui_uploads: &'a mut Vec<ob_formats::formats::texture::Texture>,
     pub(crate) writes: DrawWrites<'a>,
 }
 
@@ -112,7 +112,7 @@ impl Game {
     pub(crate) fn drawn_update(&mut self, out: &DrawOutcome) {
         if out.packs_reloaded
             && let Err(e) =
-                nfsu2::frontend::map_pack::reapply(nfsu2::hd_ui_pack::active_root(), &mut self.game_data.career.tracks)
+                ob_menus::frontend::map_pack::reapply(ob_assets::hd_ui_pack::active_root(), &mut self.game_data.career.tracks)
         {
             log::warn!("Ignoring map calibration: {e:#}");
         }

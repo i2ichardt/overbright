@@ -11,7 +11,7 @@ pub use super::car::tables::{GINS, LEVELS};
 /// The car type's sound index (0x459240's switch; 28 and unknown types
 /// take the default).
 pub fn sound_index(car_type: usize) -> usize {
-    static MAP: crate::exe_tables::Table<[u8; 31]> = crate::exe_tables::Table::new(|t| &t.sound_index);
+    static MAP: ob_formats::exe_tables::Table<[u8; 31]> = ob_formats::exe_tables::Table::new(|t| &t.sound_index);
     MAP.get(car_type).copied().unwrap_or(0x12) as usize
 }
 
@@ -34,7 +34,7 @@ pub fn gin_path(root: &Path, entry: usize) -> Option<PathBuf> {
 
 /// A GIN file of SOUND/ENGINE by name, ignoring case.
 pub fn gin_file(root: &Path, file: &str) -> Option<PathBuf> {
-    crate::game_fs::find_in(root, "SOUND/ENGINE", file)
+    ob_core::game_fs::find_in(root, "SOUND/ENGINE", file)
 }
 
 #[cfg(test)]

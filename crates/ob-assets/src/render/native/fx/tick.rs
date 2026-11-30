@@ -46,7 +46,7 @@ pub fn within(v: f32, a: f32, b: f32) -> bool {
 pub mod testkit {
     use glam::Vec2;
 
-    use crate::formats::hash::bin_hash;
+    use ob_formats::formats::hash::bin_hash;
     use crate::world::World;
 
     fn chunk(id: u32, body: &[u8]) -> Vec<u8> {
@@ -88,7 +88,7 @@ pub mod testkit {
         }
         let bun = chunk(0x8003_B600, &inner);
         let mut w = World::default();
-        w.parameter_maps = crate::formats::parameter_map::parse_parameter_maps(&bun).unwrap();
+        w.parameter_maps = ob_formats::formats::parameter_map::parse_parameter_maps(&bun).unwrap();
         w
     }
 

@@ -34,7 +34,7 @@ pub fn key_of_stem(stem: &str) -> Option<(u32, Option<String>)> {
     if stem.len() == 8 && stem.bytes().all(|c| c.is_ascii_hexdigit()) {
         return Some((u32::from_str_radix(stem, 16).ok()?, None));
     }
-    Some((crate::formats::hash::bin_hash(stem), Some(stem.to_string())))
+    Some((ob_formats::formats::hash::bin_hash(stem), Some(stem.to_string())))
 }
 
 /// An image's kind, by its extension (case ignored).

@@ -5,7 +5,7 @@
 
 use glam::Vec3;
 
-use crate::draw::camera::Camera;
+use ob_core::draw::camera::Camera;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Rec80 {

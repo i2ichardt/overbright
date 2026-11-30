@@ -464,7 +464,7 @@ impl WeatherFx {
             self.counts.haze = 0;
             HAZE_LEFT_OUT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         }
-        if crate::env_set!("NFSU2_WEATHER_DEBUG") {
+        if ob_core::env_set!("NFSU2_WEATHER_DEBUG") {
             eprintln!("weather fx: {:?} scene {scene:?} cars {} cam_vel {:?}", self.counts, cars.len(), sim.cam_vel);
         }
         if self.counts.spray > 0 {

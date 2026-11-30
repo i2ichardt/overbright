@@ -3,7 +3,7 @@ use crate::{
     Controls, RaceWorldSamples, debug_env, race_traffic_fill, scene_movers, step_race, traffic_body, traffic_coast,
 };
 use glam::Vec3;
-use nfsu2::chase::{ChaseCamera, VIEW_ORDER};
+use ob_sim::chase::{ChaseCamera, VIEW_ORDER};
 
 impl Session<'_> {
     /// A race's start scene (with the screen flash and the crowd);
@@ -17,7 +17,7 @@ impl Session<'_> {
         // A SCREEN_FLASH still running past the scene keeps
         // stepping (0x5D7590, once a drawn frame).
         if self.scene.is_none() {
-            d.screen_flash.step(dt * nfsu2::shop_scene::FPS);
+            d.screen_flash.step(dt * ob_assets::world::SCENE_FPS);
         }
         if let Some(c) = self.crowd.as_mut() {
             c.advance(dt, &d.world);
@@ -33,7 +33,7 @@ impl Session<'_> {
             // countdown.
             let [green, cut] = run.scene.marks.map(|m| m as f32);
             let was = run.frame;
-            run.frame += dt * nfsu2::shop_scene::FPS;
+            run.frame += dt * ob_assets::world::SCENE_FPS;
             // The countdown starts with the update that passes the cut, at
             // the tick it starts from (race status +0x08; **observed** under
             // Wine, `streetx_qr_scene`: +0x08 is the world tick of the first
@@ -91,7 +91,7 @@ impl Session<'_> {
             // tick before the step); `racer_think` sees it as clock + dt
             // reaching 0, so the clock they read is set from that light.
             if let Some(start) = race.timing.countdown_start {
-                let left = nfsu2::shop_scene::countdown_clock(tick, start, race.timing.countdown_step);
+                let left = ob_sim::shop_scene::countdown_clock(tick, start, race.timing.countdown_step);
                 race.timing.clock = if left >= 0.0 { -f32::EPSILON } else { left.min(-1.0e-3) - dt };
             }
             let scene_samples = if race.racers.ai_routes.is_some() && input.ai.is_some() && !race.racers.rivals.is_empty() {
@@ -133,8 +133,8 @@ impl Session<'_> {
             // world tick, so the green comes in the update that starts three
             // steps after the countdown's start.
             race.timing.clock = match race.timing.countdown_start {
-                Some(start) => nfsu2::shop_scene::countdown_clock(tick, start, race.timing.countdown_step),
-                None => -(green - run.frame).max(0.0) / nfsu2::shop_scene::FPS,
+                Some(start) => ob_sim::shop_scene::countdown_clock(tick, start, race.timing.countdown_step),
+                None => -(green - run.frame).max(0.0) / ob_assets::world::SCENE_FPS,
             };
             // The traffic is placed at the load and paused by the
             // scene (0x4099B0: inactive, so not drawn, its think
@@ -146,13 +146,13 @@ impl Session<'_> {
             race_traffic_fill(d, race, race.timing.clock, drag);
             if let Some(t) = race.racers.traffic.as_mut() {
                 t.paused = run.frame < cut;
-                let racers: Vec<nfsu2::ai::traffic::Other> =
+                let racers: Vec<ob_sim::ai::traffic::Other> =
                     race.racers.rivals.iter().map(|r| traffic_body(&r.car, &r.state)).collect();
                 traffic_coast(
                     &d.world,
                     t,
                     &d.state,
-                    nfsu2::ai::traffic::Other::half_box(&d.car.hull),
+                    ob_sim::ai::traffic::Other::half_box(&d.car.hull),
                     &racers,
                     if run.frame < cut { 0.0 } else { 1.0 },
                     dt,
@@ -163,8 +163,8 @@ impl Session<'_> {
                 let ground = |p: Vec3| world.road_height_below(p + Vec3::Z);
                 let cam = run.camera.as_ref().and_then(|t| {
                     let fraction = run.frame / cut.max(1.0);
-                    nfsu2::track_camera::entry_index(t, fraction).filter(|&i| t.entries[i].mover > 1).and_then(|i| {
-                        nfsu2::track_camera::camera_in(t, i, fraction, run.origin, Some(run.origin), Some(&ground))
+                    ob_sim::track_camera::entry_index(t, fraction).filter(|&i| t.entries[i].mover > 1).and_then(|i| {
+                        ob_sim::track_camera::camera_in(t, i, fraction, run.origin, Some(run.origin), Some(&ground))
                     })
                 });
                 if let Some(cam) = cam {

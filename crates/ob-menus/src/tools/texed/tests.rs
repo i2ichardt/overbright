@@ -1,10 +1,11 @@
 use super::*;
-use crate::formats::texture::{Blend, Scroll};
+use ob_render::render::draw_notes::recording;
+use ob_formats::formats::texture::{Blend, Scroll};
 
 fn tex(name: &str, w: u32, h: u32, format: PixelFormat, data: Vec<u8>, mips: u32) -> Texture {
     Texture {
         name: name.into(),
-        hash: crate::formats::hash::bin_hash(name),
+        hash: ob_formats::formats::hash::bin_hash(name),
         width: w,
         height: h,
         format,
@@ -58,10 +59,10 @@ fn checker_tints_cells_and_keeps_cutouts_visible() {
 #[test]
 fn exports_round_trip() {
     // A DXT1 texture: its DDS holds its own blocks; its PNG its decoded pixels.
-    let up = crate::upscale::Upscaled { width: 8, height: 8, rgba: [10u8, 200, 30, 255].repeat(64), scale: 1 };
-    let e = crate::upscale::encode(&up);
+    let up = ob_assets::upscale::Upscaled { width: 8, height: 8, rgba: [10u8, 200, 30, 255].repeat(64), scale: 1 };
+    let e = ob_assets::upscale::encode(&up);
     let t = tex("SIGN_A", 8, 8, e.format, e.data.clone(), e.mips);
-    let dds = crate::upscale::parse_dds(&dds_of(&t)).unwrap();
+    let dds = ob_assets::upscale::parse_dds(&dds_of(&t)).unwrap();
     assert_eq!((dds.format, dds.mips, &dds.data), (e.format, e.mips, &e.data));
     let png = obpack::decode_png(&png_of(&t).unwrap()).unwrap();
     assert_eq!(png.as_raw(), &t.decode_rgba());
@@ -83,8 +84,8 @@ fn browse_export_edit_import_save_revert() {
     // The renderers' notes: one world slot, one car texture.
     let road = tex("ROAD_MAIN", 8, 8, PixelFormat::Rgba8, [50u8, 60, 70, 255].repeat(64), 1);
     let body = tex("CARSKIN", 4, 4, PixelFormat::Rgba8, [1u8, 2, 3, 255].repeat(16), 1);
-    crate::render::draw_notes::note_world_slots([3usize].into_iter());
-    crate::render::draw_notes::note_textures(true, [&body].into_iter());
+    ob_render::render::draw_notes::note_world_slots([3usize].into_iter());
+    ob_render::render::draw_notes::note_textures(true, [&body].into_iter());
     let r = road.clone();
     ed.take_frame(&|slot| (slot == 3).then(|| r.clone()), Instant::now());
     assert_eq!(ed.rows.len(), 2);

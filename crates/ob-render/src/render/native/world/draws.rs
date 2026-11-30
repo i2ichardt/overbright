@@ -231,7 +231,7 @@ pub struct HeadlightPool {
     /// The car's matrix (0x6154A0: car +0xD0 with the position at +0x50;
     /// not flipped, 0x6154A0 hands it over as it is).
     pub transform: Mat4,
-    /// R, G, B ([`crate::car::Car::headlight_pool_color`]).
+    /// R, G, B ([`ob_assets::car::Car::headlight_pool_color`]).
     pub color: [u8; 3],
 }
 
@@ -257,7 +257,7 @@ pub(crate) const MAX_POOLS: usize = 32;
 pub(crate) const MAX_REFLECTION_GLOWS: usize = 1000;
 
 /// Particle quads drawn per frame at most (the game's pool, 0x488750).
-pub(crate) const MAX_PARTICLE_QUADS: usize = crate::particles::MAX_PARTICLES;
+pub(crate) const MAX_PARTICLE_QUADS: usize = ob_assets::particles::MAX_PARTICLES;
 
 #[cfg(test)]
 mod sprite_batch_tests {

@@ -35,7 +35,7 @@ use crate::frontend::options::{HDR_GAMMA, HDR_OUTPUT, HDR_PAPER, HDR_PEAK};
 use crate::frontend::options::{LENS_DROPS, RAIN_DETAIL, SPRAY, WET_CAR, WET_INTERACTION};
 use crate::frontend::options::{MODERN_LIGHTING, MODERN_STRENGTH};
 use crate::frontend::options::{SMOOTH_CARS, TEXTURE_PACK};
-use crate::qol;
+use ob_settings::qol;
 
 mod costs;
 mod rows_cars;
@@ -289,7 +289,7 @@ mod program_key_tests {
         detail.estimated_detail(1);
         assert_eq!(program_key(&detail), key, "the first run's World Detail values");
         let mut keys = vec![key];
-        for preset in crate::qol::PRESETS.iter().copied().filter(|p| *p != crate::qol::Preset::Original) {
+        for preset in ob_settings::qol::PRESETS.iter().copied().filter(|p| *p != ob_settings::qol::Preset::Original) {
             let mut s = base.clone();
             preset.apply(&mut s.enh);
             keys.push(program_key(&s));

@@ -31,26 +31,26 @@ pub(crate) struct Audio {
     /// in the front end / in game.
     pub(crate) speech_fields: [i32; 2],
     /// The FE sound banks' events (`fe::FeEvents`).
-    pub(crate) fe: nfsu2::audio::fe::FeEvents,
+    pub(crate) fe: ob_audio::audio::fe::FeEvents,
     /// SFXObj_FEHUD's slots this frame (mix map section 0, class 6;
     /// 0x7FFF each without a map).
     fe_levels: [i32; 8],
     /// The FE_COMMON player's stitch slots (the in-game car-part sounds,
     /// `stitch::CommonStitches`).
-    pub(crate) part_stitches: nfsu2::audio::stitch::CommonStitches,
+    pub(crate) part_stitches: ob_audio::audio::stitch::CommonStitches,
     /// The engine entry, its volume chain and the accel GIN's minimum rpm.
-    pub(crate) engine: Option<(usize, nfsu2::audio::hybrid::HybridMotor, f32)>,
+    pub(crate) engine: Option<(usize, ob_audio::audio::hybrid::HybridMotor, f32)>,
     /// This retained car context has used scripted audio (not the current gate).
     pub(crate) scripted_engine: bool,
-    pub(crate) scripted_pattern: nfsu2::audio::scripted::Pattern,
+    pub(crate) scripted_pattern: ob_audio::audio::scripted::Pattern,
     /// The race rivals' sound contexts' patterns (index = rival), scripted
     /// during a race start scene (0x47C490).
-    pub(crate) ai_patterns: Vec<nfsu2::audio::scripted::Pattern>,
-    collision: Option<nfsu2::audio::collision::CollisionSounds>,
+    pub(crate) ai_patterns: Vec<ob_audio::audio::scripted::Pattern>,
+    collision: Option<ob_audio::audio::collision::CollisionSounds>,
     /// Impacts waiting for their collision object's first mix pass (their
     /// start volume is the mix's level of their kind at their point; see
     /// `audio::collision::voices`).
-    impacts: Vec<nfsu2::audio::collision::Impact>,
+    impacts: Vec<ob_audio::audio::collision::Impact>,
     /// The impacts' collision objects kept in the mix after their first
     /// pass (point, seconds left) so their section-5 event controls (the
     /// impact duck, `collision::mix_fields`) run their envelopes, and, for
@@ -58,16 +58,16 @@ pub(crate) struct Audio {
     /// follows the copy's each frame (`ImpactLive`).
     impact_copies: Vec<([f32; 2], f32, Option<ImpactLive>)>,
     /// The collision manager's playing objects (`collision::Pool`).
-    impact_pool: nfsu2::audio::collision::Pool,
+    impact_pool: ob_audio::audio::collision::Pool,
     /// The player car's nitrous and shift sounds.
-    pub(crate) car_sfx: nfsu2::audio::carfx::PlayerSfx,
+    pub(crate) car_sfx: ob_audio::audio::carfx::PlayerSfx,
     /// The mix map (0x486920: the file index it was loaded for), the
     /// player's Physics view slew, and this frame's player slots.
-    mix: Option<(usize, nfsu2::audio::mixmap::Mix)>,
+    mix: Option<(usize, ob_audio::audio::mixmap::Mix)>,
     /// The race kind whose mix map failed to load (`load_mix`).
-    mix_failed: nfsu2::failed_load::FailedLoads<usize>,
+    mix_failed: ob_core::failed_load::FailedLoads<usize>,
     mix_slew: i32,
-    pub(crate) levels: nfsu2::audio::mixmap::Levels,
+    pub(crate) levels: ob_audio::audio::mixmap::Levels,
     /// Section 0's EA Trax and score levels this frame (the music
     /// object's +0xCC and SFXObj_Ambience +0xD0, vtable +0x38(slot)):
     /// [EA Trax slot 0, slot 1, score slot 0, slot 1].
@@ -80,29 +80,29 @@ pub(crate) struct Audio {
     speech_levels: Option<[i32; 2]>,
     /// The AI racers' and traffic cars' slots this frame (mix map
     /// sections 2 and 3, one per copy).
-    ai_levels: Vec<nfsu2::audio::mixmap::Levels>,
-    traffic_levels: Vec<nfsu2::audio::mixmap::Levels>,
+    ai_levels: Vec<ob_audio::audio::mixmap::Levels>,
+    traffic_levels: Vec<ob_audio::audio::mixmap::Levels>,
     /// The fountains', planes' and trains' slots (mix map sections 4, 7
     /// and 8, one per state).
-    enviro_levels: [Vec<nfsu2::audio::mixmap::Levels>; 3],
+    enviro_levels: [Vec<ob_audio::audio::mixmap::Levels>; 3],
     /// The planes, trains and fountains (`audio::enviro`) and the race
     /// their managers were set up for.
-    enviro: nfsu2::audio::enviro::Enviro,
-    pub(crate) enviro_setup: nfsu2::audio::enviro::Setup,
+    enviro: ob_audio::audio::enviro::Enviro,
+    pub(crate) enviro_setup: ob_audio::audio::enviro::Setup,
     /// NisAudio_Request's SoundFX flags (0x484510): GB_NOS playing
     /// (0x82BB29), CollisionStream (0x82BB2B), BLOWNENGINE (0x82BB2C);
     /// SFXCTL_Physics +0x6C (BLOWNENGINE asked for this car) and a crash
     /// camera that started this frame (0x5A0117 → 0x486130).
     pub(crate) soundfx: SoundFxGate,
     /// The player's road noise, wind and bottom-out; the other cars.
-    pub(crate) env: nfsu2::audio::roadwind::EnvSfx,
-    pub(crate) others: nfsu2::audio::traffic::OtherCars,
+    pub(crate) env: ob_audio::audio::roadwind::EnvSfx,
+    pub(crate) others: ob_audio::audio::traffic::OtherCars,
     /// The collision objects' FX_Scrape (`audio::scrape`).
-    pub(crate) scrapes: nfsu2::audio::scrape::Scrapes,
+    pub(crate) scrapes: ob_audio::audio::scrape::Scrapes,
     /// CARSFX_Hydraulics (the player's car object 8).
-    hydraulics: nfsu2::audio::hydraulics::HydraulicsSfx,
+    hydraulics: ob_audio::audio::hydraulics::HydraulicsSfx,
     /// CARSFX_DriveBy's zone whooshes (`audio::driveby`).
-    pub(crate) driveby: nfsu2::audio::driveby::DriveBy,
+    pub(crate) driveby: ob_audio::audio::driveby::DriveBy,
     /// The minimap GPS text element's +0x35 (0x4C8410): the GPS was in
     /// state 3 (found) at its last update.
     gps_found: bool,
@@ -116,10 +116,10 @@ pub(crate) struct Audio {
     /// from the opening), and whether it played.
     dialog_ready: Option<(f32, Option<f32>, bool)>,
     /// SDATA/sdat.viv's speech and EA Trax music (`audio::streams`).
-    pub(crate) streams: nfsu2::audio::streams::Streams,
+    pub(crate) streams: ob_audio::audio::streams::Streams,
     /// SFXObj_Reverb / SFXCTL_Tunnel's reverb levels (`audio::reverb`)
     /// and the preset whose graph the mixer holds (None outside a drive).
-    pub(crate) reverb: nfsu2::audio::reverb::ReverbCtl,
+    pub(crate) reverb: ob_audio::audio::reverb::ReverbCtl,
     reverb_loaded: Option<usize>,
     /// The rate the loaded FX graph was built for.
     fx_rate: u32,
@@ -134,7 +134,7 @@ pub(crate) struct Audio {
     pub(crate) mix_kind: Option<u8>,
     /// The audio's tick clock ([`Game::audio_tick_begin`]): mixer frames
     /// in all ticks so far, those of the tick running, and the part of a
-    /// frame left over ([`nfsu2::frame_clock::UNITS`] × frames).
+    /// frame left over ([`ob_core::frame_clock::UNITS`] × frames).
     pub(crate) tick_frames: (u64, usize, i64),
     /// `Game::step` runs this tick: its `audio_frame` posts the tick's
     /// sounds after the update (a headless capture's own pass in `update`
@@ -142,12 +142,12 @@ pub(crate) struct Audio {
     pub(crate) stepping: bool,
 }
 
-/// A tick's real-time length in [`nfsu2::frame_clock::UNITS`]: a RACE tick
+/// A tick's real-time length in [`ob_core::frame_clock::UNITS`]: a RACE tick
 /// 1/60 s, a SCENE tick 1/30 s (the tick clock hands a SCENE tick 60 or 61
 /// /1800 s, a RACE tick 29–31 /1800 s; the two never meet: 1/1800 s ticks
 /// ≥ 45 are a scene's). No time for a tick of no time (an update of dt 0).
 pub(crate) fn tick_units(dt: f32) -> i64 {
-    use nfsu2::frame_clock::{RACE, SCENE};
+    use ob_core::frame_clock::{RACE, SCENE};
     if dt <= 0.0 {
         0
     } else if dt * 1800.0 >= 45.0 {
@@ -162,8 +162,8 @@ pub(crate) fn tick_units(dt: f32) -> i64 {
 /// RACE tick, 1600 a SCENE tick; 44.1 kHz: 735 / 1470).
 pub(crate) fn tick_frames(units: i64, rate: u32, rem: &mut i64) -> usize {
     let t = units * i64::from(rate) + *rem;
-    *rem = t % nfsu2::frame_clock::UNITS;
-    (t / nfsu2::frame_clock::UNITS) as usize
+    *rem = t % ob_core::frame_clock::UNITS;
+    (t / ob_core::frame_clock::UNITS) as usize
 }
 
 impl Game {
@@ -195,7 +195,7 @@ impl Game {
         // (docs/native-fixes/N-RNG.tsv): the audio's generator is the game's for the
         // tick's sounds (the game draws nothing on its own copy in
         // between). Only with sound, as natively.
-        let saved = self.audio.is_some().then(|| nfsu2::audio::collision::enter_game_rng(self.rng.0));
+        let saved = self.audio.is_some().then(|| ob_audio::audio::collision::enter_game_rng(self.rng.0));
         self.engine_sound(dt);
         self.impact_sounds();
         self.car_sounds(dt);
@@ -203,7 +203,7 @@ impl Game {
         self.dialog_ready_sound();
         self.stream_sounds(dt);
         if let Some(saved) = saved {
-            self.rng.0 = nfsu2::audio::collision::leave_game_rng(saved);
+            self.rng.0 = ob_audio::audio::collision::leave_game_rng(saved);
         }
         // The main menu's car after the sound's start-up draws.
         self.menu_car_draw();
@@ -222,7 +222,7 @@ impl Game {
 
     /// At a tick's start (`update`): the audio's tick clock. The
     /// speech and NIS lines' "over" bound and the music manager's
-    /// hold-off read it ([`nfsu2::audio::streams::LineClock::Mixer`]) as the
+    /// hold-off read it ([`ob_audio::audio::streams::LineClock::Mixer`]) as the
     /// mixer frames of the ticks before this one, so a line is over on the
     /// same tick at any display rate; this tick's frames
     /// ([`tick_frames`] of [`tick_units`]) are the ones a headless capture
@@ -230,7 +230,7 @@ impl Game {
     pub(crate) fn audio_tick_begin(&mut self, dt: f32) {
         let Some(a) = self.audio.as_mut() else { return };
         let rate = a.mixer.rate();
-        a.streams.set_line_clock(nfsu2::audio::streams::LineClock::Mixer { frames: a.tick_frames.0, rate });
+        a.streams.set_line_clock(ob_audio::audio::streams::LineClock::Mixer { frames: a.tick_frames.0, rate });
         let n = tick_frames(tick_units(dt), rate, &mut a.tick_frames.2);
         a.tick_frames.0 += n as u64;
         a.tick_frames.1 = n;
@@ -245,25 +245,25 @@ impl Game {
 
     /// The game's sounds on `mixer` (the device's, or an offline one).
     pub(crate) fn new_audio(&self, mixer: Mixer) -> Audio {
-        let mut streams = nfsu2::audio::streams::Streams::new(&self.game_data.root);
+        let mut streams = ob_audio::audio::streams::Streams::new(&self.game_data.root);
         // An offline mix (the harness's captures) decodes the lines inline,
         // so a line plays from the tick that asked for it.
         streams.set_inline_decode(mixer.is_offline());
         Audio {
             mixer,
             speech_fields: [0; 2],
-            fe: nfsu2::audio::fe::FeEvents::new(&self.game_data.root),
+            fe: ob_audio::audio::fe::FeEvents::new(&self.game_data.root),
             fe_levels: [0x7FFF; 8],
-            part_stitches: nfsu2::audio::stitch::CommonStitches::new(&self.game_data.root),
+            part_stitches: ob_audio::audio::stitch::CommonStitches::new(&self.game_data.root),
             engine: None,
             scripted_engine: false,
             scripted_pattern: Default::default(),
             ai_patterns: Vec::new(),
-            collision: nfsu2::audio::collision::CollisionSounds::load(&self.game_data.root),
+            collision: ob_audio::audio::collision::CollisionSounds::load(&self.game_data.root),
             impacts: Vec::new(),
             impact_copies: Vec::new(),
             impact_pool: Default::default(),
-            car_sfx: nfsu2::audio::carfx::PlayerSfx::new(&self.game_data.root),
+            car_sfx: ob_audio::audio::carfx::PlayerSfx::new(&self.game_data.root),
             mix: None,
             mix_failed: Default::default(),
             mix_slew: 0,
@@ -274,14 +274,14 @@ impl Game {
             ai_levels: Vec::new(),
             traffic_levels: Vec::new(),
             enviro_levels: Default::default(),
-            enviro: nfsu2::audio::enviro::Enviro::new(&self.game_data.root),
+            enviro: ob_audio::audio::enviro::Enviro::new(&self.game_data.root),
             enviro_setup: Default::default(),
             soundfx: Default::default(),
-            env: nfsu2::audio::roadwind::EnvSfx::new(&self.game_data.root),
-            others: nfsu2::audio::traffic::OtherCars::new(&self.game_data.root),
-            scrapes: nfsu2::audio::scrape::Scrapes::new(&self.game_data.root),
-            hydraulics: nfsu2::audio::hydraulics::HydraulicsSfx::new(&self.game_data.root),
-            driveby: nfsu2::audio::driveby::DriveBy::new(&self.game_data.root),
+            env: ob_audio::audio::roadwind::EnvSfx::new(&self.game_data.root),
+            others: ob_audio::audio::traffic::OtherCars::new(&self.game_data.root),
+            scrapes: ob_audio::audio::scrape::Scrapes::new(&self.game_data.root),
+            hydraulics: ob_audio::audio::hydraulics::HydraulicsSfx::new(&self.game_data.root),
+            driveby: ob_audio::audio::driveby::DriveBy::new(&self.game_data.root),
             gps_found: false,
             car_turn: (0.0, false, false),
             car_turn_rate: 0.0,
@@ -301,7 +301,7 @@ impl Game {
 
 /// What [`Audio::music_state`] compares.
 pub(crate) type MusicState =
-    ([u32; 3], nfsu2::audio::streams::MusicContext, Option<[i32; 4]>, Option<usize>, Option<usize>);
+    ([u32; 3], ob_audio::audio::streams::MusicContext, Option<[i32; 4]>, Option<usize>, Option<usize>);
 
 #[cfg(test)]
 mod tick_clock_tests {
@@ -323,7 +323,7 @@ mod tick_clock_tests {
         for &dt in &scene {
             assert_eq!(tick_frames(tick_units(dt), 48000, &mut rem), 1600);
         }
-        assert_eq!(tick_units(1.0 / 60.0), nfsu2::frame_clock::RACE.period);
+        assert_eq!(tick_units(1.0 / 60.0), ob_core::frame_clock::RACE.period);
         assert_eq!(tick_units(0.0), 0);
         // 22.05 kHz: 367.5 a RACE tick, alternating 367 / 368, exact over two.
         let mut rem = 0;

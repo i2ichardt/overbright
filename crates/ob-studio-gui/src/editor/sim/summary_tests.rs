@@ -3,7 +3,7 @@ use glam::{Vec2, Vec3};
 use ob_studio::runs::findings::{Kind, SHOWN};
 use ob_studio::runs::fixtures::lines;
 
-pub(crate) use ob_studio::runs::fixtures::race;
+pub use ob_studio::runs::fixtures::race;
 use ob_studio::runs::findings::{Context, RunFindings, run_findings};
 use ob_studio::runs::record::Recording;
 
@@ -25,7 +25,7 @@ pub(crate) fn findings(rec: &Recording) -> RunFindings {
 fn the_summary_is_shown_and_walked_with_the_keyboard() {
     use crate::editor::app::App;
     use crate::editor::state::Mode;
-    use crate::tools::map::assets::{GivenAssets, TrackInfo};
+    use ob_menus::tools::map::assets::{GivenAssets, TrackInfo};
     use egui::{Event, Pos2, Rect};
 
     let dir = crate::testkit::Scratch::new("sim-summary");
@@ -46,7 +46,7 @@ fn the_summary_is_shown_and_walked_with_the_keyboard() {
             ..Default::default()
         });
         st.session.map.races = vec![crate::editor::validate::tests::sprint(&[(20.0, 0.0), (380.0, 0.0)])];
-        st.session.map.props.push(crate::tools::map::format::PropEdit::Add {
+        st.session.map.props.push(ob_map::tools::map::format::PropEdit::Add {
             id: "lamp1".into(),
             region: "L4RA".into(),
             solid: "LAMP_POST".into(),
@@ -128,7 +128,7 @@ fn the_summary_is_shown_and_walked_with_the_keyboard() {
 fn a_route_driven_against_the_direction_offers_the_switch() {
     use crate::editor::app::App;
     use crate::editor::state::Mode;
-    use crate::tools::map::assets::{GivenAssets, TrackInfo};
+    use ob_menus::tools::map::assets::{GivenAssets, TrackInfo};
     use egui::{Pos2, Rect};
     use ob_studio::runs::fixtures::against_lines;
 

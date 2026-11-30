@@ -65,7 +65,7 @@ impl Game {
         // CARS until a sponsor car's code is typed at the title.
         if matches!(key, Key::LTrigger | Key::RTrigger) {
             let filter =
-                nfsu2::frontend::screens::next_qr_filter(lot.filter, key == Key::RTrigger, |f| self.qr_filter_has(f));
+                ob_menus::frontend::screens::next_qr_filter(lot.filter, key == Key::RTrigger, |f| self.qr_filter_has(f));
             let cars = self.qr_cars(filter);
             self.quick.filter = filter;
             if let Mode::Menu(Menu::CarLot(lot)) = &mut self.mode {
@@ -158,7 +158,7 @@ impl Game {
                 // 0x4ED9E0 on the Yes (0x51123592): 0x50D150(10,
                 // +0x30), table [BACK][CARLOT].
                 if let Mode::Menu(Menu::Dialog(d, _)) = &mut m {
-                    d.answer_sound = Some((0, nfsu2::audio::fe_rules::LOT_LEAVE_YES));
+                    d.answer_sound = Some((0, ob_audio::audio::fe_rules::LOT_LEAVE_YES));
                 }
                 m
             };
@@ -211,7 +211,7 @@ impl Game {
                     // 0x4DFC50 on the Yes (0xD05FC3A3): 0x50D150(10,
                     // +0x30) before going back to the crib.
                     if let Mode::Menu(Menu::Dialog(d, _)) = &mut m {
-                        d.answer_sound = Some((0, nfsu2::audio::fe_rules::LOT_LEAVE_YES));
+                        d.answer_sound = Some((0, ob_audio::audio::fe_rules::LOT_LEAVE_YES));
                     }
                     m
                 }

@@ -10,7 +10,7 @@
 
 use crate::handling::Handling;
 
-pub use crate::race_mode::RaceMode;
+use ob_core::race_mode::RaceMode;
 
 /// The performance mode handed to 0x5B4DD0: 3 drift, 10 type 2,
 /// 2 drag, else 0.
@@ -26,9 +26,9 @@ fn tune_table(mode: RaceMode) -> Option<&'static [[f32; 22]; 3]> {
 /// The race tunes (0x7FC2E4 drift, 0x7FC33C type 2, 0x7FC394 drag), one row
 /// per drivetrain layout (front-, all-, rear-wheel drive), each 11 values at
 /// no upgrades followed by 11 at full upgrades.
-static DRIFT_TUNE: crate::exe_tables::Table<[[f32; 22]; 3]> = crate::exe_tables::Table::new(|t| &t.drift_tune);
-static STREET_X_TUNE: crate::exe_tables::Table<[[f32; 22]; 3]> = crate::exe_tables::Table::new(|t| &t.street_x_tune);
-static DRAG_TUNE: crate::exe_tables::Table<[[f32; 22]; 3]> = crate::exe_tables::Table::new(|t| &t.drag_tune);
+static DRIFT_TUNE: ob_formats::exe_tables::Table<[[f32; 22]; 3]> = ob_formats::exe_tables::Table::new(|t| &t.drift_tune);
+static STREET_X_TUNE: ob_formats::exe_tables::Table<[[f32; 22]; 3]> = ob_formats::exe_tables::Table::new(|t| &t.street_x_tune);
+static DRAG_TUNE: ob_formats::exe_tables::Table<[[f32; 22]; 3]> = ob_formats::exe_tables::Table::new(|t| &t.drag_tune);
 
 /// Which row of a layout table (0x5A7760): by the rear torque share,
 /// under 0.2 front-, over 0.8 rear-wheel drive.

@@ -234,7 +234,7 @@ pub fn car_type(r: &[u8], index: usize) -> CarType {
             }),
             handling: {
                 let mut h = parse_handling(r);
-                crate::handling::setup_performance(&mut h, crate::race_mode::RaceMode::FreeRoam);
+                crate::handling::setup_performance(&mut h, ob_core::race_mode::RaceMode::FreeRoam);
                 h
             },
             stock: parse_handling(r),
@@ -341,7 +341,7 @@ pub fn parse_presets(globalb: &[u8]) -> Vec<Preset> {
 #[cfg(test)]
 mod tests {
     use super::parse_car_types;
-    use crate::formats::parts::{Part, PartDb, SLOT_TYPES};
+    use ob_formats::formats::parts::{Part, PartDb, SLOT_TYPES};
 
     /// The indexed searches return what a scan of every part does, for
     /// every car type (and the shared groups' names) in every slot.

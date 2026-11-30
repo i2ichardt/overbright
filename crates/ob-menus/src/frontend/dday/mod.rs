@@ -7,7 +7,7 @@
 //! Times are the game's 4000 Hz clock (0x865188) in milliseconds here.
 
 #[cfg(test)]
-use crate::formats::ai_routes::RouteFile;
+use ob_formats::formats::ai_routes::RouteFile;
 #[cfg(test)]
 use glam::{Vec2, Vec3};
 
@@ -25,7 +25,7 @@ mod speech_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::audio::speech::lines;
+    use ob_audio::audio::speech::lines;
 
     impl Script {
         fn step0(&mut self, now: f32) -> Step {
@@ -280,7 +280,7 @@ mod tests {
 
     #[test]
     fn neighbourhood_hashes_match_the_bit_table() {
-        use crate::formats::hash::bin_hash;
+        use ob_formats::formats::hash::bin_hash;
         assert_eq!(crate::frontend::career::neighbourhood_hash(bin_hash("JACKSON_HEIGHTS")), 0x5755_251F);
         assert_eq!(crate::frontend::career::neighbourhood_hash(bin_hash("COAL_HARBOUR_WEST")), 0xBB12_679E);
         assert_eq!(crate::frontend::career::neighbourhood_hash(0x1234), 0);

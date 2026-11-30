@@ -52,7 +52,7 @@ impl Game {
                 _ => false,
             }
             && (self.platform.keys.iter().any(|&k| self.is_action(k, LOOK_BACK_ROW))
-                || self.platform.pads.held() & (1 << nfsu2::pad::act::LOOK_BACK) != 0);
+                || self.platform.pads.held() & (1 << ob_sim::pad::act::LOOK_BACK) != 0);
         if let Some(d) = self.sim.drive.as_mut() {
             d.chase.set_look_back(look_back);
         }

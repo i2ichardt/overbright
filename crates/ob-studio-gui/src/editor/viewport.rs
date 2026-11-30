@@ -54,8 +54,8 @@ use super::menu::{self, Command};
 use super::overlay::{Overlay, colour};
 use super::roads::RoadLayer;
 use super::state::{EditorState, Mode, Panel};
-use crate::render::{FrameParams, Gpu, RenderOptions, WorldRenderer, create_depth};
-use crate::world::{HIDDEN_FLAG, World};
+use ob_render::render::{FrameParams, Gpu, RenderOptions, WorldRenderer, create_depth};
+use ob_assets::world::{HIDDEN_FLAG, World};
 
 /// The colour format the world is drawn in. egui samples a user texture as
 /// gamma-encoded `Rgba8Unorm`, which is also what the world renderer writes
@@ -147,10 +147,10 @@ impl SectionIndex {
             }
             e.2 += 1;
         }
-        let global = crate::render::GLOBAL_SECTION;
+        let global = ob_render::render::GLOBAL_SECTION;
         let boxes: Vec<SectionBox> = by
             .into_iter()
-            .filter(|&(s, (_, _, n))| s != global && !(crate::world::is_panorama(s) && n <= PANORAMA_MAX_PLACEMENTS))
+            .filter(|&(s, (_, _, n))| s != global && !(ob_assets::world::is_panorama(s) && n <= PANORAMA_MAX_PLACEMENTS))
             .map(|(section, (lo, hi, _))| SectionBox { section, lo, hi })
             .collect();
         let outlines = world.visibility.drivable().flat_map(|(_, b)| [b.bbox_min, b.bbox_max]);
@@ -192,18 +192,18 @@ pub fn sections_under(index: &SectionIndex, lo: Vec2, hi: Vec2) -> Vec<u32> {
 pub fn whole_options(opts: &RenderOptions, width: u32) -> RenderOptions {
     // The cull's sizes are pixels of radius on a 512-wide view.
     let min_size = WHOLE_MIN_PX * 512.0 / width.max(1) as f32;
-    let detail = (crate::render::MAIN_MIN_SIZE / min_size).max(opts.detail_distance);
+    let detail = (ob_render::render::MAIN_MIN_SIZE / min_size).max(opts.detail_distance);
     RenderOptions { detail_distance: detail, pop_free: false, lod_fade: false, ..*opts }
 }
 
 /// The light haze the whole-map look draws with Haze on: the region's fog
 /// colour, starting a third of the way across the region and never
 /// hiding more than 60 % of what is far off.
-pub fn haze(fog: Option<crate::fog::Fog>, radius: f32) -> crate::fog::Fog {
+pub fn haze(fog: Option<ob_assets::fog::Fog>, radius: f32) -> ob_assets::fog::Fog {
     let color = fog.map_or([0.1, 0.11, 0.12], |f| f.color);
     let far = radius * 2.2;
     let start = radius * 0.35;
-    crate::fog::Fog { value: [far, 1.0 / (far - start), 0.4], color }
+    ob_assets::fog::Fog { value: [far, 1.0 / (far - start), 0.4], color }
 }
 
 /// A pick under the mouse: the placement and the ray's distance to it.
@@ -263,7 +263,7 @@ pub struct Viewport {
     /// draw is due for another reason.
     drawn: Option<[f32; 6]>,
     redraw: bool,
-    fog: crate::fog::FogState,
+    fog: ob_assets::fog::FogState,
     started: Instant,
     /// A fixed animation time (`--shot`), instead of the time since
     /// `started`.
@@ -283,7 +283,7 @@ pub struct Viewport {
     /// Fit the overview again once the image's rectangle is known.
     fit_on_layout: bool,
     /// While the overview shows: the 3D camera to come back to.
-    persp: Option<crate::draw::camera::Camera>,
+    persp: Option<ob_core::draw::camera::Camera>,
     /// The region's sections for the whole-map look (made with the
     /// renderer).
     index: Option<SectionIndex>,
@@ -405,7 +405,7 @@ impl Viewport {
     }
 
     /// Back to the 3D camera, or to `to` when given (a double-click).
-    pub fn leave_top(&mut self, s: &mut EditorState, to: Option<crate::draw::camera::Camera>) {
+    pub fn leave_top(&mut self, s: &mut EditorState, to: Option<ob_core::draw::camera::Camera>) {
         let Some(back) = self.persp.take() else { return };
         s.camera = to.unwrap_or(back);
         self.look = if self.auto { Look::Street } else { self.chosen };
@@ -439,7 +439,7 @@ impl Viewport {
         let centre = ((lo + hi) * 0.5).extend(0.0);
         let r = (hi - lo).length() * 0.5;
         let eye = centre + Vec3::new(-0.1 * r, -0.72 * r, 0.6 * r);
-        s.camera = crate::draw::camera::Camera::looking_at(eye, centre - Vec3::new(0.0, 0.04 * r, 0.0));
+        s.camera = ob_core::draw::camera::Camera::looking_at(eye, centre - Vec3::new(0.0, 0.04 * r, 0.0));
     }
 
     /// Set the look from a name (`--view` / `--light` of the shot):
@@ -559,7 +559,7 @@ impl Viewport {
             }
             Goal::Camera(p, yaw, pitch) => {
                 self.leave_top(s, None);
-                s.camera = crate::draw::camera::Camera::new(p, yaw, pitch);
+                s.camera = ob_core::draw::camera::Camera::new(p, yaw, pitch);
             }
         }
         self.redraw = true;
@@ -646,7 +646,7 @@ impl Viewport {
         }
         if menu::take(&ctx, Command::ResetCamera) {
             self.leave_top(s, None);
-            s.camera = crate::render::overview_camera(&s.session.world);
+            s.camera = ob_render::render::overview_camera(&s.session.world);
         }
         self.look_bar(s, ui, rect);
         // A press an overlay (a handle, a drop) took is not a pick and
@@ -1133,7 +1133,7 @@ impl Viewport {
         let Some(target) = self.target.as_ref() else { return false };
         let size = target.size;
         let aspect = size.0 as f32 / size.1 as f32;
-        let time_of_day = crate::sky::TimeOfDay::default();
+        let time_of_day = ob_render::sky::TimeOfDay::default();
         let game_fog =
             self.fog.update_weighted(&s.session.world, s.camera.position.truncate(), time_of_day.fog_weight());
         let look = self.look;
@@ -1242,7 +1242,7 @@ impl app::Viewport for Viewport {
         Viewport::set_look(self, s, look);
     }
 
-    fn kept_camera(&self, s: &EditorState) -> crate::draw::camera::Camera {
+    fn kept_camera(&self, s: &EditorState) -> ob_core::draw::camera::Camera {
         self.persp.unwrap_or(s.camera)
     }
 
@@ -1253,10 +1253,10 @@ impl app::Viewport for Viewport {
 
 /// One frame's camera, section lists and fog for a look.
 pub struct LookFrame {
-    pub camera: crate::draw::camera::Camera,
+    pub camera: ob_core::draw::camera::Camera,
     /// The full-detail sections (None: the game's visibility list).
     pub near: Option<Vec<u32>>,
-    pub fog: Option<crate::fog::Fog>,
+    pub fog: Option<ob_assets::fog::Fog>,
 }
 
 /// What a frame of `look` draws: the street look the game's lists and fog
@@ -1266,13 +1266,13 @@ pub struct LookFrame {
 #[allow(clippy::too_many_arguments)]
 pub fn whole_frame(
     index: &SectionIndex,
-    camera: &crate::draw::camera::Camera,
+    camera: &ob_core::draw::camera::Camera,
     look: Look,
     aspect: f32,
     height: f32,
     top: &TopView,
     haze_on: bool,
-    game_fog: Option<crate::fog::Fog>,
+    game_fog: Option<ob_assets::fog::Fog>,
 ) -> LookFrame {
     let radius = index.radius();
     let fog = haze_on.then(|| haze(game_fog, radius));
@@ -1315,7 +1315,7 @@ fn mapview_zoom(scroll: f32) -> f32 {
 }
 
 /// What a draw depends on in the camera.
-fn camera_key(c: &crate::draw::camera::Camera) -> [f32; 6] {
+fn camera_key(c: &ob_core::draw::camera::Camera) -> [f32; 6] {
     [c.position.x, c.position.y, c.position.z, c.yaw, c.pitch, c.fov_y]
 }
 
@@ -1563,8 +1563,8 @@ mod tests {
     }
 
     /// A solid that is only a box (no mesh).
-    fn solid(bbox_min: [f32; 3], bbox_max: [f32; 3]) -> crate::formats::solid::Solid {
-        crate::formats::solid::Solid {
+    fn solid(bbox_min: [f32; 3], bbox_max: [f32; 3]) -> ob_formats::formats::solid::Solid {
+        ob_formats::formats::solid::Solid {
             name: "box".into(),
             hash: 1,
             bbox_min,
@@ -1587,7 +1587,7 @@ mod tests {
         let mut world = World::default();
         world.solids.push(solid([-0.5; 3], [0.5; 3]));
         world.solids.push(solid([-50.0; 3], [50.0; 3]));
-        let place = |solid: usize, at: Vec3, flags: u16| crate::world::Placement {
+        let place = |solid: usize, at: Vec3, flags: u16| ob_assets::world::Placement {
             solid,
             low_solid: None,
             mid_solid: Some(solid),
@@ -1634,7 +1634,7 @@ mod tests {
 
     #[test]
     fn a_mouse_ray_picks_what_is_drawn_under_it() {
-        use crate::draw::camera::Camera;
+        use ob_core::draw::camera::Camera;
         let world = boxes();
         let camera = Camera::new(Vec3::new(0.0, -5.0, 2.0), 0.0, -0.1);
         let rect = Rect::from_min_size(Pos2::new(40.0, 30.0), egui::vec2(1280.0, 720.0));
@@ -1664,7 +1664,7 @@ mod tests {
         let mut world = boxes();
         world.placements.clear();
         let mut place = |section: u32, at: Vec3, solid: usize| {
-            world.placements.push(crate::world::Placement {
+            world.placements.push(ob_assets::world::Placement {
                 solid,
                 low_solid: None,
                 mid_solid: Some(solid),
@@ -1681,7 +1681,7 @@ mod tests {
         for k in 0..20 {
             place(391, Vec3::new(-200.0 + k as f32, 0.0, 0.0), 0);
         }
-        place(crate::render::GLOBAL_SECTION, Vec3::ZERO, 1);
+        place(ob_render::render::GLOBAL_SECTION, Vec3::ZERO, 1);
         world
     }
 
@@ -1703,9 +1703,9 @@ mod tests {
     #[test]
     fn each_look_draws_its_sections() {
         let index = SectionIndex::new(&sections());
-        let camera = crate::draw::camera::Camera::new(Vec3::new(0.0, -50.0, 400.0), 0.0, -0.8);
+        let camera = ob_core::draw::camera::Camera::new(Vec3::new(0.0, -50.0, 400.0), 0.0, -0.8);
         let top = TopView { centre: Vec2::new(0.0, 0.0), half_height: 100.0 };
-        let fog = crate::fog::Fog { value: [300.0, 0.01, 0.0], color: [0.2, 0.3, 0.4] };
+        let fog = ob_assets::fog::Fog { value: [300.0, 0.01, 0.0], color: [0.2, 0.3, 0.4] };
         // Street: the game's lists and fog, the camera untouched.
         let f = whole_frame(&index, &camera, Look::Street, 1.5, 400.0, &top, true, Some(fog));
         assert!(f.near.is_none() && f.fog.is_some_and(|g| g.value == fog.value));
@@ -1735,7 +1735,7 @@ mod tests {
         let w = whole_options(&opts, 1600);
         assert!(!w.pop_free && !w.lod_fade);
         // The size need on the 512-wide scale is WHOLE_MIN_PX output pixels.
-        let need = crate::render::MAIN_MIN_SIZE / w.detail_distance;
+        let need = ob_render::render::MAIN_MIN_SIZE / w.detail_distance;
         assert!((need * 1600.0 / 512.0 - WHOLE_MIN_PX).abs() < 1e-3, "{need}");
         // Never less detail than the player chose.
         let far = RenderOptions { detail_distance: 1000.0, ..opts };
@@ -1745,7 +1745,7 @@ mod tests {
     #[test]
     fn the_overview_round_trip_keeps_the_3d_camera() {
         let dir = std::env::temp_dir();
-        let camera = crate::draw::camera::Camera::new(Vec3::new(5.0, 6.0, 7.0), 0.4, -0.2);
+        let camera = ob_core::draw::camera::Camera::new(Vec3::new(5.0, 6.0, 7.0), 0.4, -0.2);
         let mut s = EditorState::new(dir.clone(), "L4RA", dir, "fixture", Default::default(), sections(), camera);
         let mut vp = Viewport::new();
         vp.enter_top(&mut s);
@@ -1767,7 +1767,7 @@ mod tests {
     #[test]
     fn overview_picking_starts_above_the_region() {
         let dir = std::env::temp_dir();
-        let camera = crate::draw::camera::Camera::new(Vec3::new(0.0, -50.0, 20.0), 0.0, 0.0);
+        let camera = ob_core::draw::camera::Camera::new(Vec3::new(0.0, -50.0, 20.0), 0.0, 0.0);
         let mut s = EditorState::new(dir.clone(), "L4RA", dir, "fixture", Default::default(), boxes(), camera);
         let mut vp = Viewport::new();
         vp.rect = Rect::from_min_size(Pos2::ZERO, egui::vec2(800.0, 600.0));
@@ -1789,10 +1789,10 @@ mod tests {
         let mut tri = solid([-1.0; 3], [1.0; 3]);
         tri.vertices = [[0.0, -1.0, -1.0], [0.0, 1.0, -1.0], [0.0, 0.0, 1.0]]
             .into_iter()
-            .map(|position| crate::formats::solid::Vertex { position, color: [255; 4], uv: [0.0; 2] })
+            .map(|position| ob_formats::formats::solid::Vertex { position, color: [255; 4], uv: [0.0; 2] })
             .collect();
         tri.indices = vec![0, 1, 2, 2, 1, 0];
-        tri.materials = vec![crate::formats::solid::Material {
+        tri.materials = vec![ob_formats::formats::solid::Material {
             texture_slot: 0,
             light_material: 255,
             first_index: 0,
@@ -1800,7 +1800,7 @@ mod tests {
             flags: 0,
         }];
         world.solids.push(tri);
-        world.placements.push(crate::world::Placement {
+        world.placements.push(ob_assets::world::Placement {
             solid: 0,
             mid_solid: Some(0),
             low_solid: None,
@@ -1852,7 +1852,7 @@ mod tests {
     #[test]
     #[ignore = "requires a GPU adapter; run serially with --ignored"]
     fn game_look_shows_the_renderers_frame_and_the_work_light_follows_its_curve() {
-        use crate::draw::camera::Camera;
+        use ob_core::draw::camera::Camera;
         use crate::editor::worklight;
         let gpu = test_gpu();
         let dir = std::env::temp_dir();
@@ -1971,7 +1971,7 @@ mod tests {
     #[test]
     #[ignore = "requires a GPU adapter; run serially with --ignored"]
     fn the_world_is_drawn_only_when_something_changed() {
-        use crate::draw::camera::Camera;
+        use ob_core::draw::camera::Camera;
         let gpu = pollster::block_on(Gpu::new(
             None,
             wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle()),

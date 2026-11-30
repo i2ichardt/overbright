@@ -82,7 +82,7 @@ fn run(hz: f32, ticks: u64) -> std::collections::BTreeMap<u64, (u64, u64)> {
                 let tick = game.pacing.clocks.tick;
                 if tick > seen {
                     seen = tick;
-                    let world = game.render.world.as_ref().map_or(0, nfsu2::render::enh::tick_views::digest);
+                    let world = game.render.world.as_ref().map_or(0, ob_render::render::enh::tick_views::digest);
                     let water = game.sim.drive.as_ref().unwrap().effects.water.tick_digest();
                     out.insert(tick - start, (world, water));
                 }

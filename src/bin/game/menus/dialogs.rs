@@ -43,7 +43,7 @@ pub(crate) struct Undim {
 
 /// UI_CareerCrib's UNDIM objects (0x4AF4BB): StopDim's Event Handler and
 /// the two images 0x444969FD / 0x444969FE.
-pub(crate) const CRIB_UNDIM: &[u32] = &[nfsu2::frontend::EVENT_HANDLER, 0x4449_69FD, 0x4449_69FE];
+pub(crate) const CRIB_UNDIM: &[u32] = &[ob_menus::frontend::EVENT_HANDLER, 0x4449_69FD, 0x4449_69FE];
 
 /// The package a menu screen draws (the screens a dialog can dim).
 pub(crate) fn menu_package(m: &Menu) -> Option<&'static str> {

@@ -80,7 +80,7 @@ pub fn decode_dds(path: &Path, max_dimension: u32) -> Result<Replacement, String
             width: e.width,
             height: e.height,
             mips: e.mips,
-            format: Some(crate::formats::texture::PixelFormat::Dxt1),
+            format: Some(ob_formats::formats::texture::PixelFormat::Dxt1),
             bytes: bc1,
         });
     }
@@ -116,7 +116,7 @@ pub fn next_mip(level: &image::RgbaImage) -> image::RgbaImage {
 }
 
 /// The car pack's replacement for `t` (G7b2), its top level as RGBA8.
-pub fn car_pack_rgba(t: &crate::formats::texture::Texture) -> Option<(u32, u32, Vec<u8>)> {
+pub fn car_pack_rgba(t: &ob_formats::formats::texture::Texture) -> Option<(u32, u32, Vec<u8>)> {
     let r = replacement(Domain::Car, t, 4096)?;
     match r.format {
         None => Some((r.width, r.height, r.bytes[..(r.width * r.height * 4) as usize].to_vec())),

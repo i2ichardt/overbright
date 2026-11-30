@@ -16,8 +16,10 @@ use super::super::nav::{Area, Level, Pad};
 use super::super::shot::{frames, raw_input};
 use super::super::workspace::Workspace;
 use super::{Mode, load};
-use crate::tools::map::history::{self, History};
-use crate::tools::map::{CustomRace, MapMod, PropEdit, PropRef, RaceKind, store};
+use ob_studio::history;
+use ob_studio::history::History;
+use ob_map::tools::map::format::{CustomRace, MapMod, PropEdit, PropRef, RaceKind};
+use ob_map::tools::map::store;
 
 fn target(x: f32) -> PropRef {
     PropRef {
@@ -305,7 +307,7 @@ fn pad_walks_the_rows_and_picks_with_a() {
 /// editor lets the mod go no note is left that would claim it later (a note a killed writer left is ignored).
 #[test]
 fn the_editor_of_this_window_is_not_another_program() {
-    use crate::tools::map::session::MapSession;
+    use ob_studio::session::MapSession;
     use ob_assets::world::World;
     let dir = maps("own-lock");
     let folder = "harbour-edits";

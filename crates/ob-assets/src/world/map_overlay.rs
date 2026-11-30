@@ -11,7 +11,7 @@ use std::sync::Arc;
 use glam::{Mat3, Mat4, Vec3};
 
 use super::*;
-use crate::tools::map::{MapMod, PropEdit, PropRef};
+use ob_map::tools::map::format::{MapMod, PropEdit, PropRef};
 use super::prop_collision::SceneryEdit;
 
 /// Why an edit is left out when the base set has nothing it can name (the install is not the one the mod was made
@@ -61,7 +61,7 @@ impl World {
     /// The solid's index by name.
     pub fn solid_named(&self, name: &str) -> Option<usize> {
         self.solid_by_hash
-            .get(&crate::formats::hash::bin_hash(name))
+            .get(&ob_formats::formats::hash::bin_hash(name))
             .copied()
             .filter(|&i| self.solids[i].name == name)
             .or_else(|| self.solids.iter().position(|s| s.name == name))
@@ -187,7 +187,7 @@ impl World {
         if edits.is_empty() && drawn.is_empty() && looks.iter().all(|(_, l)| !l.region.eq_ignore_ascii_case(region)) {
             return;
         }
-        let _t = crate::prof::span("World: map mods");
+        let _t = ob_core::prof::span("World: map mods");
         self.index_originals();
         // The originals named first, all on the world as it stands, so an
         // edit never sees another's move (twins at one place keep their
@@ -291,7 +291,7 @@ impl World {
     /// The loaded state taken again from the world as it is now (after
     /// its mods), for [`World::reset_to_loaded`].
     pub fn retake_loaded(&mut self) {
-        let mut w = crate::cache::Writer::default();
+        let mut w = ob_core::cache::Writer::default();
         self.put_rest(&mut w);
         self.loaded = w.buf.into();
         self.map_overlay.loaded_stale = false;
@@ -1350,7 +1350,7 @@ mod tests {
     fn solid(name: &str) -> Solid {
         Solid {
             name: name.into(),
-            hash: crate::formats::hash::bin_hash(name),
+            hash: ob_formats::formats::hash::bin_hash(name),
             bbox_min: [-0.5, -0.5, 0.0],
             bbox_max: [0.5, 0.5, 1.0],
             textures: Vec::new(),
@@ -1369,7 +1369,7 @@ mod tests {
         Prop {
             placement,
             scenery: key as u16,
-            info: crate::formats::smackable::ObjectInfo {
+            info: ob_formats::formats::smackable::ObjectInfo {
                 name: format!("ZCS_Prop{key}"),
                 key,
                 mass: 0.1 * key as f32,

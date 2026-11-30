@@ -324,7 +324,7 @@ pub fn pending_rollback() -> Option<(std::path::PathBuf, String)> {
 pub fn protected() -> Vec<std::path::PathBuf> {
     let mut v = vec![super::dirs::data_dir(), super::dirs::logs(), super::dirs::profiles()];
     v.extend(super::dirs::home());
-    v.extend(crate::qol::setup::saved_root());
+    v.extend(ob_assets::qol::setup::saved_root());
     v
 }
 

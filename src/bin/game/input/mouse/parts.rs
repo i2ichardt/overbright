@@ -4,9 +4,9 @@
 
 use super::{BarHit, MINI_MASTER, MouseCtx, PAGE};
 use crate::{Game, Menu, Mode};
-use nfsu2::formats::hash::fe_hash;
-use nfsu2::frontend::mouse as fm;
-use nfsu2::frontend::screens::Key;
+use ob_formats::formats::hash::fe_hash;
+use ob_menus::frontend::mouse as fm;
+use ob_core::input::Key;
 
 impl Game {
     pub(super) fn mouse_parts(&mut self, c: &MouseCtx) -> anyhow::Result<()> {

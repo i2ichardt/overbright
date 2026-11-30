@@ -6,7 +6,8 @@
 //! device ids) and is only ever copied to the clipboard or saved by the
 //! player: nothing is sent anywhere.
 
-use crate::diag::support::{self, scrub};
+use ob_menus::diag::support;
+use ob_menus::diag::support::scrub;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
@@ -38,7 +39,7 @@ pub fn reason(code: Option<i32>, signal: Option<i32>, panicked: bool) -> String 
     match code {
         Some(c) => {
             let u = c as u32;
-            if let Some(n) = crate::diag::native_crash::status_name(u) {
+            if let Some(n) = ob_core::diag::native_crash::status_name(u) {
                 format!("it crashed with {n} (Windows code 0x{u:08X})")
             } else if u >= 0xC000_0000 {
                 format!("it crashed with the Windows code 0x{u:08X}")
@@ -119,7 +120,7 @@ pub fn system_errors(pid: u32, exe_name: &str) -> Vec<String> {
 /// for clocks that round): the launcher's log, the per-start and game
 /// logs, crash reports. Newest last.
 pub fn run_logs(since: SystemTime) -> Vec<PathBuf> {
-    use crate::platform::dirs;
+    use ob_core::platform::dirs;
     let from = since.checked_sub(Duration::from_secs(2)).unwrap_or(since);
     let mut found: Vec<(SystemTime, PathBuf)> = Vec::new();
     let mut add = |p: PathBuf| {
@@ -167,7 +168,7 @@ pub struct Facts {
 pub fn report(f: &Facts) -> String {
     let mut s = format!(
         "Overbright crash report\n{}\n\nwhat happened: {} ended after {:.1} s{}: {}\n",
-        crate::build_info::version_line(),
+        ob_core::build_info::version_line(),
         f.program,
         f.secs,
         if f.during_start { " (while starting)" } else { "" },
@@ -259,7 +260,7 @@ pub fn copy_text(text: &str) -> Result<(), String> {
 /// its path.
 pub fn save_text(dir: &Path, text: &str) -> std::io::Result<PathBuf> {
     std::fs::create_dir_all(dir)?;
-    let p = dir.join(format!("overbright-crash-report-{}.txt", crate::qol::saves::timestamp(SystemTime::now())));
+    let p = dir.join(format!("overbright-crash-report-{}.txt", ob_core::log_file::timestamp(SystemTime::now())));
     std::fs::write(&p, text)?;
     Ok(p)
 }
@@ -283,7 +284,7 @@ mod tests {
     /// device id, in the text, the lines, the errors and the logs.
     #[test]
     fn the_report_is_redacted() {
-        let dir = std::env::temp_dir().join(format!("ob-crash-report-{}", crate::unique_tag()));
+        let dir = std::env::temp_dir().join(format!("ob-crash-report-{}", ob_core::unique_tag()));
         std::fs::create_dir_all(&dir).unwrap();
         let home = format!("/{}/{}", "home", "janedoe");
         let log = dir.join("game-1.log");
@@ -310,9 +311,9 @@ mod tests {
 
     #[test]
     fn only_logs_of_the_run_are_listed() {
-        let dir = std::env::temp_dir().join(format!("ob-crash-logs-{}", crate::unique_tag()));
-        crate::platform::dirs::set_thread_data_home(dir.clone());
-        let logs = crate::platform::dirs::logs();
+        let dir = std::env::temp_dir().join(format!("ob-crash-logs-{}", ob_core::unique_tag()));
+        ob_core::platform::dirs::set_thread_data_home(dir.clone());
+        let logs = ob_core::platform::dirs::logs();
         std::fs::create_dir_all(&logs).unwrap();
         let old = logs.join("game-old.log");
         std::fs::write(&old, "old").unwrap();

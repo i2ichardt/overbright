@@ -118,7 +118,7 @@ pub fn texture_changed(car: bool, hash: u32) {
 pub fn highlight(car: bool, hash: u32, image: Option<(u32, u32, Vec<u8>)>) {
     let domain = if car { Domain::Car } else { Domain::World };
     let r = image.map(|(w, h, rgba)| {
-        let levels = crate::upscale::mip_chain(&rgba, w, h);
+        let levels = ob_assets::upscale::mip_chain(&rgba, w, h);
         texture_pack::Replacement {
             width: w,
             height: h,

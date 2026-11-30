@@ -11,8 +11,8 @@ use super::*;
 #[path = "../../../../tests/common/mod.rs"]
 mod testkit;
 
-use nfsu2::handling::NEUTRAL;
-use nfsu2::pad::host::Btn;
+use ob_assets::handling::NEUTRAL;
+use ob_sim::pad::host::Btn;
 
 const FIRST: usize = NEUTRAL + 1;
 
@@ -97,7 +97,7 @@ fn free_roam_manual_shifts_on_the_keyboard() {
 fn free_roam_manual_shifts_on_a_controller() {
     testkit::game();
     let mut game = free_roam(true);
-    game.platform.pads = nfsu2::pad::host::Host::scripted("0 connect 1 045e 0b12\n");
+    game.platform.pads = ob_sim::pad::host::Host::scripted("0 connect 1 045e 0b12\n");
     ticks(&mut game, 30);
     assert_eq!(game.platform.pads.devices.len(), 1);
     assert_eq!(gear(&game), FIRST);

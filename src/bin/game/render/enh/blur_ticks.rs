@@ -13,7 +13,8 @@
 //! nothing (no tick capture): those frames keep the last-drawn-frame path
 //! (shots, the default benches, byte-identical).
 use crate::*;
-use nfsu2::render::blur_dof::{self, Last, MotionMode, TickMotion};
+use ob_render::render::blur_dof;
+use ob_render::render::blur_dof::{Last, MotionMode, TickMotion};
 use std::collections::HashMap;
 
 /// The ticks kept: a frame needs its tick and the one before, and between
@@ -122,13 +123,13 @@ impl Game {
             return Some(TickMotion { last: Some(pb), phase: a.phase });
         };
         let pb = &pb;
-        let camera = nfsu2::interpolate::camera_at(&pa.camera, &pb.camera, alpha).unwrap_or(pb.camera);
+        let camera = ob_sim::interpolate::camera_at(&pa.camera, &pb.camera, alpha).unwrap_or(pb.camera);
         let cars = pb
             .cars
             .iter()
             .filter_map(|(k, m)| {
                 let a = pa.cars.get(k)?;
-                Some((*k, nfsu2::interpolate::transform_at(a, m, alpha)?))
+                Some((*k, ob_sim::interpolate::transform_at(a, m, alpha)?))
             })
             .collect();
         let time = pa.time + (pb.time - pa.time) * f64::from(alpha);

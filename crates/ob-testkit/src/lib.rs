@@ -405,24 +405,24 @@ macro_rules! bind {
         pub static HOOKS: $crate::Hooks = $crate::Hooks {
             ob_game: cfg!(ob_game),
             ob_private: cfg!(ob_private),
-            use_test_cache: || nfsu2::platform::dirs::use_test_cache(nfsu2::platform::dirs::test_cache_folder()),
-            test_cache_folder: nfsu2::platform::dirs::test_cache_folder,
+            use_test_cache: || ::ob_core::platform::dirs::use_test_cache(::ob_core::platform::dirs::test_cache_folder()),
+            test_cache_folder: ::ob_core::platform::dirs::test_cache_folder,
             fingerprint_key: |root| {
-                let print = nfsu2::fingerprint::compute(root);
+                let print = ::ob_core::fingerprint::compute(root);
                 let mut lines = String::new();
                 for f in &print.files {
                     lines += &format!("{}:{:?}\n", f.file, f.state);
                 }
-                nfsu2::fingerprint::sha256_hex(lines.as_bytes())[..16].to_string()
+                ::ob_core::fingerprint::sha256_hex(lines.as_bytes())[..16].to_string()
             },
-            describe: |root| nfsu2::fingerprint::compute(root).summary(),
-            sha256_hex: |bytes| nfsu2::fingerprint::sha256_hex(bytes),
-            game_path: |root, rel| nfsu2::game_fs::path(root, rel),
+            describe: |root| ::ob_core::fingerprint::compute(root).summary(),
+            sha256_hex: |bytes| ::ob_core::fingerprint::sha256_hex(bytes),
+            game_path: |root, rel| ::ob_core::game_fs::path(root, rel),
             reference_exe: || {
-                let (_, size, sha) = nfsu2::fingerprint::EDITIONS[0].files[0];
+                let (_, size, sha) = ::ob_core::fingerprint::EDITIONS[0].files[0];
                 (size, sha)
             },
-            bundle_chunk: |bytes, id| nfsu2::formats::bundle::chunks(bytes, 0).find(|c| c.id == id).map(|c| c.payload().to_vec()),
+            bundle_chunk: |bytes, id| ::ob_formats::formats::bundle::chunks(bytes, 0).find(|c| c.id == id).map(|c| c.payload().to_vec()),
         };
 
         /// `ob_testkit::game`.

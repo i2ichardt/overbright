@@ -239,7 +239,7 @@ fn warm(kit: &mut Kit, post: &mut PostFx, s: Switches) {
 #[ignore = "requires a GPU; run explicitly"]
 fn streak_ticks_at_60_are_the_per_frame_path() {
     let _g = crate::qol::test_globals();
-    crate::qol::Enhancements::default().apply();
+    ob_settings::qol::Enhancements::default().apply();
     let mut kit = Kit::new();
     for (name, s) in switch_sets() {
         let (mut a, mut b) = (
@@ -266,7 +266,7 @@ fn streak_ticks_at_60_are_the_per_frame_path() {
 #[ignore = "requires a GPU; run explicitly"]
 fn streak_ticks_at_30_commit_twice() {
     let _g = crate::qol::test_globals();
-    crate::qol::Enhancements::default().apply();
+    ob_settings::qol::Enhancements::default().apply();
     let mut kit = Kit::new();
     for (name, s) in switch_sets() {
         let (mut a, mut b) = (
@@ -299,7 +299,7 @@ fn streak_ticks_at_30_commit_twice() {
 #[ignore = "requires a GPU; run explicitly"]
 fn streak_ticks_at_120_show_the_scratch_between() {
     let _g = crate::qol::test_globals();
-    crate::qol::Enhancements::default().apply();
+    ob_settings::qol::Enhancements::default().apply();
     let mut kit = Kit::new();
     for (name, s) in switch_sets() {
         let (mut a, mut b) = (
@@ -340,7 +340,7 @@ fn streak_ticks_at_120_show_the_scratch_between() {
 #[ignore = "requires a GPU; run explicitly"]
 fn streak_ticks_commit_alone_over_their_own_scene() {
     let _g = crate::qol::test_globals();
-    crate::qol::Enhancements::default().apply();
+    ob_settings::qol::Enhancements::default().apply();
     let mut kit = Kit::new();
     for (name, s) in switch_sets() {
         let (mut a, mut b) = (
@@ -374,7 +374,7 @@ fn streak_ticks_commit_alone_over_their_own_scene() {
 #[ignore = "requires a GPU; run explicitly"]
 fn streak_ticks_cost_timer_ends_at_the_commit() {
     let _g = crate::qol::test_globals();
-    crate::qol::Enhancements::default().apply();
+    ob_settings::qol::Enhancements::default().apply();
     let mut kit = Kit::new();
     assert!(
         kit.gpu.device.features().contains(crate::prof::gpu::FEATURES),

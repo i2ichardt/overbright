@@ -1,6 +1,6 @@
 use crate::Game;
 use glam::Vec2;
-use nfsu2::frontend::mouse as fm;
+use ob_menus::frontend::mouse as fm;
 
 /// The shots' mouse (`--shot mouse_*`): the screen laid out, the cursor
 /// put on an object, one frame's mouse.

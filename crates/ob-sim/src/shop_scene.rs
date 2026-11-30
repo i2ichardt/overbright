@@ -39,16 +39,16 @@ use std::path::Path;
 use anyhow::{Context, Result};
 use glam::{Mat4, Quat, Vec3};
 
-use crate::formats::bundle::{chunks, read_u32};
-use crate::formats::camera_tracks::{CameraGroup, CameraTrack, GENERIC_CAMERAS, parse_camera_tracks};
-use crate::formats::eagl::{self, Channel};
+use ob_formats::formats::bundle::{chunks, read_u32};
+use ob_formats::formats::camera_tracks::{CameraGroup, CameraTrack, GENERIC_CAMERAS, parse_camera_tracks};
+use ob_formats::formats::eagl;
+use ob_formats::formats::eagl::Channel;
 use crate::track_camera;
 
 pub mod audio;
 pub mod effects;
 pub mod wheels;
 
-pub use crate::world::SCENE_FPS as FPS;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SceneKind {
@@ -140,8 +140,8 @@ pub struct Scene {
 
 impl Scene {
     pub fn load(root: &Path, kind: SceneKind) -> Result<Scene> {
-        let bun = crate::game_fs::read(root, &format!("NIS/Scene_{}_BundleB.bun", kind.name())).context("the scene bundle")?;
-        let track = crate::game_fs::read_to_string(root, &format!("NIS/Scene_{}_EvtTrk.txt", kind.name())).unwrap_or_default();
+        let bun = ob_core::game_fs::read(root, &format!("NIS/Scene_{}_BundleB.bun", kind.name())).context("the scene bundle")?;
+        let track = ob_core::game_fs::read_to_string(root, &format!("NIS/Scene_{}_EvtTrk.txt", kind.name())).unwrap_or_default();
         Scene::parse(kind, &bun, &track)
     }
 
@@ -238,8 +238,8 @@ impl Scene {
 /// `GLOBAL\InGameFreeRoam.bun`, keyed by the scenes' hashes (one track
 /// each for the shop scenes, "Track 0").
 pub fn load_cameras(root: &Path) -> Vec<CameraGroup> {
-    let Ok(raw) = crate::game_fs::read(root, "GLOBAL/InGameFreeRoam.bun") else { return Vec::new() };
-    let data = if raw.starts_with(b"JDLZ") { crate::formats::jdlz::decompress(&raw).unwrap_or(raw) } else { raw };
+    let Ok(raw) = ob_core::game_fs::read(root, "GLOBAL/InGameFreeRoam.bun") else { return Vec::new() };
+    let data = if raw.starts_with(b"JDLZ") { ob_formats::formats::jdlz::decompress(&raw).unwrap_or(raw) } else { raw };
     let mut out = Vec::new();
     let mut stack = vec![(&data[..], 0usize)];
     while let Some((d, base)) = stack.pop() {
@@ -270,7 +270,7 @@ impl Scene {
     /// fraction the scene's +0x2C over +0x30, the clone's frame over the
     /// length; the entry at the fraction, 0x442B20, shown when its type
     /// is above 1, 0x5FB46C; its points in the scene's frame, space 3).
-    pub fn camera(&self, track: &CameraTrack, frame: f32, origin: Mat4, ground: Option<&dyn Fn(Vec3) -> Option<f32>>) -> Option<crate::draw::camera::Camera> {
+    pub fn camera(&self, track: &CameraTrack, frame: f32, origin: Mat4, ground: Option<&dyn Fn(Vec3) -> Option<f32>>) -> Option<ob_core::draw::camera::Camera> {
         let fraction = frame / self.length.max(1.0);
         let i = track_camera::entry_index(track, fraction)?;
         if track.entries[i].mover <= 1 {
@@ -371,10 +371,10 @@ pub struct RaceEntry {
 
 impl IntroTable {
     pub fn load(root: &Path) -> Result<IntroTable> {
-        let raw = crate::game_fs::read(root, "GLOBAL/InGameCommon.bun").context("InGameCommon.bun")?;
-        let data = if raw.starts_with(b"JDLZ") { crate::formats::jdlz::decompress(&raw).unwrap_or(raw) } else { raw };
+        let raw = ob_core::game_fs::read(root, "GLOBAL/InGameCommon.bun").context("InGameCommon.bun")?;
+        let data = if raw.starts_with(b"JDLZ") { ob_formats::formats::jdlz::decompress(&raw).unwrap_or(raw) } else { raw };
         let mut found = None;
-        crate::formats::bundle::walk(chunks(&data, 0), &mut |c| {
+        ob_formats::formats::bundle::walk(chunks(&data, 0), &mut |c| {
             if c.id == 0x0003_7070 && found.is_none() {
                 found = Some(c.body.to_vec());
             }
@@ -447,8 +447,8 @@ impl IntroTable {
     pub fn race_candidates(&self, track: u16, first_list: bool, racers: u32, human_slot: u8, start_kind: u8) -> Vec<usize> {
         let list = &self.track_masks[usize::from(!first_list)];
         let slot_bit = 1u32.checked_shl(u32::from(human_slot.max(1)) - 1).unwrap_or(0);
-        let nis15 = crate::formats::hash::bin_hash("IntroNis15");
-        let nis13 = crate::formats::hash::bin_hash("IntroNis13");
+        let nis15 = ob_formats::formats::hash::bin_hash("IntroNis15");
+        let nis13 = ob_formats::formats::hash::bin_hash("IntroNis13");
         (0..self.race_list.len())
             .filter(|&k| {
                 let e = &self.race_list[k];
@@ -488,8 +488,8 @@ impl IntroTable {
     /// it the winner is AI. The drivetrain gate also reads that winner.
     pub fn ending_candidates_for_result(&self, track: u16, rear_split: f32, room: bool, player_won: bool) -> Vec<usize> {
         let mask = self.ending_masks.iter().find(|r| r.0 == track).map(|r| r.1);
-        let nis01 = crate::formats::hash::bin_hash("EndingNis01");
-        let nis04 = crate::formats::hash::bin_hash("EndingNis04");
+        let nis01 = ob_formats::formats::hash::bin_hash("EndingNis01");
+        let nis04 = ob_formats::formats::hash::bin_hash("EndingNis04");
         if (0x104E..=0x1053).contains(&track) {
             return Vec::new();
         }
@@ -507,7 +507,7 @@ impl IntroTable {
 
     /// 0x436BBA..0x436BD1: consume the shared random stream once when
     /// the eligible list is nonempty. `winner` is the first results car.
-    pub fn pick_ending(&self, track: u16, winner: &crate::handling::Handling, room: bool, player_won: bool, rng: &mut crate::opponents::GameRng) -> Option<usize> {
+    pub fn pick_ending(&self, track: u16, winner: &ob_assets::handling::Handling, room: bool, player_won: bool, rng: &mut ob_core::game_rng::GameRng) -> Option<usize> {
         let candidates = self.ending_candidates_for_result(track, winner.gearbox.rear_split, room, player_won);
         if candidates.is_empty() { return None; }
         Some(candidates[rng.below(candidates.len() as u32) as usize])
@@ -515,12 +515,12 @@ impl IntroTable {
 
     /// An ending scene's number from its hash (BinHash("EndingNis<nn>")).
     pub fn ending_number(hash: u32) -> Option<u8> {
-        (1..=4).find(|&n| crate::formats::hash::bin_hash(&format!("EndingNis{n:02}")) == hash)
+        (1..=4).find(|&n| ob_formats::formats::hash::bin_hash(&format!("EndingNis{n:02}")) == hash)
     }
 
     /// The scene's number from its hash (BinHash("IntroNis<nn>")).
     pub fn scene_number(hash: u32) -> Option<u8> {
-        (1..=28).find(|&n| crate::formats::hash::bin_hash(&format!("IntroNis{n:02}")) == hash)
+        (1..=28).find(|&n| ob_formats::formats::hash::bin_hash(&format!("IntroNis{n:02}")) == hash)
     }
 }
 
@@ -596,11 +596,11 @@ pub fn origin(at: Vec3, heading: f32) -> Mat4 {
     Mat4::from_translation(at) * Mat4::from_rotation_z(heading)
 }
 
-pub use crate::world::Door;
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ob_assets::world::{Door, SCENE_FPS as FPS};
 
     #[test]
     fn ending_pick_uses_tuned_rear_split_and_advances_the_shared_rng() {
@@ -608,20 +608,20 @@ mod tests {
             entries: vec![], tracks: [vec![], vec![]], race_list: vec![],
             track_masks: [vec![], vec![]], ending_masks: vec![],
             ending_list: [1, 2, 3, 4].map(|n| EndingEntry {
-                hash: crate::formats::hash::bin_hash(&format!("EndingNis{n:02}")),
+                hash: ob_formats::formats::hash::bin_hash(&format!("EndingNis{n:02}")),
                 variant: 0, flags: 0xC0, rest: [0; 2],
             }).to_vec(),
         };
-        let mut handling = crate::handling::parse_handling(&[0; 0x900]);
+        let mut handling = ob_assets::handling::parse_handling(&[0; 0x900]);
         for split in [0.0, 0.199, 0.5, 0.8, 0.801, 1.0] {
             handling.gearbox.rear_split = split;
-            let mut rng = crate::opponents::GameRng(0);
+            let mut rng = ob_core::game_rng::GameRng(0);
             let mut expected = rng.clone();
             expected.below(if split > 0.8 { 4 } else { 3 });
             assert_eq!(table.pick_ending(4014, &handling, true, true, &mut rng), Some(if split > 0.8 { 0 } else { 1 }), "rear split {split}");
             assert_eq!(rng.0, expected.0, "selection must consume the shared RNG");
         }
-        let mut rng = crate::opponents::GameRng(3);
+        let mut rng = ob_core::game_rng::GameRng(3);
         assert_eq!(table.pick_ending(4014, &handling, false, true, &mut rng), Some(3));
         // Losing variants carry 0x40 without 0x80. A RWD player does
         // not unlock the burnout when the first results car is FWD.

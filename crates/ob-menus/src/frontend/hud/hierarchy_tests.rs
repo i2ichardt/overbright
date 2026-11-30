@@ -10,13 +10,13 @@ fn authored_hierarchy_preserves_hud_quads_across_transitions() {
     reference.reference_hierarchy=true;
     let mut count=0;
     for cycle in 0..3 {
-        for mode in [crate::race::RaceMode::FreeRoam,crate::race::RaceMode::Drag,crate::race::RaceMode::Drift,crate::race::RaceMode::StreetX,crate::race::RaceMode::Url] {
+        for mode in [ob_core::race_mode::RaceMode::FreeRoam,ob_core::race_mode::RaceMode::Drag,ob_core::race_mode::RaceMode::Drift,ob_core::race_mode::RaceMode::StreetX,ob_core::race_mode::RaceMode::Url] {
             assert!(assets.package(package_for(mode)).is_some());
             for step in 0..40 {
                 let mut input=Input { race:mode, racing:step%3!=0, racers:6, career:step%2==0,
                     speed:step as f32, rpm:step as f32*180.0, clock:step as f32-3.0,
                     turbo:step%2==0, ..Default::default() };
-                input.drag=(mode==crate::race::RaceMode::Drag && step%2==0).then(DragHud::default);
+                input.drag=(mode==ob_core::race_mode::RaceMode::Drag && step%2==0).then(DragHud::default);
                 input.options.map=step%4!=0;
                 input.options.gauges=step%5!=0;
                 input.options.leaderboard=step%3!=0;

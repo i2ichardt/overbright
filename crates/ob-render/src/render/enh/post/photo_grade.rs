@@ -180,7 +180,7 @@ impl PhotoGrade {
         encoder: &mut wgpu::CommandEncoder,
         output: &wgpu::TextureView,
         format: wgpu::TextureFormat,
-        look: &crate::photo::Look,
+        look: &ob_sim::photo::Look,
     ) {
         if self.target.is_none() {
             return;

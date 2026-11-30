@@ -11,7 +11,7 @@ const LOG_LINES: usize = 200;
 
 /// Where the reports go: `platform::dirs::crashes()` (`<data home>/overbright/crashes/`).
 pub fn dir() -> PathBuf {
-    crate::platform::dirs::crashes()
+    ob_core::platform::dirs::crashes()
 }
 
 /// The GPU adapter, once known (for the report).
@@ -126,7 +126,7 @@ pub fn install() {
     if log::set_boxed_logger(Box::new(Logger { inner })).is_ok() {
         log::set_max_level(level);
         if super::log_file::wanted(&args, std::env::var("NFSU2_LOG_FILE").ok().as_deref()) {
-            super::log_file::start(crate::platform::dirs::logs());
+            super::log_file::start(ob_core::platform::dirs::logs());
             if log::max_level() < log::LevelFilter::Warn {
                 log::set_max_level(log::LevelFilter::Warn);
             }
@@ -136,7 +136,7 @@ pub fn install() {
     std::panic::set_hook(Box::new(move |info| {
         // A monitor call's panic the caller catches and answers with a
         // fallback (`platform::monitor::guarded`): no message, no report.
-        if crate::platform::guard::in_guard() {
+        if ob_core::platform::guard::in_guard() {
             return;
         }
         default(info);
@@ -157,7 +157,7 @@ pub fn install() {
             // What the window, the display and the GPU did just before.
             super::log_file::send(format!(
                 "[WARN events] the last events (a panic):\n{}",
-                scrub(&crate::diag::events::text())
+                scrub(&ob_core::diag::events::text())
             ));
             super::log_file::flush(std::time::Duration::from_millis(500));
         }
@@ -174,7 +174,7 @@ fn write_report(info: &std::panic::PanicHookInfo) -> std::io::Result<PathBuf> {
     let report = report(info);
     let dir = dir();
     std::fs::create_dir_all(&dir)?;
-    let path = dir.join(format!("crash-{}.txt", super::saves::timestamp(std::time::SystemTime::now())));
+    let path = dir.join(format!("crash-{}.txt", ob_core::log_file::timestamp(std::time::SystemTime::now())));
     std::fs::write(&path, report)?;
     Ok(path)
 }
@@ -196,12 +196,12 @@ pub fn report(info: &std::panic::PanicHookInfo) -> String {
     let log: Vec<String> = LOG.lock().map(|l| l.iter().cloned().collect()).unwrap_or_default();
     let mut s = String::new();
     s += &format!("Overbright {} crash report\n", env!("CARGO_PKG_VERSION"));
-    s += &format!("time (UTC): {}\n", super::saves::timestamp(std::time::SystemTime::now()));
+    s += &format!("time (UTC): {}\n", ob_core::log_file::timestamp(std::time::SystemTime::now()));
     s += &format!("os: {os}\n");
     s += &format!("gpu: {}\n", ADAPTER.get().map_or("(not yet known)", String::as_str));
     s += &format!(
         "game files: {}\n",
-        crate::fingerprint::current().map_or_else(|| "(not fingerprinted yet)".to_string(), |f| f.summary())
+        ob_core::fingerprint::current().map_or_else(|| "(not fingerprinted yet)".to_string(), |f| f.summary())
     );
     s += &format!(
         "deviations on: {}\n",
@@ -239,7 +239,7 @@ pub fn symbol_names(s: &str) -> String {
 }
 
 /// The home folder replaced by `~` (with the log file, `log_file::scrub`).
-pub use crate::log_file::{scrub, scrub_homes};
+use ob_core::log_file::scrub;
 
 #[cfg(test)]
 mod tests {

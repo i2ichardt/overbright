@@ -16,11 +16,11 @@ pub(crate) use view::*;
 pub(crate) fn hdr_pattern(
     mode: &Mode,
     settings: &options::Settings,
-    assets: &nfsu2::frontend::Assets,
+    assets: &ob_menus::frontend::Assets,
     size: (u32, u32),
     forced: bool,
 ) -> Option<[f32; 4]> {
-    use nfsu2::render::hdr_output;
+    use ob_render::render::hdr_output;
     match mode {
         Mode::Menu(Menu::Options(o)) if o.calibrating() => o
             .calibration_area(assets, settings, crate::input::FORCE_FEEDBACK)
@@ -44,7 +44,7 @@ pub(crate) struct FramePrep {
 /// The frame's scene targets and the switches that chose them.
 struct FrameTargets {
     /// The frame's settings, taken once where they are final.
-    settings: nfsu2::render::FrameSettings,
+    settings: ob_render::render::FrameSettings,
     out_size: (u32, u32),
     size: (u32, u32),
     samples: u32,
@@ -66,12 +66,12 @@ struct WorldFrame {
     in_game: bool,
     cleared: bool,
     game_frame: PostFrame,
-    ssao: Option<nfsu2::render::ssao::Frame>,
-    ssr: Option<nfsu2::render::ssr::Frame>,
-    volumetric: Option<nfsu2::render::volumetric::Frame>,
-    car_air: Option<nfsu2::render::car_lights::Frame>,
-    temporal_frame: Option<nfsu2::render::temporal::FrameInput>,
-    scene_submitted: Option<nfsu2::render::Submitted>,
+    ssao: Option<ob_render::render::ssao::Frame>,
+    ssr: Option<ob_render::render::ssr::Frame>,
+    volumetric: Option<ob_render::render::volumetric::Frame>,
+    car_air: Option<ob_render::render::car_lights::Frame>,
+    temporal_frame: Option<ob_render::render::temporal::FrameInput>,
+    scene_submitted: Option<ob_render::render::Submitted>,
 }
 
 /// The frame's display image and where the frame is drawn.
@@ -88,11 +88,11 @@ struct Acquired {
 struct PostDone {
     quads: Vec<Quad>,
     masked: bool,
-    post_encoded: Option<nfsu2::render::Finishing>,
+    post_encoded: Option<ob_render::render::Finishing>,
     garage_drawn: bool,
     in_game: bool,
     cleared: bool,
-    scene_submitted: Option<nfsu2::render::Submitted>,
+    scene_submitted: Option<ob_render::render::Submitted>,
 }
 
 impl Game {
@@ -106,7 +106,7 @@ impl Game {
         // key ending a race, a load) go before the frame draws.
         self.render.sweep();
         let now = self.now();
-        let span = nfsu2::prof::acc::span("hud and menu layout");
+        let span = ob_core::prof::acc::span("hud and menu layout");
         profiling::scope!("hud and menu layout");
         // The per-frame updates the draw path still runs (unchanged,
         // in their order, before the draw): the HUD's layout with its
@@ -143,7 +143,7 @@ impl Game {
 
     /// [`Game::prepare_frame`] for a probe: no layout (its UI is
     /// not drawn), no display mode change.
-    fn prepare_probe(&mut self, span: Option<nfsu2::prof::acc::Acc>) -> FramePrep {
+    fn prepare_probe(&mut self, span: Option<ob_core::prof::acc::Acc>) -> FramePrep {
         drop(span);
         FramePrep {
             hud: Vec::new(),
@@ -159,7 +159,7 @@ impl Game {
 
     /// The HUD's and the menus' layout, the garage's request, the GPS
     /// aid's target, the dyno's rollers and camera, the display mode.
-    fn prepare_frame(&mut self, now: f32, span: Option<nfsu2::prof::acc::Acc>) -> FramePrep {
+    fn prepare_frame(&mut self, now: f32, span: Option<ob_core::prof::acc::Acc>) -> FramePrep {
         let photo_quads = self.photo_quads().or_else(|| self.free_camera_quads());
         // The HUD's quads from the last tick's update (`overlay_update`
         // in `step`): a pure read here.
@@ -250,7 +250,7 @@ impl FrameDraw<'_, '_, '_, '_> {
         if self.probe {
             let post = self.draw_post(prep, &targets, world, None);
             let w = self.r.window.as_mut().unwrap();
-            w.frame_end = Some(nfsu2::render::FrameEnd::start_ui(
+            w.frame_end = Some(ob_render::render::FrameEnd::start_ui(
                 w.gpu.queue.clone(),
                 post.scene_submitted,
                 post.post_encoded,
@@ -287,7 +287,7 @@ impl FrameDraw<'_, '_, '_, '_> {
         // HDR Output switched (the Display page): the swap chain again.
         // The Display page is the calibration screen: its test pattern
         // shows in its free rows while it is open.
-        nfsu2::qol::set_hdr_pattern(hdr_pattern(
+        ob_settings::qol::set_hdr_pattern(hdr_pattern(
             self.v.mode,
             self.v.settings,
             &self.v.game_data.assets,
@@ -300,26 +300,26 @@ impl FrameDraw<'_, '_, '_, '_> {
         // Reload Packs When Changed (docs/modding/pack-hot-reload.md): the pack
         // watcher, and the HD UI Art row live; the maps' calibration follows.
         // The calibration (game data) in `drawn_update`, after the draw.
-        if nfsu2::render::pack_reload::frame(self.v.settings.enh.hd_ui, nfsu2::qol::reload_packs()) {
+        if ob_render::render::pack_reload::frame(self.v.settings.enh.hd_ui, ob_settings::qol::reload_packs()) {
             self.out.packs_reloaded = true;
         }
         // g_TextureFiltering, for the renderers built from here on
         // prov: open game.draw_frame
         // (**open**: the game reloads its effects on a change, 0x8709D1).
-        nfsu2::render::display::set_texture_filter(self.v.settings.custom[20]);
+        ob_render::render::display::set_texture_filter(self.v.settings.custom[20]);
         // The clone's display rows (Aspect Ratio, Vsync Off Mode).
-        nfsu2::render::display::set_aspect_mode(if self.v.settings.aspect == 1 {
-            nfsu2::render::display::AspectMode::Stretched
+        ob_render::render::display::set_aspect_mode(if self.v.settings.aspect == 1 {
+            ob_render::render::display::AspectMode::Stretched
         } else {
-            nfsu2::render::display::AspectMode::Wide
+            ob_render::render::display::AspectMode::Wide
         });
-        nfsu2::render::display::set_vsync_off_mailbox(self.v.settings.vsync_off_mailbox);
+        ob_render::render::display::set_vsync_off_mailbox(self.v.settings.vsync_off_mailbox);
         // g_VSyncOn: the swap chain's interval, reset when it changes.
-        let present = nfsu2::render::display::present_mode_for(&self.v.settings.custom, &w.present_modes);
+        let present = ob_render::render::display::present_mode_for(&self.v.settings.custom, &w.present_modes);
         // Low Latency with vsync: one frame in flight instead of two (with
         // vsync off two: `latency::frames_in_flight`, report #349).
         let vsync = matches!(present, wgpu::PresentMode::Fifo | wgpu::PresentMode::FifoRelaxed);
-        let latency = nfsu2::latency::frames_in_flight(nfsu2::extras::low_latency(), vsync);
+        let latency = ob_sim::latency::frames_in_flight(ob_settings::extras::low_latency(), vsync);
         if w.config.present_mode != present || w.config.desired_maximum_frame_latency != latency {
             w.config.present_mode = present;
             w.config.desired_maximum_frame_latency = latency;
@@ -330,10 +330,10 @@ impl FrameDraw<'_, '_, '_, '_> {
         // Renderers for a freshly loaded region.
         if let Some(d) = self.r.writes.drive.as_deref_mut() {
             if self.r.state.world.is_none() {
-                self.r.state.world = Some(WorldRenderer::new(&w.gpu, &d.world, w.config.format, &nfsu2::render::RenderOptions::in_force()));
+                self.r.state.world = Some(WorldRenderer::new(&w.gpu, &d.world, w.config.format, &ob_render::render::RenderOptions::in_force()));
             }
             if self.r.state.cars.get(&d.car_id).is_none() {
-                self.r.state.cars.set(&d.car_id, CarRenderer::new(&w.gpu, &d.car, w.config.format, &nfsu2::render::RenderOptions::in_force()));
+                self.r.state.cars.set(&d.car_id, CarRenderer::new(&w.gpu, &d.car, w.config.format, &ob_render::render::RenderOptions::in_force()));
             }
         }
         let out_size = (w.config.width, w.config.height);
@@ -347,13 +347,13 @@ impl FrameDraw<'_, '_, '_, '_> {
         // screen passes (`PostFx::multisampled`).
         // The temporal pass runs on the game's world only: the front
         // end's and the garage's scenes keep the native MSAA with TAA chosen.
-        nfsu2::qol::set_temporal_frame(nfsu2::qol::temporal() && driving && garage.is_none());
+        ob_settings::qol::set_temporal_frame(ob_settings::qol::temporal() && driving && garage.is_none());
         // The frame's settings, read once here (the display mode, the
         // HDR switch, the pack reload and the temporal decision made).
-        let settings = nfsu2::render::FrameSettings::new(&self.v.settings.custom, nfsu2::render::RenderOptions::in_force());
+        let settings = ob_render::render::FrameSettings::new(&self.v.settings.custom, ob_render::render::RenderOptions::in_force());
         let opts = &settings.opts;
         let samples = if driving || garage.is_some() {
-            nfsu2::render::display::msaa_samples(&self.v.settings.custom, &w.gpu, opts)
+            ob_render::render::display::msaa_samples(&self.v.settings.custom, &w.gpu, opts)
         } else {
             1
         };
@@ -370,7 +370,7 @@ impl FrameDraw<'_, '_, '_, '_> {
         // screen's size in place of the resample (`enhance::Plan::fsr`),
         // the HUD after it at the screen's size.
         let fsr_on = opts.fsr && driving && garage.is_none();
-        nfsu2::render::enhance::set_fsr_frame(fsr_on);
+        ob_render::render::enhance::set_fsr_frame(fsr_on);
         let staged = upscaling;
         let late_on = temporal_on;
         // FSR 2 takes the clone's motion blur and depth of field
@@ -434,7 +434,7 @@ impl FrameDraw<'_, '_, '_, '_> {
             ..
         } = *t;
         let w = self.r.window.as_mut().unwrap();
-        let mut temporal_frame: Option<nfsu2::render::temporal::FrameInput> = None;
+        let mut temporal_frame: Option<ob_render::render::temporal::FrameInput> = None;
         let mut in_game = false;
         let mut game_frame = PostFrame::GAME;
         // The world shows under the in-game menus (pause, post race) and
@@ -450,7 +450,7 @@ impl FrameDraw<'_, '_, '_, '_> {
         let mut volumetric = None;
         let mut car_air = None;
         // No car lights outside the game's frames (the front end).
-        nfsu2::render::car_lights::publish(Vec::new(), t.settings.opts.car_lights_next_gen);
+        ob_render::render::car_lights::publish(Vec::new(), t.settings.opts.car_lights_next_gen);
         if let (true, Some(d)) = (driving, self.r.writes.drive.as_deref_mut()) {
             // The scene in four command buffers: the world's views and the
             // cube, each recorded and encoded on a render thread while the
@@ -462,9 +462,9 @@ impl FrameDraw<'_, '_, '_, '_> {
             // The streak buffer's cost measurement: the frame's GPU work
             // from its first command buffer to the streak buffer's commit
             // in the post passes (`render::streak`).
-            let mut encoded: Vec<nfsu2::render::Finishing> = Vec::new();
+            let mut encoded: Vec<ob_render::render::Finishing> = Vec::new();
             if let Some(start) = self.r.state.streak.gpu_begin(&w.gpu) {
-                encoded.push(nfsu2::render::Finishing::ready(start));
+                encoded.push(ob_render::render::Finishing::ready(start));
             }
             let aspect = out_size.0 as f32 / out_size.1 as f32;
             // The main view's sub-pixel jitter for this frame's draw
@@ -476,14 +476,14 @@ impl FrameDraw<'_, '_, '_, '_> {
                     .as_mut()
                     .unwrap()
                     .temporal
-                    .get_or_insert_with(|| nfsu2::render::temporal::Temporal::new(&w.gpu));
+                    .get_or_insert_with(|| ob_render::render::temporal::Temporal::new(&w.gpu));
                 t.next_jitter(size, out_size, opts)
             } else {
                 glam::Vec2::ZERO
             };
             let camera = self.camera.as_mut().expect("the frame's camera is built with its drive");
             if temporal_on {
-                camera.jitter = nfsu2::render::temporal::jitter_ndc(jitter, size);
+                camera.jitter = ob_render::render::temporal::jitter_ndc(jitter, size);
             }
             // The scene's characters skinned on a render thread from
             // here (their frame, place and the camera are final), used by
@@ -492,7 +492,7 @@ impl FrameDraw<'_, '_, '_, '_> {
             if let (Mode::Race(_) | Mode::Menu(_), Some(c)) = (self.v.mode, self.v.scene_crowd)
                 && let Some(cr) = self.r.state.crowds.get_mut(&c.id)
             {
-                cr.start(&c.set, camera.view_projection(aspect), self.v.poses.crowd_frame(c) / nfsu2::shop_scene::FPS, c.origin, &c.lifts);
+                cr.start(&c.set, camera.view_projection(aspect), self.v.poses.crowd_frame(c) / ob_assets::world::SCENE_FPS, c.origin, &c.lifts);
             }
             let inputs = FrameInputs {
                 aspect,
@@ -570,7 +570,7 @@ impl FrameDraw<'_, '_, '_, '_> {
     fn acquire_targets(
         &mut self,
         out_size: (u32, u32),
-        scene_submitted: &mut Option<nfsu2::render::Submitted>,
+        scene_submitted: &mut Option<ob_render::render::Submitted>,
     ) -> Option<Acquired> {
         let w = self.r.window.as_mut().unwrap();
         // The swap chain's image, taken only now: the scene above needs
@@ -609,13 +609,13 @@ impl FrameDraw<'_, '_, '_, '_> {
         // The diagnostics' events (docs/troubleshooting.md): an image
         // shown, or why none came.
         match &acquired {
-            Some(wgpu::CurrentSurfaceTexture::Success(_)) => nfsu2::diag::events::image_shown(),
+            Some(wgpu::CurrentSurfaceTexture::Success(_)) => ob_core::diag::events::image_shown(),
             Some(wgpu::CurrentSurfaceTexture::Suboptimal(_)) => {
-                nfsu2::diag::events::image_shown();
-                nfsu2::diag::events::record(nfsu2::diag::events::Kind::Surface, "image suboptimal");
+                ob_core::diag::events::image_shown();
+                ob_core::diag::events::record(ob_core::diag::events::Kind::Surface, "image suboptimal");
             }
-            Some(other) => nfsu2::diag::events::record(
-                nfsu2::diag::events::Kind::Surface,
+            Some(other) => ob_core::diag::events::record(
+                ob_core::diag::events::Kind::Surface,
                 match other {
                     wgpu::CurrentSurfaceTexture::Timeout => "no image: timeout",
                     wgpu::CurrentSurfaceTexture::Occluded => "no image: occluded",
@@ -704,7 +704,7 @@ impl FrameDraw<'_, '_, '_, '_> {
             scene_submitted,
         } = world;
         let w = self.r.window.as_mut().unwrap();
-        let span = nfsu2::prof::acc::span("post passes");
+        let span = ob_core::prof::acc::span("post passes");
         let t = self.v.poses.clocks.seconds;
         let rear_image = if in_game && self.v.rear_view_on {
             self.r.writes.drive.as_deref().and(self.r.state.world.as_ref()).and_then(|r| r.rear_view_image()).cloned()
@@ -753,7 +753,7 @@ impl FrameDraw<'_, '_, '_, '_> {
         }
         if cleared && let Some(post) = w.post.as_mut() {
             let mut encoder = w.gpu.device.create_command_encoder(&Default::default());
-            nfsu2::prof::gpu::mark(&mut encoder, nfsu2::prof::gpu::GAP);
+            ob_render::prof::gpu::mark(&mut encoder, ob_render::prof::gpu::GAP);
             let switches = targets.settings.switches;
             let renderer = if in_game && switches.light_glow {
                 self.r.writes.drive.as_deref().and(self.r.state.world.as_ref())
@@ -804,7 +804,7 @@ impl FrameDraw<'_, '_, '_, '_> {
             let grades = &mut self.r.state.photo_grades;
             let graded = photo.map(|p| {
                 (
-                    grades.slot(&p.id).get_or_insert_with(|| nfsu2::render::photo_grade::PhotoGrade::new(&w.gpu)).target(
+                    grades.slot(&p.id).get_or_insert_with(|| ob_render::render::photo_grade::PhotoGrade::new(&w.gpu)).target(
                         &w.gpu,
                         out_size,
                         w.config.format,
@@ -818,12 +818,12 @@ impl FrameDraw<'_, '_, '_, '_> {
             // this draw's slot when it is new (in the cheap form also the
             // slots it missed), the scratch B(α) between ticks.
             let poses = self.v.poses;
-            let probed = !nfsu2::qol::temporal() && !self.r.state.streak.cheap_frame;
+            let probed = !ob_settings::qol::temporal() && !self.r.state.streak.cheap_frame;
             let streak =
                 self.r.state.streak.ticks.frame(poses.tick, poses.frame_ticks, poses.alpha, view.is_none(), probed);
             post.set_commit_stamp(self.r.state.streak.commit_stamp());
             let frame = if in_game { game_frame } else { PostFrame::FRONT_END };
-            let mut glow = |_: nfsu2::render::postfx::StreakGlow,
+            let mut glow = |_: ob_render::render::postfx::StreakGlow,
                             e: &mut wgpu::CommandEncoder,
                             streak: &wgpu::TextureView,
                             resolve: Option<&wgpu::TextureView>| {
@@ -846,12 +846,12 @@ impl FrameDraw<'_, '_, '_, '_> {
                 let look = p.look;
                 if let Some(g) = self.r.state.photo_grades.get_mut(&p.id) {
                     g.run(&w.gpu, &mut encoder, view, w.config.format, &look);
-                    nfsu2::prof::gpu::mark(&mut encoder, "photo mode: grade");
+                    ob_render::prof::gpu::mark(&mut encoder, "photo mode: grade");
                 }
             }
             let unwritten = post.take_commit_stamp();
             self.r.state.streak.gpu_end(&mut encoder, !unwritten);
-            post_encoded = Some(nfsu2::render::Finishing::start(encoder));
+            post_encoded = Some(ob_render::render::Finishing::start(encoder));
         }
         drop(span);
         PostDone { quads, masked, post_encoded, garage_drawn, in_game, cleared, scene_submitted }
@@ -859,15 +859,15 @@ impl FrameDraw<'_, '_, '_, '_> {
 
     /// The UI over the frame, its submission and presentation, and the
     /// showcase's picture.
-    fn draw_ui_submit(&mut self, out_size: (u32, u32), settings: &nfsu2::render::FrameSettings, a: Acquired, post: PostDone) {
+    fn draw_ui_submit(&mut self, out_size: (u32, u32), settings: &ob_render::render::FrameSettings, a: Acquired, post: PostDone) {
         let Acquired { frame, view, presented_view, hdr_target, capture_request, capture } = a;
         let PostDone { quads, masked, post_encoded, garage_drawn, in_game, cleared, scene_submitted } = post;
         let w = self.r.window.as_mut().unwrap();
-        let span = nfsu2::prof::acc::span("ui");
+        let span = ob_core::prof::acc::span("ui");
         for t in self.r.ui_uploads.drain(..) {
             w.ui.add_texture(&w.gpu, &t);
         }
-        let cover_samples = nfsu2::render::display::front_msaa_samples(&self.v.settings.custom, &w.gpu, &settings.opts);
+        let cover_samples = ob_render::render::display::front_msaa_samples(&self.v.settings.custom, &w.gpu, &settings.opts);
         draw_cover(
             self.v.mode,
             self.r.writes.cover_car,
@@ -882,16 +882,16 @@ impl FrameDraw<'_, '_, '_, '_> {
         );
         // The frame marked shown in `drawn_update`, after the draw.
         self.out.movie_uploaded = upload_movie_frame(self.v.mode, &w.gpu, &mut w.ui);
-        let alpha = nfsu2::render::ui::Alpha {
+        let alpha = ob_render::render::ui::Alpha {
             zeroed: cleared && masked,
             opaque: frame.is_some() && w.config.alpha_mode == wgpu::CompositeAlphaMode::Opaque,
         };
-        nfsu2::render::display::set_scene_capped(fe_scene_capped(self.v.mode, garage_drawn));
+        ob_render::render::display::set_scene_capped(fe_scene_capped(self.v.mode, garage_drawn));
         // Encoded (wgpu's `finish`) on a render thread, as the post passes.
         let ui = w.ui.record_encoder(&w.gpu, &self.v.game_data.assets, &view, out_size, &quads, !cleared, alpha);
-        nfsu2::render::display::set_scene_capped(false);
+        ob_render::render::display::set_scene_capped(false);
         drop(span);
-        let _span = nfsu2::prof::acc::span("post and ui: submit");
+        let _span = ob_core::prof::acc::span("post and ui: submit");
         // HDR Output's display transform, after the UI (and the showcase
         // capture's copy, below).
         let sdr_view = presented_view.clone();
@@ -908,10 +908,10 @@ impl FrameDraw<'_, '_, '_, '_> {
                 unclipped.as_ref(),
                 target,
                 h.signal,
-                &nfsu2::qol::hdr_calibration(),
+                &ob_settings::qol::hdr_calibration(),
                 out_size,
             );
-            nfsu2::prof::gpu::mark(&mut encoder, "hdr output: display transform");
+            ob_render::prof::gpu::mark(&mut encoder, "hdr output: display transform");
             vec![encoder.finish()]
         };
         // Submitted and presented on a render thread once the scene and the
@@ -919,7 +919,7 @@ impl FrameDraw<'_, '_, '_, '_> {
         let captured = if let Some(texture) = capture.as_ref() {
             // Wait for the real world, native post passes and showcase overlays.
             // A private target avoids requiring COPY_SRC on the window surface.
-            w.frame_end = Some(nfsu2::render::FrameEnd::start(
+            w.frame_end = Some(ob_render::render::FrameEnd::start(
                 w.gpu.queue.clone(),
                 scene_submitted,
                 post_encoded,
@@ -929,7 +929,7 @@ impl FrameDraw<'_, '_, '_, '_> {
             w.settle();
             // As RGBA8 whatever the window's format; one it cannot convert
             // leaves the save without a picture (as a frame without the world).
-            let pixels = nfsu2::render::read_back_rgba8(&w.gpu, texture)
+            let pixels = ob_render::render::read_back_rgba8(&w.gpu, texture)
                 .inspect_err(|e| log::warn!("showcase picture not taken: {e:#}"))
                 .ok();
             let captured = pixels
@@ -940,12 +940,12 @@ impl FrameDraw<'_, '_, '_, '_> {
             blitter.copy(&w.gpu.device, &mut encoder, &view, &presented_view);
             let mut last = vec![encoder.finish()];
             last.extend(hdr_pass(w));
-            w.frame_end = Some(nfsu2::render::FrameEnd::start_with(w.gpu.queue.clone(), None, None, last, frame));
+            w.frame_end = Some(ob_render::render::FrameEnd::start_with(w.gpu.queue.clone(), None, None, last, frame));
             captured
         } else {
-            let ui = nfsu2::render::Finishing::start(ui);
+            let ui = ob_render::render::Finishing::start(ui);
             let last = hdr_pass(w);
-            w.frame_end = Some(nfsu2::render::FrameEnd::start_ui(
+            w.frame_end = Some(ob_render::render::FrameEnd::start_ui(
                 w.gpu.queue.clone(),
                 scene_submitted,
                 post_encoded,
@@ -980,20 +980,20 @@ fn post_inputs(
     drive: Option<&Drive>,
     world_clock: Option<f32>,
     rain_color: [f32; 3],
-    drawn_rain: Option<&nfsu2::weather::RainSnapshot>,
+    drawn_rain: Option<&ob_sim::weather::RainSnapshot>,
     lens_drops: bool,
     in_game: bool,
     out_size: (u32, u32),
     (ssao, ssr, volumetric, car_air): (
-        Option<nfsu2::render::ssao::Frame>,
-        Option<nfsu2::render::ssr::Frame>,
-        Option<nfsu2::render::volumetric::Frame>,
-        Option<nfsu2::render::car_lights::Frame>,
+        Option<ob_render::render::ssao::Frame>,
+        Option<ob_render::render::ssr::Frame>,
+        Option<ob_render::render::volumetric::Frame>,
+        Option<ob_render::render::car_lights::Frame>,
     ),
 ) {
     let rain = drive
         .filter(|_| in_game)
-        .map(|d| (d.rain_frame(rain_color, drawn_rain, lens_drops), d.world.textures.get(&nfsu2::formats::hash::bin_hash("RAINDROPPC"))));
+        .map(|d| (d.rain_frame(rain_color, drawn_rain, lens_drops), d.world.textures.get(&ob_formats::formats::hash::bin_hash("RAINDROPPC"))));
     match rain {
         Some((frame, tex)) => post.set_rain(gpu, frame, tex),
         None => post.set_rain(gpu, Default::default(), None),
@@ -1025,16 +1025,16 @@ fn frame_quads(
     let mut quads = Vec::with_capacity(1 + hud.len() + menu.len() + loading.len());
     if let Some(image) = rear_image {
         if rear_view_bound.as_ref() != Some(&image) {
-            ui.set_texture_clamped(gpu, nfsu2::rear_view::TEXTURE, &image);
+            ui.set_texture_clamped(gpu, ob_render::rear_view::TEXTURE, &image);
             *rear_view_bound = Some(image);
         }
-        quads.push(nfsu2::rear_view::quad());
+        quads.push(ob_render::rear_view::quad());
     }
     quads.extend(hud);
     // The colour-vision palette on the in-game HUD's quads (not the
     // mirror's picture, not the menus).
-    let hud_start = usize::from(quads.first().is_some_and(|q| q.texture == Some(nfsu2::rear_view::TEXTURE)));
-    nfsu2::render::ui::set_hud_palette(if in_game { nfsu2::extras::palette() } else { 0 }, hud_start..quads.len());
+    let hud_start = usize::from(quads.first().is_some_and(|q| q.texture == Some(ob_render::rear_view::TEXTURE)));
+    ob_render::render::ui::set_hud_palette(if in_game { ob_settings::extras::palette() } else { 0 }, hud_start..quads.len());
     quads.extend(menu);
     quads.extend(loading);
     quads
@@ -1049,7 +1049,7 @@ fn temporal_late<'c>(
     gpu: &Gpu,
     post: &mut PostFx,
     encoder: &mut wgpu::CommandEncoder,
-    tf: &nfsu2::render::temporal::FrameInput,
+    tf: &ob_render::render::temporal::FrameInput,
     targets: &FrameTargets,
     out_depth: &wgpu::TextureView,
     switches: Switches,
@@ -1064,7 +1064,7 @@ fn temporal_late<'c>(
     // The world's animation mask for FSR 2's masks.
     if targets.settings.opts.fsr2 {
         let mask = world_renderer.and_then(|r| r.anim_mask());
-        post.temporal.get_or_insert_with(|| nfsu2::render::temporal::Temporal::new(gpu)).fsr2_anim_mask(gpu, mask);
+        post.temporal.get_or_insert_with(|| ob_render::render::temporal::Temporal::new(gpu)).fsr2_anim_mask(gpu, mask);
     }
     post.temporal_pass(
         gpu,
@@ -1083,7 +1083,7 @@ fn temporal_late<'c>(
     let target = post.scene_view(gpu, if staged { out_size } else { size }, &targets.settings.opts);
     let late_depth = if staged { out_depth.clone() } else { scene_depth.clone() };
     let target_size = if staged { out_size } else { size };
-    let vp = nfsu2::render::temporal::late_viewport(jitter, size, target_size);
+    let vp = ob_render::render::temporal::late_viewport(jitter, size, target_size);
     // FSR 2's motion blur and depth of field, on the
     // upscaled lit scene before the late (additive) sprites, as
     // the native order has them before the particles.
@@ -1110,7 +1110,7 @@ fn temporal_late<'c>(
             true,
             &targets.settings.opts,
         );
-        nfsu2::prof::gpu::mark(encoder, "graphics: fsr2 motion blur / dof");
+        ob_render::prof::gpu::mark(encoder, "graphics: fsr2 motion blur / dof");
     }
     if let Some((d, _)) = drive {
         // The detailed smoke after the native particles,
@@ -1134,7 +1134,7 @@ fn temporal_late<'c>(
             r.draw_glows_at(encoder, &target, None, &late_depth, false, Some(vp));
         }
     }
-    nfsu2::prof::gpu::mark(encoder, "graphics: temporal late sprites");
+    ob_render::prof::gpu::mark(encoder, "graphics: temporal late sprites");
     (late_depth, vp)
 }
 

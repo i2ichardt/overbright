@@ -1,5 +1,6 @@
 use super::*;
-use crate::qol::setup::Mark;
+use ob_settings::qol::language::{Support, valid_language_name};
+use ob_assets::qol::setup::Mark;
 use std::path::Path;
 
 /// A game folder with these files in MOVIES (empty files).
@@ -44,7 +45,7 @@ fn us_names_without_suffix_resolve() {
     // The names the executable builds plain stay native.
     assert_eq!(found(r, "blank"), (Some("blank.vp6".into()), How::Built));
     assert_eq!(found(r, "FMVOpening"), (Some("FMVOpening.vp6".into()), How::Built));
-    assert_eq!(crate::movie::path(r, "Scene01"), Some(r.join("MOVIES/Scene01.vp6")));
+    assert_eq!(ob_assets::movie::path(r, "Scene01"), Some(r.join("MOVIES/Scene01.vp6")));
 }
 
 /// The European data: `_en` files (the logo in more languages too).
@@ -133,7 +134,7 @@ fn edition(tag: &str, name: impl Fn(&str) -> Option<String>, extra: &[&str]) -> 
 /// The names the reference executable builds plain stay plain in every
 /// edition (blank, FMVOpening, the flybys, THX_logo).
 fn plain_name(stem: &str) -> bool {
-    crate::movie::file_name(stem) == format!("{stem}.vp6")
+    ob_assets::movie::file_name(stem) == format!("{stem}.vp6")
 }
 
 /// Property: the check reports exactly what the game opens, for every
@@ -142,7 +143,7 @@ fn check_and_game_agree(root: &Path) {
     let r = scan(root);
     for i in r.items.iter().filter(|i| i.group != Group::Text) {
         assert_eq!(i.resolved, resolve_movie(root, &i.resolved.want), "{}", i.label);
-        assert_eq!(i.resolved.file, crate::movie::path(root, &i.resolved.want), "{}", i.label);
+        assert_eq!(i.resolved.file, ob_assets::movie::path(root, &i.resolved.want), "{}", i.label);
     }
 }
 

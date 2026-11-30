@@ -8,8 +8,8 @@ pub struct CarRenderer {
     /// Pop meter: the share drawn last frame (the traffic ring fade).
     pub meter_share: f32,
     /// The blink of the car within its placement hold
-    /// ([`crate::racer_reset::PlaceBlink`]).
-    pub place_blink: crate::racer_reset::PlaceBlink,
+    /// ([`ob_sim::racer_reset::PlaceBlink`]).
+    pub place_blink: ob_sim::racer_reset::PlaceBlink,
     /// The car's underside was visible on its last draw (render info
     /// +0x2EB8, written by 0x60C330 after the LOD pick; 0 from 0x638380):
     /// what the next pick's airborne rule reads (`car::airborne_lod`).
@@ -39,10 +39,10 @@ pub struct CarRenderer {
     /// docs/modding/pack-hot-reload.md: the pack changes seen, and per
     /// texture (`textures`' index) its source, to upload it again.
     pub(super) pack_seen: u64,
-    pub(super) pack_textures: Vec<Option<crate::formats::texture::Texture>>,
+    pub(super) pack_textures: Vec<Option<ob_formats::formats::texture::Texture>>,
     pub(super) surface_textures: Vec<Option<wgpu::BindGroup>>,
     pub(super) surface_jobs: Vec<SurfaceJob>,
-    pub(super) surface_builder: Option<crate::surface_maps::Builder<(u64, Option<crate::surface_maps::CarMap>)>>,
+    pub(super) surface_builder: Option<ob_assets::surface_maps::Builder<(u64, Option<ob_assets::surface_maps::CarMap>)>>,
     pub(crate) vertices: wgpu::Buffer,
     pub(crate) indices: wgpu::Buffer,
     pub(crate) draws: Vec<Draw>,
@@ -50,13 +50,13 @@ pub struct CarRenderer {
     /// Per part: the wheel it follows (table index, rolls with it).
     pub(super) part_wheels: Vec<Option<(usize, bool)>>,
     pub(super) wheel_centres: [Vec3; 4],
-    /// Per part: [`crate::car::CarPart::pivot_y`].
+    /// Per part: [`ob_assets::car::CarPart::pivot_y`].
     pub(super) part_pivots: Vec<Option<f32>>,
     /// Per part: its light context's factor on the harmonic.
     pub(super) part_harmonic: Vec<f32>,
-    pub(super) part_scene: Vec<crate::car::Scene>,
+    pub(super) part_scene: Vec<ob_assets::car::Scene>,
     pub(super) part_spinner: Vec<bool>,
-    pub(super) part_audio: Vec<crate::car::AudioPaint>,
+    pub(super) part_audio: Vec<ob_assets::car::AudioPaint>,
     pub(super) part_anim: Vec<Option<(u8, u8, glam::Vec3)>>,
     pub(super) part_hood_gate: Vec<bool>,
     pub(super) part_harmonic_anim: Vec<Option<(u8, f32)>>,
@@ -64,14 +64,14 @@ pub struct CarRenderer {
     /// The engine and trunk neon colours this frame (render info +0x364 /
     /// +0x37C: R, G, B, intensity bytes), [`CarRenderer::set_part_glow`].
     pub(super) glow: [[u8; 4]; 2],
-    /// Per part: [`crate::car::CarPart::lods`].
+    /// Per part: [`ob_assets::car::CarPart::lods`].
     pub(super) part_lods: Vec<Option<u8>>,
     /// The LOD the next draws use ([`CarRenderer::set_lod`]); None: the
     /// car is too small to draw.
     pub(crate) lod: Option<u8>,
     /// The part animation channels' poses for the next draws
     /// ([`CarRenderer::set_part_poses`]).
-    pub(super) poses: [[Option<crate::part_anim::ChannelPose>; 2]; 4],
+    pub(super) poses: [[Option<ob_assets::part_anim::ChannelPose>; 2]; 4],
     /// Queued for the shared pass: the front end's lighting or not, and
     /// where the draws' values start in the [`CarBatch`] (None: in the
     /// car's own buffers).
@@ -126,7 +126,7 @@ pub struct CarRenderer {
 }
 
 impl CarRenderer {
-    /// The car LOD the following draws use ([`crate::car::pick_lod`]; A = 0,
+    /// The car LOD the following draws use ([`ob_assets::car::pick_lod`]; A = 0,
     /// the default); None draws nothing.
     pub fn set_lod(&mut self, lod: Option<u8>) {
         self.lod = lod;
@@ -198,14 +198,14 @@ impl CarRenderer {
     }
 
     /// The hood, trunk and door poses the following draws use
-    /// ([`crate::part_anim::Channels::poses`]; all None: everything shut).
-    pub fn set_part_poses(&mut self, poses: [[Option<crate::part_anim::ChannelPose>; 2]; 4]) {
+    /// ([`ob_assets::part_anim::Channels::poses`]; all None: everything shut).
+    pub fn set_part_poses(&mut self, poses: [[Option<ob_assets::part_anim::ChannelPose>; 2]; 4]) {
         self.poses = poses;
     }
 
     /// The engine (channel 0) and trunk (channel 1) neon colours the
     /// level-3 engine and trunk audio contexts add to c0
-    /// ([`crate::car::CarPart::harmonic_glow`]): render info +0x364 /
+    /// ([`ob_assets::car::CarPart::harmonic_glow`]): render info +0x364 /
     /// +0x37C as the neon pulse (0x622AA8 / 0x622BF8,
     /// `shadow::neon_tube_color`) leaves them, 0 without the neon part.
     pub fn set_part_glow(&mut self, glow: [[u8; 4]; 2]) {
@@ -300,7 +300,7 @@ impl CarRenderer {
         wheels: &[WheelPose; 4],
         opts: &crate::render::RenderOptions,
     ) {
-        let _t = crate::prof::acc::span("cars: uniforms");
+        let _t = ob_core::prof::acc::span("cars: uniforms");
         gpu.queue.write_buffer(&self.frame_buffer, 0, bytemuck::bytes_of(&frame_uniform(view_proj, view)));
         let mut uniforms = Vec::with_capacity(self.draws.len());
         if self.draw_uniforms(lighting, world, wheels, &mut uniforms, opts) {
@@ -370,7 +370,7 @@ impl CarRenderer {
                 let pose = match self.part_wheels[d.part] {
                     // A spinner turns by its own angle (0x5EC800).
                     Some((i, rolls)) if self.part_spinner[d.part] => {
-                        crate::car::WheelPose { roll: wheels[i].spinner, ..wheels[i] }.matrix_tilted(
+                        ob_assets::car::WheelPose { roll: wheels[i].spinner, ..wheels[i] }.matrix_tilted(
                             pivot(i),
                             rolls,
                             tilt(i, true),
@@ -496,13 +496,13 @@ impl CarRenderer {
         }
         let device = &gpu.device;
         if self.surface_builder.is_none() {
-            let _t = crate::prof::acc::span("car surface maps");
+            let _t = ob_core::prof::acc::span("car surface maps");
             let pack = crate::render::texture_pack::enabled(crate::render::texture_pack::Domain::Car);
             let mut jobs = Vec::new();
             for job in std::mem::take(&mut self.surface_jobs) {
                 // In memory: the texture, its regions and whether a pack is on.
-                let key = crate::surface_maps::car_cache_key(
-                    crate::surface_maps::texture_key(&job.t) ^ u64::from(pack),
+                let key = ob_assets::surface_maps::car_cache_key(
+                    ob_assets::surface_maps::texture_key(&job.t) ^ u64::from(pack),
                     &job.regions,
                 );
                 let known = self.shared.surface_maps.lock().unwrap().get(&key).cloned();
@@ -513,18 +513,18 @@ impl CarRenderer {
                         Box::new(move || {
                             let source =
                                 crate::render::surface::pack_source(crate::render::texture_pack::Domain::Car, &job.t);
-                            crate::surface_maps::car_map_for(&job.t, &job.regions, source)
+                            ob_assets::surface_maps::car_map_for(&job.t, &job.regions, source)
                                 .map(|m| (key, Some(m)))
                                 .or(Some((key, None)))
                         })
-                            as crate::surface_maps::Job<(u64, Option<crate::surface_maps::CarMap>)>,
+                            as ob_assets::surface_maps::Job<(u64, Option<ob_assets::surface_maps::CarMap>)>,
                     )),
                 }
             }
-            self.surface_builder = Some(crate::surface_maps::Builder::spawn(jobs));
+            self.surface_builder = Some(ob_assets::surface_maps::Builder::spawn(jobs));
         }
         let Some(builder) = self.surface_builder.as_mut() else { return };
-        let results = if crate::surface_maps::blocking() { builder.wait() } else { builder.poll() };
+        let results = if ob_assets::surface_maps::blocking() { builder.wait() } else { builder.poll() };
         for (texture, made) in results {
             let Some((key, map)) = made else { continue };
             let view = map.as_ref().map(|m| crate::render::surface::car_map_view(gpu, m));

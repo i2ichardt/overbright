@@ -227,7 +227,7 @@ impl Streams {
             .as_mut()
             .filter(|p| context != MusicContext::Dyno || p.has_songs(true))
             .and_then(|p| crate::audio::collision::with_rng(|rng| p.next(context == MusicContext::Game, rng)));
-        if crate::env_set!("NFSU2_AUDIO_DEBUG") {
+        if ob_core::env_set!("NFSU2_AUDIO_DEBUG") {
             eprintln!(
                 "audio: trax pick {next:?} ({}, {})",
                 match context {

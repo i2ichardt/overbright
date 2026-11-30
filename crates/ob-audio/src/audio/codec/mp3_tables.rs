@@ -6,10 +6,10 @@
 //! −32768 × the standard window D[32·j + k]).
 
 /// Table n's tree (None: table 0, 4 or 14).
-pub static HUFF: crate::exe_tables::Table<[Option<Box<[i16]>>; 32]> = crate::exe_tables::Table::new(|t| &t.mp3_huff);
+pub static HUFF: ob_formats::exe_tables::Table<[Option<Box<[i16]>>; 32]> = ob_formats::exe_tables::Table::new(|t| &t.mp3_huff);
 
 /// Linbits of tables 16–31.
-pub static LINBITS: crate::exe_tables::Table<[u8; 16]> = crate::exe_tables::Table::new(|t| &t.mp3_linbits);
+pub static LINBITS: ob_formats::exe_tables::Table<[u8; 16]> = ob_formats::exe_tables::Table::new(|t| &t.mp3_linbits);
 
 /// The synthesis window rows (0x7D1600), −32768 × D[32·j + k].
-pub static WINDOW_ROWS: crate::exe_tables::Table<[[f32; 16]; 17]> = crate::exe_tables::Table::new(|t| &t.mp3_window_rows);
+pub static WINDOW_ROWS: ob_formats::exe_tables::Table<[[f32; 16]; 17]> = ob_formats::exe_tables::Table::new(|t| &t.mp3_window_rows);

@@ -16,8 +16,9 @@
 //! ever written into the game's folder.
 
 use super::overlay::{self, Input, ListState, NavKey, Panel, TextField, colour};
-use crate::formats::texture::{PixelFormat, Texture};
-use crate::obpack::{self, Domain, Manifest};
+use ob_formats::formats::texture::{PixelFormat, Texture};
+use ob_assets::obpack;
+use ob_assets::obpack::{Domain, Manifest};
 use glam::Vec2;
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
@@ -37,13 +38,10 @@ pub fn enabled() -> bool {
     ENABLED.load(Ordering::Relaxed)
 }
 
-/// The renderers note what they draw (only while the panel is open).
-pub use crate::render::draw_notes::recording;
-
 /// What was noted since the last call: the world's slots and the other
 /// textures.
 pub fn take_noted() -> (Vec<usize>, Vec<(Domain, Texture)>) {
-    let (slots, textures) = crate::render::draw_notes::take_noted();
+    let (slots, textures) = ob_render::render::draw_notes::take_noted();
     (slots, textures.into_iter().map(|(car, t)| (if car { Domain::Car } else { Domain::World }, t)).collect())
 }
 
@@ -90,7 +88,7 @@ impl Dirs {
         Dirs {
             packs: obpack::packs_dir(),
             compiled: obpack::compiled_root(),
-            exports: crate::platform::dirs::app().join("texture-editor").join("exports"),
+            exports: ob_core::platform::dirs::app().join("texture-editor").join("exports"),
         }
     }
 }
@@ -191,14 +189,14 @@ pub fn dds_of(t: &Texture) -> Vec<u8> {
             .map(|m| t.format.level_size((t.width >> m).max(1), (t.height >> m).max(1)))
             .sum::<usize>()
             .min(t.data.len());
-        let e = crate::upscale::Encoded {
+        let e = ob_assets::upscale::Encoded {
             format: t.format,
             width: t.width,
             height: t.height,
             mips: t.mip_count,
             data: t.data[..size].to_vec(),
         };
-        return crate::upscale::dds_bytes(&e);
+        return ob_assets::upscale::dds_bytes(&e);
     }
     obpack::dds::dx10_bytes(&obpack::dds::encode_bc7(&t.decode_rgba(), t.width, t.height))
 }
@@ -239,7 +237,7 @@ impl Editor {
     /// stops the renderers' notes.
     pub fn toggle(&mut self) {
         self.open = !self.open;
-        crate::render::draw_notes::set_recording(self.open);
+        ob_render::render::draw_notes::set_recording(self.open);
         if !self.open {
             self.set_highlight(None);
         } else {
@@ -335,14 +333,14 @@ impl Editor {
 
     fn set_highlight(&mut self, k: Option<(Domain, u32)>) {
         if let Some((d, h)) = self.highlight.take() {
-            crate::render::pack_reload::highlight(d == Domain::Car, h, None);
+            ob_render::render::pack_reload::highlight(d == Domain::Car, h, None);
         }
         if let Some(k) = k
             && let Some(r) = self.seen.get(&k)
         {
             let t = &r.texture;
             let tinted = checker(&t.decode_rgba(), t.width, t.height);
-            crate::render::pack_reload::highlight(k.0 == Domain::Car, k.1, Some((t.width, t.height, tinted)));
+            ob_render::render::pack_reload::highlight(k.0 == Domain::Car, k.1, Some((t.width, t.height, tinted)));
             self.highlight = Some(k);
         }
     }
@@ -354,7 +352,7 @@ impl Editor {
         let stem = export_stem(&r.texture);
         let path = self.dirs.exports.join(format!("{stem}.{}", if dds { "dds" } else { "png" }));
         let bytes = if dds { dds_of(&r.texture) } else { png_of(&r.texture)? };
-        crate::qol::saves::write_atomic(&path, &bytes, false)?;
+        ob_core::platform::fs::write_atomic(&path, &bytes, false)?;
         Ok(path)
     }
 
@@ -675,7 +673,7 @@ fn changed(keys: &[(Domain, u32)]) {
     }
     obpack::forget_roots();
     for (d, h) in keys {
-        crate::render::pack_reload::texture_changed(*d == Domain::Car, *h);
+        ob_render::render::pack_reload::texture_changed(*d == Domain::Car, *h);
     }
 }
 
@@ -712,7 +710,7 @@ fn put_file(pack: &obpack::Pack, domain: Domain, t: &Texture, file: &Path, bytes
         let _ = std::fs::remove_file(pack.dir.join(&old.file));
     }
     let path = dir.join(format!("{}.dds", obpack::stem_for(t.hash, &t.name)));
-    crate::qol::saves::write_atomic(&path, bytes, false)?;
+    ob_core::platform::fs::write_atomic(&path, bytes, false)?;
     Ok(path)
 }
 

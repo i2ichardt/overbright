@@ -20,7 +20,7 @@ impl Game {
         finish: Option<u32>,
         selected: Option<usize>,
     ) -> Mode {
-        use nfsu2::formats::hash::bin_hash;
+        use ob_formats::formats::hash::bin_hash;
         let mut shop = screens::PaintShop {
             slot,
             finish: 0,
@@ -36,7 +36,7 @@ impl Game {
         let (part_slot, ..) = slots[slot.min(slots.len() - 1)];
         let finish =
             finish.unwrap_or(if vinyl.is_some() { graphics::VINYL_BRAND } else { screens::paint_finish(part_slot) });
-        let channel = |p: &nfsu2::formats::parts::Part, disp: &str, plain: &str| {
+        let channel = |p: &ob_formats::formats::parts::Part, disp: &str, plain: &str| {
             self.game_data.parts
                 .attribute(p, bin_hash(disp))
                 .or_else(|| self.game_data.parts.attribute(p, bin_hash(plain)))
@@ -49,7 +49,7 @@ impl Game {
         let fitted = self.effective(part_slot).or_else(|| {
             let k = usize::from(part_slot.checked_sub(0x4D)? % 4);
             (vinyl.is_some() && (0x4D..=0x5C).contains(&part_slot))
-                .then(|| nfsu2::formats::hash::bin_hash(nfsu2::car::VINYL_STOCK_COLOURS[k]))
+                .then(|| ob_formats::formats::hash::bin_hash(ob_assets::car::VINYL_STOCK_COLOURS[k]))
         });
         shop.finish = finish;
         shop.swatches = self
@@ -79,7 +79,7 @@ impl Game {
     }
 
     /// The career car's part in a slot by hash.
-    pub(crate) fn car_part(&self, slot: u8, hash: u32) -> Option<&nfsu2::formats::parts::Part> {
+    pub(crate) fn car_part(&self, slot: u8, hash: u32) -> Option<&ob_formats::formats::parts::Part> {
         let car = &self.profile.as_ref()?.car;
         self.game_data.parts.find(car, slot as usize, Some(hash), None)
     }
@@ -174,13 +174,13 @@ impl Game {
     /// unlock-all byte 0x838464 (game mode 8's 0x534120 not ported). The
     /// list opens on the slot's decal when listed (0x51F7B0), else on No
     /// Decal.
-    pub(crate) fn decal_list(&self, slot: u8) -> Vec<&nfsu2::formats::parts::Part> {
+    pub(crate) fn decal_list(&self, slot: u8) -> Vec<&ob_formats::formats::parts::Part> {
         let Some(p) = self.profile.as_ref() else { return Vec::new() };
         if !(0x61..0x99).contains(&slot) {
             return self.slot_parts(slot, false);
         }
-        let name = nfsu2::formats::hash::bin_hash("NAME");
-        let same = |x: &nfsu2::formats::parts::Part| {
+        let name = ob_formats::formats::hash::bin_hash("NAME");
+        let same = |x: &ob_formats::formats::parts::Part| {
             self.game_data.parts.attribute(x, name).unwrap_or(0) == self.game_data.parts.attribute(x, 0xEBB0_3E66).unwrap_or(0)
         };
         let on = match self.shop.setup.get(slot) {
@@ -189,7 +189,7 @@ impl Game {
         };
         let flag = on.and_then(|h| self.game_data.parts.find(&p.car, slot as usize, Some(h), None)).is_some_and(same);
         let open = self.decal_brand_test();
-        let all = nfsu2::frontend::career::UNLOCK_ALL.load(std::sync::atomic::Ordering::Relaxed);
+        let all = ob_menus::frontend::career::UNLOCK_ALL.load(std::sync::atomic::Ordering::Relaxed);
         let mut out = Vec::new();
         let mut after = None;
         while let Some(x) = self.game_data.parts.find_after(&p.car, slot as usize, after) {
@@ -232,7 +232,7 @@ impl Game {
         let n = options.len();
         let mut menu = IconMenu::new(kind.package(), None, options, self.now());
         match self.graphics_total() {
-            Some(t) => menu.extra = vec![vec![(0x2F5E_7DA3, nfsu2::frontend::grouped(i64::from(t)))]; n],
+            Some(t) => menu.extra = vec![vec![(0x2F5E_7DA3, ob_menus::frontend::grouped(i64::from(t)))]; n],
             None => menu.hide.push(0x9FF8_4A88),
         }
         menu.hide_option = hide_option;
@@ -316,8 +316,8 @@ impl Game {
                     .filter(|p| {
                         p.kind == kind
                             && !(kind == 0x16
-                                && nfsu2::region::get() != 0
-                                && p.hash == nfsu2::formats::hash::bin_hash("AD_BESTBUY"))
+                                && ob_core::region::get() != 0
+                                && p.hash == ob_formats::formats::hash::bin_hash("AD_BESTBUY"))
                     })
                     .map(|p| {
                         let (hash, name, _, owned, _) = self.browser_part(0x40, p);

@@ -5,9 +5,9 @@
 //! original's call sites; the values a routine returns are the original's
 //! where the clone has a reader for them.
 
-use crate::car::CarType;
-use crate::formats::parts::PartDb;
-use crate::opponents::GameRng;
+use ob_assets::car::CarType;
+use ob_formats::formats::parts::PartDb;
+use ob_core::game_rng::GameRng;
 
 /// The start-up's input binding (0x579560, its tail 0x5795B6..0x5795C3):
 /// after the two input devices are bound, `Rand_Int(0x80000000)` on the
@@ -138,7 +138,7 @@ pub fn render_info(rng: &mut GameRng) {
 /// with sound, docs/original/rng.md). The clone has no counterpart for these
 /// objects' state, so only the draws are kept.
 pub mod audio_setup {
-    use crate::opponents::GameRng;
+    use ob_core::game_rng::GameRng;
 
     /// The car accel-transition objects (0x45CADE `Rand_Int(2)`): three
     /// draws at an in-game audio load.

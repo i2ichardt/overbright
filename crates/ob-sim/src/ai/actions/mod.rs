@@ -8,7 +8,7 @@
 use glam::{Vec2, Vec3};
 
 use crate::ai::route::{AiRoutes, AiTuning, Located, RacerRoute};
-use crate::opponents::GameRng;
+use ob_core::game_rng::GameRng;
 
 mod drag;
 mod entries;

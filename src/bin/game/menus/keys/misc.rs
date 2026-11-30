@@ -68,7 +68,7 @@ impl Game {
                 if let Some(a) = self.audio.as_mut()
                     && a.streams.play_song(&a.mixer, pick).is_some()
                 {
-                    self.platform.chyron = Some(nfsu2::audio::music::Chyron::new(pick, self.now(), self.real_now()));
+                    self.platform.chyron = Some(ob_audio::audio::music::Chyron::new(pick, self.now(), self.real_now()));
                 }
             }
             // The play mode (settings +0x54): 0x565DA0, the jukebox's

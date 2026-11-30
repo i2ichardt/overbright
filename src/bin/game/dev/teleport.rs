@@ -9,7 +9,7 @@ impl Game {
     pub(crate) fn dev_teleport(&mut self) {
         // NFSU2_PREVIEW_LOG: each new screen (its package, or the mode), for
         // the script to wait on.
-        if nfsu2::env_set!("NFSU2_PREVIEW_LOG") {
+        if ob_core::env_set!("NFSU2_PREVIEW_LOG") {
             static LAST: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
             let now = match &self.mode {
                 Mode::Menu(Menu::Dialog(d, _)) => format!("{} {:?}", d.package, d.text),
@@ -34,7 +34,7 @@ impl Game {
         {
             return;
         }
-        let Some(name) = nfsu2::env_value!("NFSU2_DEV_SHOP") else { return };
+        let Some(name) = ob_core::env_value!("NFSU2_DEV_SHOP") else { return };
         let Some(t) = self.game_data.career.shops.iter().find(|s| s.name == name).and_then(|s| self.sim.route_triggers.find(s.trigger))
         else {
             return;

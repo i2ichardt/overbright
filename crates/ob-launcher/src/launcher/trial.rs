@@ -14,7 +14,7 @@ pub struct Trial {
 
 /// `<app>/tries`.
 pub fn tries_dir() -> PathBuf {
-    crate::platform::dirs::app().join("tries")
+    ob_core::platform::dirs::app().join("tries")
 }
 
 /// Copies the folder `from` into `to` (files and folders only; links are skipped).
@@ -36,7 +36,7 @@ fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
 /// Makes the copy for a trial of `pack`: a new folder under `tries` with the profiles in `profiles` (the player's
 /// profiles folder, read only here) inside it under the same name.
 pub fn begin(pack: &str, tries: &Path, profiles: &Path) -> Result<Trial, String> {
-    let stamp: String = crate::qol::saves::timestamp(std::time::SystemTime::now())
+    let stamp: String = ob_core::log_file::timestamp(std::time::SystemTime::now())
         .chars()
         .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
         .collect();
@@ -57,8 +57,8 @@ impl Trial {
     /// The game's environment for this run.
     pub fn env(&self) -> Vec<(String, String)> {
         vec![
-            (crate::mod_packs::TRY_VAR.into(), self.pack.clone()),
-            (crate::platform::dirs::TRIAL_SAVES_VAR.into(), self.dir.display().to_string()),
+            (ob_assets::mod_packs::TRY_VAR.into(), self.pack.clone()),
+            (ob_core::platform::dirs::TRIAL_SAVES_VAR.into(), self.dir.display().to_string()),
         ]
     }
 

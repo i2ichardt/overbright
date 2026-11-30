@@ -8,7 +8,7 @@
 //! road network unless the snap mode is Free. Every edit is an
 //! [`Op`] run through [`undo::run`]: one undo step per click, per drag
 //! (on release) and per typed value. The tracks and their road networks
-//! are read through the state's [`MapAssets`](crate::tools::map::assets::MapAssets).
+//! are read through the state's [`MapAssets`](ob_menus::tools::map::assets::MapAssets).
 //!
 //! The armed-tool rule: Select (the default) never adds, a click only
 //! picks; a race tool adds on a click until Esc or another tool; New race
@@ -20,13 +20,14 @@ use ob_look::words;
 use super::state::{EditorState, Mode, Panel, RacePoint, project};
 use super::undo;
 use super::validate::{self, Check, Tested};
-use crate::formats::roads::RoadNet;
-use crate::tools::map::edit::RacePart;
-use crate::tools::map::ops::{Op, kind_title};
-use crate::tools::map::race::{self, RoadPoint};
-use crate::tools::map::{CustomRace, MAX_CHECKPOINTS, MAX_GRID, MAX_LAPS, MapMod, RaceKind, Spot};
+use ob_formats::formats::roads::RoadNet;
+use ob_assets::tools::map::edit::RacePart;
+use ob_map::tools::map::ops::{Op, kind_title};
+use ob_map::tools::map::race;
+use ob_map::tools::map::race::RoadPoint;
+use ob_map::tools::map::format::{CustomRace, MAX_CHECKPOINTS, MAX_GRID, MAX_LAPS, MapMod, RaceKind, Spot};
 
-pub use crate::tools::map::assets::TrackInfo;
+use ob_menus::tools::map::assets::TrackInfo;
 
 /// A click this close (metres) to a race point picks it instead of placing.
 pub const PICK_M: f32 = 5.0;
@@ -321,12 +322,12 @@ pub fn preview(net: Option<&RoadNet>, r: &CustomRace, ground: &dyn Fn(Vec2) -> f
     }
 }
 
-fn rgb(c: crate::launch::theme::Rgb) -> egui::Color32 {
+fn rgb(c: ob_look::theme::Rgb) -> egui::Color32 {
     egui::Color32::from_rgb(c.0, c.1, c.2)
 }
 
-fn theme() -> crate::launch::theme::Theme {
-    crate::launch::theme::THEME_A
+fn theme() -> ob_look::theme::Theme {
+    ob_look::theme::THEME_A
 }
 
 /// One row of the race properties: the name in the label column, the
@@ -384,7 +385,7 @@ impl Races {
             return;
         }
         if self.tested.is_none() {
-            self.tested = Some(Tested::load(&crate::tools::map::store::editor_dir(&s.maps, &s.session.folder)));
+            self.tested = Some(Tested::load(&ob_map::tools::map::store::editor_dir(&s.maps, &s.session.folder)));
         }
         let race_tracks: Vec<u16> = s.session.map.races.iter().map(|r| r.track).collect();
         for t in &race_tracks {

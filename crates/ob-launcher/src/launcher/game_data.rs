@@ -564,7 +564,7 @@ pub fn start(kind: Kind, game: &Path, base: &Path) -> Job {
                         // The game's mount trusts a part whose size, time and inode it verified before: forget
                         // those stamps, so the game hashes again, refuses the damaged copy and plays from the folder.
                         if let (Some(stamps), Some(Ok(rec))) =
-                            (crate::cache::dir(), set.as_deref().map(import::read_record))
+                            (ob_core::cache::dir(), set.as_deref().map(import::read_record))
                         {
                             ob_asset_format::mount::forget_verified(&stamps, &rec.id);
                         }

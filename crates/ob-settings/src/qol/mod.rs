@@ -11,7 +11,7 @@
 //! * `setup`: finding and checking the game folder on a first run (the library's `qol::setup`).
 
 #[cfg(test)]
-use crate::draw::quad::Quad;
+use ob_core::draw::quad::Quad;
 
 mod enhancements;
 mod frame;
@@ -45,7 +45,7 @@ use store as atomics;
 pub mod crash;
 /// The folders kept in Overbright's files, relative in a portable install.
 /// The game's log file: `<logs>/game-<time>.log`, the last 5 kept.
-pub use ob_core::log_file;
+use ob_core::log_file;
 /// Durable profile writes and rolling backups.
 pub mod saves;
 /// What a player waits for and the drives' frame times, in the game's log.
@@ -696,8 +696,8 @@ mod tests {
             q((0.0, 0.0), (640.0, 480.0)),
         ];
         // Their anchors (`display::Place`, as the HUD's packages set them).
-        v[0].place = crate::draw::ui_frame::Place::new(1, 1);
-        v[1].place = crate::draw::ui_frame::Place::TOP_CENTRE;
+        v[0].place = ob_core::draw::ui_frame::Place::new(1, 1);
+        v[1].place = ob_core::draw::ui_frame::Place::TOP_CENTRE;
         let before = v.clone();
         let rects = |v: &[Quad]| v.iter().map(|q| q.rect).collect::<Vec<_>>();
         scale_hud(&mut v, 1.0);
@@ -724,9 +724,9 @@ mod tests {
         let d = scratch("atomic");
         let path = d.join("NAME").join("NAME");
         for durable in [false, true] {
-            saves::write_atomic(&path, b"first version", durable).unwrap();
+            ob_core::platform::fs::write_atomic(&path, b"first version", durable).unwrap();
             assert_eq!(std::fs::read(&path).unwrap(), b"first version");
-            saves::write_atomic(&path, b"second", durable).unwrap();
+            ob_core::platform::fs::write_atomic(&path, b"second", durable).unwrap();
             assert_eq!(std::fs::read(&path).unwrap(), b"second");
             // No temporary file is left.
             let entries: Vec<_> = std::fs::read_dir(path.parent().unwrap()).unwrap().collect();
@@ -736,7 +736,7 @@ mod tests {
         // and leaves no temporary file.
         let blocked = d.join("B").join("B");
         std::fs::create_dir_all(blocked.join("x")).unwrap();
-        assert!(saves::write_atomic(&blocked, b"data", true).is_err());
+        assert!(ob_core::platform::fs::write_atomic(&blocked, b"data", true).is_err());
         assert!(blocked.is_dir() && !blocked.with_extension("tmp").exists());
         std::fs::remove_dir_all(&d).unwrap();
     }
@@ -748,12 +748,12 @@ mod tests {
         let store = d.join("backups").join("NAME");
         // Nothing to back up yet, or backups off.
         assert!(saves::backup(&profile, &store, 3).unwrap().is_none());
-        saves::write_atomic(&profile, b"v0", false).unwrap();
+        ob_core::platform::fs::write_atomic(&profile, b"v0", false).unwrap();
         assert!(saves::backup(&profile, &store, 0).unwrap().is_none());
         for i in 1..=5u8 {
             let copy = saves::backup(&profile, &store, 3).unwrap().unwrap();
             assert_eq!(std::fs::read(&copy).unwrap(), std::fs::read(&profile).unwrap(), "a backup is the file's bytes");
-            saves::write_atomic(&profile, format!("v{i}").as_bytes(), false).unwrap();
+            ob_core::platform::fs::write_atomic(&profile, format!("v{i}").as_bytes(), false).unwrap();
         }
         let kept = saves::list(&store, "NAME");
         assert_eq!(kept.len(), 3);
@@ -773,9 +773,9 @@ mod tests {
         let d = scratch("native");
         for f in ["career_start.sav", "garage.sav", "options.sav"] {
             let original = crate::testkit::private(&format!("tests/fixtures/native_saves/{f}"));
-            let save = crate::formats::native_save::NativeSave::parse(&original).unwrap();
+            let save = ob_formats::formats::native_save::NativeSave::parse(&original).unwrap();
             let path = d.join("NAME").join("NAME");
-            saves::write_atomic(&path, &save.to_bytes(), true).unwrap();
+            ob_core::platform::fs::write_atomic(&path, &save.to_bytes(), true).unwrap();
             assert_eq!(std::fs::read(&path).unwrap(), original, "{f}");
             let copy = saves::backup(&path, &d.join("backups"), 2).unwrap().unwrap();
             assert_eq!(std::fs::read(&copy).unwrap(), original, "{f} backup");
@@ -786,8 +786,8 @@ mod tests {
     #[test]
     fn timestamps() {
         let t = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_793_450_096);
-        assert_eq!(saves::timestamp(t), "20261031-123456");
-        assert_eq!(saves::timestamp(std::time::UNIX_EPOCH), "19700101-000000");
+        assert_eq!(ob_core::log_file::timestamp(t), "20261031-123456");
+        assert_eq!(ob_core::log_file::timestamp(std::time::UNIX_EPOCH), "19700101-000000");
     }
 
     #[test]

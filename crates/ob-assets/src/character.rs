@@ -69,10 +69,11 @@
 use anyhow::{Context, Result};
 use glam::{Mat4, Quat, Vec3, Vec3A};
 
-use crate::formats::bundle::{Chunk, chunks, read_f32, read_u16, read_u32};
-use crate::formats::eagl::{self, Channel};
-use crate::formats::hash::bin_hash;
-use crate::formats::texture::{Texture, parse_texture_pack};
+use ob_formats::formats::bundle::{Chunk, chunks, read_f32, read_u16, read_u32};
+use ob_formats::formats::eagl;
+use ob_formats::formats::eagl::Channel;
+use ob_formats::formats::hash::bin_hash;
+use ob_formats::formats::texture::{Texture, parse_texture_pack};
 
 /// One bone of a skeleton (0x70 bytes).
 #[derive(Clone, Debug)]

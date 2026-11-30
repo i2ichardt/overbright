@@ -35,7 +35,7 @@ fn probe_without_a_vulkan_driver_names_the_package() {
         "{error}"
     );
     assert!(error.contains("Overbright draws with Vulkan") && error.contains("then start again"), "{error}");
-    use nfsu2::platform::vulkan::{Family, family, install_command};
+    use ob_core::platform::vulkan::{Family, family, install_command};
     let os = std::fs::read_to_string("/etc/os-release").ok();
     let (command, _) = install_command(os.as_deref().map(family).unwrap_or(Family::Other));
     let install = command.unwrap_or("install your distribution's Vulkan loader");

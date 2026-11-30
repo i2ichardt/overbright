@@ -28,7 +28,7 @@ impl Game {
         if level == 0 {
             return (0, [0.0; 2]);
         }
-        let (mean, gains) = nfsu2::performance::level(&self.game_data.career.packages, &|id| perf.contains(&id), 5, 3);
+        let (mean, gains) = ob_assets::performance::level(&self.game_data.career.packages, &|id| perf.contains(&id), 5, 3);
         let lowering = match self.game_data.car_records.iter().find(|(n, _)| n.eq_ignore_ascii_case(car)) {
             Some((_, r)) if mean != 0.0 && r.len() >= 0x71C => {
                 let f = |o: usize| f32::from_le_bytes(r[o..o + 4].try_into().unwrap());
@@ -59,7 +59,7 @@ impl Game {
         });
         let Some(a) = self.audio.as_mut() else { return };
         if on {
-            a.fe.purge_start(&mut a.mixer, &nfsu2::audio::carfx::nitrous_path(level));
+            a.fe.purge_start(&mut a.mixer, &ob_audio::audio::carfx::nitrous_path(level));
         } else {
             a.fe.purge_end();
         }
@@ -93,19 +93,19 @@ impl Game {
     /// the SELX / SELY events are **open**: their digital actions stand
     /// in). A mode on drops the throttle, brake and steering.
     pub(crate) fn hydraulics_controls(&mut self, mut controls: Controls, dt: f32) -> Controls {
-        use nfsu2::pad::act;
+        use ob_sim::pad::act;
         let held = self.held_actions();
         let on = |a: u8| held & (1u64 << a) != 0;
-        let keys = nfsu2::hydraulics::Keys {
+        let keys = ob_sim::hydraulics::Keys {
             bounce: on(act::HYD_BOUNCE),
             pressure: on(act::HYD_PRESSURE),
-            ud: nfsu2::hydraulics::axis(on(act::THROTTLE), on(act::BRAKE)),
-            lr: nfsu2::hydraulics::axis(on(act::STEER_LEFT), on(act::STEER_RIGHT)),
+            ud: ob_sim::hydraulics::axis(on(act::THROTTLE), on(act::BRAKE)),
+            lr: ob_sim::hydraulics::axis(on(act::STEER_LEFT), on(act::STEER_RIGHT)),
         };
         let level = self.hydraulics_level();
         let Some(d) = self.sim.drive.as_mut() else { return controls };
         let race = d.car.car_type.handling.race;
-        let ctx = nfsu2::hydraulics::Context {
+        let ctx = ob_sim::hydraulics::Context {
             barred: race.drift() || race.street_x(),
             mph: d.state.velocity.length() * 2.237,
             states: d.state.hydraulics.state,

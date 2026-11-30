@@ -30,7 +30,7 @@ pub fn mount_from_env(root: &Path) -> Option<String> {
         log::info!("asset layer: off ({VAR}=off); reading the game folder");
         return None;
     };
-    let base = crate::platform::dirs::app().join("base");
+    let base = ob_core::platform::dirs::app().join("base");
     // No import made yet (the default case before the player imports): the game folder, without a warning.
     if var.is_none() && !has_set(&base) {
         return None;
@@ -53,7 +53,7 @@ fn has_set(base: &Path) -> bool {
 pub fn mount(spec: &str, base: &Path, root: &Path) -> Result<String, ob_asset_format::Refusal> {
     let set = ob_asset_format::mount::resolve(spec, base)?;
     let t = std::time::Instant::now();
-    let stamps = crate::cache::dir();
+    let stamps = ob_core::cache::dir();
     let s = ob_asset_format::mount::BaseSet::open(&set, stamps.as_deref())?;
     let id = s.id().to_string();
     log::info!(
@@ -75,23 +75,23 @@ pub fn mount(spec: &str, base: &Path, root: &Path) -> Result<String, ob_asset_fo
             changed.join(", ")
         );
     }
-    crate::game_fs::mount(root, std::sync::Arc::new(s));
+    ob_core::game_fs::mount(root, std::sync::Arc::new(s));
     crate::mod_packs::set_base(crate::mod_packs::base_of(&set.display().to_string(), base));
     Ok(id)
 }
 
 /// The exit line with the layer on: what came from the set and what from the folder.
 pub fn report() {
-    if let Some(id) = crate::game_fs::mounted() {
-        let (files, bytes, folder) = crate::game_fs::counts();
-        let absent = crate::game_fs::absent_count();
+    if let Some(id) = ob_core::game_fs::mounted() {
+        let (files, bytes, folder) = ob_core::game_fs::counts();
+        let absent = ob_core::game_fs::absent_count();
         let line = format!(
             "asset layer: {files} reads ({} MB) from base set {id}, {absent} not in the install, {folder} game files from the folder",
             bytes >> 20
         );
         log::info!("{line}");
         eprintln!("{line}");
-        for (k, n) in crate::game_fs::misses() {
+        for (k, n) in ob_core::game_fs::misses() {
             eprintln!("asset layer: not in base set: {k} ({n}x)");
         }
     }

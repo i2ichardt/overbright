@@ -14,8 +14,8 @@ use super::workspace::Workspace;
 use crate::editor::app::App;
 use crate::editor::{menu, state::Mode};
 use crate::testkit::Scratch;
-use crate::tools::map::{CustomRace, RaceKind};
-use crate::world::World;
+use ob_map::tools::map::format::{CustomRace, RaceKind};
+use ob_assets::world::World;
 
 pub(super) fn editor(s: &Studio, sc: &Scratch) -> App {
     App::new_in(s.ctx.clone(), sc.path().join("game"), sc.path().join("maps"), Box::new(|_, _| Ok(World::default())))
@@ -205,7 +205,7 @@ fn ed(s: &mut Studio) -> &mut crate::editor::state::EditorState {
 
 #[test]
 fn world_and_races_show_their_own_tools_layers_and_state() {
-    use crate::editor::collision::Show;
+    use ob_studio::collision_view::Show;
     use crate::editor::state::Focus;
     let sc = Scratch::new("studio-world-races-distinct");
     let size = (1280, 800);
@@ -249,7 +249,7 @@ fn world_and_races_show_their_own_tools_layers_and_state() {
     let labels = crate::editor::tree::rail_labels(Some(ed(&mut s)));
     assert_eq!(labels, ["Mod".to_string(), "Races 1".to_string()]);
     ed(&mut s).point =
-        Some(crate::editor::state::RacePoint { part: crate::tools::map::ops::RacePart::Checkpoint, index: 1 });
+        Some(ob_map::tools::map::ops::RacePoint { part: ob_map::tools::map::ops::RacePart::Checkpoint, index: 1 });
     ed(&mut s).camera.position.x -= 77.0;
     let races_cam = ed(&mut s).camera;
     // Back in World: its own camera and layer come back, the race's point is not there.
@@ -264,7 +264,7 @@ fn world_and_races_show_their_own_tools_layers_and_state() {
     assert_eq!(ed(&mut s).camera.position, races_cam.position);
     assert_eq!(
         ed(&mut s).point,
-        Some(crate::editor::state::RacePoint { part: crate::tools::map::ops::RacePart::Checkpoint, index: 1 })
+        Some(ob_map::tools::map::ops::RacePoint { part: ob_map::tools::map::ops::RacePart::Checkpoint, index: 1 })
     );
     assert!(s.close_requested());
 }
@@ -274,7 +274,7 @@ fn world_and_races_show_their_own_tools_layers_and_state() {
 #[test]
 fn the_neighbourhood_under_the_camera_is_named_and_find_goes_to_each() {
     use super::inside::FindItem;
-    use crate::tools::map::assets::{GivenAssets, Place};
+    use ob_menus::tools::map::assets::{GivenAssets, Place};
     let sc = Scratch::new("studio-world-places");
     let mut s = studio(&sc);
     s.nav.workspace = Workspace::World;
@@ -304,13 +304,13 @@ fn the_neighbourhood_under_the_camera_is_named_and_find_goes_to_each() {
 fn with_findings(s: &mut Studio) {
     let st = s.editor.as_mut().unwrap().app.state.as_mut().unwrap();
     st.session.issues = vec![
-        crate::tools::map::session::Issue::at(
-            crate::editor::state::Level::Warning,
+        ob_studio::session::Issue::at(
+            ob_studio::session::Level::Warning,
             "The added prop XO_Cone (cone-1) floats 4.0 m above the ground, a long line that goes on for the whole dock".into(),
             None,
             Some(glam::Vec3::new(300.0, 0.0, 0.0)),
         ),
-        crate::tools::map::session::Issue::at(crate::editor::state::Level::Info, "Nothing to show here".into(), None, None),
+        ob_studio::session::Issue::at(ob_studio::session::Level::Info, "Nothing to show here".into(), None, None),
     ];
 }
 
@@ -411,8 +411,8 @@ fn the_validation_tab_with_findings_fits_every_review_size() {
             s.editor_pick_tab("validation");
             // Two rails with a gap between their ends on a flat world: a finding with a place for Show.
             let st = s.editor.as_mut().unwrap().app.state.as_mut().unwrap();
-            st.session.world = crate::world::World::flat(600.0);
-            let rail = |id: &str, a: f32, b: f32| crate::tools::map::format::CollisionEdit::Wall {
+            st.session.world = ob_assets::world::World::flat(600.0);
+            let rail = |id: &str, a: f32, b: f32| ob_map::tools::map::format::CollisionEdit::Wall {
                 id: id.into(),
                 region: "L4RA".into(),
                 from: glam::Vec3::new(a, 30.0, 0.0),

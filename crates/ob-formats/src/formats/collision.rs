@@ -344,7 +344,7 @@ pub struct HullLinks {
     pub list: Vec<u16>,
 }
 
-crate::persist!(HullLinks { index, first, count, list });
+ob_core::persist!(HullLinks { index, first, count, list });
 
 impl HullLinks {
     /// Vertex `v`'s neighbours (none when the list does not hold them).
@@ -429,6 +429,6 @@ pub fn parse_collision_grid(pack: Chunk) -> Option<CollisionGrid> {
     })
 }
 
-crate::persist!(BarrierGroup { hash, name });
-crate::persist!(CollisionGrid { section, width, height, origin, cells, refs });
-crate::persist!(CollisionFace { vertices, corners, surface, flags, group, bounds, x, y });
+ob_core::persist!(BarrierGroup { hash, name });
+ob_core::persist!(CollisionGrid { section, width, height, origin, cells, refs });
+ob_core::persist!(CollisionFace { vertices, corners, surface, flags, group, bounds, x, y });

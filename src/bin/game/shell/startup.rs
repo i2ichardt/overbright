@@ -46,7 +46,7 @@ pub(crate) fn main() -> Result<()> {
     #[cfg(all(target_os = "linux", target_env = "gnu"))]
     malloc_with_huge_pages();
     // The start's clock for the log's waits (`qol::waits`).
-    nfsu2::qol::waits::started();
+    ob_settings::qol::waits::started();
     // The loaders parse on many threads; glibc would give each its own
     // malloc arena, and the parsed data freed later leaves them
     // fragmented (hundreds of MB over a long session). A few arenas do.
@@ -61,9 +61,9 @@ pub(crate) fn main() -> Result<()> {
     }
     // A portable install keeps the driver's shader caches in its data
     // folder too (`platform::dirs::driver_cache_vars`; nothing otherwise).
-    let portable = nfsu2::platform::dirs::portable_base();
-    for (name, dir) in nfsu2::platform::dirs::driver_cache_vars(
-        nfsu2::platform::dirs::Os::CURRENT,
+    let portable = ob_core::platform::dirs::portable_base();
+    for (name, dir) in ob_core::platform::dirs::driver_cache_vars(
+        ob_core::platform::dirs::Os::CURRENT,
         &|n: &str| std::env::var_os(n),
         portable.as_deref(),
     ) {
@@ -71,19 +71,19 @@ pub(crate) fn main() -> Result<()> {
         unsafe { std::env::set_var(name, dir) };
     }
     // Windows GUI build: the starting terminal's console, if any.
-    nfsu2::console::attach();
+    ob_core::console::attach();
     // env_logger as before, with the crash report's log ring and panic
     // hook (QoL, clone deviation: reports are written only when the
     // Enhancements page's Crash Reports is on).
-    nfsu2::qol::crash::install();
+    ob_settings::qol::crash::install();
     #[cfg(feature = "mimalloc")]
     log::info!("allocator: {}", nfsu2::allocator::describe());
     let args: Vec<String> = std::env::args().skip(1).collect();
     let command = Command::parse(&args);
     // The modding tools are reachable only with `--editor` (docs/modding/map-editor.md).
-    nfsu2::tools::map::set_editor_enabled(args.iter().any(|a| a == "--editor"));
+    ob_assets::tools::map::set_editor_enabled(args.iter().any(|a| a == "--editor"));
     if command == Command::Version {
-        println!("{}", nfsu2::build_info::version_line());
+        println!("{}", ob_core::build_info::version_line());
         return Ok(());
     }
     if command == Command::Help {
@@ -98,11 +98,11 @@ pub(crate) fn main() -> Result<()> {
     // `--support-file [folder]`: the support file, no window (also when
     // the game cannot open one; docs/troubleshooting.md).
     if command == Command::SupportFile {
-        std::process::exit(i32::from(nfsu2::diag::support::cli(&args, None).unwrap_or(1)));
+        std::process::exit(i32::from(ob_menus::diag::support::cli(&args, None).unwrap_or(1)));
     }
     // `--list-adapters`: the adapters, for the support file.
     if command == Command::ListAdapters {
-        for l in nfsu2::diag::support::adapter_lines() {
+        for l in ob_menus::diag::support::adapter_lines() {
             println!("{l}");
         }
         return Ok(());
@@ -129,10 +129,10 @@ pub(crate) fn main() -> Result<()> {
     // this run; a malformed one is a usage error.
     match super::cli::MapTest::parse(&args) {
         Ok(Some(t)) if matches!(command, Command::Window { .. }) => {
-            use nfsu2::tools::map::Only;
+            use ob_assets::tools::map::Only;
             let only = match &t.file {
                 Some(path) => {
-                    if let Err(e) = nfsu2::tools::map::store::read_file(path) {
+                    if let Err(e) = ob_map::tools::map::store::read_file(path) {
                         eprintln!("game: --map-file: {e:#}");
                         std::process::exit(2);
                     }
@@ -140,12 +140,12 @@ pub(crate) fn main() -> Result<()> {
                 }
                 None => Only::Folder(t.folder.clone()),
             };
-            nfsu2::tools::map::set_only(Some(only));
+            ob_assets::tools::map::set_only(Some(only));
             // Studio's link: worlds keep their original placements for live edits.
-            nfsu2::tools::map::set_live(t.link.is_some());
+            ob_assets::tools::map::set_live(t.link.is_some());
             // Studio Looks: the mod's textures live in this run (opt-in).
             if let Some(dir) = &t.looks {
-                nfsu2::render::pack_reload::set_live(Some(dir.clone()));
+                ob_render::render::pack_reload::set_live(Some(dir.clone()));
                 log::info!("map test: live textures from {}", dir.display());
             }
             log::info!("map test: mod {} ({})", t.folder, t.race.as_deref().map_or("free roam", |r| r));
@@ -179,10 +179,10 @@ pub(crate) fn main() -> Result<()> {
         Ok(false) => return Ok(()),
         Err(e) => {
             // The launcher's failure screen reads the kind (`launch::error::ErrorKind`).
-            eprintln!("{}", nfsu2::launch::error::ErrorKind::GameFiles.line());
+            eprintln!("{}", ob_menus::launch::error::ErrorKind::GameFiles.line());
             log::error!("no usable game folder: {e:#}");
-            nfsu2::qol::log_file::flush(std::time::Duration::from_millis(300));
-            nfsu2::console::fatal(&e.to_string());
+            ob_core::log_file::flush(std::time::Duration::from_millis(300));
+            ob_core::console::fatal(&e.to_string());
             std::process::exit(2);
         }
     }
@@ -195,11 +195,11 @@ pub(crate) fn main() -> Result<()> {
     let _data = headless_data(&command);
     // The asset layer (src/asset_layer.rs): the imported base set when there is one and it verifies, else the
     // game folder as before; `NFSU2_BASE=off` keeps the game folder.
-    nfsu2::asset_layer::mount_from_env(&nfsu2::game_root());
+    ob_assets::asset_layer::mount_from_env(&ob_core::game_root());
     // --crash-test: a deliberate panic with Crash Reports on (in the data
     // folder's overbright/crashes), to check the report.
     if command == Command::CrashTest {
-        nfsu2::qol::Enhancements { crash_reports: true, ..Default::default() }.apply();
+        ob_settings::qol::Enhancements { crash_reports: true, ..Default::default() }.apply();
         log::warn!("crash test: a log line before the panic");
         panic!("crash test");
     }
@@ -217,20 +217,20 @@ pub(crate) fn main() -> Result<()> {
     // (WM_CLOSE 0x5CCE6C sets 0x864F48, the loop 0x5811D0 ends,
     // 0x5CF970 tears down, exit(0)): docs/original/exit.md.
     if matches!(command, Command::Window { .. }) {
-        let left = nfsu2::cache::flush_within(Some(EXIT_FLUSH));
+        let left = ob_core::cache::flush_within(Some(EXIT_FLUSH));
         if left > 0 {
             log::info!("exit: {left} cache write(s) left for the next start");
         }
     } else {
-        nfsu2::cache::flush();
+        ob_core::cache::flush();
     }
-    nfsu2::asset_layer::report();
+    ob_assets::asset_layer::report();
     if let Err(e) = &result {
         // In the log file too (a player's report then has the reason).
         log::error!("the game stopped: {e:#}");
-        nfsu2::diag::events::record(nfsu2::diag::events::Kind::Error, format!("the game stopped: {e:#}"));
-        nfsu2::qol::log_file::flush(std::time::Duration::from_millis(300));
-        nfsu2::console::show_if_unseen(&format!("{e:#}"));
+        ob_core::diag::events::record(ob_core::diag::events::Kind::Error, format!("the game stopped: {e:#}"));
+        ob_core::log_file::flush(std::time::Duration::from_millis(300));
+        ob_core::console::show_if_unseen(&format!("{e:#}"));
     }
     result
 }
@@ -240,28 +240,28 @@ pub(crate) fn main() -> Result<()> {
 /// is no panic (Windows) is written to the log, and the watchdog watches
 /// for hangs. Reads clocks and counters only.
 fn start_diagnostics(args: &[String]) {
-    use nfsu2::diag::{events, native_crash};
+    use ob_core::diag::{events, native_crash};
     events::start();
-    let portable = nfsu2::platform::dirs::portable_base().is_some();
+    let portable = ob_core::platform::dirs::portable_base().is_some();
     let line = format!(
         "start: {}; arguments {args:?}; portable {}; Overbright's folder {}",
-        nfsu2::build_info::version_line(),
+        ob_core::build_info::version_line(),
         if portable { "yes" } else { "no" },
-        nfsu2::platform::dirs::app().display()
+        ob_core::platform::dirs::app().display()
     );
-    nfsu2::qol::log_file::fact(&line);
+    ob_core::log_file::fact(&line);
     events::record(events::Kind::Start, line);
     // The crash line names the shader module or pipeline the crashing
     // thread was making (a driver that crashes while it compiles).
-    native_crash::set_context(nfsu2::render::core::device_cache::making_here);
+    native_crash::set_context(ob_render::render::core::device_cache::making_here);
     native_crash::install(|line| {
-        nfsu2::qol::log_file::send(format!("[ERROR crash] {line}"));
+        ob_core::log_file::send(format!("[ERROR crash] {line}"));
         events::record(events::Kind::Error, line.to_string());
-        nfsu2::qol::log_file::send(format!(
+        ob_core::log_file::send(format!(
             "[WARN events] the last events (a native crash):\n{}",
-            nfsu2::qol::crash::scrub(&events::text())
+            ob_core::log_file::scrub(&events::text())
         ));
-        nfsu2::qol::log_file::flush(std::time::Duration::from_millis(500));
+        ob_core::log_file::flush(std::time::Duration::from_millis(500));
     });
     events::watchdog();
 }
@@ -285,24 +285,24 @@ fn headless_data(command: &Command) -> TempData {
         let dir = given
             .clone()
             .map(std::path::PathBuf::from)
-            .unwrap_or_else(|| std::env::temp_dir().join(format!("nfsu2-shot-{}", nfsu2::unique_tag())));
+            .unwrap_or_else(|| std::env::temp_dir().join(format!("nfsu2-shot-{}", ob_core::unique_tag())));
         if given.is_none() {
             made.0 = Some(dir.clone());
         }
         // SAFETY: set before any thread is started.
         unsafe { std::env::set_var("XDG_DATA_HOME", &dir) };
-        nfsu2::platform::dirs::ignore_portable();
+        ob_core::platform::dirs::ignore_portable();
     }
     // The flows too: a folder of their own unless NFSU2_FLOW_DATA names
     // one (a copy of the profiles to replay); never the player's own.
     #[cfg(feature = "dev-harness")]
     if *command == Command::Playthrough {
-        let dir = std::env::temp_dir().join(format!("nfsu2-playthrough-{}", nfsu2::unique_tag()));
+        let dir = std::env::temp_dir().join(format!("nfsu2-playthrough-{}", ob_core::unique_tag()));
         let _ = std::fs::remove_dir_all(&dir);
         made.0 = Some(dir.clone());
         // SAFETY: set before any thread is started.
         unsafe { std::env::set_var("XDG_DATA_HOME", &dir) };
-        nfsu2::platform::dirs::ignore_portable();
+        ob_core::platform::dirs::ignore_portable();
     }
     #[cfg(feature = "dev-harness")]
     if matches!(command, Command::Flow(_)) {
@@ -310,13 +310,13 @@ fn headless_data(command: &Command) -> TempData {
         let dir = given
             .clone()
             .map(std::path::PathBuf::from)
-            .unwrap_or_else(|| std::env::temp_dir().join(format!("nfsu2-flow-{}", nfsu2::unique_tag())));
+            .unwrap_or_else(|| std::env::temp_dir().join(format!("nfsu2-flow-{}", ob_core::unique_tag())));
         if given.is_none() {
             made.0 = Some(dir.clone());
         }
         // SAFETY: set before any thread is started.
         unsafe { std::env::set_var("XDG_DATA_HOME", &dir) };
-        nfsu2::platform::dirs::ignore_portable();
+        ob_core::platform::dirs::ignore_portable();
     }
     #[cfg(feature = "dev-harness")]
     if matches!(command, Command::Selftest | Command::SelftestShowcase | Command::Bench(..) | Command::Photo(..)) {
@@ -328,13 +328,13 @@ fn headless_data(command: &Command) -> TempData {
         let given = flow_data.is_some();
         let dir = flow_data
             .map(std::path::PathBuf::from)
-            .unwrap_or_else(|| std::env::temp_dir().join(format!("nfsu2-selftest-{}", nfsu2::unique_tag())));
+            .unwrap_or_else(|| std::env::temp_dir().join(format!("nfsu2-selftest-{}", ob_core::unique_tag())));
         if !given {
             made.0 = Some(dir.clone());
         }
         // SAFETY: set before any thread is started.
         unsafe { std::env::set_var("XDG_DATA_HOME", &dir) };
-        nfsu2::platform::dirs::ignore_portable();
+        ob_core::platform::dirs::ignore_portable();
     }
     made
 }

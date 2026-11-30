@@ -65,7 +65,7 @@ impl Game {
         self.pacing.clocks.tick(dt, world_ran, world_loaded && self.sim.drive.is_some());
         // The Enhanced effects' simulations, once per tick from
         // the tick's state (the window's ticks and the harness's alike).
-        let span = nfsu2::prof::acc::span("tick: enhanced fx");
+        let span = ob_core::prof::acc::span("tick: enhanced fx");
         self.enh_fx_tick(dt);
         drop(span);
         // A headless audio capture (`NFSU2_AUDIO_WAV`; `dev_hooks`) driven
@@ -92,7 +92,7 @@ impl Game {
         // before the frame's rain: 0x5FB060 in the world's update, 0x61F130
         // in the draw) and a race's update; its events handed on
         // where the update acted on them before, in their order.
-        let span = nfsu2::prof::acc::span("tick:   sim step");
+        let span = ob_core::prof::acc::span("tick:   sim step");
         let mut events = self.sim_step(dt, input.controls);
         drop(span);
         // The tick's contact sounds into the session's queues (the
@@ -112,7 +112,7 @@ impl Game {
                 }
                 Mode::Explore => {
                     let world_dt = events.roam_dt.unwrap_or(dt);
-                    let _span = nfsu2::prof::acc::span("tick:   free roam");
+                    let _span = ob_core::prof::acc::span("tick:   free roam");
                     self.update_explore(dt, world_dt, &input, events.encounters.unwrap_or_default())
                 }
                 Mode::Race(_) => unreachable!("a race ticks in the session"),

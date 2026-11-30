@@ -189,14 +189,14 @@ impl Hud {
             let line = match input.outrun_result {
                 Some((true, Some(bank))) => format!(
                     "{}\n{} {}\n{} {}",
-                    label(crate::outrun::WON),
+                    label(ob_sim::outrun::WON),
                     label(YOUR_TIME),
                     time,
-                    label(crate::outrun::BANK_REWARD),
+                    label(ob_sim::outrun::BANK_REWARD),
                     grouped(i64::from(bank))
                 ),
-                Some((true, None)) => format!("{}\n{} {}", label(crate::outrun::WON), label(YOUR_TIME), time),
-                Some((false, _)) => format!("{}\n{} {}", label(crate::outrun::LOST), label(YOUR_TIME), time),
+                Some((true, None)) => format!("{}\n{} {}", label(ob_sim::outrun::WON), label(YOUR_TIME), time),
+                Some((false, _)) => format!("{}\n{} {}", label(ob_sim::outrun::LOST), label(YOUR_TIME), time),
                 // By the racer's status (0x4C7F00's switch on racer
                 // +0x10): a drop-out's own line; a finish in a race of more
                 // than one racer the place line (0x4AB4B0: "You were

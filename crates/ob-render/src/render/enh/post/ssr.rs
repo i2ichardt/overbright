@@ -654,7 +654,7 @@ impl Ssr {
         }
         self.ensure_targets(gpu, size, out, frame.full, frame.rt.is_some());
         let ms = usize::from(frame.samples > 1);
-        let debug = crate::env_parsed!("NFSU2_SSR_DEBUG", f32).unwrap_or(0.0) != 0.0;
+        let debug = ob_core::env_parsed!("NFSU2_SSR_DEBUG", f32).unwrap_or(0.0) != 0.0;
         // The quarter rate: this frame's pixel of each 2 × 2, the history's
         // camera (dropped after a cut: the eye 20 m away).
         let quarter = frame.rt.is_some() && self.targets.as_ref().is_some_and(|t| t.half.is_some()) && !debug;
@@ -676,9 +676,9 @@ impl Ssr {
             size: [size.0 as f32, size.1 as f32, t.trace_size.0 as f32, t.trace_size.1 as f32],
             depth: [frame.near, frame.far, if frame.reversed { 1.0 } else { 0.0 }, (t.levels.len() - 1) as f32],
             proj: [frame.scale.0, frame.scale.1, REACH, if frame.full { STEPS_FULL } else { STEPS_HALF }],
-            right: right.extend(crate::env_parsed!("NFSU2_SSR_DEBUG", f32).unwrap_or(0.0)).to_array(),
+            right: right.extend(ob_core::env_parsed!("NFSU2_SSR_DEBUG", f32).unwrap_or(0.0)).to_array(),
             // NFSU2_SSR_NOGLOW=1 (a check aid): the glow sprites left out.
-            up: up.extend(if glow.is_some() && !crate::env_set!("NFSU2_SSR_NOGLOW") { 1.0 } else { 0.0 }).to_array(),
+            up: up.extend(if glow.is_some() && !ob_core::env_set!("NFSU2_SSR_NOGLOW") { 1.0 } else { 0.0 }).to_array(),
             forward: forward.extend(if frame.mask.enhanced { 1.0 } else { 0.0 }).to_array(),
             fog: frame.mask.fog.map_or([0.0; 4], |(v, _)| [v[0], v[1], v[2], 1.0]),
             fog_color: {
@@ -745,7 +745,7 @@ impl Ssr {
         let mask_depth = frame.mask.depth.as_ref().filter(|d| {
             let t = d.texture();
             !debug
-                && !crate::env_set!("NFSU2_SSR_FULL")
+                && !ob_core::env_set!("NFSU2_SSR_FULL")
                 && t.format() == crate::render::DEPTH_FORMAT
                 && t.sample_count() == 1
                 && (t.width(), t.height()) == size
@@ -1420,7 +1420,7 @@ mod tests {
     #[ignore = "requires a GPU with ray queries; run explicitly for the ray list"]
     fn ray_list_traces_what_the_fragment_form_traces() {
         let _globals = crate::qol::test_globals();
-        let mut e = crate::qol::Enhancements::default();
+        let mut e = ob_settings::qol::Enhancements::default();
         e.ssr = 3;
         e.apply();
         let gpu = pollster::block_on(Gpu::new(None, wgpu::Instance::default())).unwrap();

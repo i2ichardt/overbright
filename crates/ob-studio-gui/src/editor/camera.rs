@@ -9,7 +9,7 @@
 use egui::{Pos2, Rect};
 use glam::{Vec2, Vec3, Vec4};
 
-use crate::draw::camera::Camera;
+use ob_core::draw::camera::Camera;
 
 /// The slowest and fastest fly speeds (m/s); the mouse wheel steps between
 /// them by [`SPEED_STEP`].

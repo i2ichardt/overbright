@@ -1,7 +1,7 @@
 use glam::Vec3;
 
 use super::*;
-use crate::draw::camera::Camera;
+use ob_core::draw::camera::Camera;
 
 /// The chase views' world push (0x453570 → 0x444530, for kinds 0, 1 and
 /// 5, after the shake), so the eye does not sit behind a wall. From
@@ -26,7 +26,7 @@ use crate::draw::camera::Camera;
 /// body's +0xF0 to +0x110 distance + 1 around the centre) is
 /// [`keep_out_lifted`]; the lift over traffic that follows it (0x44B040,
 /// not a sideways push) is [`lift_over_traffic`].
-pub fn keep_out(camera: &mut Camera, centre: Vec3, polygons: &[crate::ground::TrackPolygon]) -> bool {
+pub fn keep_out(camera: &mut Camera, centre: Vec3, polygons: &[ob_assets::ground::TrackPolygon]) -> bool {
     keep_out_with(camera, centre, polygons, WALL_RADIUS[0])
 }
 
@@ -34,7 +34,7 @@ pub fn keep_out(camera: &mut Camera, centre: Vec3, polygons: &[crate::ground::Tr
 /// polygon's box against the segment's grown by `grow`, then the ends on
 /// opposite sides of its plane and the crossing inside its edges; either
 /// side counts) — the sight test's piece (0x5E7EE0, `grow` 0.5).
-pub fn crosses(a: Vec3, b: Vec3, polygons: &[crate::ground::TrackPolygon], grow: f32) -> bool {
+pub fn crosses(a: Vec3, b: Vec3, polygons: &[ob_assets::ground::TrackPolygon], grow: f32) -> bool {
     let (lo, hi) = (a.min(b) - grow, a.max(b) + grow);
     polygons.iter().any(|p| {
         let n = p.count.clamp(3, 4);
@@ -58,7 +58,7 @@ pub fn crosses(a: Vec3, b: Vec3, polygons: &[crate::ground::TrackPolygon], grow:
 
 /// [`keep_out`] with the mover's wall radius (0x4442A7: polygons with flag
 /// +0x0A bit 2 take vtable +0x30, the rest 0.7).
-pub fn keep_out_with(camera: &mut Camera, centre: Vec3, polygons: &[crate::ground::TrackPolygon], wall: f32) -> bool {
+pub fn keep_out_with(camera: &mut Camera, centre: Vec3, polygons: &[ob_assets::ground::TrackPolygon], wall: f32) -> bool {
     keep_out_lifted(camera, centre, polygons, wall, None)
 }
 
@@ -89,14 +89,14 @@ pub fn body_box(hull: &[Vec3], centre_of_mass: Vec3) -> Option<(Vec3, f32)> {
 pub fn keep_out_lifted(
     camera: &mut Camera,
     centre: Vec3,
-    polygons: &[crate::ground::TrackPolygon],
+    polygons: &[ob_assets::ground::TrackPolygon],
     wall: f32,
     lift: Option<f32>,
 ) -> bool {
     const R: f32 = 0.7;
     // Surfaces whose row at 0x800EED is set (19, 21..=28).
     let skip = |s: u8| s == 19 || (21..=28).contains(&s);
-    let inside = |p: &crate::ground::TrackPolygon, at: Vec3| -> bool {
+    let inside = |p: &ob_assets::ground::TrackPolygon, at: Vec3| -> bool {
         let n = p.count.clamp(3, 4);
         (0..n).all(|i| {
             let a = p.corners[i] - at;

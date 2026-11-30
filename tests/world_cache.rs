@@ -4,7 +4,7 @@
 
 mod common;
 
-use nfsu2::world::World;
+use ob_assets::world::World;
 
 /// The asset cache and the resident world: a world from the cache, a
 /// fresh parse, and a world kept in memory, played with and reset
@@ -19,12 +19,12 @@ fn cached_and_resident_worlds_equal_a_fresh_load() {
     // A cache folder of this test's own, set without `set_var` (the only
     // test in this binary: the override is process-wide).
     let scratch = common::Scratch::new("world-cache");
-    let guard = nfsu2::cache::override_dir(scratch.path().to_path_buf());
+    let guard = ob_core::cache::override_dir(scratch.path().to_path_buf());
     let dump = |w: &World| w.to_sections();
     let fresh = World::parse(root, "L4RA").unwrap();
     let first = World::load(root, "L4RA").unwrap();
     drop(first);
-    nfsu2::cache::flush();
+    ob_core::cache::flush();
     let cached = World::load(root, "L4RA").unwrap();
     assert!(cached.cache.as_ref().is_some_and(|c| c.file().is_some()), "the second load reads the cache");
     assert!(dump(&cached) == dump(&fresh), "a cached world equals a parsed one");
@@ -32,7 +32,7 @@ fn cached_and_resident_worlds_equal_a_fresh_load() {
     // Played with: a backward race's barriers and race-only scenery, a
     // door opened and run, a switch, a scenery group.
     let mut world = cached;
-    let setup = nfsu2::world::BarrierSetup { track: 1001, free_roam: false, career: true, stage: 1, reversed: true, owns_car: true };
+    let setup = ob_assets::world::BarrierSetup { track: 1001, free_roam: false, career: true, stage: 1, reversed: true, owns_car: true };
     world.set_up_barriers(&setup);
     let _ = world.take_changed();
     if let Some(key) = world.doors.first().map(|d| d.keys[0]) {
@@ -60,7 +60,7 @@ fn cached_and_resident_worlds_equal_a_fresh_load() {
     assert_eq!(switches, (0..world.barriers.len()).map(|g| world.barriers.is_on(g as u8)).collect::<Vec<_>>());
     let _ = before;
     drop(world);
-    nfsu2::cache::flush();
+    ob_core::cache::flush();
     drop(guard);
 }
 

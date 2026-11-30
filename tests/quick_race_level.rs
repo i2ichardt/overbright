@@ -4,7 +4,7 @@
 //! Quick Race of any type runs at level 1 and its traffic pool reads that
 //! level's pair of the track's traffic bytes.
 
-use nfsu2::ai::traffic::{QUICK_RACE_LEVEL, pool_size};
+use ob_sim::ai::traffic::{QUICK_RACE_LEVEL, pool_size};
 
 #[test]
 fn quick_race_level_is_the_new_save_default() {

@@ -3,8 +3,9 @@
 //! the install (ignored without NFSU2_ROOT).
 mod common;
 
-use nfsu2::audio::{music::Mpf, schl, speech};
-use nfsu2::formats::viv::Viv;
+use ob_audio::audio::music::Mpf;
+use ob_audio::audio::{schl, speech};
+use ob_formats::formats::viv::Viv;
 
 fn viv() -> Viv {
     let root = common::game_root();
@@ -80,7 +81,7 @@ fn song_segment_ealayer3() {
     let d = v.read_range(e, off, 0x40000).unwrap();
     let h = schl::header(&d).unwrap();
     assert_eq!((h.codec, h.channels, h.rate), (0x17, 2, 32000));
-    let mut dec = nfsu2::audio::ealayer3::Decoder::new();
+    let mut dec = ob_audio::audio::ealayer3::Decoder::new();
     let mut out = Vec::new();
     for (o, size) in schl::blocks(&d, &h) {
         let mut p = o + 0xC + 8;

@@ -1,7 +1,8 @@
 use crate::frontend::fe_ids;
-use crate::formats::hash::fe_hash;
+use ob_formats::formats::hash::fe_hash;
 use crate::frontend::career::stats::*;
-use crate::frontend::screens::{Key, footer, scroll_bar_named};
+use crate::frontend::screens::{footer, scroll_bar_named};
+use ob_core::input::Key;
 use crate::frontend::widgets::rating::{rating_stars, slider};
 use crate::frontend::{Assets, Quad, ScreenState, layout};
 

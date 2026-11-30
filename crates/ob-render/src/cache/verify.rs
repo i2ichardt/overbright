@@ -29,15 +29,15 @@ pub fn verify(build: BuildId, root: &Path, names: &[String]) -> anyhow::Result<V
     let mut out = Vec::new();
     let mut bad = 0;
     for name in names {
-        let sources = crate::world::World::sources(&name);
+        let sources = ob_assets::world::World::sources(&name);
         let srcs: Vec<&str> = sources.iter().map(String::as_str).collect();
         let Some(file) = CacheFile::open(build, root, &TrackCache::kind(&name), &srcs) else {
             out.push(format!("{name}: no valid cache"));
             continue;
         };
-        let cached = crate::world::World::from_sections(&file)
+        let cached = ob_assets::world::World::from_sections(&file)
             .ok_or_else(|| anyhow::anyhow!("{name}: the cache does not decode"))?;
-        let fresh = crate::world::World::parse(root, &name)?;
+        let fresh = ob_assets::world::World::parse(root, &name)?;
         let (a, b) = (fresh.to_sections(), cached.to_sections());
         let world_ok = a.len() == b.len() && a.iter().zip(&b).all(|(x, y)| x.0 == y.0 && x.1 == y.1);
         let gpu = crate::render::prepared::verify(&file, &fresh);
@@ -85,7 +85,7 @@ pub fn verify(build: BuildId, root: &Path, names: &[String]) -> anyhow::Result<V
                 stale += 1;
                 continue;
             };
-            match crate::car::reparse_for_cache(what, Path::new(&source.rel)) {
+            match ob_assets::car::reparse_for_cache(what, Path::new(&source.rel)) {
                 Some(Ok(fresh)) if file.bytes("data").is_some_and(|d| d[..] == fresh[..]) => equal += 1,
                 _ => {
                     bad += 1;

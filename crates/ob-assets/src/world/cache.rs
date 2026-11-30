@@ -2,16 +2,16 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::collision::BarrierSwitches;
-use crate::formats::solid::Solid;
-use crate::formats::texture::Texture;
+use ob_formats::formats::solid::Solid;
+use ob_formats::formats::texture::Texture;
 
 use super::*;
 
-crate::persist!(Placement { solid, low_solid, mid_solid, transform, section, flags, cull_radius });
-crate::persist!(WorldDoor { keys, transform, pieces, state });
-crate::persist!(WorldLoop { id, transform, player, pieces, window, active });
-crate::persist!(LoopPlayer { flags, speed, delay, range });
-crate::persist!(LoopPiece {
+ob_core::persist!(Placement { solid, low_solid, mid_solid, transform, section, flags, cull_radius });
+ob_core::persist!(WorldDoor { keys, transform, pieces, state });
+ob_core::persist!(WorldLoop { id, transform, player, pieces, window, active });
+ob_core::persist!(LoopPlayer { flags, speed, delay, range });
+ob_core::persist!(LoopPiece {
     hash,
     placement,
     animation,
@@ -32,9 +32,9 @@ pub const CACHE_SPLIT: usize = 8;
 
 /// All solids' vertices and indices back to back (the indices padded to
 /// a 4-byte multiple, as buffer sizes must be).
-pub fn geometry(world: &World) -> (crate::cache::Bytes, crate::cache::Bytes) {
+pub fn geometry(world: &World) -> (ob_core::cache::Bytes, ob_core::cache::Bytes) {
     let mut vertices: Vec<u8> = Vec::with_capacity(
-        world.solids.iter().map(|s| s.vertices.len() * std::mem::size_of::<crate::formats::solid::Vertex>()).sum(),
+        world.solids.iter().map(|s| s.vertices.len() * std::mem::size_of::<ob_formats::formats::solid::Vertex>()).sum(),
     );
     let mut indices: Vec<u16> = Vec::with_capacity(world.solids.iter().map(|s| s.indices.len()).sum::<usize>() + 1);
     for solid in &world.solids {
@@ -52,8 +52,8 @@ impl World {
     /// textures (sorted by hash) in parts, and the rest. The collision
     /// triangles, built on first use, are left out; the ground shares the
     /// stored barrier switches.
-    pub fn to_sections(&self) -> Vec<(String, crate::cache::Bytes)> {
-        use crate::cache::{Persist, Writer};
+    pub fn to_sections(&self) -> Vec<(String, ob_core::cache::Bytes)> {
+        use ob_core::cache::{Persist, Writer};
         use rayon::prelude::*;
         let mut textures: Vec<(&u32, &Texture)> = self.textures.iter().collect();
         textures.sort_by_key(|t| *t.0);
@@ -98,13 +98,13 @@ impl World {
                     // read maps them).
                     for (k, t) in part {
                         k.put(w);
-                        Texture { data: crate::cache::Bytes::new(), ..(*t).clone() }.put(w);
+                        Texture { data: ob_core::cache::Bytes::new(), ..(*t).clone() }.put(w);
                     }
                 }),
             ));
         }
         jobs.push(("w.rest".into(), Box::new(|w: &mut Writer| self.put_rest(w))));
-        let mut out: Vec<(String, crate::cache::Bytes)> = jobs
+        let mut out: Vec<(String, ob_core::cache::Bytes)> = jobs
             .par_iter()
             .map(|(name, job)| {
                 let mut w = Writer::default();
@@ -121,18 +121,18 @@ impl World {
 
     /// A world from the sections [`World::to_sections`] made, or None if
     /// they do not decode.
-    pub fn from_sections(file: &crate::cache::CacheFile) -> Option<World> {
-        use crate::cache::Persist;
+    pub fn from_sections(file: &ob_core::cache::CacheFile) -> Option<World> {
+        use ob_core::cache::Persist;
         use rayon::prelude::*;
         let names: Vec<String> =
             (0..CACHE_SPLIT).flat_map(|i| [format!("w.solids.{i}"), format!("w.tex.{i}")]).collect();
         let (vertices, indices) = (file.bytes("w.vertices")?, file.bytes("w.indices")?);
-        let tdmap = crate::cache::TextureMap::read(file)?;
+        let tdmap = ob_core::cache::TextureMap::read(file)?;
         // A part of the solids, their vertices and indices from the shared
         // sections.
-        fn solids_part(r: &mut crate::cache::Reader, vertices: &[u8], indices: &[u8]) -> crate::cache::Got<Vec<Solid>> {
-            use crate::cache::Corrupt;
-            const V: usize = std::mem::size_of::<crate::formats::solid::Vertex>();
+        fn solids_part(r: &mut ob_core::cache::Reader, vertices: &[u8], indices: &[u8]) -> ob_core::cache::Got<Vec<Solid>> {
+            use ob_core::cache::Corrupt;
+            const V: usize = std::mem::size_of::<ob_formats::formats::solid::Vertex>();
             let (mut v, mut i) = (Persist::get(r).map(|x: u64| x as usize)?, Persist::get(r).map(|x: u64| x as usize)?);
             let n = r.count(16)?;
             let mut out = Vec::with_capacity(n);
@@ -217,7 +217,7 @@ impl World {
             self.retake_loaded();
         }
         let Some(mut fresh) = (!self.loaded.is_empty())
-            .then(|| World::get_rest(&mut crate::cache::Reader::new(&self.loaded)).ok())
+            .then(|| World::get_rest(&mut ob_core::cache::Reader::new(&self.loaded)).ok())
             .flatten()
         else {
             return false;
@@ -264,8 +264,8 @@ impl World {
         true
     }
 
-    pub fn put_rest(&self, w: &mut crate::cache::Writer) {
-        use crate::cache::Persist;
+    pub fn put_rest(&self, w: &mut ob_core::cache::Writer) {
+        use ob_core::cache::Persist;
         let World {
             gps_aid,
             dyno_rollers,
@@ -347,8 +347,8 @@ impl World {
         anim_track.put(w);
     }
 
-    fn get_rest(r: &mut crate::cache::Reader) -> crate::cache::Got<Self> {
-        use crate::cache::Persist as P;
+    fn get_rest(r: &mut ob_core::cache::Reader) -> ob_core::cache::Got<Self> {
+        use ob_core::cache::Persist as P;
         let gps_aid = P::get(r)?;
         let dyno_rollers = P::get(r)?;
         let sections = P::get(r)?;

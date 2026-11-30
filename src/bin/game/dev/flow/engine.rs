@@ -83,7 +83,7 @@ pub(crate) fn flow_engine(game: &mut Game) -> Result<()> {
     // (skipped without the private set).
     if let Some(save) = crate::dev::private::read(crate::dev::private::FINISHED_CAREER)? {
         let data = std::env::var_os("XDG_DATA_HOME").context("the flow's data folder")?;
-        let name = crate::dev::private::profile_name(&nfsu2::formats::native_save::NativeSave::parse(&save)?);
+        let name = crate::dev::private::profile_name(&ob_formats::formats::native_save::NativeSave::parse(&save)?);
         let dir = std::path::Path::new(&data).join("NFS Underground 2").join(&name);
         std::fs::create_dir_all(&dir)?;
         std::fs::write(dir.join(&name), save)?;

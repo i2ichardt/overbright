@@ -249,7 +249,7 @@ pub(super) fn back_at_engage_place(game: &mut Game, race: &WorldMapRace) -> Resu
     {
         let t = game.sim.traffic.as_ref().context("free roam traffic after the race")?;
         let at = game.sim.drive.as_ref().map(|d| d.state.position.truncate()).unwrap_or_default();
-        let zone = nfsu2::ai::traffic::TrafficZone::at(&t.zones, at).map_or(0, |z| z.caps);
+        let zone = ob_sim::ai::traffic::TrafficZone::at(&t.zones, at).map_or(0, |z| z.caps);
         anyhow::ensure!(
             t.cars.iter().all(|c| c.car.car_type.traffic_caps[zone] > 0),
             "traffic models capped for zone {zone}"
@@ -568,8 +568,8 @@ pub(super) fn particles(game: &mut Game) -> Result<()> {
     // (XECS_SOLID_WALL), which fall and die within their lives.
     if let Some(d) = game.sim.drive.as_mut() {
         let at = d.state.position;
-        nfsu2::particles::drain();
-        nfsu2::particles::post_contact(20, at, 30.0, 50.0, Vec3::new(20.0, 0.0, 0.0), Vec3::Y);
+        ob_assets::particles::drain();
+        ob_assets::particles::post_contact(20, at, 30.0, 50.0, Vec3::new(20.0, 0.0, 0.0), Vec3::Y);
         d.effects.step(&d.world, at, &[], &[], 1.0 / 60.0, &crate::sim::TickSettings::take(&[0; 22]));
         let born = d.effects.system.particles.len();
         anyhow::ensure!(born >= 10, "wall burst particles: {born}");

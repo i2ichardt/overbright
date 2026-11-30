@@ -16,7 +16,7 @@ fn shop_pattern_native_envelope_and_skip_reentry_lifetime() {
     game.audio = Some(game.new_audio(Mixer::offline(48000)));
     game.engine_sound(0.0);
     let shop = game.game_data.career.shops.iter().position(|s| s.name == "CC_BODYSHOP_1").unwrap();
-    assert!(game.start_shop_scene(nfsu2::shop_scene::SceneKind::Enter, shop));
+    assert!(game.start_shop_scene(ob_sim::shop_scene::SceneKind::Enter, shop));
     let fixture =
         &testkit::private("docs/evidence/nis-audio-pattern/natural-physics.bin");
     // Vanilla: one audio update per 1/30 s scene frame (0x483B40 behind
@@ -69,7 +69,7 @@ fn shop_pattern_native_envelope_and_skip_reentry_lifetime() {
         // 3 s leave the pattern running; each rate starts from a fresh
         // car context (the scene alone does not reset it).
         game.reset_car_sound_context();
-        assert!(game.start_shop_scene(nfsu2::shop_scene::SceneKind::Enter, shop));
+        assert!(game.start_shop_scene(ob_sim::shop_scene::SceneKind::Enter, shop));
         let dt = 1.0 / fps as f32;
         for _ in 0..fps * 3 {
             // The window's own path at that display rate: the ticks
@@ -97,7 +97,7 @@ fn shop_pattern_native_envelope_and_skip_reentry_lifetime() {
     // Actual Enter path: the agreed immediate skip (docs/playing/native-deviations.md "Skipping scenes").
     for skip_tick in [0, 30, 90] {
         game.mode = Mode::Explore;
-        assert!(game.start_shop_scene(nfsu2::shop_scene::SceneKind::Enter, shop));
+        assert!(game.start_shop_scene(ob_sim::shop_scene::SceneKind::Enter, shop));
         for _ in 0..skip_tick {
             game.step_for(1.0 / 60.0).unwrap();
         }
@@ -108,7 +108,7 @@ fn shop_pattern_native_envelope_and_skip_reentry_lifetime() {
         assert!(!game.audio.as_ref().unwrap().scripted_engine);
         // Re-enter without replacing the mixer/engine asset cache.
         game.mode = Mode::Explore;
-        assert!(game.start_shop_scene(nfsu2::shop_scene::SceneKind::Enter, shop));
+        assert!(game.start_shop_scene(ob_sim::shop_scene::SceneKind::Enter, shop));
         for _ in 0..60 {
             game.step_for(1.0 / 60.0).unwrap();
         }
@@ -163,7 +163,7 @@ fn player_nitro_car_frame_coverage() {
             game.advance(dt).unwrap();
                 let d = game.sim.drive.as_ref().unwrap();
                 let stage = d.state.drivetrain.as_ref().unwrap().nitrous;
-                if stage != 0 && !nfsu2::audio::carfx::purging(stage, d.state.speed(), d.state.gas()) {
+                if stage != 0 && !ob_audio::audio::carfx::purging(stage, d.state.speed(), d.state.gas()) {
                     active += 1;
                     let mut fx = d.effects.system.clone();
                     fx.particles.retain(|p| p.key == FLAME_KEY);
@@ -174,7 +174,7 @@ fn player_nitro_car_frame_coverage() {
                         axes.right,
                         -axes.down,
                         axes.forward,
-                        nfsu2::render::cull_scale(d.camera.game_fov.unwrap_or(d.camera.fov_y)),
+                        ob_render::render::cull_scale(d.camera.game_fov.unwrap_or(d.camera.fov_y)),
                     );
                     empty += usize::from(fx.particles.is_empty());
                     absent += usize::from(q.is_empty());
@@ -204,7 +204,7 @@ fn player_nitro_car_frame_coverage() {
 #[cfg_attr(not(all(ob_game, ob_private)), ignore = "needs NFSU2_ROOT (the player's own game files) and OB_PRIVATE (private captures and saves)")]
 fn shop_exit_pattern_and_shared_context_lifetime() {
     testkit::game();
-    use nfsu2::shop_scene::SceneKind;
+    use ob_sim::shop_scene::SceneKind;
     let mut game = Game::new().unwrap();
     let mut profile = Profile::new("SHOP_EXIT_AUDIO_TEST");
     profile.skip_intro(&game.game_data.career, &game.game_data.root, "PEUGOT", &mut game.rng);
@@ -325,7 +325,7 @@ fn shop_exit_pattern_and_shared_context_lifetime() {
     assert!(!game.audio.as_ref().unwrap().scripted_engine);
     game.explore(None).unwrap(); // ordinary-only context is destroyed too
     let rebuilt = &game.audio.as_ref().unwrap().engine.as_ref().unwrap().1;
-    let fresh = nfsu2::audio::hybrid::HybridMotor::new(asset_entry);
+    let fresh = ob_audio::audio::hybrid::HybridMotor::new(asset_entry);
     assert_eq!(rebuilt.phys.gear, fresh.phys.gear);
     assert_eq!(rebuilt.ctx.rpm, fresh.ctx.rpm);
     assert_eq!(game.audio.as_ref().unwrap().engine.as_ref().unwrap().0, asset_entry);
@@ -368,7 +368,7 @@ fn player_nitro_live_step_variable_frames() {
             game.advance(dt).unwrap();
             let d = game.sim.drive.as_ref().unwrap();
             let stage = d.state.drivetrain.as_ref().map_or(0, |t| t.nitrous);
-            if stage != 0 && !nfsu2::audio::carfx::purging(stage, d.state.speed(), d.state.gas()) {
+            if stage != 0 && !ob_audio::audio::carfx::purging(stage, d.state.speed(), d.state.gas()) {
                 active += 1;
                 let mut flames = d.effects.system.clone();
                 flames.particles.retain(|p| p.key == FLAME_KEY);
@@ -380,7 +380,7 @@ fn player_nitro_live_step_variable_frames() {
                     axes.right,
                     -axes.down,
                     axes.forward,
-                    nfsu2::render::cull_scale(d.camera.game_fov.unwrap_or(d.camera.fov_y)),
+                    ob_render::render::cull_scale(d.camera.game_fov.unwrap_or(d.camera.fov_y)),
                 );
                 no_quads += usize::from(quads.is_empty());
             }
@@ -409,7 +409,7 @@ fn player_nitro_live_step_variable_frames() {
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn race_start_scene_patterns_drive_racers_and_player() {
     testkit::game();
-    use nfsu2::audio::scripted::{FREE_PERIOD, Pattern, SCENE_PERIOD};
+    use ob_audio::audio::scripted::{FREE_PERIOD, Pattern, SCENE_PERIOD};
     let mut game = Game::new().unwrap();
     game.audio = Some(game.new_audio(Mixer::offline(48000)));
     game.settings.custom[5] = 1;
@@ -419,7 +419,7 @@ fn race_start_scene_patterns_drive_racers_and_player() {
     game.quick.car = Some("350Z".into());
     game.start_race(event, true, false).unwrap();
     let run = game.scenes.shop.as_ref().expect("a start scene");
-    assert!(matches!(run.scene.kind, nfsu2::shop_scene::SceneKind::Intro(_)));
+    assert!(matches!(run.scene.kind, ob_sim::shop_scene::SceneKind::Intro(_)));
     let (events, cut, length) =
         (run.scene.audio_events.clone(), run.scene.marks[1] as f32 / 30.0, run.scene.length / 30.0);
     // The scene's frame limiter as it starts (the world's carry).
@@ -454,7 +454,7 @@ fn race_start_scene_patterns_drive_racers_and_player() {
         seen = now;
         for i in 0..n {
             let last = i + 1 == n;
-            clock = nfsu2::shop_scene::audio::native_update(&mut frames, clock, period);
+            clock = ob_sim::shop_scene::audio::native_update(&mut frames, clock, period);
             while sorted.get(cursor).is_some_and(|e| e.frame * 0.03333333507180214_f32 < clock) {
                 let e = sorted[cursor];
                 cursor += 1;
@@ -508,7 +508,7 @@ fn race_start_scene_patterns_drive_racers_and_player() {
 #[cfg_attr(not(all(ob_game, ob_private)), ignore = "needs NFSU2_ROOT (the player's own game files) and OB_PRIVATE (private captures and saves)")]
 fn ending_pattern_drives_the_winning_player_behind_the_results() {
     testkit::game();
-    use nfsu2::shop_scene::{IntroTable, SceneKind};
+    use ob_sim::shop_scene::{IntroTable, SceneKind};
     let native: Vec<(u32, u32)> =
         testkit::private_str("docs/evidence/nis-audio-patterns/native-updates.txt")
             .split("scene EndingNis02")
@@ -534,13 +534,13 @@ fn ending_pattern_drives_the_winning_player_behind_the_results() {
         let table = IntroTable::load(&game.game_data.root).unwrap();
         let seed = (0..1000)
             .find(|seed| {
-                let mut rng = nfsu2::opponents::GameRng(*seed);
+                let mut rng = ob_core::game_rng::GameRng(*seed);
                 table
                     .pick_ending(4014, &winner, true, won, &mut rng)
                     .is_some_and(|i| IntroTable::ending_number(table.ending_list[i].hash) == Some(2))
             })
             .unwrap();
-        game.rng = nfsu2::opponents::GameRng(seed);
+        game.rng = ob_core::game_rng::GameRng(seed);
         game.play_race_ending(4014, Vec3::ZERO, 0.0, &winner, won, None);
         game.keep_replay(Mode::Menu(Menu::Options(options::OptionsScreen::new(
             options::Category::Display,
@@ -615,7 +615,7 @@ fn career_scene_scripts_the_player_idle() {
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn won_ending_keeps_the_player_car_sounds_until_the_scene_ends() {
     testkit::game();
-    use nfsu2::shop_scene::{IntroTable, SceneKind};
+    use ob_sim::shop_scene::{IntroTable, SceneKind};
     let mut game = Game::new().unwrap();
     game.audio = Some(game.new_audio(Mixer::offline(48000)));
     game.quick.tracks = game.quick_track_select(screens::QrMode::Circuit, 0.0);
@@ -625,14 +625,14 @@ fn won_ending_keeps_the_player_car_sounds_until_the_scene_ends() {
     let winner = game.sim.drive.as_ref().unwrap().car.car_type.handling.clone();
     let table = IntroTable::load(&game.game_data.root).unwrap();
     let Some(seed) = (0..2000).find(|seed| {
-        let mut rng = nfsu2::opponents::GameRng(*seed);
+        let mut rng = ob_core::game_rng::GameRng(*seed);
         table
             .pick_ending(4014, &winner, true, true, &mut rng)
             .is_some_and(|i| IntroTable::ending_number(table.ending_list[i].hash) == Some(1))
     }) else {
         panic!("no EndingNis01 pick for the RX-7");
     };
-    game.rng = nfsu2::opponents::GameRng(seed);
+    game.rng = ob_core::game_rng::GameRng(seed);
     // On the circuit's start line, as the race's finish gives it.
     let (at, heading) = match &game.mode {
         Mode::Race(r) => r.route.start_line.zip(r.route.start_heading).expect("the start line"),
@@ -649,7 +649,7 @@ fn won_ending_keeps_the_player_car_sounds_until_the_scene_ends() {
     assert_eq!((run.scene.kind, run.scene.length), (SceneKind::Ending(1), 550.0));
     let (mut skid, mut wind_frames, mut top) = (0, 0, 0.0f32);
     for i in 0..600 {
-        nfsu2::audio::aems::log::set_log_time(f64::from(i) / 30.0);
+        ob_audio::audio::aems::log::set_log_time(f64::from(i) / 30.0);
         game.step_for(1.0 / 30.0).unwrap();
         let frame = game.scenes.shop.as_ref().unwrap().frame;
         let a = game.audio.as_ref().unwrap();
@@ -705,7 +705,7 @@ fn road_and_wind_read_the_cars_whole_speed() {
 #[cfg_attr(not(all(ob_game, ob_private)), ignore = "needs NFSU2_ROOT (the player's own game files) and OB_PRIVATE (private captures and saves)")]
 fn ending_lost_to_an_ai_idles_and_voices_the_racers() {
     testkit::game();
-    use nfsu2::shop_scene::{IntroTable, SceneKind};
+    use ob_sim::shop_scene::{IntroTable, SceneKind};
     let native: Vec<Vec<(u32, u32)>> = {
         let updates = testkit::private_str("docs/evidence/nis-audio-patterns/native-updates.txt");
         let text =
@@ -745,7 +745,7 @@ fn ending_lost_to_an_ai_idles_and_voices_the_racers() {
             let h = &r.car.car_type.handling;
             (0..2000)
                 .find(|seed| {
-                    let mut rng = nfsu2::opponents::GameRng(*seed);
+                    let mut rng = ob_core::game_rng::GameRng(*seed);
                     table
                         .pick_ending(4014, h, true, false, &mut rng)
                         .is_some_and(|i| IntroTable::ending_number(table.ending_list[i].hash) == Some(1))
@@ -757,7 +757,7 @@ fn ending_lost_to_an_ai_idles_and_voices_the_racers() {
         eprintln!("no RWD rival in this line-up");
         return;
     };
-    game.rng = nfsu2::opponents::GameRng(seed);
+    game.rng = ob_core::game_rng::GameRng(seed);
     game.play_race_ending(4014, Vec3::ZERO, 0.0, &winner, false, Some(companion));
     game.keep_replay(Mode::Menu(Menu::Options(options::OptionsScreen::new(
         options::Category::Display,
@@ -792,7 +792,7 @@ fn the_title_plays_song_0_for_any_boot_seed() {
     testkit::game();
     for ticks in [0u64, 7, 0x8284_E4, 987_654_321] {
         let mut game = Game::new().unwrap();
-        game.rng = nfsu2::opponents::GameRng::boot(ticks);
+        game.rng = ob_core::game_rng::GameRng::boot(ticks);
         assert!(game.settings.trax_random, "the profile reset's play mode is Random");
         game.audio = Some(game.new_audio(Mixer::offline(48000)));
         let mut pcm = Vec::new();
@@ -828,7 +828,8 @@ fn the_title_plays_song_0_for_any_boot_seed() {
 #[test]
 #[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
 fn a_custom_trax_list_applies_after_the_title() {
-    use nfsu2::frontend::{options::Settings, profiles};
+    use ob_menus::frontend::options::Settings;
+    use ob_menus::frontend::profiles;
     testkit::game();
     for song0 in [0u8, 2, 1] {
         for ticks in [0u64, 7, 0x8284_E4, 987_654_321, 0xFFFF_FFFF] {
@@ -841,14 +842,14 @@ fn a_custom_trax_list_applies_after_the_title() {
             let name = "TRAX_LIST";
             let mut custom = Settings::default();
             custom.trax[0] = song0;
-            let mut save = nfsu2::frontend::career::fresh_save(name);
+            let mut save = ob_menus::frontend::career::fresh_save(name);
             custom.write_native(&mut save);
             profiles::write(name, &save).unwrap();
             profiles::load(name).unwrap();
             game.fe.boot_profiles = Some(profiles::Boot::One(name.to_string()));
             assert_eq!(game.settings.trax, Settings::default().trax, "the boot's list is the reset's");
             assert!(game.settings.trax_random);
-            game.rng = nfsu2::opponents::GameRng::boot(ticks);
+            game.rng = ob_core::game_rng::GameRng::boot(ticks);
             game.audio = Some(game.new_audio(Mixer::offline(48000)));
             let mut pcm = Vec::new();
             let mut play = |game: &mut Game| {
@@ -867,7 +868,7 @@ fn a_custom_trax_list_applies_after_the_title() {
             play(&mut game);
             assert_eq!(game.settings.trax[0], song0);
             let a = game.audio.as_ref().unwrap();
-            let want = nfsu2::audio::music::Playlist::new(&game.settings.trax_playlist(), game.settings.trax_random);
+            let want = ob_audio::audio::music::Playlist::new(&game.settings.trax_playlist(), game.settings.trax_random);
             assert_eq!(a.streams.playlist(), Some(&want), "the pools after the load, song 0 state {song0}");
             assert_eq!(a.streams.song(), Some(0), "the title's song goes on");
         }
@@ -913,7 +914,7 @@ fn a_race_song_plays_on_through_the_results() {
     assert!(song.is_some(), "a song in the race");
     let _ = game.finish_race(crate::flow::race_end::RaceEnd { time: 60.0 });
     assert!(
-        game.scenes.shop.as_ref().is_some_and(|r| matches!(r.scene.kind, nfsu2::shop_scene::SceneKind::Ending(_))),
+        game.scenes.shop.as_ref().is_some_and(|r| matches!(r.scene.kind, ob_sim::shop_scene::SceneKind::Ending(_))),
         "the ending scene behind the results"
     );
     assert!(matches!(game.mode, Mode::Menu(Menu::Results(..))));

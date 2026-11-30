@@ -7,7 +7,7 @@ use crate::*;
 
 /// The drift element's values (0x4C85D0).
 pub(crate) fn drift_hud(race: &Race) -> Option<hud::DriftHud> {
-    use nfsu2::drift::{DRIFT, TrickState};
+    use ob_sim::drift::{DRIFT, TrickState};
     let (style, drift) = (race.scoring.style.as_ref()?, race.scoring.drift.as_ref()?);
     let t = style.trick(DRIFT)?;
     Some(hud::DriftHud {
@@ -31,7 +31,7 @@ pub(crate) fn drift_hud(race: &Race) -> Option<hud::DriftHud> {
 pub(crate) fn outrun_hud(encounters: &Encounters, metric: bool) -> Option<hud::OutrunHud> {
     let o = encounters.outrun.as_ref()?;
     Some(hud::OutrunHud {
-        value: nfsu2::outrun::hud_value(o.player, &[o.rival], metric),
+        value: ob_sim::outrun::hud_value(o.player, &[o.rival], metric),
         leading: o.player_leads,
         racing: true,
     })

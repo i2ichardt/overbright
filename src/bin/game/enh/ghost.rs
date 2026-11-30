@@ -5,7 +5,7 @@
 //! for by default, and is drawn with the car renderer's own screen-door fade at [`SHARE`].
 use crate::*;
 
-use nfsu2::tools::map::sim::ghost::{Ghost, GhostRun};
+use ob_map::tools::map::sim::ghost::{Ghost, GhostRun};
 
 /// How much of the ghost's car is drawn (the car renderer's screen-door share; 1 whole).
 pub(crate) const SHARE: f32 = 0.45;

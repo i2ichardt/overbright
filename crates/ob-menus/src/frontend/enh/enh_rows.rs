@@ -56,7 +56,7 @@ pub(crate) fn qol_rows(s: &Settings) -> Vec<Row> {
             Kind::Cycle,
             or_off(
                 e.extras.mark_spot == 0,
-                crate::mark_spot::KEYS[usize::from(e.extras.mark_spot).min(crate::mark_spot::KEYS.len() - 1)]
+                ob_settings::extras::MARK_KEYS[usize::from(e.extras.mark_spot).min(ob_settings::extras::MARK_KEYS.len() - 1)]
                     .to_string(),
             ),
         ),
@@ -80,7 +80,7 @@ pub(crate) fn qol_rows(s: &Settings) -> Vec<Row> {
             Kind::Cycle,
             or_native(
                 e.extras.background == 0,
-                crate::extras::BACKGROUND_NAMES[usize::from(e.extras.background.min(2))].to_string(),
+                ob_settings::extras::BACKGROUND_NAMES[usize::from(e.extras.background.min(2))].to_string(),
             ),
         ),
         row(
@@ -89,7 +89,7 @@ pub(crate) fn qol_rows(s: &Settings) -> Vec<Row> {
             Kind::Cycle,
             or_off(
                 e.extras.power_saving == 0,
-                crate::extras::POWER_NAMES[usize::from(e.extras.power_saving.min(2))].to_string(),
+                ob_settings::extras::POWER_NAMES[usize::from(e.extras.power_saving.min(2))].to_string(),
             ),
         ),
         row(
@@ -104,7 +104,7 @@ pub(crate) fn qol_rows(s: &Settings) -> Vec<Row> {
             Kind::Cycle,
             or_native(
                 e.extras.palette == 0,
-                crate::extras::PALETTE_NAMES[usize::from(e.extras.palette.min(3))].to_string(),
+                ob_settings::extras::PALETTE_NAMES[usize::from(e.extras.palette.min(3))].to_string(),
             ),
         ),
         row(
@@ -177,8 +177,8 @@ pub(crate) fn qol_rows(s: &Settings) -> Vec<Row> {
             Kind::Cycle,
             or_off(
                 e.pad.rumble == 0,
-                crate::pad::extras::RUMBLE_NAMES
-                    [crate::pad::extras::RUMBLE_STEPS.iter().position(|&r| r == e.pad.rumble).unwrap_or(0)]
+                ob_settings::pad::extras::RUMBLE_NAMES
+                    [ob_settings::pad::extras::RUMBLE_STEPS.iter().position(|&r| r == e.pad.rumble).unwrap_or(0)]
                 .to_string(),
             ),
         ),
@@ -243,7 +243,7 @@ pub fn cost_ms(id: RowId, s: &Settings, out: (u32, u32)) -> Option<f32> {
     // ms, the play setup); other counts and SSAA factors scaled from it
     // by samples and the SSAA's pixels (**inferred**).
     if id == RowId::AaMsaa
-        && let Some(k) = crate::qol::ssaa_scale(s.enh.post_aa)
+        && let Some(k) = ob_settings::qol::ssaa_scale(s.enh.post_aa)
     {
         gpu_4k = 1.2 * f32::from(s.enh.aa_msaa) * (k * k / 2.0) as f32;
     }
@@ -261,7 +261,7 @@ pub fn detail(category: Category, id: RowId, s: &Settings) -> Option<String> {
     if let Some(r) = crate::frontend::graphics_table::row(id).filter(|_| matches!(category, Category::GraphicsGroup(_)))
     {
         let tier = r.tiers.get((r.get)(s))?;
-        let out = crate::qol::output_size_or(s.resolution);
+        let out = ob_settings::qol::output_size_or(s.resolution);
         let cost = match (cost_ms(id, s, out), cost(id, s, out)) {
             (Some(ms), Some(c)) if ms >= 0.05 => {
                 format!(" Cost: {} (+{ms:.2} ms here; integrated GPU est. ~10x).", c.name())
@@ -277,17 +277,17 @@ pub fn detail(category: Category, id: RowId, s: &Settings) -> Option<String> {
     }
     let text = match id {
         RowId::GraphicsPreset => match s.enh.preset() {
-            Some(crate::qol::Preset::Original) => "Original: every graphics value as the original (native).",
-            Some(crate::qol::Preset::Clean) => {
+            Some(ob_settings::qol::Preset::Original) => "Original: every graphics value as the original (native).",
+            Some(ob_settings::qol::Preset::Clean) => {
                 "Clean: smoother glow, MSAA 8x with alpha-to-coverage, richer paint. +1.9 ms at 4K (measured)."
             }
-            Some(crate::qol::Preset::Modern) => {
+            Some(ob_settings::qol::Preset::Modern) => {
                 "Modern: Clean + reflections, wet roads, AO, shadows, LOD fade, draw distance. +2.5 ms at 4K (measured)."
             }
-            Some(crate::qol::Preset::Ultra) => {
+            Some(ob_settings::qol::Preset::Ultra) => {
                 "Ultra: Modern + SSAA 2x, full glow, full-res reflections, SSR High. +5.4 ms at 4K (measured)."
             }
-            Some(crate::qol::Preset::Extreme) => {
+            Some(ob_settings::qol::Preset::Extreme) => {
                 "Extreme: Ultra + full-resolution SSR, volumetric smoke, realistic water, Wet Road Interaction High, surface materials, smooth cars, World Detail Extreme."
             }
             None => "Custom: the values match no preset. Left / Right picks one.",
@@ -378,10 +378,10 @@ pub fn detail(category: Category, id: RowId, s: &Settings) -> Option<String> {
             "Watches the HD UI pack and the world and car texture packs: a changed, added or removed image shows within a second, without a restart; Ctrl+R reloads them all. The HD UI and World Texture Pack rows then apply at once. Off: packs are read at startup."
         }
         RowId::GenerateTexturePack => {
-            use crate::upscale_pack::JobStatus;
+            use ob_assets::upscale_pack::JobStatus;
             let lead = "Upscales your own world and car textures into your data folder (a few minutes, in the background; Select again cancels).";
-            return Some(match crate::upscale_pack::job_status() {
-                JobStatus::Idle if crate::upscale_pack::generated() => {
+            return Some(match ob_assets::upscale_pack::job_status() {
+                JobStatus::Idle if ob_assets::upscale_pack::generated() => {
                     format!("{lead} A pack exists: Select updates it.")
                 }
                 JobStatus::Idle => lead.to_string(),
@@ -394,12 +394,12 @@ pub fn detail(category: Category, id: RowId, s: &Settings) -> Option<String> {
         _ => return None,
     };
     // A preset's effect tiers follow the GPU class (qol::Preset::apply_for); say so off the High class.
-    let class_note = match (id, s.enh.preset(), crate::qol::gpu_class()) {
+    let class_note = match (id, s.enh.preset(), ob_settings::qol::gpu_class()) {
         (RowId::GraphicsPreset, Some(p), c)
-            if c != crate::qol::GpuClass::High && {
+            if c != ob_settings::qol::GpuClass::High && {
                 let (mut a, mut b) = (s.enh, s.enh);
                 p.apply_for(c, &mut a);
-                p.apply_for(crate::qol::GpuClass::High, &mut b);
+                p.apply_for(ob_settings::qol::GpuClass::High, &mut b);
                 a != b
             } =>
         {
@@ -425,13 +425,13 @@ pub(crate) fn custom_enhanced(c: usize, s: &Settings) -> Option<&'static str> {
 /// resolution it renders at).
 pub(crate) fn graphics_rows(s: &Settings) -> Vec<Row> {
     let e = &s.enh;
-    let soft = crate::qol::software_gpu();
-    let samples = crate::qol::supported_msaa(crate::qol::msaa_choice(e).unwrap_or(1));
-    let out = crate::qol::output_size_or(s.resolution);
+    let soft = ob_settings::qol::software_gpu();
+    let samples = ob_settings::qol::supported_msaa(ob_settings::qol::msaa_choice(e).unwrap_or(1));
+    let out = ob_settings::qol::output_size_or(s.resolution);
     let limited = (e.aa_msaa == 0
-        && crate::qol::msaa_for(e.post_aa).is_some_and(|n| crate::qol::supported_msaa(n) != n))
-        || crate::qol::ssaa_scale(e.post_aa)
-            .is_some_and(|want| crate::qol::scene_scale(e.render_scale, e.post_aa, out, samples) < want - 1e-6);
+        && ob_settings::qol::msaa_for(e.post_aa).is_some_and(|n| ob_settings::qol::supported_msaa(n) != n))
+        || ob_settings::qol::ssaa_scale(e.post_aa)
+            .is_some_and(|want| ob_settings::qol::scene_scale(e.render_scale, e.post_aa, out, samples) < want - 1e-6);
     crate::frontend::graphics_table::ROWS
         .iter()
         .map(|r| {
@@ -446,13 +446,13 @@ pub(crate) fn graphics_rows(s: &Settings) -> Vec<Row> {
             };
             match r.id {
                 RowId::RenderScale => {
-                    let pct = if crate::qol::ssaa_scale(e.post_aa).is_some() {
-                        (crate::qol::scene_scale(e.render_scale, e.post_aa, out, samples) * 100.0).round() as u32
+                    let pct = if ob_settings::qol::ssaa_scale(e.post_aa).is_some() {
+                        (ob_settings::qol::scene_scale(e.render_scale, e.post_aa, out, samples) * 100.0).round() as u32
                     } else {
                         u32::from(e.render_scale)
                     };
                     let h = |p: u32| out.1 * p / 100;
-                    let text = if crate::qol::ssaa_scale(e.post_aa).is_some() {
+                    let text = if ob_settings::qol::ssaa_scale(e.post_aa).is_some() {
                         format!("{pct}% (SSAA)")
                     } else if pct == 100 {
                         "100% (Native)".to_string()
@@ -461,33 +461,33 @@ pub(crate) fn graphics_rows(s: &Settings) -> Vec<Row> {
                         format!("{pct}% ({}p)", h(pct))
                     };
                     row.value = Some(Value::Owned(text));
-                    row.enabled = crate::qol::ssaa_scale(e.post_aa).is_none();
+                    row.enabled = ob_settings::qol::ssaa_scale(e.post_aa).is_none();
                     // Upscaling sets the scene's size.
-                    if let Some(u) = crate::qol::upscale_name(e.upscale) {
+                    if let Some(u) = ob_settings::qol::upscale_name(e.upscale) {
                         row.value = Some(Value::Owned(format!("Upscaling {u}")));
                         row.enabled = false;
                     }
                 }
                 // The temporal pass is the one AA: the combination
                 // rows do nothing under it.
-                RowId::AaMsaa | RowId::AaFilter if crate::qol::temporal_for(e) => row.enabled = false,
+                RowId::AaMsaa | RowId::AaFilter if ob_settings::qol::temporal_for(e) => row.enabled = false,
                 RowId::PostAa if matches!(e.upscale, 1..=3) => row.value = Some(Value::Owned("TAA (Upscaling)".into())),
                 // FSR 2 is the anti-aliasing (SSAA / MSAA / filters
                 // off); the row is greyed and says why.
-                RowId::PostAa if crate::qol::is_fsr2(e.upscale) => {
+                RowId::PostAa if ob_settings::qol::is_fsr2(e.upscale) => {
                     row.value = Some(Value::Owned("FSR 2 (Upscaling)".into()));
                     row.enabled = false;
                 }
                 RowId::PostAa if limited && e.post_aa != 0 => {
                     row.value = Some(Value::Owned(format!("{name} (limited)")))
                 }
-                RowId::AaMsaa if e.aa_msaa > 1 && !crate::qol::msaa_offered(e.aa_msaa) => {
+                RowId::AaMsaa if e.aa_msaa > 1 && !ob_settings::qol::msaa_offered(e.aa_msaa) => {
                     row.value = Some(Value::Owned(format!("{name} (limited)")))
                 }
                 // HDR Output: greyed where the surface offers no HDR
                 // signal (SDR displays, headless).
                 RowId::HdrOutput | RowId::HdrPeak | RowId::HdrPaper | RowId::HdrGamma
-                    if crate::qol::hdr_output_signal().is_none() =>
+                    if ob_settings::qol::hdr_output_signal().is_none() =>
                 {
                     row.enabled = false;
                     if r.id == RowId::HdrOutput {
@@ -496,13 +496,13 @@ pub(crate) fn graphics_rows(s: &Settings) -> Vec<Row> {
                 }
                 RowId::HdrOutput if e.hdr_output => {
                     row.value =
-                        Some(Value::Owned(format!("On ({})", crate::qol::hdr_output_signal().map_or("", |x| x.name()))))
+                        Some(Value::Owned(format!("On ({})", ob_settings::qol::hdr_output_signal().map_or("", |x| x.name()))))
                 }
                 // Greyed until a pack is generated (or a scoped
                 // variable names one) and while one is being made.
                 RowId::TexturePack if !texture_pack_available() => {
                     row.enabled = false;
-                    row.value = Some(Value::Owned(if crate::upscale_pack::job_running() {
+                    row.value = Some(Value::Owned(if ob_assets::upscale_pack::job_running() {
                         "Generating".into()
                     } else {
                         "Not Generated".into()

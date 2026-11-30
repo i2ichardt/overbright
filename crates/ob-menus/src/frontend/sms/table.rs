@@ -1,5 +1,5 @@
-use crate::formats::bundle::{read_u16, read_u32};
-use crate::formats::hash::bin_hash;
+use ob_formats::formats::bundle::{read_u16, read_u32};
+use ob_formats::formats::hash::bin_hash;
 
 /// One message (career chunk 0x34A17, 0x14 bytes).
 #[derive(Clone, Debug, Default)]
