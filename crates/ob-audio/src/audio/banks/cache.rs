@@ -26,7 +26,13 @@ pub fn shared_bank(root: &Path, path: &str) -> Option<Arc<Bank>> {
     // Read and parsed outside the lock (another thread's bank is not held
     // up by this one's file).
     let t = std::time::Instant::now();
-    let bank = Arc::new(Bank::parse(ob_core::game_fs::read(root, path).ok()?)?);
+    let bank = match ob_core::game_fs::read(root, path) {
+        Ok(bytes) => match Bank::parse(bytes) {
+            Some(b) => Arc::new(b),
+            None => return unreadable(path, "it is not a sound bank Overbright can read (a replaced file in another format?)"),
+        },
+        Err(e) => return unreadable(path, &e.to_string()),
+    };
     // NFSU2_BANK_LOG (measuring aid): each bank read, its time.
     if ob_core::env_set!("NFSU2_BANK_LOG") {
         eprintln!("bank read: {path} {:.2} ms", t.elapsed().as_secs_f64() * 1000.0);
@@ -40,6 +46,16 @@ pub fn shared_bank(root: &Path, path: &str) -> Option<Arc<Bank>> {
     }
     all.insert(key, Arc::downgrade(&bank));
     Some(bank)
+}
+
+/// A bank that cannot be read or parsed: its sounds stay silent (as before), and the log says which file and why,
+/// once per file (a replaced bank in a format the parser does not take is named instead of being silent).
+fn unreadable(path: &str, why: &str) -> Option<Arc<Bank>> {
+    static SAID: std::sync::Mutex<Option<std::collections::HashSet<String>>> = std::sync::Mutex::new(None);
+    if SAID.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get_or_insert_with(Default::default).insert(path.to_string()) {
+        log::warn!("sound bank {path}: {why}; its sounds are silent");
+    }
+    None
 }
 
 /// The banks a drive's sounds will ask for first, read and parsed now

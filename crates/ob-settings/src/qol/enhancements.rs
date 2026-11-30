@@ -912,6 +912,16 @@ options! {
         dev [65 custom |s, _, v| if s.skips_movies() { v.push("skip movies".into()) }],
         apply none,
         parse bool;
+
+    /// docs/modding/sound-packs.md: the car sound records of an NFSU2 Car Sound Tuner install in the game folder
+    /// (`scripts/CarSoundData`, which engine sound packs are built on), opt-in. Off = native (the executable's
+    /// records: the car sound banks, GINs and mappings of the 2004 game); On = read the way the tuner's plugin
+    /// reads them. The launcher's Mods page sets it ("Car Sound Tuner sounds"); no game-side row. Presets leave it alone.
+    car_sound_tuner: bool = false,
+        key "enh.car_sound_tuner", presets keep, write 73,
+        dev [66 flag "Car Sound Tuner sounds"],
+        apply none,
+        parse bool;
 }
 
 impl Enhancements {

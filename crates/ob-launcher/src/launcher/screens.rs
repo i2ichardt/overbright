@@ -1418,6 +1418,7 @@ pub fn describe_setting(m: &Model, id: &str, input: super::platform_deck::InputK
             )
         }
         "skip_movies" => ("Intro movies".into(), "Play or skip the publisher and intro movies at each start.".into()),
+
         "skip_title" => (
             "Title screen".into(),
             "Show or skip the \"Press Enter\" title screen: Skip goes straight on to the menus.".into(),
@@ -2278,6 +2279,25 @@ pub fn mod_lines(m: &Model) -> Vec<ModLine> {
             note: (mark == Mark::Warn || mark == Mark::Error).then(|| (mark, words)),
         });
     }
+    // An NFSU2 Car Sound Tuner install in the game folder (an engine sound pack's car sound settings): opt-in
+    // (`enh.car_sound_tuner`), shown when one is there or the setting is on.
+    let tuner = m.root.as_deref().is_some_and(|r| ob_core::game_fs::find_in(r, "scripts", "NFSU2CarSoundTuner.asi").is_some());
+    if tuner || m.choices.car_sound_tuner {
+        let words = if tuner {
+            "in the game folder (scripts\\CarSoundData). Off: the 2004 car sounds"
+        } else {
+            "not in the game folder: the 2004 car sounds play"
+        };
+        v.push(ModLine {
+            kind: ListKind::Sound,
+            id: "car_sounds",
+            name: "Car Sound Tuner sounds".into(),
+            detail: format!("{} · {words}", ListKind::Sound.one()),
+            on: m.choices.car_sound_tuner && live,
+            enabled: live,
+            note: None,
+        });
+    }
     for (i, r) in mods.maps.iter().enumerate().take(MAP_IDS.len()) {
         let detail = match m.studio_seen.held_on(&r.folder) {
             Some(h) if h.by_studio() => format!("{} · being edited in Studio", map_detail(r)),
@@ -2554,6 +2574,7 @@ fn filter_id(k: ListKind) -> Id {
         ListKind::Pack => "kf_packs",
         ListKind::Hud => "kf_hud",
         ListKind::Map => "kf_maps",
+        ListKind::Sound => "kf_sound",
     }
 }
 
@@ -4676,6 +4697,7 @@ impl<'e> App<'e> {
             (Screen::Settings, Event::Toggle("skip_title") | Event::Step("skip_title", _)) => {
                 self.model.choices.skip_title = !self.model.choices.skip_title
             }
+
             (Screen::Main, Event::Activate("mods" | "row_mods")) => {
                 self.model.mods.list = self.env.mods();
                 self.model.mods.confirm = None;
@@ -4700,6 +4722,9 @@ impl<'e> App<'e> {
                 self.model.hud = None;
             }
             (Screen::Mods, Event::Toggle("hud")) => self.model.choices.hud_mod = !self.model.choices.hud_mod,
+            (Screen::Mods, Event::Toggle("car_sounds")) => {
+                self.model.choices.car_sound_tuner = !self.model.choices.car_sound_tuner
+            }
             (Screen::Mods, Event::Activate("hud_add")) => {
                 let start = self.model.browse.dir.clone();
                 let start = (self.model.browse.purpose == BrowseFor::HudMod && !start.as_os_str().is_empty())

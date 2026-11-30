@@ -156,6 +156,13 @@ impl Game {
         let globalb = ob_assets::car::shared_file(&ob_core::game_fs::path(&root, "GLOBAL/GLOBALB.BUN"))?;
         let parts = ob_formats::formats::parts::PartDb::load(&globalb)?;
         let car_types = ob_assets::car::parse_car_types(&globalb)?;
+        // Opt-in (`enh.car_sound_tuner`): a Car Sound Tuner install's car sound records (scripts/CarSoundData), read
+        // the way its plugin reads them; off, the executable's.
+        ob_audio::audio::car::tuner::install(
+            &root,
+            &car_types.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(),
+            settings.enh.car_sound_tuner,
+        );
         let car_records = ob_assets::car::car_type_records(&globalb)?;
         let tricks = ob_sim::drift::parse_tricks(&globalb);
         let ai = match (ob_sim::ai::route::AiTuning::parse(&globalb), ob_sim::opponents::Bounds::parse(&globalb)) {

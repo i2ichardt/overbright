@@ -132,7 +132,13 @@ impl Game {
             a.scripted_pattern = Default::default();
             a.scripted_engine = false;
             let load = |name: &str| {
-                engine::gin_file(root, name).and_then(|p| ob_core::game_fs::read_file(&p).ok()).and_then(|b| gin::Gin::parse(&b))
+                let g = engine::gin_file(root, name).and_then(|p| ob_core::game_fs::read_file(&p).ok()).and_then(|b| gin::Gin::parse(&b));
+                if g.is_none() {
+                    // A missing or unreadable recording plays nothing: name it (a sound pack's GIN in the wrong place
+                    // or another format).
+                    log::warn!("engine sound: SOUND/ENGINE/{name} cannot be read as an engine recording; that layer is silent");
+                }
+                g
             };
             let h = hybrid::HybridMotor::new(entry);
             let accel = load(h.rec80().gin);
