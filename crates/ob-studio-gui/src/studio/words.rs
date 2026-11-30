@@ -436,6 +436,7 @@ pub const CTRL_D: &str = "Ctrl+D";
 pub const WHAT_THE_OPEN_MOD_CHANGES_VALUE: &str = "What the open mod changes, value by value, and which mod wins";
 pub const CTRL_G: &str = "Ctrl+G";
 pub const CTRL_J: &str = "Ctrl+J";
+pub const CTRL_U: &str = "Ctrl+U";
 pub const YOUR_PROPS_AND_RACES_AS_A: &str = "Your props and races as a table: sort, search, edit a cell";
 pub const CTRL_N: &str = "Ctrl+N";
 pub const MAKE_A_NEW_MAP_MOD_HOME: &str = "Make a new map mod (Home: Empty map mod)";
@@ -799,6 +800,45 @@ pub const VERSION_CONTROL_DONE: &str = "Ready for git: run git init in the mod's
 pub const MAKING_THE_EDIT: &str = "Making the edit…";
 pub const STEP: &str = "Step";
 pub const AGENTS_ROW_VALUE: &str = "Connect an agent · what it did · suggestions";
+/// The Automation page (docs/modding/studio-automation.md): tools, templates, forms, check rules, script lines.
+pub const AUTOMATION: &str = "Automation";
+pub const AUTOMATION_WHAT: &str = "Your mod's tools, forms, templates and check rules; any step as a command line";
+pub const AUTOMATION_SHOW_A_MOD_OPEN_ONE: &str = "Automation works on a mod: open one on Home";
+pub const AUTOMATION_ROW_VALUE: &str = "Tools · templates · forms · rules · script lines";
+pub const TOOLS: &str = "Tools";
+pub const NO_TOOLS: &str = "No tools. A tool is a file in the mod's studio/tools folder or in Studio's own folder.";
+pub const TOOL_READS: &str = "Reads";
+pub const TOOL_MAY_CHANGE: &str = "May change";
+pub const TOOL_CHANGES_NOTHING: &str = "Changes nothing";
+pub const TOOL_ON_THE_SELECTION: &str = "Works on the selection";
+pub const TOOL_ENTER_AGAIN: &str = "Press Enter again to run it";
+pub const TOOL_RUNS_AS_YOU: &str = "A tool is a program. It runs as you, so run only the tools of mods you trust.";
+pub const TOOL_NEEDS_A_SELECTION: &str = "This tool works on a selection: type one in the Selection row first";
+pub const SELECTION: &str = "Selection";
+pub const SELECTION_HINT: &str = "A prop's key (added:id) or a race's id, for the tools on a selection";
+pub const NEW_FROM_TEMPLATE: &str = "New from template";
+pub const NO_TEMPLATES: &str = "No templates";
+pub const MAKE_IT: &str = "Make it";
+pub const FORMS: &str = "Forms";
+pub const EDIT_WITH_THE_FORM: &str = "Edit with the form";
+pub const TRY_THE_FORM: &str = "Try the form";
+pub const NO_RACE_TO_EDIT: &str = "This mod has no race to edit with a form";
+pub const THESE_VALUES_ARE_GOOD: &str = "These values are good";
+pub const CHECK_RULES: &str = "Check rules";
+pub const NO_RULES: &str = "No rules. A rule is a file in the mod's studio/rules folder or in Studio's own folder.";
+pub const RUN_THE_RULES: &str = "Run the rules";
+pub const RUN_THE_RULES_VALUE: &str = "The findings are in the Problems list too";
+pub const SCRIPT_LINES: &str = "Script lines";
+pub const COPY_AS_SCRIPT_LINE: &str = "Copy as script line";
+pub const RUN_AGAIN: &str = "Run again";
+pub const NO_SCRIPT_LINE: &str = "No command line: made in a panel of the window";
+pub const RUN_A_PASTED_LINE: &str = "A command line";
+pub const PASTED_LINE_HINT: &str = "Paste a line the command line or Copy as script line gave";
+pub const RUN_THE_LINE: &str = "Run the line";
+pub const RUN_THE_LINE_VALUE: &str = "One step, like the edit it is";
+pub const FILES_THAT_DO_NOT_READ: &str = "Files that do not read";
+pub const THE_LAST_RUN: &str = "The last run";
+pub const KEYS_FORM_LINE: &str = "Up and Down choose a field, Left and Right change it, Enter types in a text, Esc goes back";
 /// The Changes preview strip over the 3D view (docs/modding/studio.md "Changes").
 pub const PREVIEW_MOVED: &str = "Moved prop: where it stood and where it is";
 pub const PREVIEW_ADDED: &str = "Added prop: no original";
@@ -1303,6 +1343,7 @@ pub fn dyno_was(v: &str) -> String {
     WHAT_THE_OPEN_MOD_CHANGES_VALUE,
     CTRL_G,
     CTRL_J,
+    CTRL_U,
     YOUR_PROPS_AND_RACES_AS_A,
     CTRL_N,
     MAKE_A_NEW_MAP_MOD_HOME,
@@ -1515,6 +1556,44 @@ pub fn dyno_was(v: &str) -> String {
     VERSION_CONTROL_NO_REPO,
     VERSION_CONTROL_DONE,
     AGENTS_ROW_VALUE,
+    AUTOMATION,
+    AUTOMATION_WHAT,
+    AUTOMATION_SHOW_A_MOD_OPEN_ONE,
+    AUTOMATION_ROW_VALUE,
+    TOOLS,
+    NO_TOOLS,
+    TOOL_READS,
+    TOOL_MAY_CHANGE,
+    TOOL_CHANGES_NOTHING,
+    TOOL_ON_THE_SELECTION,
+    TOOL_ENTER_AGAIN,
+    TOOL_RUNS_AS_YOU,
+    TOOL_NEEDS_A_SELECTION,
+    SELECTION,
+    SELECTION_HINT,
+    NEW_FROM_TEMPLATE,
+    NO_TEMPLATES,
+    MAKE_IT,
+    FORMS,
+    EDIT_WITH_THE_FORM,
+    TRY_THE_FORM,
+    NO_RACE_TO_EDIT,
+    THESE_VALUES_ARE_GOOD,
+    CHECK_RULES,
+    NO_RULES,
+    RUN_THE_RULES,
+    RUN_THE_RULES_VALUE,
+    SCRIPT_LINES,
+    COPY_AS_SCRIPT_LINE,
+    RUN_AGAIN,
+    NO_SCRIPT_LINE,
+    RUN_A_PASTED_LINE,
+    PASTED_LINE_HINT,
+    RUN_THE_LINE,
+    RUN_THE_LINE_VALUE,
+    FILES_THAT_DO_NOT_READ,
+    THE_LAST_RUN,
+    KEYS_FORM_LINE,
     MAKING_THE_EDIT,
     STEP,
 ];

@@ -104,6 +104,17 @@ and its schema export (`crates/ob-studio/schema/studio.json`) use, so `help` is 
 | `browser import` | run | Bring an edited glTF back as a mod model (`--file`, optional `--model`, default the one the file says it was exported from; needs `--mod` and the game). The file's materials are mapped onto the original model's parts by name; a material that is not a part, a part with no triangles, texture coordinates or (lit models) normals missing, more than 65,535 vertices, or a file for another model is refused with the reason (exit 1). A model made from your game files is kept in the mod's `.editor/models/` and never shared; `--own` says the model is entirely your own work: it goes to `models/` (shared) without the game's pictures, and is refused while the file is still marked from the game's files or the shape is the game's unchanged. The file is read by an isolated worker process (20 s, 3 GB of memory on Linux and macOS, bounded output): a file that crashes or hangs it is refused and nothing else is touched |
 | `vcs init` | run | Make the mod's folder ready for git: a `.gitattributes` (text files with line feeds, images and sounds binary) and a `.gitignore` (`.editor/` and the Looks `work/` folder stay on this computer). Runs no `git`; lines already in either file stay, the tool's own block is added once ([Version control](#version-control)) |
 | `vcs status` | read | Where the mod's folder stands for git: whether `.gitattributes` and `.gitignore` are as `vcs init` writes them (`ready`, `needs the lines`, `missing`), and the git repository it is in, if any |
+| `tools list` | read | The external tools the mod's `studio/tools/` and Studio's own folder declare: what each works on, what it may read and write, its command line, and any file that does not read ([Automation](studio-automation.md#external-tools)) |
+| `tools run` | run | Run a tool you chose (`--tool`; `--selection` for a tool on a selection): its output is shown, or the documents it declares it writes are taken back as one history step. Never an MCP tool: only a person starts a tool |
+| `forms list` | read | The forms the mod and Studio's own folder declare ([Automation](studio-automation.md#forms)) |
+| `forms show` | read | One form (`--form`): each field's type, default, limits and help |
+| `forms check` | read | Check values (`--values`, a JSON object by field key) against a form as the window's form editor does: every problem, or the values with the defaults put in |
+| `forms apply` | edit | Change a record with a form's values (`--form` for a race, `--record` the race's id, `--values`) as one step; only values that differ are changed, each checked by the form first |
+| `templates list` | read | The templates (built in, Studio's own folder's, the mod's): what each makes and the values it asks for ([Automation](studio-automation.md#templates)) |
+| `templates show` | read | One template (`--template`): its fields with defaults and limits, and how many edits it makes |
+| `templates apply` | edit | Make a new race, prop or record from a template (`--template`, `--values`) as one undo step; every value is checked first |
+| `rules list` | read | The check rules the mod and Studio's own folder declare, and the measures a rule can use; the rules run with `checks run` ([Automation](studio-automation.md#check-rules)) |
+| `script run` | edit | Run a pasted command line (`--line`) on the mod as one step: only an edit runs, only on this mod, a path in it only inside the mod; not an MCP tool ([Automation](studio-automation.md#script-lines)) |
 | `agents show` | read | What agents did on the mod: the latest connection (`session`), its tool calls with their results and the history step each made, the suggestions waiting, and what the user lets agents do now (`control`) |
 | `agents stop` | run | Stop agents: every tool call of a connected agent is refused until `agents resume` |
 | `agents resume` | run | Let agents work again after `agents stop` |
@@ -112,7 +123,7 @@ and its schema export (`crates/ob-studio/schema/studio.json`) use, so `help` is 
 | `suggestions reject` | run | Turn a suggested edit down: it is not made and leaves the list |
 | `game find` | read | The game folder the tool uses and where it came from: `--game`, `NFSU2_ROOT` or the launcher's choice (exit 4 when none, or it does not exist) |
 | `checks run` | read | Run the map checks on the mod |
-| `history show` | read | The mod's kept steps, with their authors |
+| `history show` | read | The mod's kept steps, with their authors; with `--script` each step's command line, the same edit as a command to copy and run again (`script run`; a step made in a panel of the window has none) |
 | `schema export` | read | The kinds' and commands' schemas |
 
 Flags every command takes:
@@ -297,8 +308,11 @@ rules, is one undo step in the mod's history (`history show`, Edit > Undo in Stu
 the history step it made. `agents show` and the Agents page read it; it stays on this computer like the rest of
 `.editor/`.
 
-Still to come (#82): external tools, forms, templates and check rules as data, extensions with an install
-dialog, and the per-field git merge.
+External tools, forms, templates and check rules as data, and any step as a command line, are in
+[Studio automation](studio-automation.md): the reads (`tools list`, `forms list`, `forms show`, `forms check`,
+`templates list`, `templates show`, `rules list`) are tools, `templates apply` and `forms apply` are edit tools like any
+edit, and `tools run` and `script run` are never tools (they run a program, or a line a person pasted). Extensions with
+an install dialog, and the per-field git merge, are still to come (#82).
 
 ## Version control
 
@@ -309,11 +323,13 @@ whether the folder is in a git repository; then run `git init` yourself. `map.ob
 attributes pin text files to line feeds on every system, and Studio's own folder (`.editor/`: the history, lock,
 agents' journal and reference exports made from the game's files) and the Looks `work/` folder are kept out of git.
 The history stays on the computer it was made on; what is shared is the files. Merging two branches is git's text
-merge; the per-field merge that turns a conflicting field into a conflict entry is still to come (#82).
+merge; the per-field merge that turns a conflicting field into a conflict entry is still to come (#82). The history's steps can be
+copied as command lines (`history show --script`) and run again (`script run`), which is how an edit moves between
+mods or branches without a merge ([Studio automation](studio-automation.md#script-lines)).
 
 ## Same as the window
 
-The window's commands and the command line's are the same functions: the Runs list, Data grid, Browser index and
+The window's commands and the command line's are the same functions (the Automation page runs `tools run`, `templates apply`, `forms apply` and `script run` themselves): the Runs list, Data grid, Browser index and
 collision layer the window draws are read from the code the commands call (`ob_studio::runs`, `data`, `browser`,
 `collision_view`). A test (`crates/ob-studio-gui/src/studio/parity_tests.rs`) lists the window's workspaces, menu
 actions, menu commands and key table and fails when one has neither a counterpart here nor a reason to be
@@ -363,7 +379,7 @@ Studio's history shows the step, and Edit ▸ Undo takes it back like any other.
 
 ## Checks
 
-`checks run` runs the map checks the editor's Validation tab shows: per race, what keeps it from being raced
+`checks run` runs the map checks the editor's Validation tab shows, then the mod's [check rules](studio-automation.md#check-rules) (limits on walls, props, races and record values a mod or Studio's own folder declares; their findings carry the code `rule`): per race, what keeps it from being raced
 (errors), what is likely a mistake (warnings) and what is fine. They read the base tracks' road networks from the
 game folder (exit 4 when it is not known or does not read; a mod without races needs no game), and the region's
 world for the floor under each start line, finish line and grid slot ("has no floor under it", "is N m above the

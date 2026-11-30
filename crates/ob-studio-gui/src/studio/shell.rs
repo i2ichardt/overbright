@@ -36,7 +36,7 @@ use ob_studio::create::Template;
 /// The menus, left to right (Test and Mod fold into Go and File on narrow windows).
 const MENUS: [&str; 7] = [words::FILE, words::EDIT, words::VIEW, words::GO, words::TEST, words::MOD, words::HELP];
 /// Home's "what each place does" rows, in rail order.
-pub(super) const PLACES: [Workspace; 11] = [
+pub(super) const PLACES: [Workspace; 12] = [
     Workspace::World,
     Workspace::Races,
     Workspace::Looks,
@@ -46,6 +46,7 @@ pub(super) const PLACES: [Workspace; 11] = [
     Workspace::Data,
     Workspace::Changes,
     Workspace::Agents,
+    Workspace::Automation,
     Workspace::Mod,
     Workspace::Settings,
 ];
@@ -131,6 +132,8 @@ pub struct Studio {
     pub(super) perf: super::perf::Meter,
     /// The Agents page.
     pub agents: super::agents::Page,
+    /// The Automation page.
+    pub automation: super::automation::Page,
     /// The Browser workspace.
     pub browser: browser::Page,
     /// The open mod's kept test target as the status bar says it (full, short), read from its view file once per
@@ -251,6 +254,7 @@ impl Studio {
             settings: Default::default(),
             perf: Default::default(),
             agents: super::agents::Page::new(maps.clone()),
+            automation: super::automation::Page::new(maps.clone()),
             browser: browser::Page::new(),
             kept_target: None,
             stack: Default::default(),
@@ -365,6 +369,9 @@ impl Studio {
                 if w == Workspace::Agents && (self.open.is_none() || a.pack == STUDIO) {
                     return Err(words::t(words::AGENTS_SHOW_A_MOD_OPEN_ONE).into());
                 }
+                if w == Workspace::Automation && (self.open.is_none() || a.pack == STUDIO) {
+                    return Err(words::t(words::AUTOMATION_SHOW_A_MOD_OPEN_ONE).into());
+                }
                 if w == Workspace::Changes {
                     if self.open.is_none() || a.pack == STUDIO {
                         return Err(words::t(words::CHANGES_SHOWS_A_MOD_OPEN_ONE).into());
@@ -414,6 +421,9 @@ impl Studio {
         if self.nav.workspace == Workspace::Agents {
             self.agents.load(Some(&self.mods[i].folder.clone()));
         }
+        if self.nav.workspace == Workspace::Automation {
+            self.automation.load(Some(&self.mods[i].folder.clone()));
+        }
         if self.nav.workspace == Workspace::Mod {
             self.mod_page.load(Some(&self.mods[i].folder.clone()));
         } else {
@@ -439,6 +449,10 @@ impl Studio {
         if w == Workspace::Agents {
             let f = self.open_mod().map(|m| m.folder.clone());
             self.agents.load(f.as_deref());
+        }
+        if w == Workspace::Automation {
+            let f = self.open_mod().map(|m| m.folder.clone());
+            self.automation.load(f.as_deref());
         }
         if w == Workspace::Mod || (self.nav.workspace.kind() == Kind::Tool && w.kind() == Kind::Page) {
             let f = self.open_mod().map(|m| m.folder.clone());
@@ -582,6 +596,10 @@ impl Studio {
             if w == Workspace::Agents {
                 let f = self.open_mod().map(|m| m.folder.clone());
                 self.agents.load(f.as_deref());
+            }
+            if w == Workspace::Automation {
+                let f = self.open_mod().map(|m| m.folder.clone());
+                self.automation.load(f.as_deref());
             }
             self.nav.workspace = w;
             self.nav.area = Area::View;
@@ -798,6 +816,25 @@ impl Studio {
                 self.nav.level = Level::Row;
                 if let Some(a) = act {
                     self.agents_act(a);
+                }
+                return;
+            }
+        }
+        if self.on_automation_rows() {
+            let act = match b {
+                Pad::Up => Some(self.automation.step_focus(-1)).map(|_| None),
+                Pad::Down => Some(self.automation.step_focus(1)).map(|_| None),
+                Pad::Left => Some(self.automation.change(-1)),
+                Pad::Right => Some(self.automation.change(1)),
+                Pad::A => Some(self.automation.activate()),
+                Pad::B if self.automation.back() => Some(None),
+                _ => None,
+            };
+            if let Some(act) = act {
+                self.nav.input = kind;
+                self.nav.level = Level::Row;
+                if let Some(a) = act {
+                    self.automation_act(a);
                 }
                 return;
             }
@@ -1513,6 +1550,26 @@ impl Studio {
             && self.verdict.is_none()
     }
 
+    /// The Automation page's rows have the keys (↑ ↓ ← →, Enter / A): its view has focus; while a text is typed in, the text has them.
+    fn on_automation_rows(&self) -> bool {
+        self.nav.workspace == Workspace::Automation
+            && self.nav.area == Area::View
+            && self.nav.level != Level::Menu
+            && !self.nav.find_open
+            && !self.nav.address_text
+            && self.verdict.is_none()
+    }
+
+    /// What the Automation page asked for: the clipboard is the window's, the rest is the page's.
+    pub(super) fn automation_act(&mut self, a: super::automation::Act) {
+        if let super::automation::Act::Copy(text) = a {
+            self.ctx.copy_text(text);
+            self.automation.note = Some((ob_look::lamp::Mark::Ok, words::t(words::COPIED).into()));
+        } else {
+            self.automation.act(&a);
+        }
+    }
+
     /// What the Agents page asked for: the clipboard is the window's, the rest is the page's.
     pub(super) fn agents_act(&mut self, a: super::agents::Act) {
         if let super::agents::Act::Copy(text) = a {
@@ -1782,6 +1839,7 @@ impl Studio {
         let typing = self.nav.address_text
             || self.nav.find_open
             || self.mod_page.editing.is_some()
+            || (self.nav.workspace == Workspace::Automation && self.automation.is_typing())
             || (self.nav.workspace == Workspace::Data && self.data.typing());
         // In World and Races the map editor has its own keys: its undo, redo and F5 (its shortcuts read them),
         // and while its view, tree or docks have focus the keys that act inside an area.
@@ -1790,6 +1848,7 @@ impl Studio {
         let rows = self.on_changes_rows()
             || (self.on_mod_rows() && self.mod_page.editing.is_none())
             || self.on_agents_rows()
+            || (self.on_automation_rows() && !self.automation.is_typing())
             || self.on_home_rows()
             || self.on_browser_rows()
             || self.on_looks_rows()
@@ -1797,7 +1856,7 @@ impl Studio {
             || self.on_settings_rows();
         let settings_rows = self.on_settings_rows();
         let data_rows = self.on_data_rows() && !self.data.typing();
-        let agents_rows = self.on_agents_rows();
+        let agents_rows = self.on_agents_rows() || (self.on_automation_rows() && !self.automation.is_typing());
         let browser_rows = self.on_browser_rows();
         let hud_rows = self.on_hud_rows();
         let browser_chips = browser_rows && self.browser.focus < browser::FIRST_RESULT;
@@ -2205,6 +2264,25 @@ impl Studio {
                 }
                 continue;
             }
+            if self.nav.workspace == Workspace::Automation {
+                let act = match key {
+                    egui::Key::ArrowUp => {
+                        self.automation.step_focus(-1);
+                        None
+                    }
+                    egui::Key::ArrowDown => {
+                        self.automation.step_focus(1);
+                        None
+                    }
+                    egui::Key::ArrowLeft => self.automation.change(-1),
+                    egui::Key::ArrowRight => self.automation.change(1),
+                    _ => self.automation.activate(),
+                };
+                if let Some(a) = act {
+                    self.automation_act(a);
+                }
+                continue;
+            }
             if self.nav.workspace == Workspace::Agents {
                 let act = match key {
                     egui::Key::ArrowUp => {
@@ -2244,6 +2322,15 @@ impl Studio {
         }
         for c in cmds {
             if self.nav.workspace == Workspace::Hud && c == Command::Back && self.on_hud_rows() && self.hud.back() {
+                continue;
+            }
+            if self.nav.workspace == Workspace::Automation && c == Command::Back && self.automation.back() {
+                continue;
+            }
+            if self.nav.workspace == Workspace::Automation && c == Command::Select && self.automation.is_typing() {
+                if let Some(a) = self.automation.activate() {
+                    self.automation_act(a);
+                }
                 continue;
             }
             if self.nav.workspace == Workspace::Data {
@@ -2910,6 +2997,17 @@ impl Studio {
                     self.refresh_mod(&f);
                 }
             }
+            Workspace::Automation => {
+                let focused = self.nav.area == Area::View && self.nav.legend();
+                if let Some(a) = self.automation.draw(ui, inner, focused, self.time()) {
+                    self.automation_act(a);
+                }
+                if std::mem::take(&mut self.automation.changed)
+                    && let Some(f) = self.open_mod().map(|m| m.folder.clone())
+                {
+                    self.refresh_mod(&f);
+                }
+            }
             _ => {
                 let focused = self.nav.area == Area::View && self.nav.legend();
                 if let Some(a) = self.settings.draw(ui, inner, focused) {
@@ -3113,8 +3211,8 @@ impl Studio {
         // Changes and Data); when the tall rows do not all fit they take one line each.
         y += 24.0;
         let mut places = 0;
-        let tall = y + 22.0 + 46.0 * PLACES.len() as f32 <= inner.bottom();
-        let step = if tall { 46.0 } else { 26.0 };
+        let tall = y + 22.0 + 42.0 * PLACES.len() as f32 <= inner.bottom();
+        let step = if tall { 42.0 } else { 23.0 };
         if y + 22.0 + step <= inner.bottom() {
             p.text(pos2(left.left(), y), Align2::LEFT_TOP, words::t(words::PLACES), font("body", 12.0), rgb(t.dim));
             y += 22.0;
@@ -3128,7 +3226,7 @@ impl Studio {
                 if resp.hovered() {
                     p.rect_filled(row, 6.0, theme::over(t.hover, t.slab.over(t.page)));
                 }
-                let (name_y, what_y) = if tall { (13.0, 32.0) } else { (row.height() / 2.0, row.height() / 2.0) };
+                let (name_y, what_y) = if tall { (12.0, 30.0) } else { (row.height() / 2.0, row.height() / 2.0) };
                 draw::rail_icon(&p, w, pos2(row.left() + 16.0, row.center().y), rgb(t.lime));
                 p.text(
                     pos2(row.left() + 40.0, row.top() + name_y),
@@ -3976,6 +4074,8 @@ impl Studio {
             .show(ui.ctx(), |ui| {
                 egui::Frame::popup(ui.style()).show(ui, |ui| {
                     ui.set_width(w - 16.0);
+                    // One row per place and command: tight enough that the whole list fits a 800-point window.
+                    ui.spacing_mut().interact_size.y = 22.0;
                     let mut head = None;
                     for (k, item) in items.iter().enumerate() {
                         let h = match item {

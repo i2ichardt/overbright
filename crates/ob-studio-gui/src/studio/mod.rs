@@ -8,6 +8,7 @@
 //! * [`nav`]: the areas, the key table, the pad's buttons, Esc / B and the legend row's rule.
 //! * [`access`]: the window's UI size, high contrast and reduced motion; [`settings`]: the Settings page.
 //! * [`agents`]: the Agents page (connect an agent, what it did, its suggestions, Stop).
+//! * [`automation`]: the Automation page (tools, templates, forms, check rules, script lines).
 //! * [`address`]: `ob://` addresses of items and screens, back and forward.
 //! * [`browser`]: the Browser workspace (the game's models and textures by name, and where each is used).
 //! * [`looks`]: the Looks workspace (the mod's painted textures, a search over the region's, before and after, and the
@@ -26,6 +27,7 @@
 pub mod access;
 pub mod address;
 pub mod agents;
+pub mod automation;
 pub mod browser;
 mod browser_views;
 pub mod changes;
@@ -65,6 +67,8 @@ mod access_tests;
 mod windows_tests;
 #[cfg(test)]
 mod agents_tests;
+#[cfg(test)]
+mod automation_tests;
 #[cfg(test)]
 mod browser_tests;
 #[cfg(test)]

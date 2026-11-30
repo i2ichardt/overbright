@@ -88,6 +88,7 @@ fn env() -> Env {
         }),
         poll: Duration::from_millis(5),
         author: std::cell::RefCell::new(cli::AUTHOR.to_string()),
+        studio: PathBuf::from("no-studio-folder"),
     }
 }
 

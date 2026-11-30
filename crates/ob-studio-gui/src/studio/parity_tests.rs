@@ -38,6 +38,7 @@ fn workspace(w: Workspace) -> Cli {
         Workspace::Hud => Has(&["hud show", "hud art", "hud fonts", "hud set", "hud start", "hud export"]),
         Workspace::Runs => Has(&["runs list", "runs show", "runs findings", "runs telemetry", "runs ai", "runs perf", "runs profile", "runs compare", "runs check", "runs replay", "runs note", "runs race", "runs rename", "runs delete"]),
         Workspace::Mod => Has(&["pack details", "pack repair", "pack export", "modpack export", "modpack convert", "modpack report", "hud export", "history show", "vcs init", "vcs status"]),
+        Workspace::Automation => Has(&["tools list", "tools run", "templates list", "templates show", "templates apply", "forms list", "forms show", "forms check", "forms apply", "rules list", "checks run", "history show", "script run"]),
         Workspace::Agents => Has(&["agents show", "agents stop", "agents resume", "agents mode", "suggestions accept", "suggestions reject"]),
         Workspace::Settings => WindowOnly("Studio's own settings: layout, units and the look of the window"),
         Workspace::Changes => Has(&["data show", "history show"]),

@@ -5,6 +5,7 @@
 //! ob-audio, ob-menus) and talks to a running test game through the programs, not a library link
 //! (`scripts/checks/crate_layers.sh` refuses the dependency).
 
+pub mod automation;
 pub mod browse;
 pub mod browser;
 pub mod changes;

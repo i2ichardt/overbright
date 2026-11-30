@@ -9,8 +9,8 @@
 ```
 overbright-studio [--mod <name|folder>] [--maps <dir>]
 overbright-studio --shot out.png [--size WxH] [--scale F] [--mod <folder>] [--maps <dir>]
-                  [--workspace home|world|races|looks|browser|runs|hud|mod|settings|changes|data|agents] [--input mouse|keyboard|xbox|playstation|deck]
-                  [--focus rail|address|toolbar|left|view|right|bottom] [--drawer] [--access high-contrast,reduced-motion,perf,ui=150] [--files] [--warning]
+                  [--workspace home|world|races|looks|browser|runs|hud|mod|settings|changes|data|agents|automation] [--input mouse|keyboard|xbox|playstation|deck]
+                  [--focus rail|address|toolbar|left|view|right|bottom] [--drawer] [--access high-contrast,reduced-motion,perf,ui=150] [--files] [--warning] [--open-row]
                   [--find] [--address] [--select N] [--preview N] [--row N] [--places] [--job WORDS]
                   [--right-tab inspector|history|help|browser] [--editor-tab telemetry|performance] [--new-mod NAME] [--tutorial N] [--race-tutorial N]
                   [--collision off|invisible|all]
@@ -40,7 +40,7 @@ to a frame. The game folder is
 | Part | What it is |
 |---|---|
 | Menu bar | File, Edit, View, Go (every place, Changes and Data included), Test, Mod, Help; back and forward (← →); the address bar; Find; the open mod's name with its lamp. Under 1100 points wide, Test and Mod sit in Go and File. |
-| Rail | Home at the top, then the workspaces that make things (MAKE) in the order they shipped, then Mod (SHARE) and Settings at the bottom. With names and Ctrl+number at 850 or more points high, icons only below (the name shows on hover). The entries share the rail's height when it is shorter than their full size (never under 74 points); `studio::access_tests` checks that no entry meets another at any standard size. A workspace never moves and its Ctrl+number is never given to another. Changes (Ctrl+D), Data (Ctrl+G) and Agents (Ctrl+J) are pages, not rail entries (Changes and Data open over World, Agents under Mod): the Go menu, Home's list of places and Find open them. |
+| Rail | Home at the top, then the workspaces that make things (MAKE) in the order they shipped, then Mod (SHARE) and Settings at the bottom. With names and Ctrl+number at 850 or more points high, icons only below (the name shows on hover). The entries share the rail's height when it is shorter than their full size (never under 74 points); `studio::access_tests` checks that no entry meets another at any standard size. A workspace never moves and its Ctrl+number is never given to another. Changes (Ctrl+D), Data (Ctrl+G), Agents (Ctrl+J) and Automation (Ctrl+U) are pages, not rail entries (Changes and Data open over World, Agents and Automation under Mod): the Go menu, Home's list of places and Find open them. |
 | Left panel | The workspace's own (World: the Mod tree). 270 points (230 under 1400 wide), dragged between 180 and 40 % of the width; folds to a 28-point strip under 1400 wide. |
 | Right dock | Inspector, History, Help, Browser (the Mod page's dock holds the Browser only, open from 1400 wide, a drawer under that). 320 points (300 under 1400 wide), 260 to 40 %; under 1180 wide a 28-point strip that opens a 340-point drawer over the view (Esc or B closes it). |
 | Bottom dock | Problems, Log, Jobs, then the workspace's tabs. 20 % of the height (120 to 240); folded to its tab strip under 700 points high (Runs: open at any height, 36 % of it, for its graphs). It spans the view's width only. |
@@ -303,7 +303,7 @@ Looks reads them.
 Browser only reads. Enter (A) or the button takes a result to where it is worked on: a model to World, selecting
 its first placement (and choosing it in the prop browser, so Ctrl+D places another; a model with no placement says
 so); a texture to Looks, with its row focused (the Open in Looks button).
-Export glTF (Ctrl+E, X on the pad) writes the model as a glTF 2.0 file for an outside 3D program (Blender, any glTF
+Export glTF (Ctrl+U, X on the pad) writes the model as a glTF 2.0 file for an outside 3D program (Blender, any glTF
 viewer): `<name>.gltf`, `<name>.bin` and its textures as PNG, in the mod's `.editor/reference/` folder, which the
 mod's shared copy leaves out. It is a read-only reference: the pictures and shapes are your own game files, so the
 file says `origin = "from-game-files"`, `share = "local-only"` (its `asset.extras` and a `LOCAL-ONLY.txt` beside it)
@@ -327,7 +327,7 @@ The Sounds chip lists the game's sound banks by event (`FX_TURBO_01`, with its b
 a language file's lines by their hash, with the language chips under the kind chips (English unless another is
 chosen), and finds a line by words, by `0x` hash or by its label. Both are read from the game folder the first time
 the chip is chosen and kept; they are searched by the same field. Enter (A) on a sound plays it on the audio output:
-the output is opened by that first click and never before, and nothing plays by itself. Export WAV (Ctrl+E, X)
+the output is opened by that first click and never before, and nothing plays by itself. Export WAV (Ctrl+U, X)
 writes the sound as a 16-bit mono WAV into `.editor/reference/`, marked as from the game files like a glTF; only the
 banks' own codec is decoded, the others are listed and say so. `browser sounds`, `browser strings` and `browser wav`
 do the same from the command line, and `browser area` the area export.
@@ -544,7 +544,7 @@ holds only what the mod gives.
   or comma-separated text: one value goes into every selected cell, a block starts at the focused cell and has to fit
   the table. Every cell is checked by the same rules as a single edit, a block is all or none, and it is one undo
   step ("Paste 6 cells").
-- **Table file.** Export table (Ctrl+E) writes the shown table as CSV to `.editor/reference/<kind>.csv` in the mod's
+- **Table file.** Export table (Ctrl+U) writes the shown table as CSV to `.editor/reference/<kind>.csv` in the mod's
   folder (never the game's folder): a `row` column with each row's key, then the columns by field name. Edit the file
   in a spreadsheet and Import table (Ctrl+I) brings it back: only the cells that differ become edits, each checked as a
   single edit is, all as one undo step ("Import table 3 cells"). A file that changes nothing changes nothing. The
@@ -598,6 +598,36 @@ and `suggestions reject`.
 
 **How the Agents page's output is checked.** `studio::agents_tests` draws it at the matrix sizes for the mouse,
 keys and pad, and makes a suggestion's accept, a reject, Stop and the mode as the page does.
+
+## Automation
+
+Ctrl+U (or `ob://<mod id>/@automation`; Go ▸ Automation, Home's list of places and Find) opens the Automation page for the open
+mod: the tools, templates, forms and check rules its `studio/` folder and Studio's own folder declare, and the history's
+steps as command lines. The files and what each may do are in [Studio automation](studio-automation.md); the page
+runs the command line's own commands, so each button has a counterpart there.
+
+- **Tools**: each tool with where it comes from, what it reads and what it may change. Enter shows its command line and
+  the plain warning that a tool is a program that runs as you; a second Enter runs it (moving away takes the question
+  back). A tool that returns a document makes one history step (Ctrl+Z takes it back); one that only shows its output
+  lists it under **The last run**. A tool on a selection uses the **Selection** row, which you type (a prop's key
+  `added:<id>`, or a race's id).
+- **New from template**: the templates, built in, Studio's own and the mod's. Enter opens the form editor on the values
+  a template asks for; **Make it** makes everything as one step.
+- **Forms**: a form for races is listed once for each race of the mod; Enter opens the form editor on that race's own
+  values and **Apply** changes it as one step. Any other form can be tried (its checks run on the values).
+- **Form editor**: ↑ ↓ choose a field, ← → change a yes/no, a choice or a number, Enter types in a text or number and
+  Enter again keeps it, Esc (B) goes back. A field that is not good says why next to it; the button does not make a
+  step from values the form refuses.
+- **Check rules**: the rules found, and **Run the rules**, which lists what they find on the page. The same findings are
+  in the Problems list and `checks run`.
+- **Script lines**: the last steps; Enter copies a step as its command line (the clipboard), → then Enter runs it again.
+  **A command line** takes a line you paste (Enter, paste, Enter) and **Run the line** runs it as one step. A step the
+  window made by changing a panel's value has no line, and the row says so.
+
+Files that do not read are listed under their section with the reason. Everything reads the files again every few
+seconds while the page is open. **How the output is checked.** `studio::automation_tests` draws the page at the matrix
+sizes for the mouse, keys and pad, runs a tool only on the second Enter, and makes a template, a form and a pasted line
+as one step each.
 
 ## The Mod page
 
@@ -724,6 +754,7 @@ letters are the tools' keys and typing here (the launcher keeps Q E, Space and R
 | – | Ctrl+D | Changes |
 | – | Ctrl+G | Data |
 | – | Ctrl+J | Agents |
+| – | Ctrl+U | Automation |
 | – | Ctrl+N | New mod |
 | – (Home's card) | F1 | The tutorial's step; starts the tutorial |
 | – | F8 | Shading: the next mode of the 3D view |

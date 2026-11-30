@@ -1,0 +1,40 @@
+[template]
+title = "Sprint race"
+summary = "A sprint race on a base track, ready for its checkpoints, start and finish."
+kind = "race"
+label = "New sprint {name}"
+
+[[field]]
+key = "name"
+label = "Name"
+type = "text"
+default = "My sprint"
+required = true
+max = 40
+
+[[field]]
+key = "id"
+label = "Id"
+type = "text"
+default = "my-sprint"
+required = true
+id = true
+
+[[field]]
+key = "track"
+label = "Base track"
+type = "int"
+default = 1
+min = 0
+max = 65535
+
+[[op]]
+op = "new_race"
+track = "{track}"
+kind = "sprint"
+id = "{id}"
+
+[[op]]
+op = "rename_race"
+race = "{id}"
+name = "{name}"

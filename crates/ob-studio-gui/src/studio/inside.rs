@@ -38,6 +38,7 @@ pub fn runs_from_find(c: Command) -> bool {
             | Command::Workspace(Workspace::Changes)
             | Command::Workspace(Workspace::Data)
             | Command::Workspace(Workspace::Agents)
+            | Command::Workspace(Workspace::Automation)
             | Command::Tutorial
             | Command::Shading
             | Command::PopOut
@@ -172,6 +173,7 @@ impl Studio {
             }
             Workspace::Mod if a == Area::View => self.mod_page.step_focus(if end { 1000 } else { -1000 }),
             Workspace::Agents if a == Area::View => _ = self.agents.step_focus(if end { 1000 } else { -1000 }),
+            Workspace::Automation if a == Area::View => _ = self.automation.step_focus(if end { 1000 } else { -1000 }),
             Workspace::Looks if a == Area::View => {
                 self.looks.focus = if end { self.looks.lines().saturating_sub(1) } else { 0 }
             }
@@ -223,6 +225,7 @@ impl Studio {
             }
             Workspace::Data => self.data.step_row(d, false),
             Workspace::Agents => self.agents.step_focus(d),
+            Workspace::Automation => self.automation.step_focus(d),
             Workspace::Settings => self.settings.step_focus(d),
             _ => false,
         }

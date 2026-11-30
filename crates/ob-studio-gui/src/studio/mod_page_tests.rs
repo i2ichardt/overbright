@@ -98,6 +98,23 @@ fn key(k: egui::Key, ctrl: bool) -> egui::Event {
 }
 
 #[test]
+fn a_mods_check_rules_count_with_the_checks() {
+    let dir = maps("rules", false);
+    let rules = dir.join("harbour-edits").join("studio").join("rules");
+    std::fs::create_dir_all(&rules).unwrap();
+    // A warning: the mod moves two props, the rule allows one.
+    std::fs::write(rules.join("few.toml"), "[[rule]]\nid = \"few\"\ntitle = \"One moved prop at most\"\nmeasure = \"props.moved\"\nmax = 1\n").unwrap();
+    let d = load(&dir, "harbour-edits", None, None).unwrap();
+    assert_eq!(d.check_warnings, 1, "{:?}", d.ready);
+    assert!(ob_studio::share::is_ready(&d.ready), "a warning does not stop sharing: {:?}", d.ready);
+    // At error level it does.
+    std::fs::write(rules.join("few.toml"), "[[rule]]\nid = \"few\"\ntitle = \"One moved prop at most\"\nmeasure = \"props.moved\"\nmax = 1\nlevel = \"error\"\n").unwrap();
+    let d = load(&dir, "harbour-edits", None, None).unwrap();
+    assert!(!ob_studio::share::is_ready(&d.ready), "{:?}", d.ready);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn data_has_details_files_clashes_and_readiness() {
     let dir = maps("data", false);
     let d = load(&dir, "harbour-edits", None, None).unwrap();

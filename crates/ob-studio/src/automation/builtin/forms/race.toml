@@ -1,0 +1,38 @@
+[form]
+title = "A race"
+summary = "The values a new race asks for."
+record = "race"
+
+[[field]]
+key = "name"
+label = "Name"
+type = "text"
+default = "My race"
+required = true
+max = 40
+
+[[field]]
+key = "id"
+label = "Id"
+type = "text"
+default = "my-race"
+required = true
+id = true
+help = "The race's short name inside the mod."
+
+[[field]]
+key = "track"
+label = "Base track"
+type = "int"
+default = 1
+min = 0
+max = 65535
+help = "A base track of the region (`race tracks` lists them)."
+
+[[field]]
+key = "laps"
+label = "Laps"
+type = "int"
+default = 2
+min = 1
+max = 99
