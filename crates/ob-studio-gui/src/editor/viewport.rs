@@ -291,10 +291,13 @@ pub struct Viewport {
     /// measured at.
     height: Option<(Vec3, f32)>,
     /// The look and haze last drawn.
-    drawn_look: Option<(Look, bool)>,
+    drawn_look: Option<(Look, bool, u8)>,
     /// Work light on (the default); off is Game look, the renderer's frame
     /// unchanged.
     pub light: bool,
+    /// Studio's shading mode for this view (`ob_render::render::SHADE_*`; 0 the game's own draw, the default): the
+    /// other modes draw without the work light.
+    pub shade: u8,
     /// The work light's pass, made with the target.
     work: Option<super::worklight::WorkLight>,
     /// The work light's image holds the target's current frame.
@@ -349,6 +352,7 @@ impl Viewport {
             height: None,
             drawn_look: None,
             light: true,
+            shade: 0,
             work: None,
             lit: false,
             cars: None,
@@ -469,6 +473,20 @@ impl Viewport {
         self.redraw = true;
     }
 
+    /// The work light shows: it is on and the view is drawn in the game's own shading (the other modes show the
+    /// renderer's frame as it is).
+    fn work_on(&self) -> bool {
+        self.light && self.shade == 0
+    }
+
+    /// Set Studio's shading mode for this view (a `ob_render::render::SHADE_*` code, 0 the game's own draw).
+    pub fn set_shade(&mut self, shade: u8) {
+        if self.shade != shade {
+            self.shade = shade;
+            self.redraw = true;
+        }
+    }
+
     /// Ask for one more world draw (a setting the renderer reads changed).
     pub fn request_redraw(&mut self) {
         self.redraw = true;
@@ -484,8 +502,8 @@ impl Viewport {
             || self.rebuild_at.is_some()
             || self.target.as_ref().is_none_or(|t| t.size != self.goal())
             || self.drawn != Some(camera_key(&s.camera))
-            || self.drawn_look != Some((self.look, self.haze))
-            || (self.light && !self.lit)
+            || self.drawn_look != Some((self.look, self.haze, self.shade))
+            || (self.work_on() && !self.lit)
             || self.drawn_replay != s.replay.version
     }
 
@@ -601,7 +619,7 @@ impl Viewport {
         let painter = ui.painter_at(rect);
         match &self.target {
             Some(t) => {
-                let id = match (&self.work, self.light) {
+                let id = match (&self.work, self.work_on()) {
                     (Some(w), true) => w.id().unwrap_or(t.id),
                     _ => t.id,
                 };
@@ -1122,14 +1140,14 @@ impl Viewport {
             self.redraw = true;
         }
         let key = camera_key(&s.camera);
-        if !self.redraw && self.drawn == Some(key) && self.drawn_look == Some((self.look, self.haze)) {
+        if !self.redraw && self.drawn == Some(key) && self.drawn_look == Some((self.look, self.haze, self.shade)) {
             // The world is current; only the work light may be due (it was
             // switched on after a frame drawn under Game look).
             return self.light_pass(encoder);
         }
         self.redraw = false;
         self.drawn = Some(key);
-        self.drawn_look = Some((self.look, self.haze));
+        self.drawn_look = Some((self.look, self.haze, self.shade));
         let Some(target) = self.target.as_ref() else { return false };
         let size = target.size;
         let aspect = size.0 as f32 / size.1 as f32;
@@ -1144,6 +1162,13 @@ impl Viewport {
         let Some(target) = self.target.as_ref() else { return false };
         let Some(renderer) = self.renderer.as_mut() else { return false };
         let base = if self.weak { super::weak::lighten(&RenderOptions::in_force()) } else { RenderOptions::in_force() };
+        // Wireframe needs line polygons on the device; without them the flat fill stands in.
+        let shade = if self.shade == ob_render::render::SHADE_WIRE && !ob_render::render::wire_supported(&gpu.device) {
+            ob_render::render::SHADE_UNLIT
+        } else {
+            self.shade
+        };
+        renderer.set_studio_shade(gpu, shade);
         let opts = match look {
             Look::Street => base,
             Look::Whole | Look::Top => whole_options(&base, size.0),
@@ -1200,7 +1225,7 @@ impl Viewport {
     /// image is out of date. Under Game look nothing runs and egui shows
     /// the world target itself.
     fn light_pass(&mut self, encoder: &mut wgpu::CommandEncoder) -> bool {
-        if !self.light || self.lit {
+        if !self.work_on() || self.lit {
             return false;
         }
         let Some(work) = &self.work else { return false };
@@ -1248,6 +1273,10 @@ impl app::Viewport for Viewport {
 
     fn fix_clock(&mut self, seconds: f32) {
         self.clock = Some(seconds);
+    }
+
+    fn set_shade(&mut self, shade: u8) {
+        Viewport::set_shade(self, shade);
     }
 }
 

@@ -726,6 +726,11 @@ impl Studio {
 
     /// The view: the strips over it (the game window, read-only), the editor's view, the hint line under it.
     pub(super) fn editor_view(&mut self, ui: &mut egui::Ui, l: &Layout) {
+        self.editor_view_in(ui, l.view);
+    }
+
+    /// The editor's view in `area` (the window's view area, or a pop-out's body).
+    pub(super) fn editor_view_in(&mut self, ui: &mut egui::Ui, area: Rect) {
         let ctx = self.ctx.clone();
         let Some(app) = self.editor_app() else { return };
         // The mod's checks run every frame the editor is open (not only while Races or Validation is drawn), so the
@@ -733,7 +738,7 @@ impl Studio {
         if let Some(st) = app.state.as_mut() {
             app.panels.races.borrow_mut().update(st);
         }
-        let mut view = l.view;
+        let mut view = area;
         let strip_r = |v: Rect| Rect::from_min_size(v.min, vec2(v.width(), STRIP_H));
         let fill = app::strip_frame().fill;
         if let Some(words) = crate::editor::testplay::strip(&ctx) {

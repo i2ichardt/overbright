@@ -39,18 +39,22 @@ pub mod looks;
 pub mod memory;
 pub mod mod_page;
 pub mod nav;
+pub mod popout;
 pub mod preview;
 pub mod new_mod;
 pub mod runs;
 pub mod shell;
 pub mod shot;
 pub mod stack;
+pub mod windows;
 pub mod words;
 pub mod workspace;
 pub mod world;
 
 pub use shell::Studio;
 
+#[cfg(test)]
+mod windows_tests;
 #[cfg(test)]
 mod agents_tests;
 #[cfg(test)]

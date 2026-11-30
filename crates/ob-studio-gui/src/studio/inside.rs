@@ -39,6 +39,8 @@ pub fn runs_from_find(c: Command) -> bool {
             | Command::Workspace(Workspace::Data)
             | Command::Workspace(Workspace::Agents)
             | Command::Tutorial
+            | Command::Shading
+            | Command::PopOut
             | Command::Undo
             | Command::Redo
     )

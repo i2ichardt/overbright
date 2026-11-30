@@ -37,6 +37,23 @@ pub const MORE_TEXTURES: &str = "More: type to narrow the list";
 pub const TYPED_VALUE_WAITING: &str = "Enter or Apply uses it; Esc puts it back";
 
 pub const STUDIO: &str = "Overbright Studio";
+/// Shading modes of the 3D view and pop-out windows (docs/modding/studio.md, "Windows and shading").
+pub const VIEW_3D: &str = "3D view";
+pub const SHADING: &str = "Shading";
+pub const SHADE_GAME: &str = "Game look";
+pub const SHADE_TEXTURED: &str = "Textured";
+pub const SHADE_UNLIT: &str = "Unlit";
+pub const SHADE_VERTEX: &str = "Vertex light";
+pub const SHADE_WIRE: &str = "Wireframe";
+pub const SHADE_NEXT: &str = "Next shading";
+pub const SHADE_HELP: &str = "Draw the 3D view as the game does, or textured, unlit, vertex light or wireframe";
+pub const SHADE_NO_LINES: &str = "This graphics card cannot draw lines: wireframe shows flat grey instead";
+pub const POP_OUT: &str = "Pop out";
+pub const DOCK_BACK: &str = "Dock back";
+pub const POP_OUT_HELP: &str = "Pop the focused dock out into its own window; in a pop-out, dock it back (Esc, B)";
+pub const IN_OWN_WINDOW: &str = "In its own window";
+pub const F8: &str = "F8";
+pub const CTRL_SHIFT_P: &str = "Ctrl+Shift+P";
 pub const TOO_SMALL: &str = "Studio needs at least 960 × 600";
 pub const FIND_HINT: &str = "Find anything…";
 pub const NO_MOD_TITLE: &str = "No mod open";
@@ -677,6 +694,22 @@ pub const ALL: &[&str] = &[
     QUIT,
     STUDIO,
     TOO_SMALL,
+    F8,
+    CTRL_SHIFT_P,
+    VIEW_3D,
+    SHADING,
+    SHADE_GAME,
+    SHADE_TEXTURED,
+    SHADE_UNLIT,
+    SHADE_VERTEX,
+    SHADE_WIRE,
+    SHADE_NEXT,
+    SHADE_HELP,
+    SHADE_NO_LINES,
+    POP_OUT,
+    DOCK_BACK,
+    POP_OUT_HELP,
+    IN_OWN_WINDOW,
     FIND_HINT,
     NO_MOD_TITLE,
     NO_MOD_LINE,

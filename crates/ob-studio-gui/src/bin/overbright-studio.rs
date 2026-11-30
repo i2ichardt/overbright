@@ -9,7 +9,7 @@
 //!                   [--workspace home|world|races|looks|browser|runs|hud|mod|settings|changes|data|agents] [--input mouse|keyboard|xbox|playstation|deck]
 //!                   [--focus rail|address|toolbar|left|view|right|bottom] [--drawer] [--files] [--warning] [--find] [--address]
 //!                   [--run NAME] [--compare NAME] [--car ID] [--at SECONDS]
-//!                   [--select N] [--preview N] [--collision off|invisible|all] [--search WORDS] [--kind models|textures|sounds|strings] [--row N] [--places] [--job WORDS] [--right-tab inspector|history|help|browser] [--new-mod NAME]
+//!                   [--select N] [--preview N] [--collision off|invisible|all] [--search WORDS] [--kind models|textures|sounds|strings] [--row N] [--places] [--job WORDS] [--right-tab inspector|history|help|browser] [--shading game|textured|unlit|vertex|wire] [--popout runs|log|browser|view] [--new-mod NAME]
 //!                                   the whole window drawn off-screen into a PNG (no window)
 //! ```
 //! A `--shot` prints one line "studio layout: fits …" or "studio layout: clipped: …" (the clip and overlap check).
@@ -27,8 +27,9 @@ use ob_look::legends::InputKind;
 use ob_studio_gui::editor::app::App;
 use ob_studio_gui::studio::focus::RightTab;
 use ob_studio_gui::studio::nav::{Area, Pad};
+use ob_studio_gui::studio::windows::{Dock as PopDock, Monitor, Placement, Windows};
 use ob_studio_gui::studio::workspace::Workspace;
-use ob_studio_gui::studio::{Studio, layout, shot};
+use ob_studio_gui::studio::{Studio, layout, shot, words};
 use winit::application::ApplicationHandler;
 use winit::event::WindowEvent;
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
@@ -80,6 +81,10 @@ struct Cli {
     job: Option<String>,
     /// The right dock's tab (`--right-tab inspector|history|help|browser`, a `--shot`).
     right_tab: Option<RightTab>,
+    /// The 3D view's shading mode (`--shading game|textured|unlit|vertex|wire`, a `--shot`).
+    shading: Option<ob_studio_gui::studio::windows::Shade>,
+    /// The shot is of this pop-out's window (`--popout runs|log|browser|view`).
+    popout: Option<PopDock>,
 }
 
 fn parse(args: impl Iterator<Item = String>) -> Result<Cli> {
@@ -138,6 +143,14 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Cli> {
                     "browser" => RightTab::Browser,
                     v => bail!("--right-tab {v}?"),
                 })
+            }
+            "--shading" => {
+                let v = val("--shading")?;
+                c.shading = Some(ob_studio_gui::studio::windows::Shade::from_key(&v).with_context(|| format!("--shading {v}?"))?);
+            }
+            "--popout" => {
+                let v = val("--popout")?;
+                c.popout = Some(PopDock::from_key(&v).with_context(|| format!("--popout {v}?"))?);
             }
             "--files" => c.files = true,
             "--warning" => c.warning = true,
@@ -342,6 +355,10 @@ fn run_shot(cli: &Cli) -> Result<()> {
     if let Some(i) = cli.input {
         s.nav.input = i;
     }
+    if let Some(m) = cli.shading {
+        s.set_shade(m);
+    }
+    s.shot_popout = cli.popout;
     if let Some(a) = cli.focus {
         s.nav.area = a;
     }
@@ -487,9 +504,25 @@ struct Win {
     renderer: egui_wgpu::Renderer,
 }
 
+/// A pop-out's window: it shares the main window's device and egui renderer.
+struct PopWin {
+    dock: PopDock,
+    window: Arc<Window>,
+    surface: wgpu::Surface<'static>,
+    config: wgpu::SurfaceConfiguration,
+    egui: egui_winit::State,
+    repaint_at: Option<Instant>,
+    last: Instant,
+}
+
 struct Runner {
     studio: Studio,
     win: Option<Win>,
+    pops: Vec<PopWin>,
+    /// The pop-out that has the keyboard focus (None: the main window), where the pad goes.
+    pad_to: Option<PopDock>,
+    /// `studio.windows` was last saved at this time (saved a moment after it changes).
+    saved_at: Option<Instant>,
     pads: Option<gilrs::Gilrs>,
     repaint_at: Option<Instant>,
     error: Option<anyhow::Error>,
@@ -600,6 +633,143 @@ impl Runner {
         w.gpu.queue.present(frame);
     }
 
+    /// The monitors the system lists, as Studio's file keeps them.
+    fn monitors(el: &ActiveEventLoop) -> Vec<Monitor> {
+        el.available_monitors()
+            .map(|m| Monitor {
+                name: m.name().unwrap_or_default(),
+                x: m.position().x,
+                y: m.position().y,
+                w: m.size().width,
+                h: m.size().height,
+            })
+            .collect()
+    }
+
+    /// Where pop-out `p` stands now.
+    fn placement(p: &PopWin) -> Placement {
+        let pos = p.window.outer_position().unwrap_or_default();
+        let size = p.window.inner_size();
+        let monitor = p.window.current_monitor().and_then(|m| m.name()).unwrap_or_default();
+        Placement { x: pos.x, y: pos.y, w: size.width, h: size.height, monitor }
+    }
+
+    /// Open the windows of the docks popped out and close those docked back.
+    fn sync_pops(&mut self, el: &ActiveEventLoop) {
+        let Some(main) = self.win.as_ref() else { return };
+        self.pops.retain(|p| self.studio.windows.is_open(p.dock));
+        if self.pad_to.is_some_and(|d| !self.studio.windows.is_open(d)) {
+            self.pad_to = None;
+        }
+        let monitors = Self::monitors(el);
+        for d in self.studio.windows.open.clone() {
+            if self.pops.iter().any(|p| p.dock == d) {
+                continue;
+            }
+            let (dw, dh) = match d {
+                PopDock::Runs => (520, 680),
+                PopDock::Log => (900, 320),
+                PopDock::Browser => (560, 720),
+                PopDock::View => (1100, 700),
+            };
+            let saved = self
+                .studio
+                .windows
+                .placed
+                .get(&d)
+                .map(|p| ob_studio_gui::studio::windows::fit(p, &monitors))
+                .unwrap_or(Placement { x: 0, y: 0, w: dw, h: dh, monitor: String::new() });
+            let mut attrs = Window::default_attributes()
+                .with_title(format!("{} · {}", words::t(words::STUDIO), d.name()))
+                .with_window_icon(ob_render::platform::icon::window_icon())
+                .with_inner_size(winit::dpi::PhysicalSize::new(saved.w, saved.h))
+                .with_min_inner_size(winit::dpi::PhysicalSize::new(
+                    ob_studio_gui::studio::windows::MIN_SIZE.0,
+                    ob_studio_gui::studio::windows::MIN_SIZE.1,
+                ));
+            if self.studio.windows.placed.contains_key(&d) {
+                attrs = attrs.with_position(winit::dpi::PhysicalPosition::new(saved.x, saved.y));
+            }
+            let made = el.create_window(attrs).map_err(anyhow::Error::from).and_then(|w| {
+                let window = Arc::new(w);
+                let surface = main.gpu.instance.create_surface(window.clone())?;
+                let size = window.inner_size();
+                let mut config = main.config.clone();
+                config.width = size.width.max(1);
+                config.height = size.height.max(1);
+                let caps = surface.get_capabilities(&main.gpu.adapter);
+                if !caps.formats.contains(&config.format) {
+                    bail!("the window's format is not drawable here");
+                }
+                surface.configure(&main.gpu.device, &config);
+                let egui = egui_winit::State::new(
+                    self.studio.ctx.clone(),
+                    d.viewport_id(),
+                    &window,
+                    Some(window.scale_factor() as f32),
+                    None,
+                    Some(main.gpu.device.limits().max_texture_dimension_2d as usize),
+                );
+                Ok(PopWin { dock: d, window, surface, config, egui, repaint_at: None, last: Instant::now() })
+            });
+            match made {
+                Ok(p) => {
+                    p.window.request_redraw();
+                    self.pops.push(p);
+                }
+                Err(e) => {
+                    log::warn!("studio: no window for {}: {e}", d.key());
+                    self.studio.dock_back(d);
+                }
+            }
+        }
+    }
+
+    /// Draw pop-out `i`'s window.
+    fn redraw_pop(&mut self, i: usize) {
+        let (Some(w), Some(p)) = (self.win.as_mut(), self.pops.get_mut(i)) else { return };
+        let phys = p.window.inner_size();
+        let sys = p.window.scale_factor() as f32;
+        let ui = layout::ui_scale((phys.width as f32 / sys) as u32, (phys.height as f32 / sys) as u32);
+        self.studio.ctx.set_zoom_factor(ui);
+        let raw = p.egui.take_egui_input(&p.window);
+        let (mut full, _back) = self.studio.popout_frame(p.dock, raw);
+        let platform = std::mem::take(&mut full.platform_output);
+        p.egui.handle_platform_output(&p.window, platform);
+        p.repaint_at = full.viewport_output.get(&p.dock.viewport_id()).and_then(|v| Instant::now().checked_add(v.repaint_delay));
+        p.last = Instant::now();
+        if !self.studio.windows.is_open(p.dock) {
+            return;
+        }
+        let frame = match p.surface.get_current_texture() {
+            wgpu::CurrentSurfaceTexture::Success(t) | wgpu::CurrentSurfaceTexture::Suboptimal(t) => t,
+            wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
+                p.surface.configure(&w.gpu.device, &p.config);
+                p.window.request_redraw();
+                return;
+            }
+            _ => return,
+        };
+        let view = frame.texture.create_view(&Default::default());
+        let bufs = shot::paint(&mut self.studio, &w.gpu, &mut w.renderer, &view, (p.config.width, p.config.height), full);
+        w.gpu.queue.submit(bufs);
+        p.window.pre_present_notify();
+        w.gpu.queue.present(frame);
+    }
+
+    /// Keep the windows' file: a moment after a change, and always on the way out.
+    fn save_windows(&mut self, now: Instant, force: bool) {
+        if !self.studio.windows_dirty {
+            return;
+        }
+        let due = self.saved_at.is_none_or(|t| now.duration_since(t) >= std::time::Duration::from_millis(500));
+        if force || due {
+            self.studio.windows.save();
+            self.studio.windows_dirty = false;
+            self.saved_at = Some(now);
+        }
+    }
+
     fn poll_pads(&mut self) -> bool {
         let Some(g) = self.pads.as_mut() else { return false };
         let mut any = false;
@@ -612,7 +782,12 @@ impl Runner {
                 && let Some(p) = pad_button(b)
             {
                 let kind = pad_kind(g.gamepad(ev.id).name());
-                self.studio.pad(p, kind);
+                match self.pad_to {
+                    Some(d) => {
+                        self.studio.popout_pad(d, p, kind);
+                    }
+                    None => self.studio.pad(p, kind),
+                }
                 any = true;
             }
         }
@@ -640,12 +815,55 @@ impl ApplicationHandler for Runner {
         }
     }
 
-    fn window_event(&mut self, el: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
+    fn window_event(&mut self, el: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
+        if let Some(i) = self.pops.iter().position(|p| p.window.id() == id) {
+            let p = &mut self.pops[i];
+            match event {
+                WindowEvent::CloseRequested => {
+                    let d = p.dock;
+                    self.studio.dock_back(d);
+                    self.sync_pops(el);
+                    if let Some(w) = self.win.as_ref() {
+                        w.window.request_redraw();
+                    }
+                }
+                WindowEvent::Focused(true) => self.pad_to = Some(p.dock),
+                WindowEvent::Resized(size) => {
+                    p.config.width = size.width.max(1);
+                    p.config.height = size.height.max(1);
+                    if let Some(w) = self.win.as_ref() {
+                        p.surface.configure(&w.gpu.device, &p.config);
+                    }
+                    let (d, pl) = (p.dock, Self::placement(p));
+                    self.studio.popout_placed(d, pl);
+                    p.window.request_redraw();
+                }
+                WindowEvent::Moved(_) => {
+                    let (d, pl) = (p.dock, Self::placement(p));
+                    self.studio.popout_placed(d, pl);
+                }
+                WindowEvent::RedrawRequested => {
+                    self.redraw_pop(i);
+                    self.sync_pops(el);
+                }
+                _ => {
+                    let r = p.egui.on_window_event(&p.window, &event);
+                    if r.repaint {
+                        p.window.request_redraw();
+                    }
+                }
+            }
+            return;
+        }
         let Some(w) = self.win.as_mut() else { return };
+        if matches!(event, WindowEvent::Focused(true)) {
+            self.pad_to = None;
+        }
         match event {
             WindowEvent::CloseRequested => {
                 // The map editor saves first (and asks only when that fails).
                 if self.studio.close_requested() {
+                    self.save_windows(Instant::now(), true);
                     el.exit();
                 } else {
                     w.window.request_redraw();
@@ -660,7 +878,9 @@ impl ApplicationHandler for Runner {
             }
             WindowEvent::RedrawRequested => {
                 self.redraw();
+                self.sync_pops(el);
                 if self.studio.quit {
+                    self.save_windows(Instant::now(), true);
                     el.exit();
                 }
                 return;
@@ -675,20 +895,32 @@ impl ApplicationHandler for Runner {
 
     fn about_to_wait(&mut self, el: &ActiveEventLoop) {
         let pads = self.poll_pads();
-        let Some(w) = self.win.as_ref() else { return };
+        let Some(main) = self.win.as_ref().map(|w| w.window.clone()) else { return };
         let now = Instant::now();
         // The run note names the mod open (name only).
         ob_core::studio_run::set_open(self.studio.open_mod().map(|m| m.folder.as_str()));
         // The map editor's history: saving at quiet points, steps from other programs.
         if pads || self.studio.tick(now) {
-            w.window.request_redraw();
+            main.request_redraw();
+            for p in &self.pops {
+                p.window.request_redraw();
+            }
         }
+        for p in self.pops.iter_mut() {
+            // The pop-outs follow the log, the runs and the view: at least ten times a second.
+            if now.duration_since(p.last) >= std::time::Duration::from_millis(100) || p.repaint_at.is_some_and(|t| t <= now) {
+                p.repaint_at = None;
+                p.window.request_redraw();
+            }
+        }
+        self.save_windows(now, false);
+        self.sync_pops(el);
         // Pads are polled: wake at least ten times a second.
         let mut wake = now + std::time::Duration::from_millis(100);
         if let Some(t) = self.repaint_at {
             if t <= now {
                 self.repaint_at = None;
-                w.window.request_redraw();
+                main.request_redraw();
             } else {
                 wake = wake.min(t);
             }
@@ -701,7 +933,9 @@ fn window(cli: Cli) -> Result<()> {
     let el = EventLoop::new()?;
     let studio = new_studio(&cli)?;
     let pads = gilrs::Gilrs::new().ok();
-    let mut r = Runner { studio, win: None, pads, repaint_at: None, error: None, stick: None };
+    let mut studio = studio;
+    studio.windows = Windows::load();
+    let mut r = Runner { studio, win: None, pops: Vec::new(), pad_to: None, saved_at: None, pads, repaint_at: None, error: None, stick: None };
     el.run_app(&mut r)?;
     match r.error {
         Some(e) => Err(e),

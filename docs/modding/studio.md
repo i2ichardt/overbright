@@ -14,6 +14,7 @@ overbright-studio --shot out.png [--size WxH] [--scale F] [--mod <folder>] [--ma
                   [--find] [--address] [--select N] [--preview N] [--row N] [--places] [--job WORDS]
                   [--right-tab inspector|history|help|browser] [--new-mod NAME] [--tutorial N] [--race-tutorial N]
                   [--collision off|invisible|all]
+                  [--shading game|textured|unlit|vertex|wire] [--popout runs|log|browser|view]
                   [--search WORDS] [--kind models|textures|sounds|strings]
                   [--run FILE] [--compare FILE] [--car N] [--at FRAME]
 overbright-studio --version
@@ -588,6 +589,42 @@ named "Repair mod", and the report says what was put right. A file with no safe 
 
 **How the Mod page's output is checked.** `studio::mod_page_tests` draws it at the six matrix sizes for the mouse, keys and pad, keeps a detail as one step, and exports a pack and imports it again as the same mod.
 
+## Windows and shading
+
+**Pop-out docks.** Four docks can leave the window and live in a window of their own: the Runs list (Runs
+workspace), the bottom dock's Log, the right dock's Browser and the 3D view. Focus the dock and press Ctrl+Shift+P
+or take View ▸ Pop out; the window it left shows a note with a Dock back button. A pop-out is a window of the same
+program (one process, one graphics device), so what it shows is the same state as the docked version: the same
+runs, the same log, the same Browser search and selection, the same camera. Each pop-out has a header with its name
+and Dock back; closing its window docks it back too.
+
+Keys and the pad reach a pop-out: the window that has the keyboard focus gets the keys, and the pad's buttons go to
+it as the arrows, Enter and PgUp / PgDn (the Runs list takes ↑ ↓ and its row keys as in the window). Esc docks it
+back (not while a text field has the keys; not in the 3D view, where Esc is the editor's), so does Ctrl+Shift+P, and
+B on a pad always does.
+
+Where each pop-out stands (its size, its position and the monitor it is on) is kept in `studio-windows.toml`, in the
+folder of `studio-settings.toml`, together with which pop-outs were open: the next start opens them where they were.
+A window whose monitor is not there any more (unplugged, another desk) comes back onto a monitor that is: onto the
+one it had when that is still listed, else the first, no larger than it and in its middle. A window that can still
+be reached on a present monitor stays where it was put.
+
+**Shading.** View ▸ Shading (F8 steps through them) chooses how a 3D view is drawn. The choice is kept for each
+view (World, Races) in the same file. It only changes how Studio shows the map; nothing is written to the mod.
+
+| Mode | Draws |
+|---|---|
+| Game look (default) | What the game draws, with the same shaders; the Work light / Game look buttons over the view still brighten or not |
+| Textured | The textures alone: no vertex lighting, fog, headlights or lamps |
+| Unlit | Flat grey surfaces: no textures, no lighting |
+| Vertex light | The vertex lighting alone, no textures |
+| Wireframe | The triangles' edges |
+
+The other modes draw without the Work light, so what is shown is the mode itself. Cars in a replay keep the game's
+look in every mode. Wireframe needs line drawing on the graphics card; without it the flat grey of Unlit is shown
+instead. The game itself never changes: its modules and pipelines are the ones it always built, and a frame in Game
+look is byte for byte the frame the game draws.
+
 ## Keyboard and pad
 
 Studio has seven areas, always in this order: rail, address bar, toolbar, left panel, view, right dock, bottom
@@ -624,6 +661,8 @@ letters are the tools' keys and typing here (the launcher keeps Q E, Space and R
 | – | Ctrl+J | Agents |
 | – | Ctrl+N | New mod |
 | – (Home's card) | F1 | The tutorial's step; starts the tutorial |
+| – | F8 | Shading: the next mode of the 3D view |
+| – | Ctrl+Shift+P | Pop the focused dock out into its own window; in a pop-out, dock it back |
 
 Every button is one press; a chord is never the only way. Help ▸ Controls lists the same table, made from the key
 table in `crates/ob-studio-gui/src/studio/nav.rs`.

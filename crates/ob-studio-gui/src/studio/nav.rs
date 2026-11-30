@@ -93,6 +93,10 @@ pub enum Command {
     NewMod,
     /// F1: the tutorial's step (starts the tutorial when it is not running).
     Tutorial,
+    /// F8: the next shading mode of the 3D view.
+    Shading,
+    /// Ctrl+Shift+P: the focused dock out into its own window (in a pop-out: back into the window).
+    PopOut,
 }
 
 /// One line of the key table.
@@ -109,7 +113,7 @@ pub struct KeyRow {
 }
 
 /// The key table: Help ▸ Controls and the legend row are made from it.
-pub const KEYS: [KeyRow; 22] = [
+pub const KEYS: [KeyRow; 24] = [
     KeyRow {
         command: Command::Select,
         keys: words::ENTER,
@@ -238,6 +242,20 @@ pub const KEYS: [KeyRow; 22] = [
         help: words::DO_THE_TUTORIAL_S_STEP_HOME,
     },
     KeyRow {
+        command: Command::Shading,
+        keys: words::F8,
+        pad: None,
+        word: words::SHADING,
+        help: words::SHADE_HELP,
+    },
+    KeyRow {
+        command: Command::PopOut,
+        keys: words::CTRL_SHIFT_P,
+        pad: None,
+        word: words::POP_OUT,
+        help: words::POP_OUT_HELP,
+    },
+    KeyRow {
         command: Command::Undo,
         keys: words::CTRL_Z,
         pad: Some(Btn::DeckGrips),
@@ -319,6 +337,8 @@ pub fn key_command(k: Key) -> Option<Command> {
         (K::F10, false, true, false) | (K::Menu, false, false, false) => Command::Menu,
         (K::F5, false, false, false) => Command::Test,
         (K::F1, false, false, false) => Command::Tutorial,
+        (K::F8, false, false, false) => Command::Shading,
+        (K::P, true, true, false) => Command::PopOut,
         (K::K, true, false, false) => Command::Find,
         (K::L, true, false, false) => Command::EditAddress,
         (K::C, true, true, false) => Command::CopyAddress,

@@ -43,6 +43,11 @@ pub struct SceneMode {
     /// without the lamps), its pipelines specialised to it
     /// ([`SceneMode::lamp_constants`]).
     pub lamp_features: u16,
+    /// Studio's shading mode ([`SHADE_TEXTURED`] ...; 0 the game's own
+    /// shaders, which every game frame and every non-Studio caller has):
+    /// the main view's world modules with the mode's colour functions
+    /// ([`studio_shade_source`]), wireframe as line polygons.
+    pub shade: u8,
 }
 
 /// Bits of [`SceneMode::lamp_features`]: an option on whose uniform
@@ -108,6 +113,7 @@ impl SceneMode {
         modern: 0,
         bias_q: 0,
         lamp_features: 0,
+        shade: 0,
     };
 
     /// The colour format a pipeline of this mode draws into: `format`, or
@@ -138,6 +144,7 @@ impl SceneMode {
             modern: modern_light_bold::scene_modern(opts),
             bias_q: if opts.temporal_frame { temporal::mip_bias_q(opts) } else { 0 },
             lamp_features: if lamps { lamp_features(opts) } else { 0 },
+            shade: 0,
         }
     }
 
@@ -207,6 +214,33 @@ impl SceneMode {
         c
     }
 }
+
+/// Studio's shading modes ([`SceneMode::shade`]): 0 is the game's own draw.
+pub const SHADE_TEXTURED: u8 = 1;
+pub const SHADE_UNLIT: u8 = 2;
+pub const SHADE_VERTEX: u8 = 3;
+pub const SHADE_WIRE: u8 = 4;
+
+/// The wireframe needs line polygons on the device (`Features::POLYGON_MODE_LINE`, asked for by Studio's device).
+pub fn wire_supported(device: &wgpu::Device) -> bool {
+    device.features().contains(wgpu::Features::POLYGON_MODE_LINE)
+}
+
+/// The world module of Studio's shading mode `shade` (1..=4), from the module composed for the game: the world and
+/// road colour functions are renamed and replaced by ones that draw the mode (textured: the texture alone; unlit: a
+/// flat grey; vertex light: the vertex colour alone, the game's x2; wireframe: a flat line colour), without fog,
+/// headlights or lamps. The alpha test and the blend's alpha stay as the game's. The game's text is never changed.
+pub fn studio_shade_source(source: &str, shade: u8) -> String {
+    let mut out = source
+        .replacen("fn world_colour(", "fn world_colour_game(", 1)
+        .replacen("fn reflect_colour(", "fn reflect_colour_game(", 1);
+    out.push_str(&format!(
+        "\nconst STUDIO_SHADE: u32 = {shade}u;\n{}",
+        include_str!("../../shaders/native/world/studio_shade.wgsl")
+    ));
+    out
+}
+
 pub const REFLECTION_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
 /// The world's pipelines into the scene and the streak buffer at one
@@ -327,7 +361,7 @@ impl DepthKey {
 /// Lighting: the expensive per-pixel shading the pre-pass runs once per
 /// pixel); never natively. `NFSU2_DEPTH_PREPASS=0` turns it off (A/B).
 pub(crate) fn depth_prepass(mode: SceneMode) -> bool {
-    mode.lamps && depth_prepass_env() != Some(0)
+    mode.lamps && mode.shade == 0 && depth_prepass_env() != Some(0)
 }
 
 /// `NFSU2_DEPTH_PREPASS` (measurements): 0 off, 2 the pre-pass with the
@@ -365,7 +399,7 @@ pub(crate) struct WorldShared {
     /// Without and with texture arrays, each for one view or the cube's
     /// six at once (multiview, [`EnvMultiview`]).
     /// (and with world.wgsl's LAMPS blocks: the second four).
-    modes: [std::sync::OnceLock<WorldMode>; 48],
+    modes: [std::sync::OnceLock<WorldMode>; 48 * (SHADE_WIRE as usize + 1)],
     built:
         std::sync::Mutex<HashMap<(bool, bool, SceneMode, wgpu::TextureFormat, u32, PipelineKey), wgpu::RenderPipeline>>,
     /// LOD Fade's main-view pipelines ([`WorldShared::fade_pipelines`]).
@@ -446,7 +480,7 @@ impl WorldShared {
         lamps: bool,
         biased: bool,
     ) -> &WorldMode {
-        self.mode_modern(device, arrays, multiview, lamps, 0, biased)
+        self.mode_modern(device, arrays, multiview, lamps, 0, biased, 0)
     }
 
     /// [`WorldShared::mode_with`] with Modern Lighting's tier (0 off,
@@ -460,9 +494,11 @@ impl WorldShared {
         lamps: bool,
         modern: u8,
         biased: bool,
+        shade: u8,
     ) -> &WorldMode {
         let modern = if lamps { modern.min(2) } else { 0 };
-        self.modes[usize::from(arrays)
+        let shade = shade.min(SHADE_WIRE);
+        self.modes[48 * usize::from(shade) + usize::from(arrays)
             + 2 * usize::from(multiview)
             + 4 * usize::from(lamps)
             + 8 * usize::from(biased)
@@ -480,6 +516,9 @@ impl WorldShared {
                 arrays && bound_arrays(device),
                 lamps && subgroup_clusters(device),
             );
+            // Studio's shading modes: the same module with its colour functions replaced (the game's, shade 0,
+            // is the text as composed).
+            let source = if shade == 0 { source } else { studio_shade_source(&source, shade) };
             let shader = crate::render::core::device_cache::uncached_module(device, self.tag, wgpu::ShaderModuleDescriptor {
                 label: Some("world"),
                 source: wgpu::ShaderSource::Wgsl(source.into()),
@@ -544,7 +583,7 @@ impl WorldShared {
         use rayon::prelude::*;
         let at = std::panic::Location::caller();
         let mode =
-            self.mode_modern(device, arrays, multiview, scene.lamps, scene.modern, scene.bias_q != 0);
+            self.mode_modern(device, arrays, multiview, scene.lamps, scene.modern, scene.bias_q != 0, scene.shade);
         let id = |k: PipelineKey| (arrays, multiview, scene, format, mask.bits(), k);
         let missing: Vec<PipelineKey> = {
             let built = self.built.lock().unwrap();
@@ -600,7 +639,7 @@ impl WorldShared {
         use rayon::prelude::*;
         let at = std::panic::Location::caller();
         let mode =
-            self.mode_modern(device, arrays, false, scene.lamps, scene.modern, scene.bias_q != 0);
+            self.mode_modern(device, arrays, false, scene.lamps, scene.modern, scene.bias_q != 0, scene.shade);
         let id = |k: PipelineKey| (arrays, scene, format, dither, k);
         let missing: Vec<PipelineKey> = {
             let built = self.built_fade.lock().unwrap();
@@ -651,7 +690,7 @@ impl WorldShared {
             return d.clone();
         }
         let at = std::panic::Location::caller();
-        let mode = self.mode_modern(device, arrays, false, scene.lamps, scene.modern, scene.bias_q != 0);
+        let mode = self.mode_modern(device, arrays, false, scene.lamps, scene.modern, scene.bias_q != 0, scene.shade);
         let make = |vs: &str, fs: &str, format: wgpu::TextureFormat, samples: u32, blend: bool, depth: bool| {
             note_pipeline_at(at, self.tag);
             make_drop_pipeline(device, mode, scene, vs, fs, format, samples, blend, depth, self.cache.as_ref())
@@ -679,7 +718,7 @@ impl WorldShared {
         use rayon::prelude::*;
         let at = std::panic::Location::caller();
         let mode =
-            self.mode_modern(device, arrays, false, scene.lamps, scene.modern, scene.bias_q != 0);
+            self.mode_modern(device, arrays, false, scene.lamps, scene.modern, scene.bias_q != 0, scene.shade);
         let all = DepthKey::all();
         let missing: Vec<DepthKey> = {
             let built = self.built_depth.lock().unwrap();
@@ -731,7 +770,7 @@ impl WorldShared {
         use rayon::prelude::*;
         let at = std::panic::Location::caller();
         let mode =
-            self.mode_modern(device, arrays, false, scene.lamps, scene.modern, scene.bias_q != 0);
+            self.mode_modern(device, arrays, false, scene.lamps, scene.modern, scene.bias_q != 0, scene.shade);
         let id = |k: PipelineKey| (arrays, scene, format, fade, k);
         let missing: Vec<PipelineKey> = {
             let built = self.built_equal.lock().unwrap();
@@ -780,7 +819,7 @@ impl WorldShared {
     ) -> HashMap<PipelineKey, wgpu::RenderPipeline> {
         let at = std::panic::Location::caller();
         let mode =
-            self.mode_modern(device, arrays, false, scene.lamps, scene.modern, scene.bias_q != 0);
+            self.mode_modern(device, arrays, false, scene.lamps, scene.modern, scene.bias_q != 0, scene.shade);
         let keys = mrt_keys();
         let id = |k: PipelineKey| (arrays, scene, format, fade, k);
         let missing: Vec<PipelineKey> = {
@@ -1120,6 +1159,8 @@ fn make_pipeline_with(
             topology: wgpu::PrimitiveTopology::TriangleList,
             // world.efx pass p0: CULLMODE = NONE.
             cull_mode: None,
+            // Studio's wireframe: line polygons (the device has the feature, `wire_supported`).
+            polygon_mode: if mode.shade == SHADE_WIRE { wgpu::PolygonMode::Line } else { wgpu::PolygonMode::Fill },
             ..Default::default()
         },
         depth_stencil: Some(wgpu::DepthStencilState {
@@ -1499,7 +1540,7 @@ mod scene_mode_tests {
     fn native_mode_keeps_the_format_and_hdr_takes_half_float() {
         let f = wgpu::TextureFormat::Bgra8Unorm;
         assert_eq!(SceneMode::NATIVE.target(f), f);
-        assert_eq!(SceneMode { samples: 4, reversed: true, coverage: true, hdr: false, lamps: false, modern: 0, bias_q: 0, lamp_features: 0 }.target(f), f);
+        assert_eq!(SceneMode { samples: 4, reversed: true, coverage: true, hdr: false, lamps: false, modern: 0, bias_q: 0, lamp_features: 0, shade: 0 }.target(f), f);
         assert_eq!(SceneMode { hdr: true, ..SceneMode::NATIVE }.target(f), HDR_FORMAT);
         assert_ne!(SceneMode { hdr: true, ..SceneMode::NATIVE }, SceneMode::NATIVE);
     }
@@ -1527,5 +1568,64 @@ mod blend_factor_tests {
         for (byte, want) in want.into_iter().enumerate() {
             assert_eq!(native_blend_factors(Blend::from_entry_byte(byte as u8)), want, "blend byte {byte}");
         }
+    }
+}
+
+/// Studio's shading modes (`SceneMode::shade`): each mode picks its own world module and pipelines, and the game's
+/// (0) is the text and the mode it always was.
+#[cfg(test)]
+mod shade_tests {
+    use super::*;
+    use wgpu::naga;
+
+    /// Each Studio shade code selects its own scene mode; the game's options never leave the game's.
+    #[test]
+    fn each_shade_selects_its_own_scene_mode() {
+        let game = SceneMode::current(&Default::default(), 1);
+        assert_eq!(game, SceneMode::NATIVE, "the game's default options are the native scene");
+        assert_eq!(game.shade, 0, "the game never asks for a Studio mode");
+        let mut seen = vec![game];
+        for code in [SHADE_TEXTURED, SHADE_UNLIT, SHADE_VERTEX, SHADE_WIRE] {
+            let m = SceneMode { shade: code, ..game };
+            assert!(!seen.contains(&m), "shade {code} shares a mode");
+            seen.push(m);
+        }
+    }
+
+    /// None of the Studio modes has the depth pre-pass; only the wireframe draws lines.
+    #[test]
+    fn only_the_wireframe_draws_lines_and_none_has_a_prepass() {
+        let lamps = SceneMode { lamps: true, ..SceneMode::NATIVE };
+        assert!(depth_prepass(lamps), "the game's lamps module keeps its pre-pass");
+        for code in [SHADE_TEXTURED, SHADE_UNLIT, SHADE_VERTEX, SHADE_WIRE] {
+            assert!(!depth_prepass(SceneMode { shade: code, ..lamps }));
+        }
+    }
+
+    /// The game's module is the composed text, untouched; every Studio mode's module is that text with the colour
+    /// functions renamed and replaced, and validates for every module form.
+    #[test]
+    fn the_game_look_is_the_composed_text_and_each_mode_validates() {
+        use crate::render::core::shader::registry::{WorldKey, world};
+        let mut n = 0;
+        for key in WorldKey::all() {
+            let game = world(key);
+            assert!(!game.contains("STUDIO_SHADE") && !game.contains("world_colour_game"), "{key:?}");
+            for code in [SHADE_TEXTURED, SHADE_UNLIT, SHADE_VERTEX, SHADE_WIRE] {
+                let src = studio_shade_source(&game, code);
+                assert!(src.starts_with(&game.replacen("fn world_colour(", "fn world_colour_game(", 1).replacen("fn reflect_colour(", "fn reflect_colour_game(", 1)));
+                assert!(src.contains(&format!("const STUDIO_SHADE: u32 = {code}u;")));
+                if key.modern == 2 {
+                    continue; // the ray-query form needs a device with it; the others cover the shared text
+                }
+                let module = naga::front::wgsl::parse_str(&src)
+                    .unwrap_or_else(|e| panic!("{key:?} shade {code}: {}", e.emit_to_string(&src)));
+                naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::all())
+                    .validate(&module)
+                    .unwrap_or_else(|e| panic!("{key:?} shade {code}: {e:?}"));
+                n += 1;
+            }
+        }
+        assert!(n > 40, "{n} modules checked");
     }
 }
