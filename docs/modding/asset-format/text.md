@@ -1,6 +1,6 @@
 # Asset format: strings, languages, credits, subtitles, legal texts
 
-Status: **draft 1 — design, not implemented yet.** Part of the [Overbright asset format](README.md); rules from [conventions.md](conventions.md),
+Status: **draft 1.** Implemented: `text/<language>/strings.toml` in the text form (§3.2, §3.3 rule 1), `language.toml` for a language a pack adds (§3.1), the lookup and fallback (§3.8: merged tables, English for an added language and for keys a pack adds, `ob_assets::mod_packs::strings`), the tool words (§3.10) and the CSV and PO tables ([translations.md](../translations.md); `ob_asset_format::strings`). Not implemented: the importer's units and the byte form `bytes` (a string in it is left out and logged), credits, licence texts, save texts and subtitle cues as pack kinds, `charmap.bin`. Part of the [Overbright asset format](README.md); rules from [conventions.md](conventions.md),
 [layout.md](layout.md), [layering.md](layering.md) and [residual.md](residual.md) apply and are not repeated.
 Rule prefix: `TXT`.
 

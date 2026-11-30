@@ -1,0 +1,32 @@
+{
+  "command": "data.set",
+  "diff": {
+    "items": [
+      {
+        "after": [
+          "MY_NEW_LABEL",
+          "Neu"
+        ],
+        "change": "added",
+        "item": "string:0x7ECC80AD"
+      }
+    ],
+    "lines": [
+      "@@",
+      " label = \"IND_ALPHA\"",
+      " text = \"Drueck START\"",
+      "+",
+      "+[[string]]",
+      "+hash = \"0x7ECC80AD\"",
+      "+label = \"MY_NEW_LABEL\"",
+      "+text = \"Neu\""
+    ]
+  },
+  "exit": 0,
+  "format": 1,
+  "label": "English MY_NEW_LABEL",
+  "ok": true,
+  "outcome": "made",
+  "step": 2,
+  "via": "file"
+}

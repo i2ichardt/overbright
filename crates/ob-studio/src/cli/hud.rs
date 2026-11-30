@@ -24,12 +24,12 @@ pub(super) fn run(name: &str, line: &args::Line, env: &Env, m: &Mod) -> Done {
 }
 
 fn open_read(m: &Mod) -> Result<History, Done> {
-    History::open_read(&m.dir, &m.edir, crate::MOD_DOCS, Arc::new(disk::Real))
+    History::open_read(&m.dir, &m.edir, &crate::mod_docs(&m.dir), Arc::new(disk::Real))
         .map_err(|e| fail(FAILED, format!("{}: {e}", m.dir.display())))
 }
 
 fn open_write(m: &Mod, author: &str) -> Result<History, Done> {
-    History::open(&m.dir, &m.edir, crate::MOD_DOCS, author, Arc::new(disk::Real))
+    History::open(&m.dir, &m.edir, &crate::mod_docs(&m.dir), author, Arc::new(disk::Real))
         .map_err(|e| fail(FAILED, format!("{}: {e}", m.dir.display())))
 }
 

@@ -37,7 +37,7 @@ pub fn texture_dirs_of(root: &Path) -> Vec<PathBuf> {
 
 /// The folders of one pack that hold fonts for `language`, weakest first (the shared ones, then the language's own).
 pub fn font_dirs_of(root: &Path, language: &str) -> Vec<PathBuf> {
-    let own = root.join("text").join(language).join("fonts");
+    let own = root.join("text").join(language.to_ascii_lowercase()).join("fonts");
     [root.join(FONT_DIR), own].into_iter().filter(|d| d.is_dir()).collect()
 }
 

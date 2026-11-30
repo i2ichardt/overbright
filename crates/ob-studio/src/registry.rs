@@ -862,14 +862,15 @@ pub const COMMANDS: &[Command] = &[
         name: "data.kinds",
         kind: CommandKind::Read,
         summary: "The kinds of records the Data grid shows, with their columns and how many rows the mod's view has",
-        args: &[],
+        args: &[f("language", TEXT, Req::No, "Strings only: the language (default the one the game is set to)"),],
     },
     Command {
         name: "data.show",
         kind: CommandKind::Read,
         summary: "One kind's table as the Data grid shows it, with where each value comes from",
         args: &[
-            f("kind", TEXT, Req::Yes, "The kind: placement, race or car (the game's car records)"),
+            f("kind", TEXT, Req::Yes, "The kind: placement, race, car (the game's car records) or strings (the game's texts)"),
+            f("language", TEXT, Req::No, "Strings only: the language (default the one the game is set to)"),
             f("search", TEXT, Req::No, "Keep rows where any cell has all these words"),
             f("filter", TEXT, Req::No, "Keep rows whose column has the text: `column=text`"),
             f("columns", TEXT, Req::No, "Show only these columns, comma separated (a car has over 150)"),
@@ -882,8 +883,9 @@ pub const COMMANDS: &[Command] = &[
         kind: CommandKind::Edit,
         summary: "Write one cell of the Data grid as one undo step (the cell as the grid takes it typed); a car value goes into the mod's record overlay, checked against the field's range",
         args: &[
-            f("kind", TEXT, Req::Yes, "The kind: placement, race or car (the game's car records)"),
-            f("row", TEXT, Req::Yes, "The row's key, as `data show` gives it"),
+            f("kind", TEXT, Req::Yes, "The kind: placement, race, car (the game's car records) or strings (the game's texts)"),
+            f("language", TEXT, Req::No, "Strings only: the language (default the one the game is set to)"),
+            f("row", TEXT, Req::Yes, "The row's key, as `data show` gives it (a string: its 0x hash, or a label the game lacks to add one)"),
             f("field", TEXT, Req::Yes, "The column's field"),
             f("value", TEXT, Req::Yes, "The value, as typed into the cell"),
         ],
@@ -934,6 +936,38 @@ pub const COMMANDS: &[Command] = &[
         args: &[
             f("kind", TEXT, Req::Yes, "The kind: placement, race or car (the game's car records)"),
             f("from", TEXT, Req::Yes, "The CSV file to read"),
+        ],
+    },
+    Command {
+        name: "strings.languages",
+        kind: CommandKind::Read,
+        summary: "The languages the game can start in: the game's own files and the languages mods add, which one the game is set to, and how many strings this mod gives in each",
+        args: &[],
+    },
+    Command {
+        name: "strings.addlanguage",
+        kind: CommandKind::Edit,
+        summary: "Add a language to the mod (one undo step): its manifest, so the launcher offers it; its strings start as the English ones and are changed with `data set --kind strings` or `strings import`",
+        args: &[f("name", TEXT, Req::Yes, "The language's name: letters, digits and _, starting with a letter (Klingon)")],
+    },
+    Command {
+        name: "strings.export",
+        kind: CommandKind::Run,
+        summary: "Write a language's strings as a translator's table: CSV (hash, label, original, text) or, for a `.po` file, PO; with the original's text beside the mod's",
+        args: &[
+            f("to", TEXT, Req::Yes, "The CSV or PO file to write (never inside the game's folder)"),
+            f("language", TEXT, Req::No, "The language (default the one the game is set to)"),
+            f("changed", Ty::Bool, Req::No, "Only the strings this mod gives (default every string)"),
+        ],
+    },
+    Command {
+        name: "strings.import",
+        kind: CommandKind::Edit,
+        summary: "Bring a translator's table (CSV or PO, as `strings export` writes it) back as the mod's texts, one undo step; a line with no text is untranslated and left out, a fuzzy PO entry too; refuses the whole file when a line is refused",
+        args: &[
+            f("from", TEXT, Req::Yes, "The CSV or PO file to read"),
+            f("language", TEXT, Req::No, "The language (default the one the game is set to)"),
+            f("keep-empty", Ty::Bool, Req::No, "Keep a line with no text as a blank string instead of leaving it out"),
         ],
     },
     Command {

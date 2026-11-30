@@ -121,7 +121,7 @@ fn looks_of(h: &History) -> Looks {
 fn read_doc(maps: &Path, folder: &str) -> Result<(MapMod, History)> {
     let dir = maps.join(folder);
     let edir = store::editor_dir(maps, folder);
-    let h = History::open_read(&dir, &edir, ob_studio::MOD_DOCS, Arc::new(history::disk::Real))
+    let h = History::open_read(&dir, &edir, &ob_studio::mod_docs(&dir), Arc::new(history::disk::Real))
         .with_context(|| format!("reading the history of {folder}"))?;
     let m = MapMod::parse(h.doc(store::FILE).unwrap_or_default()).map_err(|e| anyhow::anyhow!("{e}"))?;
     Ok((m, h))
@@ -353,7 +353,7 @@ pub fn undo(maps: &Path, folder: &str, redo: bool) -> Result<Option<String>> {
 fn open_write(maps: &Path, folder: &str) -> Result<History> {
     let dir = maps.join(folder);
     let edir = store::editor_dir(maps, folder);
-    let h = History::open(&dir, &edir, ob_studio::MOD_DOCS, history::STUDIO, Arc::new(history::disk::Real))?;
+    let h = History::open(&dir, &edir, &ob_studio::mod_docs(&dir), history::STUDIO, Arc::new(history::disk::Real))?;
     if let Some(owner) = h.read_only_by() {
         let who = owner.map_or("another program".to_string(), |o| o.program.clone());
         bail!("{who} has this mod open; changes wait until it closes the mod");
@@ -1042,6 +1042,38 @@ impl Page {
             let mine = ob_studio::records::read(kind, h.doc(file_name).unwrap_or_default())?;
             let file = ob_studio::dyno::set_beyond(&mine, on);
             Self::commit_records(h, file_name, &file, label)
+        };
+        if let Some(h) = writer(session, folder).and_then(|s| s.history.as_mut()) {
+            return apply(h);
+        }
+        let mut h = open_write(&self.maps, folder).map_err(|e| format!("{e:#}"))?;
+        apply(&mut h)
+    }
+
+    /// Strings written as one step of the mod's history (`text/<language>/strings.toml`), all or none.
+    #[allow(clippy::too_many_arguments)]
+    pub fn edit_strings(
+        &mut self,
+        session: Option<&mut MapSession>,
+        folder: &str,
+        language: &str,
+        originals: &[ob_studio::strings::Original],
+        edits: &[ob_studio::data::CellEdit],
+        label: &str,
+    ) -> std::result::Result<String, String> {
+        let apply = |h: &mut History| -> std::result::Result<String, String> {
+            let file_name = ob_studio::strings::file_of(language);
+            let mine = ob_studio::strings::read(h.doc(&file_name).unwrap_or_default())?;
+            let table = ob_studio::strings::plan(&mine, originals, edits).map_err(|r| ob_studio::data::refusals_sentence(&r))?;
+            let docs = BTreeMap::from([(file_name, Some(ob_studio::strings::write(&table)))]);
+            match h.transact(history::STUDIO, label, None, &docs, None) {
+                Ok(Outcome::Made(_) | Outcome::Unchanged) => {}
+                Ok(Outcome::Refused(why)) => return Err(why),
+                Ok(o) => return Err(format!("{o:?}")),
+                Err(e) => return Err(e.to_string()),
+            }
+            h.save().map_err(|e| e.to_string())?;
+            Ok(label.to_string())
         };
         if let Some(h) = writer(session, folder).and_then(|s| s.history.as_mut()) {
             return apply(h);

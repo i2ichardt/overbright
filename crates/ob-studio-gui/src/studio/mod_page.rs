@@ -124,7 +124,7 @@ pub struct Data {
 fn read_map(maps: &Path, folder: &str) -> Result<MapMod> {
     let dir = maps.join(folder);
     let h =
-        History::open_read(&dir, &store::editor_dir(maps, folder), ob_studio::MOD_DOCS, Arc::new(history::disk::Real))
+        History::open_read(&dir, &store::editor_dir(maps, folder), &ob_studio::mod_docs(&dir), Arc::new(history::disk::Real))
             .with_context(|| format!("reading the history of {folder}"))?;
     MapMod::parse(h.doc(store::FILE).unwrap_or_default()).map_err(|e| anyhow::anyhow!("{e}"))
 }
@@ -132,7 +132,7 @@ fn read_map(maps: &Path, folder: &str) -> Result<MapMod> {
 /// The mod's map file does not read and has a safe repair (`pack repair`).
 fn can_repair(maps: &Path, folder: &str) -> bool {
     let dir = maps.join(folder);
-    History::open_read(&dir, &store::editor_dir(maps, folder), ob_studio::MOD_DOCS, Arc::new(history::disk::Real))
+    History::open_read(&dir, &store::editor_dir(maps, folder), &ob_studio::mod_docs(&dir), Arc::new(history::disk::Real))
         .is_ok_and(|h| !ob_studio::cli::repairs(h.doc(store::FILE).unwrap_or_default()).is_empty())
 }
 
@@ -228,7 +228,7 @@ pub fn load(maps: &Path, folder: &str, game: Option<&Path>, given: Option<GivenT
 /// Change one of the mod's details as one step of its history (its writer's lock taken for the step and let go).
 pub fn set_detail(maps: &Path, folder: &str, line: Line, value: &str) -> Result<bool> {
     let dir = maps.join(folder);
-    let mut h = History::open(&dir, &store::editor_dir(maps, folder), ob_studio::MOD_DOCS, history::STUDIO, {
+    let mut h = History::open(&dir, &store::editor_dir(maps, folder), &ob_studio::mod_docs(&dir), history::STUDIO, {
         Arc::new(history::disk::Real)
     })?;
     if let Some(owner) = h.read_only_by() {

@@ -199,7 +199,7 @@ fn run_tool(line: &args::Line, env: &Env, m: &Mod, roots: &Roots) -> Done {
     let Some(tool) = l.items.iter().find(|t| t.id == id) else {
         return not_found("tool", &id, l.items.iter().map(|t| t.id.as_str()).collect());
     };
-    let mut h = match History::open(&m.dir, &m.edir, crate::MOD_DOCS, &env.author.borrow(), Arc::new(disk::Real)) {
+    let mut h = match History::open(&m.dir, &m.edir, &crate::mod_docs(&m.dir), &env.author.borrow(), Arc::new(disk::Real)) {
         Ok(h) => h,
         Err(e) => return fail(FAILED, format!("{}: {e}", m.dir.display())),
     };

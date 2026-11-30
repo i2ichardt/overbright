@@ -174,7 +174,7 @@ impl Bench {
                     s.error = Some(e);
                 }
             };
-            let mut h = match History::open(&dir, &edir, crate::MOD_DOCS, AUTHOR, Arc::new(disk::Real)) {
+            let mut h = match History::open(&dir, &edir, &crate::mod_docs(&dir), AUTHOR, Arc::new(disk::Real)) {
                 Ok(h) => h,
                 Err(e) => {
                     note(format!("{}: {e}", dir.display()));

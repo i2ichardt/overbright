@@ -1,0 +1,10 @@
+{
+  "command": "strings.addlanguage",
+  "error": {
+    "kind": "failed",
+    "message": "text/klingon/language.toml exists already; the mod has this language"
+  },
+  "exit": 1,
+  "format": 1,
+  "ok": false
+}

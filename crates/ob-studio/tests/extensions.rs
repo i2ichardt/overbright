@@ -60,6 +60,7 @@ fn env() -> Env {
         poll: std::time::Duration::from_millis(5),
         author: std::cell::RefCell::new(cli::AUTHOR.to_string()),
         records: Box::new(|_, _| Ok(Vec::new())),
+        texts: Box::new(|_, _| Ok(Vec::new())),
         studio: PathBuf::from("no-studio-folder"),
     }
 }

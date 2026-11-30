@@ -29,6 +29,7 @@ pub mod registry;
 pub mod runs;
 pub mod session;
 pub mod share;
+pub mod strings;
 pub mod validate;
 pub mod vcs;
 pub mod vcs_merge;
@@ -40,3 +41,16 @@ pub mod writer_bugs;
 /// the preset rides (`records/car.toml`, `part.toml`, `preset.toml`, [`records`]).
 pub const MOD_DOCS: &[&str] =
     &[ob_map::tools::map::store::FILE, looks::FILE, hud::FILE, records::FILES[0], records::FILES[1], records::FILES[2]];
+
+/// The documents of the mod in `dir`: [`MOD_DOCS`], plus the strings and language files of every language the game
+/// has or the mod folder holds (`text/<language>/strings.toml`, [`strings`]).
+pub fn mod_docs(dir: &std::path::Path) -> Vec<String> {
+    MOD_DOCS.iter().map(|d| d.to_string()).chain(strings::docs_of(dir)).collect()
+}
+
+/// Whether `doc` is a document of a mod (one of [`MOD_DOCS`], or a strings or language file under `text/`).
+pub fn is_mod_doc(doc: &str) -> bool {
+    MOD_DOCS.contains(&doc)
+        || strings::language_of_file(doc).is_some()
+        || doc.strip_prefix("text/").and_then(|d| d.strip_suffix("/language.toml")).is_some_and(ob_asset_format::strings::valid_language_key)
+}

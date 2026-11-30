@@ -1199,7 +1199,7 @@ impl App {
         );
         // Every file the mod's history keeps (the map and the texture list), so a step another program sends
         // for either is written when this one saves.
-        let mut h = History::open(&dir, &edir, ob_studio::MOD_DOCS, PROGRAM, Arc::new(history::disk::Real))
+        let mut h = History::open(&dir, &edir, &ob_studio::mod_docs(&dir), PROGRAM, Arc::new(history::disk::Real))
             .with_context(|| format!("opening the history of {folder}"))?;
         self.looks_written = std::fs::read_to_string(dir.join(ob_studio::looks::FILE)).ok();
         self.pack_watch = ob_studio::looks::work::PackWatch::new(&dir);
@@ -3236,7 +3236,7 @@ mod tests {
         let f = w.start(&looks::Looks::default(), road, &One, true).unwrap();
         std::fs::write(w.path(&f), looks::encode_png(4, 2, &[200, 0, 0, 255].repeat(8)).unwrap()).unwrap();
         let saved = w.read_now(road).unwrap();
-        let mut h = History::open(&dir, &edir, ob_studio::MOD_DOCS, "cli", Arc::new(history::disk::Real)).unwrap();
+        let mut h = History::open(&dir, &edir, &ob_studio::mod_docs(&dir), "cli", Arc::new(history::disk::Real)).unwrap();
         assert!(!h.writable(), "the editor holds the mod");
         assert!(matches!(w.import(&mut h, "cli", &saved).unwrap(), Imported::Sent(_)));
         drop(h);

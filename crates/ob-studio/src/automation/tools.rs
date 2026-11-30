@@ -122,7 +122,7 @@ pub fn parse(id: &str, origin: Origin, dir: &Path, text: &str) -> Result<Tool, S
     };
     let file = h.file.unwrap_or_else(|| ob_map::tools::map::store::FILE.to_string());
     for d in std::iter::once(&file).chain(&h.reads).chain(&h.writes) {
-        if !crate::MOD_DOCS.contains(&d.as_str()) {
+        if !crate::is_mod_doc(d.as_str()) {
             return Err(format!("`{d}` is not a document of a mod ({})", crate::MOD_DOCS.join(", ")));
         }
     }

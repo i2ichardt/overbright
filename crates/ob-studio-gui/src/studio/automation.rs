@@ -257,7 +257,7 @@ impl Page {
         let roots = self.roots(&dir);
         let templates = ob_studio::automation::templates::load(&roots);
         let forms = forms::load(&roots);
-        let h = History::open_read(&dir, &edir, ob_studio::MOD_DOCS, Arc::new(disk::Real)).ok();
+        let h = History::open_read(&dir, &edir, &ob_studio::mod_docs(&dir), Arc::new(disk::Real)).ok();
         let races = h
             .as_ref()
             .and_then(|h| h.doc(store::FILE))
@@ -578,7 +578,7 @@ impl Page {
     /// Run the check rules on the mod as it is now.
     fn run_rules(&mut self) {
         let Some(d) = self.data.clone() else { return };
-        let h = History::open_read(&d.dir, &store::editor_dir(&self.maps, &d.folder), ob_studio::MOD_DOCS, Arc::new(disk::Real)).ok();
+        let h = History::open_read(&d.dir, &store::editor_dir(&self.maps, &d.folder), &ob_studio::mod_docs(&d.dir), Arc::new(disk::Real)).ok();
         let Some(h) = h else { return };
         let Some(map) = h.doc(store::FILE).and_then(|t| MapMod::parse(t).ok()) else { return };
         let docs = |n: &str| h.doc(n).map(str::to_string);

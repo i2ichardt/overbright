@@ -29,9 +29,12 @@ pub const KINDS: [&str; 2] = [PLACEMENT, RACE];
 /// takes both.
 pub const RECORD_KINDS: [&str; 3] = crate::records::KINDS;
 
+/// The game's strings: a row per string of one language ([`crate::strings`]); the command line takes it.
+pub const TEXT_KINDS: [&str; 1] = [crate::strings::KIND];
+
 /// Every kind the command line's `data` commands take.
 pub fn all_kinds() -> Vec<&'static str> {
-    KINDS.iter().chain(RECORD_KINDS.iter()).copied().collect()
+    KINDS.iter().chain(RECORD_KINDS.iter()).chain(TEXT_KINDS.iter()).copied().collect()
 }
 
 /// A column's type: how its cells read, sort and are typed.
@@ -100,6 +103,12 @@ fn mode_ty() -> ob_asset_format::fields::Ty {
 
 /// The columns of `kind`, their labels from the kind's schema; empty for a kind the grid does not show.
 pub fn columns(kind: &str) -> Vec<Column> {
+    if kind == crate::strings::KIND {
+        return vec![
+            Column { field: "label", schema: "label", label: "Label", ty: Ty::Text, editable: false },
+            Column { field: "text", schema: "text", label: "Text", ty: Ty::Text, editable: true },
+        ];
+    }
     if crate::records::kind(kind).is_some() {
         return ob_asset_format::records::catalog(kind)
             .iter()
@@ -229,7 +238,7 @@ pub struct Grid {
 impl Grid {
     /// The grid of `kind` over Changes rows (rows of other kinds are left out). None: a kind the grid does not show.
     pub fn from_rows(kind: &str, rows: &[Row]) -> Option<Grid> {
-        let kind: &'static str = *KINDS.iter().chain(RECORD_KINDS.iter()).find(|k| **k == kind)?;
+        let kind: &'static str = *KINDS.iter().chain(RECORD_KINDS.iter()).chain(TEXT_KINDS.iter()).find(|k| **k == kind)?;
         let mut g = Grid {
             kind,
             columns: columns(kind),

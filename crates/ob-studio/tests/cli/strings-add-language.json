@@ -1,0 +1,26 @@
+{
+  "command": "strings.addlanguage",
+  "diff": {
+    "items": [
+      {
+        "after": "schema = \"ob.language/1.0\"\nop = \"add\"\nname = \"Klingon\"\nrole = \"player\"\n",
+        "before": "",
+        "change": "changed",
+        "item": "file"
+      }
+    ],
+    "lines": [
+      "+schema = \"ob.language/1.0\"",
+      "+op = \"add\"",
+      "+name = \"Klingon\"",
+      "+role = \"player\""
+    ]
+  },
+  "exit": 0,
+  "format": 1,
+  "label": "Add language Klingon",
+  "ok": true,
+  "outcome": "made",
+  "step": 4,
+  "via": "file"
+}

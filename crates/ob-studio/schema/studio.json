@@ -2713,7 +2713,15 @@
       "name": "data.kinds",
       "kind": "read",
       "summary": "The kinds of records the Data grid shows, with their columns and how many rows the mod's view has",
-      "args": []
+      "args": [
+        {
+          "key": "language",
+          "type": "text",
+          "required": "no",
+          "merge": false,
+          "label": "Strings only: the language (default the one the game is set to)"
+        }
+      ]
     },
     {
       "name": "data.show",
@@ -2725,7 +2733,14 @@
           "type": "text",
           "required": "yes",
           "merge": false,
-          "label": "The kind: placement, race or car (the game's car records)"
+          "label": "The kind: placement, race, car (the game's car records) or strings (the game's texts)"
+        },
+        {
+          "key": "language",
+          "type": "text",
+          "required": "no",
+          "merge": false,
+          "label": "Strings only: the language (default the one the game is set to)"
         },
         {
           "key": "search",
@@ -2774,14 +2789,21 @@
           "type": "text",
           "required": "yes",
           "merge": false,
-          "label": "The kind: placement, race or car (the game's car records)"
+          "label": "The kind: placement, race, car (the game's car records) or strings (the game's texts)"
+        },
+        {
+          "key": "language",
+          "type": "text",
+          "required": "no",
+          "merge": false,
+          "label": "Strings only: the language (default the one the game is set to)"
         },
         {
           "key": "row",
           "type": "text",
           "required": "yes",
           "merge": false,
-          "label": "The row's key, as `data show` gives it"
+          "label": "The row's key, as `data show` gives it (a string: its 0x hash, or a label the game lacks to add one)"
         },
         {
           "key": "field",
@@ -2936,6 +2958,82 @@
           "required": "yes",
           "merge": false,
           "label": "The CSV file to read"
+        }
+      ]
+    },
+    {
+      "name": "strings.languages",
+      "kind": "read",
+      "summary": "The languages the game can start in: the game's own files and the languages mods add, which one the game is set to, and how many strings this mod gives in each",
+      "args": []
+    },
+    {
+      "name": "strings.addlanguage",
+      "kind": "edit",
+      "summary": "Add a language to the mod (one undo step): its manifest, so the launcher offers it; its strings start as the English ones and are changed with `data set --kind strings` or `strings import`",
+      "args": [
+        {
+          "key": "name",
+          "type": "text",
+          "required": "yes",
+          "merge": false,
+          "label": "The language's name: letters, digits and _, starting with a letter (Klingon)"
+        }
+      ]
+    },
+    {
+      "name": "strings.export",
+      "kind": "run",
+      "summary": "Write a language's strings as a translator's table: CSV (hash, label, original, text) or, for a `.po` file, PO; with the original's text beside the mod's",
+      "args": [
+        {
+          "key": "to",
+          "type": "text",
+          "required": "yes",
+          "merge": false,
+          "label": "The CSV or PO file to write (never inside the game's folder)"
+        },
+        {
+          "key": "language",
+          "type": "text",
+          "required": "no",
+          "merge": false,
+          "label": "The language (default the one the game is set to)"
+        },
+        {
+          "key": "changed",
+          "type": "bool",
+          "required": "no",
+          "merge": false,
+          "label": "Only the strings this mod gives (default every string)"
+        }
+      ]
+    },
+    {
+      "name": "strings.import",
+      "kind": "edit",
+      "summary": "Bring a translator's table (CSV or PO, as `strings export` writes it) back as the mod's texts, one undo step; a line with no text is untranslated and left out, a fuzzy PO entry too; refuses the whole file when a line is refused",
+      "args": [
+        {
+          "key": "from",
+          "type": "text",
+          "required": "yes",
+          "merge": false,
+          "label": "The CSV or PO file to read"
+        },
+        {
+          "key": "language",
+          "type": "text",
+          "required": "no",
+          "merge": false,
+          "label": "The language (default the one the game is set to)"
+        },
+        {
+          "key": "keep-empty",
+          "type": "bool",
+          "required": "no",
+          "merge": false,
+          "label": "Keep a line with no text as a blank string instead of leaving it out"
         }
       ]
     },

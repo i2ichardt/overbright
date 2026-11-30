@@ -8,15 +8,15 @@ use super::{AUTHOR, Done, Env, FAILED, Mod, NO_GAME, OK, USAGE, args, diff, fail
 use crate::history::{History, Outcome, disk};
 use std::sync::Arc;
 use crate::changes::From;
-use crate::data::{self, Column, Grid, KINDS, RECORD_KINDS};
+use crate::data::{self, Column, Grid, KINDS, RECORD_KINDS, TEXT_KINDS};
 use crate::records;
 use ob_asset_format::records as rec;
 
 pub(super) fn run(name: &str, line: &args::Line, env: &Env, m: &Mod) -> Done {
     match open_read(m) {
         Ok((h, map)) => match name {
-            "data.kinds" => kinds(line, env, &h, &map, &m.folder),
-            _ => show(line, env, &h, &map, &m.folder),
+            "data.kinds" => kinds(line, env, m, &h, &map, &m.folder),
+            _ => show(line, env, m, &h, &map, &m.folder),
         },
         Err(d) => d,
     }
@@ -72,11 +72,13 @@ fn column_json(c: &Column) -> Value {
     json!({ "field": c.field, "label": c.label, "type": ty_word(c), "editable": c.editable })
 }
 
-fn kinds(line: &args::Line, env: &Env, h: &History, map: &ob_map::tools::map::format::MapMod, pack: &str) -> Done {
+fn kinds(line: &args::Line, env: &Env, m: &Mod, h: &History, map: &ob_map::tools::map::format::MapMod, pack: &str) -> Done {
     let list: Vec<Value> = data::all_kinds()
         .iter()
         .map(|k| {
-            let rows = if RECORD_KINDS.contains(k) {
+            let rows = if TEXT_KINDS.contains(k) {
+                super::strings::grid(line, env, m, h).map_or(0, |g| g.counts().0)
+            } else if RECORD_KINDS.contains(k) {
                 record_grid(line, env, h, k).map_or(0, |g| g.counts().0)
             } else {
                 Grid::build(map, pack, k).map_or(0, |g| g.counts().0)
@@ -98,13 +100,16 @@ fn kinds(line: &args::Line, env: &Env, h: &History, map: &ob_map::tools::map::fo
 fn view(
     line: &args::Line,
     env: &Env,
+    m: &Mod,
     h: &History,
     map: &ob_map::tools::map::format::MapMod,
     pack: &str,
 ) -> Result<Grid, Done> {
     let text = |k: &str| line.args.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
     let kind = text("kind");
-    let built = if RECORD_KINDS.contains(&kind.as_str()) { Some(record_grid(line, env, h, &kind)?) } else { Grid::build(map, pack, &kind) };
+    let built = if TEXT_KINDS.contains(&kind.as_str()) {
+        Some(super::strings::grid(line, env, m, h)?)
+    } else if RECORD_KINDS.contains(&kind.as_str()) { Some(record_grid(line, env, h, &kind)?) } else { Grid::build(map, pack, &kind) };
     let Some(mut g) = built else {
         let mut m = format!("--kind: no kind `{kind}`: use {}", data::all_kinds().join(" or "));
         if let Some(n) = crate::browse::did_you_mean(&kind, data::all_kinds()) {
@@ -169,8 +174,8 @@ fn view(
     Ok(g)
 }
 
-fn show(line: &args::Line, env: &Env, h: &History, map: &ob_map::tools::map::format::MapMod, pack: &str) -> Done {
-    let g = match view(line, env, h, map, pack) {
+fn show(line: &args::Line, env: &Env, m: &Mod, h: &History, map: &ob_map::tools::map::format::MapMod, pack: &str) -> Done {
+    let g = match view(line, env, m, h, map, pack) {
         Ok(g) => g,
         Err(d) => return d,
     };
@@ -239,7 +244,7 @@ pub(super) fn export(line: &args::Line, env: &super::Env, m: &Mod) -> Done {
     let Some(to) = line.args.get("to").and_then(Value::as_str).filter(|t| !t.is_empty()) else {
         return fail(USAGE, "--to is needed: the CSV file to write");
     };
-    let g = match view(line, env, &h, &map, &m.folder) {
+    let g = match view(line, env, m, &h, &map, &m.folder) {
         Ok(g) => g,
         Err(d) => return d,
     };
@@ -301,9 +306,9 @@ fn try_edit_records(line: &args::Line, env: &Env, m: &Mod) -> Result<Done, Done>
     };
     let dry = line.switch("dry-run");
     let mut h = if dry {
-        History::open_read(&m.dir, &m.edir, crate::MOD_DOCS, Arc::new(disk::Real))
+        History::open_read(&m.dir, &m.edir, &crate::mod_docs(&m.dir), Arc::new(disk::Real))
     } else {
-        History::open(&m.dir, &m.edir, crate::MOD_DOCS, AUTHOR, Arc::new(disk::Real))
+        History::open(&m.dir, &m.edir, &crate::mod_docs(&m.dir), AUTHOR, Arc::new(disk::Real))
     }
     .map_err(|e| fail(FAILED, format!("{}: {e}", m.dir.display())))?;
     let cmd = line.command.map_or("", |c| c.name);

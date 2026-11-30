@@ -77,6 +77,7 @@ fn env() -> Env {
         world: Box::new(|_, _| Ok(World::default())),
         media: Box::new(|_| Box::new(GivenMedia::default())),
         records: Box::new(|_, _| Ok(Vec::new())),
+        texts: Box::new(|_, _| Ok(Vec::new())),
         assets: Box::new(|_| {
             Box::new(GivenAssets {
                 tracks: vec![TrackInfo { number: 4001, name: "Docks".into(), modes: vec!["Circuit".into(), "Sprint".into()], area: "City Core".into() }],
@@ -1488,6 +1489,84 @@ fn the_car_records_are_data_rows_whose_edits_are_overlay_steps() {
     // Without a game folder the car kind says so.
     let (code, _, _) = run(&["data", "show", "--mod", "<mod>", "--kind", "car", "--json"], &dir, &no_game());
     assert_eq!(code, cli::NO_GAME);
+}
+
+/// Three of the game's strings (a label, its text), as `Labels.bin` and the language file give them.
+fn texts_env() -> Env {
+    use ob_formats::formats::hash::bin_hash;
+    let list = |l: &str, t: &str| ob_studio::strings::Original { hash: bin_hash(l), label: Some(l.into()), text: t.into() };
+    let texts = vec![list("IND_ALPHA", "Press START"), list("IND_BRAVO", "Line one\nLine, \"two\""), list("IND_CHARLIE", "Back")];
+    Env { texts: Box::new(move |_, _| Ok(texts.clone())), ..env() }
+}
+
+#[test]
+fn the_strings_are_data_rows_whose_edits_are_steps_and_whose_tables_round_trip() {
+    let (s, dir) = fixture("cli-strings", false);
+    let e = texts_env();
+    let set = |r: &'static str, v: &'static str| ["data", "set", "--mod", "<mod>", "--kind", "strings", "--language", "English", "--row", r, "--field", "text", "--value", v];
+    let cases: &[(&str, &[&str], i32)] = &[
+        ("strings-show", &["data", "show", "--mod", "<mod>", "--kind", "strings", "--language", "English"], cli::OK),
+        ("strings-set-dry-run", &[&set("strings:IND_ALPHA", "Drueck START")[..], &["--dry-run"]].concat(), cli::OK),
+        ("strings-set", &set("strings:IND_ALPHA", "Drueck START"), cli::OK),
+        ("strings-set-unchanged", &set("strings:IND_ALPHA", "Drueck START"), cli::OK),
+        ("strings-set-add", &set("strings:MY_NEW_LABEL", "Neu"), cli::OK),
+        ("strings-set-unknown-hash", &set("strings:0x00000005", "x"), cli::FAILED),
+        ("strings-set-read-only-column", &["data", "set", "--mod", "<mod>", "--kind", "strings", "--language", "English", "--row", "strings:IND_ALPHA", "--field", "label", "--value", "x"], cli::USAGE),
+        ("strings-bad-language", &["data", "show", "--mod", "<mod>", "--kind", "strings", "--language", "Klingon"], cli::USAGE),
+        ("strings-show-after", &["data", "show", "--mod", "<mod>", "--kind", "strings", "--language", "English", "--search", "neu"], cli::OK),
+    ];
+    for (case, words, code) in cases {
+        assert_eq!(golden(case, words, &s, &dir, &e), *code, "{case}");
+    }
+    let file = std::fs::read_to_string(dir.join("text/english/strings.toml")).unwrap();
+    assert!(file.contains("text = \"Drueck START\"") && file.contains("label = \"MY_NEW_LABEL\""), "{file}");
+    // The translator's tables: CSV and PO read back what they wrote, as steps.
+    let out = s.path().join("tables");
+    std::fs::create_dir_all(&out).unwrap();
+    for ext in ["csv", "po"] {
+        let to = out.join(format!("english.{ext}"));
+        let to_s = to.to_string_lossy().into_owned();
+        let (code, _, err) = run(&["strings", "export", "--mod", "<mod>", "--language", "English", "--to", &to_s, "--json"], &dir, &e);
+        assert_eq!(code, cli::OK, "{ext}: {err}");
+        // Translate in the table: a text of the original's second string.
+        let mut table = std::fs::read_to_string(&to).unwrap();
+        table = if ext == "po" {
+            table.replace("msgid \"Line one\\nLine, \\\"two\\\"\"\nmsgstr \"\"", "msgid \"Line one\\nLine, \\\"two\\\"\"\nmsgstr \"Zeile eins\\nZeile, \\\"zwei\\\"\"")
+        } else {
+            table.replace("\"Line one\nLine, \"\"two\"\"\",\n", "\"Line one\nLine, \"\"two\"\"\",\"Zeile eins\nZeile, \"\"zwei\"\"\"\n")
+        };
+        assert!(table.contains("Zeile eins"), "{ext}: {table}");
+        std::fs::write(&to, table).unwrap();
+        let (code, out_text, err) = run(&["strings", "import", "--mod", "<mod>", "--language", "English", "--from", &to_s, "--json"], &dir, &e);
+        assert_eq!(code, cli::OK, "{ext}: {out_text} {err}");
+        let file = std::fs::read_to_string(dir.join("text/english/strings.toml")).unwrap();
+        assert!(file.contains("text = \"Zeile eins\\nZeile, \\\"zwei\\\"\""), "{ext}: {file}");
+        // Importing the same table again changes nothing.
+        let (code, again, _) = run(&["strings", "import", "--mod", "<mod>", "--language", "English", "--from", &to_s, "--json"], &dir, &e);
+        assert_eq!(code, cli::OK);
+        assert!(again.contains("unchanged"), "{ext}: {again}");
+        // Undo the translation for the next format.
+        let _ = std::fs::remove_file(&to);
+    }
+    let (_, h, _) = run(&["history", "show", "--mod", "<mod>", "--json"], &dir, &e);
+    assert!(h.contains("Import 1 English strings"), "{h}");
+    // The tables are not the grid's CSV.
+    let (code, _, _) = run(&["data", "export", "--mod", "<mod>", "--kind", "strings", "--to", "x.csv", "--json"], &dir, &e);
+    assert_eq!(code, cli::USAGE);
+    // A language a mod adds.
+    let adds = [
+        ("strings-add-language", &["strings", "addlanguage", "--mod", "<mod>", "--name", "Klingon"][..], cli::OK),
+        ("strings-add-language-again", &["strings", "addlanguage", "--mod", "<mod>", "--name", "Klingon"], cli::FAILED),
+        ("strings-add-language-bad-name", &["strings", "addlanguage", "--mod", "<mod>", "--name", "9 lives"], cli::USAGE),
+        ("strings-languages", &["strings", "languages", "--mod", "<mod>"], cli::OK),
+    ];
+    for (case, words, code) in adds {
+        assert_eq!(golden(case, words, &s, &dir, &e), code, "{case}");
+    }
+    assert!(dir.join("text/klingon/language.toml").is_file());
+    let (code, _, _) = run(&["data", "set", "--mod", "<mod>", "--kind", "strings", "--language", "klingon", "--row", "strings:IND_ALPHA", "--field", "text", "--value", "nuq", "--json"], &dir, &e);
+    assert_eq!(code, cli::OK);
+    assert!(std::fs::read_to_string(dir.join("text/klingon/strings.toml")).unwrap().contains("nuq"));
 }
 
 #[test]

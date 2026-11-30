@@ -1,0 +1,10 @@
+{
+  "command": "strings.addlanguage",
+  "error": {
+    "kind": "usage",
+    "message": "--name: a language name is letters, digits and _, starting with a letter (Klingon)"
+  },
+  "exit": 2,
+  "format": 1,
+  "ok": false
+}

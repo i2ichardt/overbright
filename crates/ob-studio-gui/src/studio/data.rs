@@ -30,6 +30,8 @@ pub fn kind_name(kind: &str) -> &'static str {
         words::t(words::LABEL_PARTS)
     } else if kind == ob_studio::records::PRESET {
         words::t(words::PRESET_CARS)
+    } else if kind == ob_studio::strings::KIND {
+        words::t(words::LABEL_STRINGS)
     } else {
         words::t(words::RACES)
     }
@@ -410,7 +412,7 @@ impl Page {
 
     /// The focused row's Changes entry.
     pub fn focused_changes(&self) -> Option<Ask> {
-        let g = self.grid.as_ref()?;
+        let g = self.grid.as_ref().filter(|g| g.kind != ob_studio::strings::KIND)?;
         Some(Ask::Changes { kind: g.kind, key: g.key(self.row?)?.to_string() })
     }
 
@@ -732,7 +734,8 @@ impl Page {
                 }
                 cx += widths[ci];
             }
-            if on_row {
+            // A string has no entry on the Changes page (its rows are the Data page's own).
+            if on_row && grid.kind != ob_studio::strings::KIND {
                 let br = Rect::from_min_size(pos2(line.right() - SHOW_W, y + 2.0), vec2(SHOW_W, ROW_H - 4.0));
                 if br.bottom() <= body.bottom()
                     && ui.put(br, super::changes::small_button(words::t(words::IN_CHANGES), false)).clicked()

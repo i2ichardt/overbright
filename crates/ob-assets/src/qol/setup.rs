@@ -74,7 +74,7 @@ pub fn check_for(root: &Path, hash: bool, language: &str) -> Check {
     let english = super::language::text_file_of(super::language::DEFAULT_LANGUAGE);
     for (file, size, known) in KEY_FILES {
         if file == english && !language.eq_ignore_ascii_case(super::language::DEFAULT_LANGUAGE) {
-            let own = super::language::text_file_of(language);
+            let own = super::language::text_file_of(&text_source(root, language));
             if key_file_path(root, &own).is_file() { c.unverified.push(own) } else { c.missing.push(own) }
             continue;
         }
@@ -169,6 +169,13 @@ pub fn choose_language(root: &Path, requested: Option<&str>) -> String {
         .find(|i| valid_language_name(i) && language_support(i) == Support::Yes)
         .cloned()
         .unwrap_or_else(|| DEFAULT_LANGUAGE.to_string())
+}
+
+/// Whether `name` is a language a mod pack adds (not one of the game folder's files).
+pub fn is_pack_language(root: &Path, name: &str) -> bool {
+    let game = game_languages(root);
+    !game.iter().any(|g| g.eq_ignore_ascii_case(name))
+        && installed_languages(root).iter().any(|i| i.eq_ignore_ascii_case(name))
 }
 
 /// Where a [`KEY_FILES`] entry is under `root`: every game file is found
@@ -288,6 +295,35 @@ pub fn save_language(name: Option<&str>) -> std::io::Result<()> {
 /// a language (`Labels`, `Largest`, `LanguageTextures`). Which of them the
 /// engine can show is [`super::language::language_support`].
 pub fn installed_languages(root: &Path) -> Vec<String> {
+    let mut v = game_languages(root);
+    crate::mod_packs::ensure_mounted();
+    let added = crate::mod_packs::strings::added_languages(&v);
+    let names: Vec<String> = added.iter().map(crate::mod_packs::strings::list_name).collect();
+    super::language::set_added_languages(&names);
+    if !added.is_empty() {
+        v.extend(names);
+        v.sort_by_key(|s| s.to_ascii_lowercase());
+    }
+    v
+}
+
+/// The language whose game file (strings, fonts) `language` is read from: itself when the game folder has its file,
+/// English for a language a mod pack adds (its strings come from the pack, [`crate::mod_packs::strings`]).
+pub fn text_source(root: &Path, language: &str) -> String {
+    let game = game_languages(root);
+    if game.iter().any(|g| g.eq_ignore_ascii_case(language)) {
+        return language.to_string();
+    }
+    crate::mod_packs::ensure_mounted();
+    if crate::mod_packs::strings::added_languages(&game).iter().any(|a| a.key.eq_ignore_ascii_case(language)) {
+        super::language::DEFAULT_LANGUAGE.to_string()
+    } else {
+        language.to_string()
+    }
+}
+
+/// The language files of the game folder alone ([`installed_languages`] without what mod packs add).
+pub fn game_languages(root: &Path) -> Vec<String> {
     let Some(dir) = ob_formats::formats::viv::find_ci(root, "LANGUAGES") else { return Vec::new() };
     let Ok(rd) = std::fs::read_dir(dir) else { return Vec::new() };
     let mut v: Vec<String> = rd

@@ -2450,6 +2450,24 @@
       ],
       "kind": "preset",
       "rows": 0
+    },
+    {
+      "columns": [
+        {
+          "editable": false,
+          "field": "label",
+          "label": "Label",
+          "type": "text"
+        },
+        {
+          "editable": true,
+          "field": "text",
+          "label": "Text",
+          "type": "text"
+        }
+      ],
+      "kind": "strings",
+      "rows": 0
     }
   ],
   "ok": true

@@ -481,3 +481,116 @@ fn data_opens_on_the_first_tab_with_values() {
     assert_eq!(s.data.kind, "race");
     assert_eq!(s.data.grid.as_ref().unwrap().counts(), (3, 3));
 }
+
+fn originals() -> Vec<ob_studio::strings::Original> {
+    use ob_formats::formats::hash::bin_hash;
+    let o = |l: &str, t: &str| ob_studio::strings::Original { hash: bin_hash(l), label: Some(l.into()), text: t.into() };
+    vec![
+        o("IND_ALPHA", "Press START"),
+        o("IND_BRAVO", "A much longer text that a dialog shows, with a second sentence that runs on and on across the whole width of the table so the cell has to clip it"),
+        o("IND_CHARLIE", "Back"),
+    ]
+}
+
+/// A Studio on the mod with the game's strings given (no game folder is read).
+fn strings_open(name: &str, size: (u32, u32)) -> (PathBuf, Studio) {
+    let dir = maps(name);
+    let mut s = open(&dir, size);
+    let root = PathBuf::from("no-such-game-folder");
+    s.game = Some(Some(root.clone()));
+    s.text_originals = Some((root, "English".into(), Arc::new(originals())));
+    let rows = s.changes.data().unwrap().rows.clone();
+    s.data.kind = ob_studio::strings::KIND;
+    s.data.load(&rows);
+    s.data_reload();
+    s.data.row = Some(0);
+    (dir, s)
+}
+
+fn strings_file(dir: &Path) -> String {
+    std::fs::read_to_string(dir.join("harbour-edits/text/english/strings.toml")).unwrap_or_default()
+}
+
+#[test]
+fn a_string_is_edited_as_one_undo_step_and_the_tables_come_back() {
+    let size = (1280, 800);
+    let (dir, mut s) = strings_open("strings", size);
+    let g = s.data.grid.as_ref().unwrap();
+    assert_eq!(g.counts(), (3, 3));
+    assert_eq!(g.cell(0, 0).unwrap().text, "IND_ALPHA");
+    // Down to the Text column, Enter edits, Enter keeps: one step in the mod's file.
+    press(&mut s, size, egui::Key::ArrowRight);
+    assert_eq!(s.data.col, 1);
+    press(&mut s, size, egui::Key::Enter);
+    assert_eq!(s.data.editing.as_deref(), Some("Press START"), "row {:?} note {:?}", s.data.row, s.data.note);
+    s.data.editing = Some("Drücke START".into());
+    press(&mut s, size, egui::Key::Enter);
+    assert!(strings_file(&dir).contains("text = \"Drücke START\""), "{:?}", s.data.note);
+    let c = s.data.grid.as_ref().unwrap().cell(0, 1).unwrap();
+    assert_eq!((c.text.as_str(), c.yours, c.original.as_deref()), ("Drücke START", true, Some("Press START")));
+    let (_, l) = frames(&mut s, size, 1.0, 1);
+    assert!(l.problems().is_empty());
+    // The label cannot be changed here.
+    press(&mut s, size, egui::Key::ArrowLeft);
+    press(&mut s, size, egui::Key::Enter);
+    assert!(s.data.editing.is_none());
+    // A text with a NUL is refused and says why.
+    s.data_edit("strings", "strings:IND_BRAVO", "text", "a\0b");
+    assert!(s.data.note.as_deref().unwrap().starts_with("Not changed"), "{:?}", s.data.note);
+    // Ctrl+Z takes the edit back through the history.
+    s.frame(raw_input(size, 1.0, 0, vec![key(egui::Key::Z, true)]));
+    assert!(!strings_file(&dir).contains("Drücke"), "{}", strings_file(&dir));
+    assert_eq!(s.data.grid.as_ref().unwrap().cell(0, 1).unwrap().text, "Press START");
+    // Several strings as one step, then both translators' tables.
+    let edits: Vec<_> = [("strings:IND_ALPHA", "Eins"), ("strings:IND_CHARLIE", "Zurück")]
+        .iter()
+        .map(|(k, t)| ob_studio::data::CellEdit { key: k.to_string(), field: "text", text: t.to_string() })
+        .collect();
+    s.data_ask(Some(super::Ask::Cells { kind: "strings", edits, label: "Fill 2 cells".into(), refused: "Not changed".into() }));
+    assert!(strings_file(&dir).contains("Zurück"));
+    s.data_ask(Some(super::Ask::Export));
+    let reference = ob_studio::browser::gltf::reference_dir(&dir.join("harbour-edits"));
+    let csv = std::fs::read_to_string(reference.join("strings-english.csv")).unwrap();
+    let po = std::fs::read_to_string(reference.join("strings-english.po")).unwrap();
+    assert!(csv.contains("IND_CHARLIE") && csv.contains("Zurück") && po.contains("msgstr \"Zurück\""), "{csv}");
+    // Translate in the PO table and bring it back: one more step.
+    std::fs::write(reference.join("strings-english.po"), po.replace("msgstr \"Zurück\"", "msgstr \"Zurück!\"")).unwrap();
+    s.data_ask(Some(super::Ask::Import));
+    assert!(strings_file(&dir).contains("Zurück!"), "{:?}", s.data.note);
+    assert!(s.data.note.as_deref().unwrap().contains("Import"), "{:?}", s.data.note);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The Strings tab, drawn at the review sizes from strings made in the test: the tab fits beside the others and the
+/// long text clips inside the page.
+#[test]
+fn the_strings_kind_draws_at_the_review_sizes() {
+    let dir = maps("draw-strings");
+    let mut mine = ob_asset_format::strings::Table::default();
+    mine.set(ob_formats::formats::hash::bin_hash("IND_ALPHA"), Some("IND_ALPHA"), "Drücke START");
+    let rows = ob_studio::strings::rows(&originals(), &mine, &[]);
+    let drawn = matrix::page(
+        "data strings",
+        2,
+        |_, _| {
+            let mut s = Studio::new(dir.clone(), Some("harbour-edits"));
+            s.go(&Address::parse("ob://harbour-edits/@data").unwrap()).unwrap();
+            s.data.set_kind(ob_studio::strings::KIND, &rows);
+            s.data.row = Some(1);
+            s
+        },
+        |s, l, size, input| {
+            let last = &s.data.last;
+            let mut p = matrix::inside_view(l, &last.rows);
+            if last.rows.is_empty() || last.header.is_none() {
+                p.push(format!("{}: no rows or header drawn", size.label()));
+            }
+            if last.focus.is_some() != (input != InputKind::Mouse) {
+                p.push("the focus ring does not follow the input".into());
+            }
+            p
+        },
+    );
+    assert!(drawn >= 12, "{drawn}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
