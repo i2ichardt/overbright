@@ -7,7 +7,7 @@
 //!                                                        mods folder, or its folder's path)
 //! overbright-studio --shot out.png [--size WxH] [--scale F] [--mod <folder>] [--maps <dir>]
 //!                   [--workspace home|world|races|looks|browser|runs|hud|mod|settings|changes|data|agents] [--input mouse|keyboard|xbox|playstation|deck]
-//!                   [--focus rail|address|toolbar|left|view|right|bottom] [--drawer] [--files] [--warning] [--find] [--address]
+//!                   [--focus rail|address|toolbar|left|view|right|bottom] [--drawer] [--access high-contrast,reduced-motion,perf,ui=150] [--files] [--warning] [--find] [--address]
 //!                   [--run NAME] [--compare NAME] [--car ID] [--at SECONDS]
 //!                   [--select N] [--preview N] [--collision off|invisible|all] [--search WORDS] [--kind models|textures|sounds|strings (Browser) | placement|race|car|part|preset (Data)] [--row N] [--places] [--job WORDS] [--right-tab inspector|history|help|browser] [--editor-tab telemetry|performance] [--shading game|textured|unlit|vertex|wire] [--popout runs|log|browser|view] [--new-mod NAME]
 //!                                   the whole window drawn off-screen into a PNG (no window)
@@ -29,13 +29,14 @@ use ob_studio_gui::studio::focus::RightTab;
 use ob_studio_gui::studio::nav::{Area, Pad};
 use ob_studio_gui::studio::windows::{Dock as PopDock, Monitor, Placement, Windows};
 use ob_studio_gui::studio::workspace::Workspace;
+use egui_winit::accesskit_winit;
 use ob_studio_gui::studio::{Studio, layout, shot, words};
 use winit::application::ApplicationHandler;
 use winit::event::WindowEvent;
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::window::{Window, WindowId};
 
-const USAGE: &str = "usage: overbright-studio [--mod <folder>] [--maps <dir>]\n       overbright-studio --shot out.png [--size WxH] [--scale F] [--mod <folder>] [--maps <dir>] [--workspace home|world|races|looks|browser|runs|hud|mod|settings|changes|data|agents] [--input mouse|keyboard|xbox|playstation|deck] [--focus rail|address|toolbar|left|view|right|bottom] [--drawer] [--files] [--warning] [--find] [--address] [--select N] [--preview N] [--row N] [--places] [--job WORDS] [--right-tab inspector|history|help|browser] [--new-mod NAME] [--tutorial 1-6] [--race-tutorial 1-7]";
+const USAGE: &str = "usage: overbright-studio [--mod <folder>] [--maps <dir>]\n       overbright-studio --shot out.png [--size WxH] [--scale F] [--mod <folder>] [--maps <dir>] [--workspace home|world|races|looks|browser|runs|hud|mod|settings|changes|data|agents] [--input mouse|keyboard|xbox|playstation|deck] [--focus rail|address|toolbar|left|view|right|bottom] [--drawer] [--access high-contrast,reduced-motion,perf,ui=150] [--files] [--warning] [--find] [--address] [--select N] [--preview N] [--row N] [--places] [--job WORDS] [--right-tab inspector|history|help|browser] [--new-mod NAME] [--tutorial 1-6] [--race-tutorial 1-7]";
 
 #[derive(Default)]
 struct Cli {
@@ -48,6 +49,9 @@ struct Cli {
     input: Option<InputKind>,
     focus: Option<Area>,
     drawer: bool,
+    /// The window's accessibility choices for this picture, `high-contrast,reduced-motion,perf,ui=150` (a `--shot`;
+    /// the saved settings are not touched).
+    access: Option<String>,
     /// The Mod page: its Files fold open (`--files`), the warning before exporting textures from the original
     /// game's pixels up (`--warning`).
     files: bool,
@@ -134,6 +138,7 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Cli> {
                 );
             }
             "--drawer" => c.drawer = true,
+            "--access" => c.access = Some(val("--access")?),
             "--row" => c.row = Some(val("--row")?.parse()?),
             "--places" => c.places = true,
             "--editor-tab" => c.editor_tab = Some(val("--editor-tab")?),
@@ -230,6 +235,8 @@ fn new_studio(cli: &Cli) -> Result<Studio> {
     );
     s.attach_editor(editor);
     ob_studio_gui::editor::weak::load();
+    ob_studio_gui::studio::access::load();
+    ob_studio_gui::studio::access::apply(&s.ctx);
     // OB_STUDIO_WEAK=auto|full|weak overrides the saved choice for this run (shots, testing).
     if let Some(p) = std::env::var("OB_STUDIO_WEAK").ok().and_then(|v| ob_studio_gui::editor::weak::Pref::parse(&v)) {
         ob_studio_gui::editor::weak::set_pref(p);
@@ -276,8 +283,23 @@ fn main() -> ExitCode {
 fn run_shot(cli: &Cli) -> Result<()> {
     let out = cli.shot.clone().context("--shot needs a path")?;
     let size = cli.size.unwrap_or((1920, 1080));
-    let scale = cli.scale.unwrap_or_else(|| layout::ui_scale(size.0, size.1));
+    let scale = cli.scale.unwrap_or_else(|| ob_studio_gui::studio::access::ui_scale(size.0, size.1));
     let mut s = new_studio(cli)?;
+    if let Some(list) = &cli.access {
+        use ob_studio_gui::studio::access;
+        for w in list.split(',').map(str::trim).filter(|w| !w.is_empty()) {
+            match w {
+                "high-contrast" => access::set_high_contrast(true),
+                "reduced-motion" => access::set_reduced_motion(true),
+                "perf" => access::set_perf_overlay(true),
+                _ => match w.strip_prefix("ui=").and_then(access::UiSize::parse) {
+                    Some(u) => access::set_ui_size(u),
+                    None => bail!("--access {w}?"),
+                },
+            }
+        }
+        access::apply(&s.ctx);
+    }
     if cli.places {
         use ob_studio_gui::studio::nav::Command;
         s.command(Command::Workspace(Workspace::World), None);
@@ -518,6 +540,18 @@ struct Win {
     renderer: egui_wgpu::Renderer,
 }
 
+/// What the window's own thread is told from elsewhere: the system's accessibility service (a screen reader) asking
+/// for the window's tree, or acting on a control (accesskit_winit calls from its own thread).
+enum UserEvent {
+    Access(accesskit_winit::Event),
+}
+
+impl From<accesskit_winit::Event> for UserEvent {
+    fn from(e: accesskit_winit::Event) -> Self {
+        UserEvent::Access(e)
+    }
+}
+
 /// A pop-out's window: it shares the main window's device and egui renderer.
 struct PopWin {
     dock: PopDock,
@@ -530,6 +564,8 @@ struct PopWin {
 }
 
 struct Runner {
+    /// To hand the accessibility adapter ([`egui_winit::State::init_accesskit`]) a way to wake the loop.
+    proxy: winit::event_loop::EventLoopProxy<UserEvent>,
     studio: Studio,
     win: Option<Win>,
     pops: Vec<PopWin>,
@@ -582,6 +618,8 @@ impl Runner {
     fn open_window(&mut self, el: &ActiveEventLoop) -> Result<Win> {
         let attrs = Window::default_attributes()
             .with_title("Overbright Studio (preview)")
+            // Hidden until the accessibility adapter is attached (it needs the window not yet shown).
+            .with_visible(false)
             .with_window_icon(ob_render::platform::icon::window_icon())
             .with_inner_size(winit::dpi::LogicalSize::new(1600.0, 900.0))
             .with_min_inner_size(winit::dpi::LogicalSize::new(layout::WINDOW_MIN.0, layout::WINDOW_MIN.1));
@@ -601,7 +639,7 @@ impl Runner {
         config.present_mode = wgpu::PresentMode::AutoVsync;
         surface.configure(&gpu.device, &config);
         let max_tex = gpu.device.limits().max_texture_dimension_2d as usize;
-        let egui = egui_winit::State::new(
+        let mut egui = egui_winit::State::new(
             self.studio.ctx.clone(),
             egui::ViewportId::ROOT,
             &window,
@@ -609,6 +647,10 @@ impl Runner {
             None,
             Some(max_tex),
         );
+        // The system's accessibility service (AT-SPI on Linux, UI Automation on Windows) asks for the tree only
+        // when a screen reader is running; until then nothing of it is built (`UserEvent::Access`).
+        egui.init_accesskit(el, &window, self.proxy.clone());
+        window.set_visible(true);
         let renderer = egui_wgpu::Renderer::new(
             &gpu.device,
             config.format,
@@ -622,11 +664,15 @@ impl Runner {
         // The UI scale by the window's size (Studio's rule) times the system's.
         let phys = w.window.inner_size();
         let sys = w.window.scale_factor() as f32;
-        let ui = layout::ui_scale((phys.width as f32 / sys) as u32, (phys.height as f32 / sys) as u32);
+        let ui = ob_studio_gui::studio::access::ui_scale(
+            (phys.width as f32 / sys) as u32,
+            (phys.height as f32 / sys) as u32,
+        );
         self.studio.ctx.set_zoom_factor(ui);
         let raw = w.egui.take_egui_input(&w.window);
         let mut full = self.studio.frame(raw);
         let platform = std::mem::take(&mut full.platform_output);
+        ob_studio_gui::clip::after_frame(&platform);
         w.egui.handle_platform_output(&w.window, platform);
         self.repaint_at =
             full.viewport_output.get(&egui::ViewportId::ROOT).and_then(|v| Instant::now().checked_add(v.repaint_delay));
@@ -812,7 +858,23 @@ impl Runner {
     }
 }
 
-impl ApplicationHandler for Runner {
+impl ApplicationHandler<UserEvent> for Runner {
+    fn user_event(&mut self, _el: &ActiveEventLoop, event: UserEvent) {
+        let Some(w) = self.win.as_mut() else { return };
+        let UserEvent::Access(accesskit_winit::Event { window_event, .. }) = event;
+        match window_event {
+            accesskit_winit::WindowEvent::InitialTreeRequested => {
+                self.studio.ctx.enable_accesskit();
+                w.window.request_redraw();
+            }
+            accesskit_winit::WindowEvent::ActionRequested(request) => {
+                w.egui.on_accesskit_action_request(request);
+                w.window.request_redraw();
+            }
+            accesskit_winit::WindowEvent::AccessibilityDeactivated => self.studio.ctx.disable_accesskit(),
+        }
+    }
+
     fn resumed(&mut self, el: &ActiveEventLoop) {
         if self.win.is_some() {
             return;
@@ -901,6 +963,7 @@ impl ApplicationHandler for Runner {
             }
             _ => {}
         }
+        ob_studio_gui::clip::before_event(&mut w.egui, &event);
         let r = w.egui.on_window_event(&w.window, &event);
         if r.repaint {
             w.window.request_redraw();
@@ -944,12 +1007,13 @@ impl ApplicationHandler for Runner {
 }
 
 fn window(cli: Cli) -> Result<()> {
-    let el = EventLoop::new()?;
+    let el = EventLoop::<UserEvent>::with_user_event().build()?;
+    let proxy = el.create_proxy();
     let studio = new_studio(&cli)?;
     let pads = gilrs::Gilrs::new().ok();
     let mut studio = studio;
     studio.windows = Windows::load();
-    let mut r = Runner { studio, win: None, pops: Vec::new(), pad_to: None, saved_at: None, pads, repaint_at: None, error: None, stick: None };
+    let mut r = Runner { proxy, studio, win: None, pops: Vec::new(), pad_to: None, saved_at: None, pads, repaint_at: None, error: None, stick: None };
     el.run_app(&mut r)?;
     match r.error {
         Some(e) => Err(e),

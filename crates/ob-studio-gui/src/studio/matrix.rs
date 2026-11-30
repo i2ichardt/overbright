@@ -24,6 +24,12 @@ pub fn scale_of(s: Size) -> f32 {
     s.scale * layout::ui_scale(w as u32, h as u32)
 }
 
+/// The same with the player's UI size (Settings ▸ UI size) in place of the height's rule.
+pub fn scale_with(s: Size, ui: super::access::UiSize) -> f32 {
+    let (w, h) = s.logical();
+    s.scale * layout::ui_scale_with(w as u32, h as u32, ui.factor())
+}
+
 /// Whether Studio only says "too small" at this size.
 pub fn too_small(s: Size) -> bool {
     let sc = scale_of(s);

@@ -6,12 +6,13 @@
 //! keep their red and amber.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use egui::epaint::text::{FontData, FontDefinitions, FontFamily};
 use egui::{Color32, CornerRadius, FontId, Shadow, Stroke, TextStyle, Visuals};
 
 use ob_look::fonts::{BODY, BODY_SEMI, LABEL_ITALIC, PLAY_ITALIC, TITLE_ITALIC};
-use ob_look::theme::{Rgb, Rgba, THEME_A, Theme};
+use ob_look::theme::{Rgb, Rgba, THEME_A, THEME_HC, Theme};
 
 /// The upright 600 face (values, status).
 pub const SEMI: &str = "semi";
@@ -22,9 +23,20 @@ pub const TITLE: &str = "title";
 /// The italic 800 face (the main action).
 pub const PLAY: &str = "play";
 
+static HIGH_CONTRAST: AtomicBool = AtomicBool::new(false);
+
+/// Studio's Settings ▸ High contrast: the tokens read by [`tokens`] switch to the high-contrast set.
+pub fn set_high_contrast(on: bool) {
+    HIGH_CONTRAST.store(on, Ordering::Relaxed);
+}
+
+pub fn high_contrast() -> bool {
+    HIGH_CONTRAST.load(Ordering::Relaxed)
+}
+
 /// The theme's tokens.
 pub fn tokens() -> &'static Theme {
-    &THEME_A
+    if high_contrast() { &THEME_HC } else { &THEME_A }
 }
 
 pub fn rgb(c: Rgb) -> Color32 {
@@ -119,7 +131,7 @@ pub fn visuals() -> Visuals {
     v.window_corner_radius = CornerRadius::same(6);
     v.menu_corner_radius = CornerRadius::same(4);
     v.selection.bg_fill = over(Rgba(t.lime.0, t.lime.1, t.lime.2, 64), t.slab.over(t.page));
-    v.selection.stroke = Stroke::new(1.0, rgb(t.lime));
+    v.selection.stroke = Stroke::new(2.0, rgb(t.lime));
 
     let base = t.slab.over(t.page);
     let w = &mut v.widgets;
@@ -184,12 +196,17 @@ pub fn title(text: &str) -> egui::RichText {
     egui::RichText::new(text.to_string()).font(font(TITLE, 17.0)).color(lime())
 }
 
+/// Tests that switch the high-contrast tokens, or read the default ones, take this so they do not meet.
+#[cfg(test)]
+pub static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn tokens_are_look_a() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         assert_eq!(rgb(tokens().page), Color32::from_rgb(0x05, 0x06, 0x05));
         assert_eq!(lime(), Color32::from_rgb(0xc6, 0xf0, 0x87));
         assert_eq!(ink(), Color32::from_rgb(0xee, 0xf0, 0xe8));

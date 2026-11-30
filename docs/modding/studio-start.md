@@ -48,7 +48,7 @@ If the launcher says Studio's program is not beside it, unpack the whole downloa
   holds, whether it is ready to share, and **Export** to one `.zip`. **Convert** makes a mod pack from an older
   map mod or texture pack (a folder or `.zip`; never from or into the game's folder), and **Edit report** shows in
   words what the open mod changes compared with the game.
-- **Settings** (Ctrl+,): Studio's own settings; the world view (Auto, Full or Weak GPU) is there now.
+- **Settings** (Ctrl+,): Studio's own settings: the world view (Auto, Full or Weak GPU), UI size, high contrast, reduced motion and an opt-in performance overlay.
 - **Automatic saving** with a history to undo and redo: the status bar says when your work is saved.
 - **The workspaces on the rail** at the left. A workspace keeps its place and its Ctrl+number.
 - **Keyboard and pad**: everything works with a mouse, a keyboard or a game pad (Xbox, PlayStation, Steam Deck).
@@ -69,7 +69,6 @@ shared mod is [From install to a shared mod](getting-started.md); sharing is [Sh
 
 These come in a later update:
 
-- **UI size, high contrast and reduced motion** in Settings: #308 (open).
 - **Keys and pads** in Settings: #414 (open).
 
 The map editor (`overbright-editor`, [Map editor](map-editor.md)) is still in the download and edits the same map

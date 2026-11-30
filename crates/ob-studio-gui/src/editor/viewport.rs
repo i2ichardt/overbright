@@ -982,12 +982,21 @@ impl Viewport {
                         pressed = Some("haze");
                     }
                     ui.separator();
-                    if seg(
+                    // The work light lights the game's own draw only: in the other shading modes it does nothing, so
+                    // the chip is greyed out there and says why.
+                    let shaded = self.shade != 0;
+                    let work = ui.add_enabled_ui(!shaded, |ui| seg(
                         ui,
-                        self.light,
+                        self.light && !shaded,
                         "Work light",
                         "Brightens the dark parts for editing; the game is not changed",
-                    ) {
+                    ));
+                    if shaded {
+                        work.response.on_hover_text_at_pointer(
+                            "Work light lights the game look only; choose the game look in the shading (F8) to use it",
+                        );
+                    }
+                    if work.inner {
                         pressed = Some("work");
                     }
                     if seg(ui, !self.light, "Game look", "The picture exactly as the game draws it") {

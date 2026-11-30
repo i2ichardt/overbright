@@ -4,7 +4,7 @@
 
 use egui::{Rect, pos2, vec2};
 
-use super::workspace::Kind;
+use super::workspace::{Kind, Section, Workspace};
 
 /// The menu bar's height.
 pub const MENU_H: f32 = 32.0;
@@ -67,12 +67,17 @@ const GAP: f32 = 8.0;
 /// The UI scale for a window of `w` × `h` physical pixels at the system's scale 1: 1.25 from 1000 lines, 1.5 from
 /// 1400, 2 from 2000; never so large that the window falls under the smallest size, never below 1.
 pub fn ui_scale(w: u32, h: u32) -> f32 {
-    let by_height: f32 = match h {
+    ui_scale_with(w, h, None)
+}
+
+/// The same with the player's chosen factor in place of the height's rule (`access::UiSize`); the same limit.
+pub fn ui_scale_with(w: u32, h: u32, chosen: Option<f32>) -> f32 {
+    let by_height: f32 = chosen.unwrap_or(match h {
         2000.. => 2.0,
         1400.. => 1.5,
         1000.. => 1.25,
         _ => 1.0,
-    };
+    });
     let fits = (w as f32 / WINDOW_MIN.0).min(h as f32 / WINDOW_MIN.1);
     by_height.min(fits).max(1.0)
 }
@@ -392,6 +397,51 @@ impl Layout {
         }
         p
     }
+}
+
+/// The rail's entry height with names (the icon, the name and the key), at its largest and at its smallest.
+pub const RAIL_ITEM_H: f32 = 82.0;
+pub const RAIL_ITEM_MIN: f32 = 74.0;
+
+/// Where the rail's entries and the MAKE / SHARE headings go in `rail`: the entries from the top (Home, then MAKE
+/// and its workspaces) and from the bottom (Settings, Mod, with SHARE over them). With names the entries share
+/// the rail's height when it is too short for the full size, and are never smaller than [`RAIL_ITEM_MIN`] (names
+/// are shown only from a height where that fits, [`RAIL_NAMES_FROM_H`]). Pure geometry: `rail_tests` checks it.
+pub fn rail_slots(rail: Rect, names: bool) -> (Vec<(Workspace, Rect)>, Vec<(&'static str, egui::Pos2)>) {
+    let in_rail = |w: &Workspace| matches!(w.section(), Section::Top | Section::Make | Section::Share | Section::Bottom);
+    let count = Workspace::ALL.into_iter().filter(in_rail).count() as f32;
+    // Eight points at each end, a heading's 20 for MAKE and for SHARE, four between entries.
+    let item_h = if names {
+        ((rail.height() - 16.0 - 40.0 - 4.0 * count) / count).clamp(RAIL_ITEM_MIN, RAIL_ITEM_H).floor()
+    } else {
+        42.0
+    };
+    let mut top = rail.top() + 8.0;
+    let mut bottom = rail.bottom() - 8.0;
+    let mut slots = vec![];
+    let mut heads = vec![];
+    let mut last_section = Section::Top;
+    for w in Workspace::ALL.into_iter().filter(|w| matches!(w.section(), Section::Top | Section::Make)) {
+        if names && w.section() != last_section {
+            heads.push(("MAKE", pos2(rail.center().x, top + 8.0)));
+            top += 20.0;
+            last_section = w.section();
+        }
+        slots.push((w, Rect::from_min_size(pos2(rail.left() + 6.0, top), vec2(rail.width() - 14.0, item_h))));
+        top += item_h + 4.0;
+    }
+    for w in Workspace::ALL.into_iter().rev().filter(|w| matches!(w.section(), Section::Share | Section::Bottom)) {
+        bottom -= item_h;
+        slots.push((w, Rect::from_min_size(pos2(rail.left() + 6.0, bottom), vec2(rail.width() - 14.0, item_h))));
+        if names && w.section() == Section::Share {
+            heads.push(("SHARE", pos2(rail.center().x, bottom - 12.0)));
+            bottom -= 20.0;
+        }
+        bottom -= 4.0;
+    }
+    // Reading order: top to bottom.
+    slots.sort_by(|a, b| a.1.top().total_cmp(&b.1.top()));
+    (slots, heads)
 }
 
 #[cfg(test)]

@@ -10,7 +10,7 @@
 overbright-studio [--mod <name|folder>] [--maps <dir>]
 overbright-studio --shot out.png [--size WxH] [--scale F] [--mod <folder>] [--maps <dir>]
                   [--workspace home|world|races|looks|browser|runs|hud|mod|settings|changes|data|agents] [--input mouse|keyboard|xbox|playstation|deck]
-                  [--focus rail|address|toolbar|left|view|right|bottom] [--drawer] [--files] [--warning]
+                  [--focus rail|address|toolbar|left|view|right|bottom] [--drawer] [--access high-contrast,reduced-motion,perf,ui=150] [--files] [--warning]
                   [--find] [--address] [--select N] [--preview N] [--row N] [--places] [--job WORDS]
                   [--right-tab inspector|history|help|browser] [--editor-tab telemetry|performance] [--new-mod NAME] [--tutorial N] [--race-tutorial N]
                   [--collision off|invisible|all]
@@ -29,7 +29,7 @@ typed. `--files` folds the Mod page's Files open, `--warning` shows its "Made fr
 `--tutorial N` shows *Your first mod* at step N (1 to 5; 6 is the last card), `--race-tutorial N` *Make your first
 race* at step N (1 to 6; 7 is the last card). `--row N` focuses the focused
 area's N-th control, `--places` opens the places under ← (after World and Mod), `--job WORDS` shows a running
-job, `--right-tab` picks the right dock's tab, `--editor-tab` Runs' bottom tab (telemetry or performance). `--collision` sets World's collision layer. On Browser, `--search` types
+job, `--right-tab` picks the right dock's tab, `--editor-tab` Runs' bottom tab (telemetry or performance). `--access` lists the accessibility choices drawn into the picture (`high-contrast`, `reduced-motion`, `perf`, `ui=100|125|150|200`) without touching the saved settings. `--collision` sets World's collision layer. On Browser, `--search` types
 words into the field, `--kind` picks the chip and `--select N` focuses the N-th result. On Runs, `--run` opens a run
 file of the mod's runs folder, `--compare` compares it with another, `--car` picks the telemetry car and `--at` seeks
 to a frame. The game folder is
@@ -40,7 +40,7 @@ to a frame. The game folder is
 | Part | What it is |
 |---|---|
 | Menu bar | File, Edit, View, Go (every place, Changes and Data included), Test, Mod, Help; back and forward (← →); the address bar; Find; the open mod's name with its lamp. Under 1100 points wide, Test and Mod sit in Go and File. |
-| Rail | Home at the top, then the workspaces that make things (MAKE) in the order they shipped, then Mod (SHARE) and Settings at the bottom. With names and Ctrl+number at 850 or more points high, icons only below (the name shows on hover). A workspace never moves and its Ctrl+number is never given to another. Changes (Ctrl+D), Data (Ctrl+G) and Agents (Ctrl+J) are pages, not rail entries (Changes and Data open over World, Agents under Mod): the Go menu, Home's list of places and Find open them. |
+| Rail | Home at the top, then the workspaces that make things (MAKE) in the order they shipped, then Mod (SHARE) and Settings at the bottom. With names and Ctrl+number at 850 or more points high, icons only below (the name shows on hover). The entries share the rail's height when it is shorter than their full size (never under 74 points); `studio::access_tests` checks that no entry meets another at any standard size. A workspace never moves and its Ctrl+number is never given to another. Changes (Ctrl+D), Data (Ctrl+G) and Agents (Ctrl+J) are pages, not rail entries (Changes and Data open over World, Agents under Mod): the Go menu, Home's list of places and Find open them. |
 | Left panel | The workspace's own (World: the Mod tree). 270 points (230 under 1400 wide), dragged between 180 and 40 % of the width; folds to a 28-point strip under 1400 wide. |
 | Right dock | Inspector, History, Help, Browser (the Mod page's dock holds the Browser only, open from 1400 wide, a drawer under that). 320 points (300 under 1400 wide), 260 to 40 %; under 1180 wide a 28-point strip that opens a 340-point drawer over the view (Esc or B closes it). |
 | Bottom dock | Problems, Log, Jobs, then the workspace's tabs. 20 % of the height (120 to 240); folded to its tab strip under 700 points high (Runs: open at any height, 36 % of it, for its graphs). It spans the view's width only. |
@@ -422,7 +422,7 @@ leaves room for.
   test that is already open stays as it is; close its window first. A command line has no game window, so there
   is no `runs` command for it (`game … --record <file>` is the game's own flag, docs/modding/asset-format/runs.md).
 
-- Problem marks. While you drive a recorded run (Drive to record, Take over here), F6 drops a problem mark into the
+- Problem marks. While you drive a recorded run (Drive to record, Take over here), F6 (on a pad: both sticks pressed together, L3 + R3) drops a problem mark into the
   run at that tick ("PROBLEM MARKED" on the HUD line for 3 s); nothing outside a recorded test run. Under the
   cursor row its marks are listed, each with where your car was ("is here": the time and the spot) and a "Should
   be here" note you type afterwards (click or Enter on it, type, Enter keeps it, Esc leaves it; an empty note
@@ -662,6 +662,7 @@ be reached on a present monitor stays where it was put.
 
 **Shading.** View ▸ Shading (F8 steps through them) chooses how a 3D view is drawn. The choice is kept for each
 view (World, Races) in the same file. It only changes how Studio shows the map; nothing is written to the mod.
+The view's Work light chip lights the game look only; in the other modes it is greyed out, with a tooltip that says so.
 
 | Mode | Draws |
 |---|---|
@@ -718,6 +719,49 @@ letters are the tools' keys and typing here (the launcher keeps Q E, Space and R
 Every button is one press; a chord is never the only way. Help ▸ Controls lists the same table, made from the key
 table in `crates/ob-studio-gui/src/studio/nav.rs`.
 
+## Settings and accessibility
+
+The Settings page keeps Studio's own settings in `studio-settings.toml` beside the game's settings, for every mod; the
+game never reads them. Each setting is a row of choices: ↑ ↓ move between rows, ← → change the choice, Enter (A)
+takes the next one, and a click takes the one clicked. A change is in force at once and kept at once.
+
+| Setting | Choices | Does |
+|---|---|---|
+| World view | Auto, Full, Weak GPU | The lighter picture on slow graphics (see World and Races). |
+| UI size | Auto, 100%, 125%, 150%, 200% | Auto sizes the window's text and shapes by the window's height (1.25 from 1000 points, 1.5 from 1400, 2 from 2000). A fixed size replaces that rule and keeps its limit: the window never falls under its smallest size, so a large choice in a small window is held back. |
+| High contrast | Off, On | A black page, white text, stronger lines and outlines, and status colours chosen to stay apart for the common kinds of colour blindness (blue for passed, vermilion for a problem, yellow for a warning). Text and marks read at 7:1 or better; a test checks every pair. |
+| Reduced motion | Off, On | Busy marks stand still and animations run for no time. |
+| Performance overlay | Off, On | A small panel at the top right, under the menu bar: what building a frame costs (mean and longest of the last 240 frames) and, while the window repaints without a pause, the frame rate, the mean frame time, the slowest 1 in 100 and the longest. Studio only repaints when something changes, so a gap of more than a quarter second is a rest and not a slow frame, and is left out. Off until chosen; while it is off nothing of it runs, not even the clock. The game has its own overlay (docs/playing/perf-overlay.md); Studio's does not read the game's spans. |
+
+A status is never shown by colour alone. Each mark has a shape of its own, a disc with a tick (passed), a ring with a
+dot (note), a triangle with an exclamation mark (warning), a rounded square with a cross (problem) and an open arc
+(working), and the map editor's marks and the badges next to its lists carry words too. Where a control is only
+painted, it is named for the screen reader: every control a person can act on has a label in the accessibility tree
+(egui's AccessKit data), and a test walks every page to check it. The focus is always visible: the selection fill and
+the lime ring of the Keyboard and pad section, and egui's own controls draw a lime outline of two points.
+
+The screen reader. The window hands its accessibility tree to the system through AccessKit (AT-SPI on Linux, UI
+Automation on Windows), so Orca and NVDA read the controls and their labels and can press them. The tree is built
+only while a screen reader asks for it; without one, nothing of it runs. What is not covered: macOS (not built), and
+the map editor's own window, which has the labels but is not connected to the system.
+
+Copy and paste work in Studio's text fields with the system's clipboard: Ctrl+C, Ctrl+X, Ctrl+V, Shift+Insert and the
+Data page's cells. This is done with the system's own copy and paste tools (Windows `clip` and PowerShell's
+`Get-Clipboard`, macOS `pbcopy` / `pbpaste`, `wl-copy` / `wl-paste` on Wayland, `xclip` or `xsel` on X11) and no
+clipboard library, so nothing is added to the third-party licence list. On Windows a paste reads the clipboard through the Win32 clipboard functions (`clip` can only copy). Without such a tool copy and paste still work
+inside the window.
+
+Not done yet: extra windows for the docks (a pop-out that comes back when its monitor is missing) and the 3D view's
+shading modes.
+
+### Keys that meet
+
+Every key a page takes for itself is in one table (`studio/keymap.rs`). `studio::keys_tests` checks that no two of a
+workspace's keys are the same, that none is a key of the shell's table (Keyboard and pad), that a key which is also
+one of the map editor's (the Runs list's C, G, T and Delete, taken only while the list has the focus) is declared as
+such, that the shell and the map editor share only the chords written down for them (Ctrl+D, Ctrl+N, Ctrl+Z, Ctrl+Y,
+F5, Esc, Enter), and that a key added to the shell's key handler without a row in the table fails the build.
+
 ## Addresses
 
 The address bar shows names ("Harbour edits › World"). Ctrl+L shows the address itself, selected, to copy or to
@@ -753,6 +797,7 @@ toolbar check, and walks into and out of World by keyboard and pad. `studio::gui
 keyboard and by pad on a stand-in city and makes the templates and the sample from Home; `studio::mod_page_tests`
 keeps a detail as one step, exports a mod with derived textures and imports it again; `studio::changes_tests`
 resets values and textures as single undoable steps and walks the rows by keyboard and pad.
+`studio::access_tests` draws every workspace at the six matrix sizes in both looks, reads every text of every workspace against what is under it at 7:1 in high contrast, draws the Settings, Home and Mod pages at the six matrix sizes for the mouse, the keyboard and a pad at every UI size (and the pages in high contrast), tabs round every control of every page and checks that each step moves on and the focus is on screen, checks that every actionable control has a label in the accessibility tree, drives the Settings page by keys and by the pad and reads the settings file back, and checks that no status mark is told by colour alone; the high-contrast colours' ratios are tested in `ob-look`. `studio::docs_tests` reads this page against the code: the Keyboard and pad table is the key table both ways, and
 `studio::sticky_tests` keeps the test target (chosen, replaced, kept with the mod between windows) and starts it
 with F5 from every workspace on a stand-in game, and checks the Stack chip's count for two and for three mods on one
 value, on the Changes rows and the Data cells, and that a click or Show the stack by keyboard or pad opens that value's

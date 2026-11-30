@@ -170,3 +170,89 @@ pub const THEME_A: Theme = Theme {
     streak: Rgb(0xff, 0x5c, 0x82),
     streak_end: Rgb(0xff, 0xd6, 0xe0),
 };
+
+/// The high-contrast tokens (Studio's Settings ▸ High contrast): the same roles, a flat black page, white text,
+/// stronger lines and outlines, and status colours chosen to stay apart for the common kinds of colour blindness
+/// (blue ok, vermilion error, yellow warning, grey note). Statuses also carry a shape or words, never colour alone.
+pub const THEME_HC: Theme = Theme {
+    page: Rgb(0, 0, 0),
+    page_top: Rgb(0, 0, 0),
+    page_bottom: Rgb(0, 0, 0),
+    slab: Rgba(0, 0, 0, 0),
+    slab_edge: Rgba(255, 255, 255, 110),
+    panel: Rgba(0, 0, 0, 255),
+    ink: Rgb(0xff, 0xff, 0xff),
+    dim: Rgb(0xea, 0xec, 0xe6),
+    lime: Rgb(0xd9, 0xff, 0x9c),
+    sel: Rgb(0x1c, 0x1f, 0x18),
+    ok: Rgb(0x8a, 0xd8, 0xff),
+    err: Rgb(0xff, 0x94, 0x6e),
+    warn: Rgb(0xff, 0xe0, 0x4d),
+    info: Rgb(0xea, 0xec, 0xe6),
+    rail: Rgb(0xb8, 0xbb, 0xb3),
+    outline: Rgb(0xff, 0xff, 0xff),
+    hover: Rgba(255, 255, 255, 42),
+    pressed: Rgba(255, 255, 255, 70),
+    field_edge: Rgba(255, 255, 255, 190),
+    row_rule: Rgba(255, 255, 255, 70),
+    toggle_off_edge: Rgb(0xe0, 0xe3, 0xd8),
+    dialog: Rgb(0x0c, 0x0d, 0x0b),
+    dialog_edge: Rgba(217, 255, 156, 255),
+    tag_edge: Rgba(217, 255, 156, 255),
+    disabled: Rgb(0xb0, 0xb4, 0xaa),
+    placeholder: Rgb(0xc4, 0xc8, 0xbe),
+    ..THEME_A
+};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn lin(c: u8) -> f64 {
+        let c = f64::from(c) / 255.0;
+        if c <= 0.03928 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
+    }
+
+    fn lum(c: Rgb) -> f64 {
+        0.2126 * lin(c.0) + 0.7152 * lin(c.1) + 0.0722 * lin(c.2)
+    }
+
+    /// WCAG 2 contrast ratio.
+    fn ratio(a: Rgb, b: Rgb) -> f64 {
+        let (x, y) = (lum(a), lum(b));
+        (x.max(y) + 0.05) / (x.min(y) + 0.05)
+    }
+
+    #[test]
+    fn high_contrast_text_and_marks_pass_aaa_on_the_page_and_the_dialog() {
+        let t = THEME_HC;
+        for under in [t.page, t.slab.over(t.page), t.dialog, t.sel] {
+            for (name, c) in [
+                ("ink", t.ink),
+                ("dim", t.dim),
+                ("lime", t.lime),
+                ("ok", t.ok),
+                ("err", t.err),
+                ("warn", t.warn),
+                ("info", t.info),
+            ] {
+                assert!(ratio(c, under) >= 7.0, "{name} on {under:?}: {:.2}", ratio(c, under));
+            }
+            for (name, c) in [("disabled", t.disabled), ("placeholder", t.placeholder), ("rail", t.rail)] {
+                assert!(ratio(c, under) >= 4.5, "{name} on {under:?}: {:.2}", ratio(c, under));
+            }
+        }
+        // The glyph on a filled mark reads on the mark.
+        assert!(ratio(t.on_mark, t.ok) >= 7.0 && ratio(t.on_err, t.err) >= 7.0 && ratio(t.on_warn, t.warn) >= 7.0);
+    }
+
+    #[test]
+    fn high_contrast_status_colours_stay_apart() {
+        // Luminance steps between the statuses, so they differ even without hue (blue ok, vermilion error,
+        // yellow warning).
+        let t = THEME_HC;
+        let l = [lum(t.err), lum(t.ok), lum(t.warn)];
+        assert!(l[0] < l[1] && l[1] < l[2], "{l:?}");
+        assert!(ratio(t.err, t.ok) >= 1.2 && ratio(t.ok, t.warn) >= 1.2, "{:?}", l);
+    }
+}

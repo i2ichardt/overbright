@@ -209,51 +209,10 @@ pub fn report(f: &Facts) -> String {
     scrub(&s)
 }
 
-/// Puts `text` on the clipboard through the system's own tool (Windows
-/// `clip`, macOS `pbcopy`, Wayland `wl-copy`, X11 `xclip` / `xsel`). Err
-/// with the words when none could be used.
+/// Puts `text` on the clipboard through the system's own tool (`ob_menus::diag::clipboard`). Err with the words when
+/// none could be used.
 pub fn copy_text(text: &str) -> Result<(), String> {
-    use std::io::Write;
-    use std::process::{Command, Stdio};
-    let tools: Vec<(&str, &[&str])> = if cfg!(windows) {
-        vec![("clip", &[][..])]
-    } else if cfg!(target_os = "macos") {
-        vec![("pbcopy", &[][..])]
-    } else {
-        vec![
-            ("wl-copy", &[][..]),
-            ("xclip", &["-selection", "clipboard"][..]),
-            ("xsel", &["--clipboard", "--input"][..]),
-        ]
-    };
-    let bytes: Vec<u8> = if cfg!(windows) {
-        // clip.exe reads UTF-16 with a byte order mark as it is.
-        std::iter::once(0xFEFFu16).chain(text.encode_utf16()).flat_map(u16::to_le_bytes).collect()
-    } else {
-        text.as_bytes().to_vec()
-    };
-    for (tool, args) in tools {
-        let mut cmd = Command::new(tool);
-        cmd.args(args).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null());
-        support::no_window(&mut cmd);
-        let Ok(mut child) = cmd.spawn() else { continue };
-        let wrote = child.stdin.take().is_some_and(|mut i| i.write_all(&bytes).is_ok());
-        let t0 = std::time::Instant::now();
-        // xclip and wl-copy stay behind to serve the clipboard: a tool that
-        // is still running after a moment has taken the text.
-        let ok = loop {
-            match child.try_wait() {
-                Ok(Some(st)) => break wrote && st.success(),
-                Ok(None) if t0.elapsed() < Duration::from_millis(1500) => std::thread::sleep(Duration::from_millis(20)),
-                Ok(None) => break wrote,
-                Err(_) => break false,
-            }
-        };
-        if ok {
-            return Ok(());
-        }
-    }
-    Err("no clipboard tool answered".into())
+    ob_menus::diag::clipboard::copy_text(text)
 }
 
 /// The report saved as a file in `dir` when the clipboard cannot be used;

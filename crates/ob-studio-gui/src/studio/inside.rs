@@ -178,6 +178,9 @@ impl Studio {
             Workspace::Hud if a == Area::View => {
                 self.hud.focus = if end { self.hud.lines().saturating_sub(1) } else { 0 }
             }
+            Workspace::Settings if a == Area::View => {
+                self.settings.focus = if end { super::settings::ROWS.len() - 1 } else { 0 }
+            }
             Workspace::Browser if a == Area::View => {
                 self.browser.focus = if end { self.browser.lines().saturating_sub(1) } else { 0 }
             }
@@ -220,6 +223,7 @@ impl Studio {
             }
             Workspace::Data => self.data.step_row(d, false),
             Workspace::Agents => self.agents.step_focus(d),
+            Workspace::Settings => self.settings.step_focus(d),
             _ => false,
         }
     }

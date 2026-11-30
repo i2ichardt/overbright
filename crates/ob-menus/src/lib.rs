@@ -40,6 +40,8 @@ pub mod launch;
 /// Diagnostics (`ob_core::diag`) and the support file the game and the launcher write.
 pub mod diag {
     pub use ob_core::diag::*;
+    /// The system clipboard through the system's own tools (no linked clipboard library).
+    pub mod clipboard;
     pub mod support;
 }
 // The map and texture editor's glue (`tools`), the overlay drawn over the frame, and what the map editor and Studio read of the career data.

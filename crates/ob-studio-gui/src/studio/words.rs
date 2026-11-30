@@ -73,7 +73,8 @@ pub const OFF_IN_GAME: &str = "Off · Turn on in the launcher";
 pub const SAVED: &str = "Saved automatically";
 pub const SAVING_BEHIND: &str = "Saving is behind";
 pub const SAVING: &str = "Saving…";
-pub const SETTINGS_PAGE: &str = "Studio's settings: the world view first; UI size, keys and pads come next.";
+pub const SETTINGS_PAGE: &str =
+    "Studio's settings: the world view, the size of the window, contrast and motion. Keys and pads come next.";
 pub const WORLD_VIEW: &str = "WORLD VIEW";
 pub const WORLD_VIEW_LINE: &str = "Auto draws the lighter picture on integrated and software graphics. Weak GPU draws smaller, shorter and without shadows or reflections. Only Studio's view changes, never the game.";
 pub const TOOLS_COME: &str = "Open a mod to edit its world";
@@ -315,7 +316,6 @@ pub const NOTHING_OF_YOURS_LOSES_EVERY_VALUE: &str = "Nothing of yours loses: ev
 pub const NOTHING_CHANGED_YET_THE_ORIGINAL_EVERYWHERE: &str = "Nothing changed yet: the original everywhere";
 pub const NO_VALUES_DIFFER: &str = "No values differ";
 pub const THE_STACK_AS_COLUMNS_IN_YOUR: &str = "· the stack as columns, in your game's order";
-pub const VALUE: &str = "Value";
 pub const IN_YOUR_GAME: &str = "In your game";
 pub const INSPECTOR: &str = "Inspector";
 pub const ORIGINAL: &str = "Original";
@@ -664,6 +664,37 @@ pub const COLLISION_DRAWN_BY_MOD: &str = "Drawn by this mod";
 pub const COLLISION_ROAD_FLOOR: &str = "A road floor";
 pub const COLLISION_FLOOR_OFF: &str = "A floor that is not ground";
 
+/// Settings ▸ UI size, High contrast and Reduced motion (the window's own settings, kept for every mod).
+pub const UI_SIZE: &str = "UI SIZE";
+pub const UI_SIZE_LINE: &str = "Auto sizes the window's text and shapes to the screen. A fixed size keeps it, as far as the window has room. Only Studio's window changes, never the game.";
+pub const UI_SIZE_AUTO: &str = "Auto";
+pub const HIGH_CONTRAST: &str = "HIGH CONTRAST";
+pub const HIGH_CONTRAST_LINE: &str = "A black page, white text, stronger lines, and status colours that stay apart for colour blindness. Statuses always carry a shape or words as well.";
+pub const REDUCED_MOTION: &str = "REDUCED MOTION";
+pub const REDUCED_MOTION_LINE: &str =
+    "Nothing in the window turns or fades: busy marks stand still and panels change at once.";
+pub const PERF_OVERLAY: &str = "PERFORMANCE OVERLAY";
+pub const PERF_OVERLAY_LINE: &str = "Shows what building each frame costs and, while the window repaints, the frame rate and frame times, at the top right under the menu bar. Off until you turn it on; while it is off nothing of it runs. Only Studio's window, never the game.";
+pub const PERF_BUILD: &str = "Frame build";
+pub const PERF_RATE: &str = "Frame rate";
+pub const PERF_SLOW: &str = "Slowest 1 in 100";
+pub const PERF_MAX: &str = "Longest";
+pub const PERF_RESTING: &str = "Resting: nothing changes";
+pub const OFF: &str = "Off";
+pub const FORWARD: &str = "Forward";
+pub const SHOW_PANEL: &str = "Show panel";
+pub const RESIZE_PANEL: &str = "Resize panel";
+pub const RESULT: &str = "Result";
+pub const CELL: &str = "Cell";
+pub const VALUE: &str = "Value";
+/// On, as the settings' switches say it.
+pub const ON: &str = IN_GAME_ON_SHORT;
+/// A status mark's name: said in words wherever a screen reader or a tooltip needs it, and the shape's name.
+pub const MARK_OK: &str = "Passed";
+pub const MARK_INFO: &str = "Note";
+pub const MARK_WARN: &str = "Warning";
+pub const MARK_ERROR: &str = "Problem";
+pub const MARK_BUSY: &str = "Working";
 
 pub const REPAIR: &str = "Repair";
 pub const REPAIR_TITLE: &str = "This mod needs a repair";
@@ -826,6 +857,31 @@ pub const ALL: &[&str] = &[
     SAVING_BEHIND,
     SAVING,
     SETTINGS_PAGE,
+    UI_SIZE,
+    UI_SIZE_LINE,
+    UI_SIZE_AUTO,
+    HIGH_CONTRAST,
+    HIGH_CONTRAST_LINE,
+    REDUCED_MOTION,
+    REDUCED_MOTION_LINE,
+    OFF,
+    PERF_OVERLAY,
+    PERF_OVERLAY_LINE,
+    PERF_BUILD,
+    PERF_RATE,
+    PERF_SLOW,
+    PERF_MAX,
+    PERF_RESTING,
+    FORWARD,
+    SHOW_PANEL,
+    RESIZE_PANEL,
+    RESULT,
+    CELL,
+    MARK_OK,
+    MARK_INFO,
+    MARK_WARN,
+    MARK_ERROR,
+    MARK_BUSY,
     WORLD_VIEW,
     WORLD_VIEW_LINE,
     TOOLS_COME,
@@ -1509,7 +1565,7 @@ mod tests {
         for e in std::fs::read_dir(dir).unwrap() {
             let p = e.unwrap().path();
             let name = p.file_name().unwrap().to_string_lossy().to_string();
-            if !name.ends_with(".rs") || name.ends_with("_tests.rs") || ["words.rs", "matrix.rs", "tests.rs"].contains(&name.as_str()) {
+            if !name.ends_with(".rs") || name.ends_with("_tests.rs") || ["words.rs", "matrix.rs", "tests.rs", "keymap.rs"].contains(&name.as_str()) {
                 continue;
             }
             seen += 1;

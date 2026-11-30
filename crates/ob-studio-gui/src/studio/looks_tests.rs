@@ -438,7 +438,7 @@ fn the_mouse_drags_the_divider_and_a_press_puts_it_there() {
     let mut frame = |i: usize, events: Vec<egui::Event>, p: &mut Page| {
         let mut raw = raw_input((1280, 800), 1.0, i, vec![]);
         raw.events = events;
-        ctx.run_ui(raw, |ui| {
+        let mut out = ctx.run_ui(raw, |ui| {
             p.draw(ui, inner, true, false, Some(src(&w, &d, &e, Some(&text))));
         })
         .textures_delta

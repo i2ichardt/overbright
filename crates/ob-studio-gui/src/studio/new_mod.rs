@@ -130,7 +130,7 @@ impl Dialog {
             let p = ui.painter().clone();
             // The window under it: dimmed, and its clicks taken.
             p.rect_filled(screen, 0.0, Color32::from_black_alpha(150));
-            let _ = ui.interact(screen, egui::Id::unique("studio.new-mod.scrim"), egui::Sense::click());
+            let _ = super::draw::named(ui.interact(screen, egui::Id::unique("studio.new-mod.scrim"), egui::Sense::click()), words::NEW_MOD_TITLE);
             let w = (screen.width() - 48.0).min(560.0);
             let field_w = w - 48.0;
             // Name, folder, the line under them, the buttons.

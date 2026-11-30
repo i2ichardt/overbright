@@ -633,7 +633,7 @@ impl Page {
                 drawn.focus = Some(r);
             }
             let clicked =
-                line.is_some() && ui.interact(r, egui::Id::unique(("mod-row", name)), egui::Sense::click()).clicked();
+                line.is_some() && super::draw::named(ui.interact(r, egui::Id::unique(("mod-row", name)), egui::Sense::click()), name).clicked();
             if clicked && let Some(l) = line {
                 this.focus = LINES.iter().position(|x| *x == l).unwrap_or(0);
             }

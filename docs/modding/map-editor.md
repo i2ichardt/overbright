@@ -817,8 +817,9 @@ Open: the original's own pack build is not traced (the cell rule is read from th
   against 0.63 to 0.65 ms, the headless explore bench).
 - Shops, event markers, traffic lanes and AI lanes cannot be edited yet. Drag races are not offered (their lanes
   are fixed to the drag tracks).
-- Copy and paste in text fields work only inside the editor (no system clipboard); screen readers are not
-  supported yet.
+- Copy and paste in text fields use the system's clipboard through the system's own tools (see Studio's
+  "Settings and accessibility"); if none is installed they work only inside the editor. Studio's window is read by screen
+  readers; this stand-alone editor window is not connected to the system.
 - Tested on Linux; on Windows only under Wine.
 
 ## Where map mods live

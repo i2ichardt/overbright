@@ -99,6 +99,8 @@ fn every_chord_the_studio_page_names_exists_in_the_code() {
     known.push_str("Shift+↓ F2 Shift+Tab Ctrl+E Ctrl+Shift+E Ctrl+I");
     // The Data page's selection, copy and paste (`shell.rs`).
     known.push_str(" Shift+↑ Shift+← Shift+→ Ctrl+A Ctrl+C Ctrl+V");
+    // Copy, cut and paste in every text field (`clip.rs`).
+    known.push_str(" Ctrl+X Shift+Insert");
     // Looks' Repaint from blank and Pick in the 3D view (`shell.rs`).
     known.push_str(" Ctrl+B Ctrl+P Ctrl+R Ctrl+T"); // and its swap sides and slider / side by side (`looks::CTRL_KEYS`)
     for c in prose_chords(&doc) {

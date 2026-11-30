@@ -202,7 +202,7 @@ original, with its switch, is in [docs/playing/native-deviations.md](docs/playin
   the whole city; the editor's validation names the checkpoints and legs that leave it.
 - Moved or deleted scenery takes its collision and floors with it; an added solid gets the collision the original
   gives the same solid; knock-over props behave normally.
-- Copy and paste in the editor's text fields work only inside the editor; screen readers are not supported yet.
+- Studio's window is read by screen readers (Orca, NVDA) and has UI size, high contrast and reduced motion in Settings; the stand-alone map editor window is not connected to screen readers. Copy and paste in text fields use the system's clipboard tools (`wl-copy`, `xclip`, `xsel`, `clip`) and work inside the window without them.
 - Tested on Linux; on Windows only under Wine.
 
 A difference from the original that is not listed here or in docs/playing/native-deviations.md is a bug: please

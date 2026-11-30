@@ -115,8 +115,15 @@ impl Game {
         let main = self.settings.enh.pad.sticks_quit
             && matches!(self.mode, Mode::Menu(Menu::Icons(_, MenuKind::Main)))
             && self.help_screen().is_some_and(|(mask, _)| mask != 0);
-        if self.platform.pads.both_sticks(main) {
-            self.quit_question();
+        // A recorded test run (`enh::replay::drop_mark`): both sticks together drop the problem mark, as F6 does. Raw
+        // buttons, like the quit above: the same with any layout and map, and nothing outside a recorded test run.
+        let marking = !main && self.recording_inputs_in_test_run();
+        if self.platform.pads.both_sticks(main || marking) {
+            if main {
+                self.quit_question();
+            } else {
+                self.drop_mark();
+            }
         }
         // Restore Defaults' OK (0x4ACD90): the keyboard's map (0x5D0000,
         // the DIACTION defaults 0x7FCAC0) or the controller's (0x5C11B0).
