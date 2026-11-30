@@ -30,7 +30,23 @@ pub struct RoadCar {
     /// The path the car drives (car +0x30 → +0x10, at most 20 points; a
     /// racer's last driven path), which 0x4275E0 sweeps it along.
     pub path: CarPath,
+    /// The signed forward speed (car +0x42C), which 0x4275E0 tests for the
+    /// sweeping car going backwards (< 0).
+    pub forward_speed: f32,
+    /// Its velocity along its forward axis (node +0x10 · +0x18, 3D), which
+    /// 0x4275E0 tests for the other car going backwards (< 0).
+    pub velocity_forward: f32,
+    /// Its controller's running action type (+0x6F8 → +0x204; 0x16 when
+    /// it has none): GetUnstuck 9, AccidentRecovery 0xD.
+    pub action: i32,
 }
+
+/// The action type 0x4275E0 reads for a controller without an action
+/// (+0x6F8 null).
+pub const NO_ACTION: i32 = 0x16;
+
+/// GetUnstuck's action type (AIActionGetUnstuck, vtable 0x785784).
+pub const GET_UNSTUCK: i32 = 9;
 
 /// A driver's path (car +0x30 → +0x10: a count byte, then up to 20 points
 /// of 16 bytes), kept by value so that [`RoadCar`] stays `Copy`.

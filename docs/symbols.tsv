@@ -571,7 +571,7 @@ address	kind	name	description	confidence	doc_ref
 0x634810	function	CarModel_Build	car model builder	verified	formats.md:1399
 0x636850	function	CarTex_BuildRimRemap	rim texture remap from render info +0x2E0	inferred	formats.md:1089
 0x637050	function	Car_BuildStock	stock car (level-0 part per slot)	verified	formats.md:1368
-0x6373F0	function	CarPreset_ByIndex	car by index (-2 = human's)	inferred	formats.md:5760
+0x6373F0	function	RacerSetup_Init	racer set-up entry: +0x01 racer number (100 + i AI, 0 player, 50 + i traffic), +0x04 kind; car by index (-2 = human's)	verified	formats/ai.md (Walk)
 0x700AFF	function	AV_ContainerWalk	movie chunk container walk	verified	formats.md:10869
 0x702C9D	function	VP6_Decode	VP6 decoder	verified	formats.md:10904
 0x7077B2	function	VP6_Frame	VP6 frame	verified	formats.md
@@ -3954,3 +3954,7 @@ CarDriver_t+0x1D9	struct-field	CarDriver_t.keep_path	0x420D40 keeps the path's f
 0x5E2DB0	function	RoutePoint_LaneOffset	ECX = a control point, arg the lane (2–9): a float that 0x42C950 hands 0x5FBEE0 as the placed car's lateral offset (role inferred from that one caller)	inferred	formats/ai.md (Placement lane and the first think)
 0x7839B0	const	k_AILookTime	driver look-ahead seconds per mode 0–6: 0.55, 0.4, 0.35, 0.55, 0.9, 0.4, 0 (0x415F80; mode 3 the TrafficMover, 4 traffic on the MeloMvr)	verified	formats/ai.md (Look-ahead point)
 0x7839CC	const	k_AILookLeast	driver look-ahead least metres per mode 0–6: 15, 15, 15, 5, 9, 15, 0 (0x415F80)	verified	formats/ai.md (Look-ahead point)
+0x425910	function	AI_OwnBackingLine	the sweeping car's path going backwards: 0x420A60 along its velocity, its reach long	verified	formats/ai.md (Racer actions)
+0x425980	function	AI_OtherBackingLine	the other car's path going backwards: 0x420A60 along its velocity, 0x60BF20 long	verified	formats/ai.md (Racer actions)
+0x6148B0	function	RoadNode_IsAIRacer	node's car controller kind is 2	verified	formats/ai.md (Racer actions)
+0x60BEF0	function	RoadNode_Controller	node's car controller (car +0x2C), null without a car	verified	formats/ai.md (Racer actions)

@@ -183,6 +183,28 @@ const HUMAN_REACH_TIME: f32 = 2.0;
 /// The traffic controller's reach time (vt+0x60 = 0x408C70: 4.0 s).
 const TRAFFIC_REACH_TIME: f32 = 4.0;
 
+/// The controller's reach 0x404910: max(125 m, |v| (+0x430) × vt+0x60),
+/// 4.0 s for traffic (0x408C70), 2.0 s for the human (0x40A240), 3.0 s for
+/// a racer (0x408240).
+fn reach(c: &RoadCar) -> f32 {
+    let time = if c.traffic {
+        TRAFFIC_REACH_TIME
+    } else if c.human {
+        HUMAN_REACH_TIME
+    } else {
+        REACH_TIME
+    };
+    REACH.max(time * c.velocity.length())
+}
+
+/// 0x4275E0's test for a car going backwards: its action is GetUnstuck
+/// (9), AccidentRecovery (0xD) or none (0x16), or its path is empty; it is
+/// then swept along 0x420A60's line instead (0x425910 for the car itself,
+/// 0x425980 for the other).
+fn backing_line(action: i32, path_empty: bool) -> bool {
+    matches!(action, GET_UNSTUCK | 0xD | NO_ACTION) || path_empty
+}
+
 /// 0x425A40 → 0x420B80: a traffic car's path for the sweep, from its place
 /// (+0x60), velocity (+0x70) and acceleration (+0x80): 0x420A60's line
 /// when |a| > 0.75 |v|, else a point every 0.1 s (v += a·0.1, p += v·0.1)
@@ -192,14 +214,7 @@ const TRAFFIC_REACH_TIME: f32 = 4.0;
 /// (vtable 0x785428, slot +0x60 0x408C70 → 0x783B80), 2.0 s for the
 /// human's (0x40A240), 3.0 s for a racer's (0x408240); traced.
 pub(super) fn predicted(c: &RoadCar) -> Vec<Vec2> {
-    let time = if c.traffic {
-        TRAFFIC_REACH_TIME
-    } else if c.human {
-        HUMAN_REACH_TIME
-    } else {
-        REACH_TIME
-    };
-    let length = REACH.max(time * c.velocity.length());
+    let length = reach(c);
     let (v0, a) = (c.velocity.truncate(), c.acceleration.truncate());
     if v0.length() * PREDICT_LINE < a.length() {
         return line_points(c.position.truncate(), v0, c.forward, length);
@@ -235,10 +250,21 @@ pub(super) fn predicted(c: &RoadCar) -> Vec<Vec2> {
 /// reaches its point (that car then aims at its next one), the boxes of the
 /// points they aim at tested by 0x4044C0 at the cars' relative place and
 /// velocity. The time of contact when it is under `look` (3 s).
-/// **Not ported**: the paths of a car going backwards (0x425910 / 0x425980:
-/// a straight line; taken only when its path is empty).
+/// A car going backwards with action GetUnstuck, AccidentRecovery or none
+/// (or no path) is swept along a straight line along its velocity
+/// (0x425910 for the car, 0x425980 for the other; [`backing_line`]).
 pub(super) fn swept(me: &RoadCar, own: &CarPath, other: &RoadCar, look: f32) -> Option<f32> {
-    let a_pts = own.points();
+    // 0x4275E0 at 0x42775B..0x4277C7: the car going backwards (+0x42C <
+    // 0) with action 9, 0xD or none, or no path, is swept along 0x425910's
+    // line: 0x420A60 from its place along its velocity (its heading under
+    // 1 m/s), its reach long (0x404910); its speed is |+0x430|.
+    let own_line;
+    let a_pts: &[Vec2] = if me.forward_speed < 0.0 && backing_line(me.action, own.n == 0) {
+        own_line = line_points(me.position.truncate(), me.velocity.truncate(), me.forward, reach(me));
+        &own_line
+    } else {
+        own.points()
+    };
     // 0x4275E0 copies the other car's path (0x60BE20: car +0x30 → +0x10)
     // and replaces it with the prediction (0x425A40) only for traffic (kind
     // 3) whose controller's vt+0x2C (0x40D4F0, the distance past its road's
@@ -256,11 +282,26 @@ pub(super) fn swept(me: &RoadCar, own: &CarPath, other: &RoadCar, look: f32) -> 
     } else {
         other.path.points().to_vec()
     };
+    let mut scale = if other.traffic && !me.traffic { TRAFFIC_BOX } else { 1.0 };
+    // 0x4277C7..0x427862: the other car going backwards (node velocity ·
+    // forward < 0), an AI racer (0x6148B0, controller kind 2) or traffic
+    // (0x6148D0, kind 3) with a controller (0x60BEF0), with action 9, 0xD
+    // or none, or no path, is swept along 0x425980's line (0x420A60 from
+    // its place along its velocity, the length 0x60BF20 = its reach) at
+    // |v|, its boxes not grown (1.0, 0x78379C).
+    let b_pts = if other.velocity_forward < 0.0
+        && ((other.racer && !other.human) || other.traffic)
+        && backing_line(other.action, b_pts.is_empty())
+    {
+        scale = 1.0;
+        line_points(other.position.truncate(), other.velocity.truncate(), other.forward, reach(other))
+    } else {
+        b_pts
+    };
     if a_pts.is_empty() || b_pts.is_empty() {
         return None;
     }
     let mut sb = other.velocity.length();
-    let mut scale = if other.traffic && !me.traffic { TRAFFIC_BOX } else { 1.0 };
     if sb < TRAFFIC_BOX_SPEED {
         scale = 1.0;
     }

@@ -294,10 +294,16 @@ Everything above the low-level driver; verified except where noted.
   every racer drew the same numbers, see Difficulty). The decision is
   kept. **Clone**: the walk's race clock was never set, so no branch was
   ever taken; `racer_think` now hands it the clock and the row's odds.
-  The racer number (car +0x0A) read 100, 101, 102 for the three Quick
-  Race rivals in world order (Wine), so the clone gives rival i
-  the hold of number 100 + i (12, 11.5, 11 … s; `route::start_hold`;
-  **inferred** for career races), and none in a drag race: 0x5EF000
+  The racer number (car +0x0A) is the set-up entry's byte +1, the first
+  argument of 0x6373F0: 100 + i for line-up entry i in Quick Race
+  (0x53EEA0, esi from 0x64) and in a career event (0x5260C0 at 0x52640D:
+  `lea edx, [edi + 0x62]`, edi = 2 + i, every entry counted), 0 for the
+  player (0x5324E2), 50 + i for traffic (0x4FEA92); **verified**, and read
+  under Wine: 100, 101, 102 for the three Quick Race rivals and for the
+  three rivals of the career's first stage-1 circuit (STAGE_1_CIRCUIT_1,
+  2026-11-28), the player 0. So the clone gives rival i (the event's
+  opponent entry i) the hold of number 100 + i (12, 11.5, 11 … s;
+  `route::start_hold`), and none in a drag race: 0x5EF000
   returns 0 at once when 0x89E7D8 or 0x890108 is set (0x5EF000..0x5EF014,
   **verified**), so a drag rival takes junctions, GetUnstuck and Block
   from the green (`race_setup`'s rival set-up). Taking a junction XORs the direction
@@ -717,7 +723,7 @@ Everything above the low-level driver; verified except where noted.
   1…16 are the world list's cars in order): car +0x424 > 2, more than two
   wheels down; true with no car) — **ported** 2026-11-01 (
   `Unstuck::update`'s `held`, `route::start_hold`; rival i gets number
-  100 + i, **inferred** outside Quick Race); then more than 2 s since car +0x9C0 (0x7836F8), and
+  100 + i, traced and read in a career event too, see Walk); then more than 2 s since car +0x9C0 (0x7836F8), and
   either the car is over 20 m off its route (0x401C10, 0x7836F4), or (racer
   under 25 m/s 0x7836EC, type 4 under 20 0x7836F0) 0x40DF50(car, 1) = 1,
   or a contact (car +0x3C list) on the front or a side (0x402A40 classes
@@ -1261,9 +1267,23 @@ Everything above the low-level driver; verified except where noted.
     0x404240; the entry time when > 0, 0 when already overlapping, else
     99999; a contact when 0 ≤ t ≤ the step. The sweep ends after `look`
     seconds or either path's end (a traffic car's prediction covers about
-    2 s). Ported (`actions::swept`); **not ported**: a car going backwards
-    (0x425910 / 0x425980: a straight line from 0x420A60), the human's path
-    (taken as a traffic car's prediction, **inferred**).
+    2 s). **A car going backwards** (0x42775B..0x427862, **verified**):
+    the sweeping car with its +0x42C < 0 whose running action (+0x6F8 →
+    +0x204, 0x16 when none) is GetUnstuck 9, AccidentRecovery 0xD or none,
+    or whose path is empty, is swept along 0x425910's path instead:
+    0x420A60(length = max(125 m, +0x430 × vt+0x60), its velocity +0x70,
+    place +0x60, heading +0x40C) — five points along its velocity, so
+    behind it — at |+0x430|. The other car is tested after the traffic
+    prediction: its velocity · forward (node +0x10 · +0x18) < 0, an AI
+    racer (0x6148B0: controller kind 2) or traffic (0x6148D0, kind 3), with
+    a controller (0x60BEF0: car +0x2C, for car kinds 2–4), action 9, 0xD or
+    none or no path: 0x425980's line (0x420A60 from node +0x0C along +0x10,
+    the heading 0x43E6D0 of +0x18, the length 0x60BF20 = its reach) at
+    |v|, and its box scale back to 1.0 (0x78379C). A traffic car drives
+    AIActionDriveTrafficLane (type 7, 0x424290 → 0x4234A0(7)), so it keeps
+    its path. Ported (`actions::swept`, `backing_line`; the action
+    `racer::racer_action`); **not ported**: the human's path (taken as a
+    traffic car's prediction, **inferred**).
   * **Road entries** (0x6148F0; entry 0x30 bytes at planner +0x08,
     count +0x04, own index +0x308): over the object list, at most 15
     besides the car (16 counting it), those with a 3D distance under the
