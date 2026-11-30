@@ -399,7 +399,10 @@ pub fn source_tree(root: &str, paths: &[&str]) -> String {
 #[macro_export]
 macro_rules! bind {
     () => {
-        pub use $crate::{Game, NEEDS_GAME, NEEDS_PRIVATE, Scratch, fixture_cache, pinned, private_root, source_tree, write_script};
+        pub use $crate::{Game, NEEDS_GAME, NEEDS_PRIVATE, Scratch, fixture_cache, pinned, private_root, source_tree};
+        // Unix only (see `write_script`): a crate's Windows test build must not name it.
+        #[cfg(unix)]
+        pub use $crate::write_script;
 
         /// The kit's hooks into this crate (`ob_testkit::Hooks`).
         pub static HOOKS: $crate::Hooks = $crate::Hooks {
