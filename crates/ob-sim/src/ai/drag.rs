@@ -452,6 +452,9 @@ mod tests {
             ghosted: false,
             acceleration: Vec3::ZERO,
             path: CarPath::default(),
+            forward_speed: 0.0,
+            velocity_forward: 0.0,
+            action: Kind::JustDrive.type_id(),
         };
         let me = car(1, here);
         let side = glam::Vec2::new(heading.y, -heading.x).extend(0.0);

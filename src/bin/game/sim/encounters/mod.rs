@@ -541,7 +541,9 @@ impl Encounters {
         human_road_path(&mut road_cars[0], &d.human_road, &self.routes, &d.car, &d.state);
         road_cars.extend(traffic.iter().copied());
         road_cars.extend(self.cars.iter().enumerate().filter(|(_, c)| c.active).map(|(i, c)| {
-            road_car(i + 1, &c.car, &c.state, self.road_prev.get(&(i + 1)).copied(), true, false, sample_dt)
+            let mut rc = road_car(i + 1, &c.car, &c.state, self.road_prev.get(&(i + 1)).copied(), true, false, sample_dt);
+            rc.action = crate::sim::ai::racer::racer_action(c.controller.actions.as_ref(), &c.unstuck);
+            rc
         }));
         self.road_prev = road_cars.iter().map(|c| (c.id, c.velocity)).collect();
         let racer_count = self.cars.len() as i32;

@@ -274,7 +274,9 @@ impl Table {
                     hd: f.y.atan2(f.x).to_degrees(),
                     speed: r.state.speed(),
                     lane: r.lane.lane.map_or("-".into(), |l| l.to_string()),
-                    action: r.actions.kind.type_id(),
+                    // The controller's running action as the original's
+                    // +0x204 reads it: GetUnstuck 9 while it runs.
+                    action: crate::sim::ai::racer::racer_action(Some(&r.actions), &r.unstuck),
                     // As the rows name them: the player, a traffic car's
                     // slot (road car 1000 + slot), rival k + 1 (`R<k + 1>`).
                     target: r.actions.target.map_or("-".into(), |id| match id {

@@ -192,6 +192,7 @@ fn race_ai_pass(
             // read it (0x4275E0 → 0x60BE20).
             let mut c = road_car(i + 1, &r.car, &r.state, r.actions.last_velocity, true, false, dt);
             c.path = ob_sim::ai::actions::CarPath::from_points(&r.actions.last_path);
+            c.action = crate::sim::ai::racer::racer_action(Some(&r.actions), &r.unstuck);
             road_cars.push(c);
         }
         if let Some(t) = race.racers.traffic.as_ref() {

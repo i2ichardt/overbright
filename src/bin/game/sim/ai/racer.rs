@@ -125,6 +125,22 @@ pub(crate) fn road_car(
         } else {
             ob_sim::ai::actions::CarPath::default()
         },
+        forward_speed: state.exported_forward_speed(),
+        velocity_forward: state.speed(),
+        // A traffic car drives AIActionDriveTrafficLane (type 7); the
+        // human has no action; an AI racer's is set by the caller
+        // (`racer_action`).
+        action: if racer { ob_sim::ai::actions::NO_ACTION } else { ob_sim::ai::actions::Kind::DragLane.type_id() },
+    }
+}
+
+/// An AI racer's running action type (controller +0x6F8 → +0x204), as
+/// 0x4275E0 reads it: GetUnstuck (9) while it runs, else the action's.
+pub(crate) fn racer_action(actions: Option<&ob_sim::ai::actions::Actions>, unstuck: &ob_sim::ai::driver::Unstuck) -> i32 {
+    if unstuck.since.is_some() {
+        ob_sim::ai::actions::GET_UNSTUCK
+    } else {
+        actions.map_or(ob_sim::ai::actions::NO_ACTION, |a| a.kind.type_id())
     }
 }
 
