@@ -6,6 +6,7 @@
 //! * [`focus`]: the shell's own controls as the keys and the pad reach them, inside an area.
 //! * [`inside`]: the keys and the pad inside an area, Find's entries, the places behind ←.
 //! * [`nav`]: the areas, the key table, the pad's buttons, Esc / B and the legend row's rule.
+//! * [`access`]: the window's UI size, high contrast and reduced motion; [`settings`]: the Settings page.
 //! * [`agents`]: the Agents page (connect an agent, what it did, its suggestions, Stop).
 //! * [`address`]: `ob://` addresses of items and screens, back and forward.
 //! * [`browser`]: the Browser workspace (the game's models and textures by name, and where each is used).
@@ -22,6 +23,7 @@
 //! * [`shot`]: the window drawn off-screen into a PNG.
 //! * [`world`]: the World and Races workspaces: the map editor hosted in the window.
 
+pub mod access;
 pub mod address;
 pub mod agents;
 pub mod browser;
@@ -34,16 +36,19 @@ pub mod guide;
 pub mod home;
 pub mod hud;
 pub mod inside;
+pub mod keymap;
 pub mod jobs;
 pub mod layout;
 pub mod looks;
 pub mod memory;
 pub mod mod_page;
 pub mod nav;
+pub mod perf;
 pub mod popout;
 pub mod preview;
 pub mod new_mod;
 pub mod runs;
+pub mod settings;
 pub mod shell;
 pub mod shot;
 pub mod stack;
@@ -55,6 +60,7 @@ pub mod world;
 pub use shell::Studio;
 
 #[cfg(test)]
+mod access_tests;
 mod windows_tests;
 #[cfg(test)]
 mod agents_tests;
@@ -68,6 +74,8 @@ mod gaps_tests;
 mod guide_tests;
 #[cfg(test)]
 mod inside_tests;
+#[cfg(test)]
+mod keys_tests;
 #[cfg(test)]
 mod parity_tests;
 #[cfg(test)]

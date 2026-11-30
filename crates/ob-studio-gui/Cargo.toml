@@ -41,9 +41,11 @@ gilrs = "0.11"
 # wgpu / winit versions above. Pinned exactly: egui changes its API between
 # minor versions. MIT OR Apache-2.0. Without egui's default fonts (not all
 # GPL-compatible) and without the system clipboard (its Windows crate ships
-# no licence text); winit itself brings the X11 and Wayland backends.
+# no licence text; the window's copy and paste use the system's own tools instead, `src/clip.rs`); winit itself
+# brings the X11 and Wayland backends. The `accesskit` feature hands the window's accessibility tree to the
+# system (AT-SPI on Linux, UI Automation on Windows; MIT OR Apache-2.0).
 egui = { version = "=0.37.0", default-features = false }
-egui-winit = { version = "=0.37.0", default-features = false }
+egui-winit = { version = "=0.37.0", default-features = false, features = ["accesskit"] }
 egui-wgpu = { version = "=0.37.0", default-features = false }
 
 [dev-dependencies]

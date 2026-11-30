@@ -1367,12 +1367,12 @@ impl Page {
         let tg = p.layout_no_wrap(words::t(words::CHANGES).into(), font(TITLE, 24.0), rgb(t.lime));
         let tw = tg.size().x;
         p.galley(pos2(title_x, y0 + 14.0 - tg.size().y / 2.0), tg, rgb(t.lime));
-        if ui
+        if super::draw::named(ui
             .interact(
                 Rect::from_min_size(pos2(list.left(), y0), vec2(80.0, 28.0)),
                 egui::Id::unique("chg-back"),
                 egui::Sense::click(),
-            )
+            ), words::BACK)
             .clicked()
         {
             ask = Some(Ask::Go("back".into()));
@@ -1398,7 +1398,7 @@ impl Page {
                 rgb(t.ink)
             };
             p.text(r.center(), Align2::CENTER_CENTER, label, draw::label_font(16.0), col);
-            if ui.interact(r, egui::Id::unique(("chg-mode", m.name())), egui::Sense::click()).clicked() {
+            if super::draw::named(ui.interact(r, egui::Id::unique(("chg-mode", m.name())), egui::Sense::click()), m.name()).clicked() {
                 self.set_mode(m);
                 ask = Some(Ask::Moved);
             }
@@ -1725,7 +1725,7 @@ impl Page {
                                 rgb(t.dim),
                             );
                         }
-                        if ui.interact(line, egui::Id::unique(("chg-row", li)), egui::Sense::click()).clicked() {
+                        if super::draw::named(ui.interact(line, egui::Id::unique(("chg-row", li)), egui::Sense::click()), words::t(words::VALUE)).clicked() {
                             let shift = ui.input(|i| i.modifiers.shift);
                             if shift {
                                 self.picked.insert(self.focus);
@@ -1870,7 +1870,7 @@ impl Page {
                 let g = p.layout_no_wrap(words::t(words::INSPECTOR).into(), draw::label_font(14.0), rgb(t.ink));
                 let pos = Pos2::new(strip.center().x - g.size().y / 2.0, strip.top() + 16.0 + g.size().x);
                 p.add(egui::epaint::TextShape::new(pos, g, rgb(t.ink)).with_angle(-std::f32::consts::FRAC_PI_2));
-                if ui.interact(strip, egui::Id::unique("chg-insp-strip"), egui::Sense::click()).clicked() {
+                if super::draw::named(ui.interact(strip, egui::Id::unique("chg-insp-strip"), egui::Sense::click()), words::INSPECTOR).clicked() {
                     self.inspector_open = !self.inspector_open;
                 }
                 self.inspector_open.then(|| {

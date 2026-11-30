@@ -244,7 +244,8 @@ refused. The race goes in as one group step: a new race, then the whole race put
 
 ### 3.8 Problem marks
 
-In a test run that is recorded with the inputs channel, the mark key (F6; no other key of a test run's) drops a
+In a test run that is recorded with the inputs channel, the mark key (F6; no other key of a test run's) or, on a pad, both sticks pressed together (L3 + R3, the raw
+buttons: the same with any layout and map; once, then again after both are let go) drops a
 problem mark: an `E` line of the tick, `mark`, car 0, the checkpoint the car heads for (0 in free roam) and value 0,
 after the tick's `F`, so "is here" is the car's pose at that tick. The HUD line says "PROBLEM MARKED (n)" for 3 s.
 Elsewhere (no recording, a menu) the key does nothing. What should be there is typed afterwards in Studio and kept

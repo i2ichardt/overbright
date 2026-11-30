@@ -719,7 +719,7 @@ impl Page {
         };
         clip.text(r.center(), Align2::CENTER_CENTER, label, draw::label_font(size), col);
         let clicked =
-            ui.interact(r, egui::Id::new(("brw-chip", label, line.top() as i32)), egui::Sense::click()).clicked();
+            super::draw::named(ui.interact(r, egui::Id::new(("brw-chip", label, line.top() as i32)), egui::Sense::click()), label).clicked();
         *x = r.right() + gap;
         (r, clicked)
     }
@@ -812,7 +812,7 @@ impl Page {
             let y = list.top() + k as f32 * ROW_H - self.scroll;
             let row = Rect::from_min_size(pos2(list.left(), y), vec2(list.width(), ROW_H - 2.0));
             let is_focus = self.focus == FIRST_RESULT + k;
-            let resp = ui.interact(row.intersect(*list), egui::Id::new(("brw-row", k)), egui::Sense::click());
+            let resp = super::draw::named(ui.interact(row.intersect(*list), egui::Id::new(("brw-row", k)), egui::Sense::click()), words::t(words::RESULT));
             if resp.hovered() {
                 clip.rect_filled(row, 6.0, theme::over(t.hover, t.slab.over(t.page)));
             }
@@ -1122,7 +1122,7 @@ impl Page {
                     break;
                 }
                 let lr = Rect::from_min_size(pos2(tx, y), vec2(text_w, 20.0));
-                let resp = ui.interact(lr, egui::Id::new(("brw-link", &label)), egui::Sense::click());
+                let resp = super::draw::named(ui.interact(lr, egui::Id::new(("brw-link", &label)), egui::Sense::click()), label.clone());
                 let col = if resp.hovered() { rgb(t.lime) } else { rgb(t.ink) };
                 let mut c = clip.clone();
                 c.set_clip_rect(lr.intersect(r.shrink(1.0)));

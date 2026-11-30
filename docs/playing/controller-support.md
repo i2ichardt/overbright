@@ -105,6 +105,7 @@ All under **Enhancements → Controller**. Each is off, or at the original's val
   that screen: sticks already held when the main menu appears do nothing, and one stick alone does
   nothing. The original has no pad shortcut for quitting: its default pad maps bind no button to the
   quit question, which the Q key, the help bar's Quit Game button and closing the window reach.
+- **Problem mark (test runs)**: while a test run is being recorded with its inputs (the map editor's test game, Studio's Drive to record), pressing both sticks down together (L3 + R3) drops a problem mark, as F6 does. Raw buttons, so it is the same with both layouts and any bindings; once per press, again only after both sticks were let go. In the game as the original has it there is no recording, so nothing happens.
 - **Restore Native** and the graphics presets leave Controller Layout alone, as they leave the resolution
   alone. Restore Native does put the other settings in this group back to the original's values.
 - Your custom bindings are kept per layout. Switching the layout and then saving drops the other layout's

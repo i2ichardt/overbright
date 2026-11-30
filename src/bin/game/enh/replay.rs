@@ -126,13 +126,20 @@ impl Game {
         }
     }
 
+    /// Is this a recorded test run with the inputs channel, out of the menus (where a problem mark can be dropped)?
+    pub(crate) fn recording_inputs_in_test_run(&self) -> bool {
+        crate::shell::cli::MAP_TEST.get().is_some()
+            && !matches!(self.mode, Mode::Menu(_))
+            && self.recorder.as_ref().is_some_and(|r| r.out.channels.inputs)
+    }
+
     /// The problem mark key: a mark in the recording at this tick, shown on the HUD line for 3 s. False (the key
     /// does nothing here) outside a recorded test run or away from the road (a menu).
     pub(crate) fn drop_mark(&mut self) -> bool {
-        if crate::shell::cli::MAP_TEST.get().is_none() || matches!(self.mode, Mode::Menu(_)) {
+        if !self.recording_inputs_in_test_run() {
             return false;
         }
-        let Some(r) = self.recorder.as_mut().filter(|r| r.out.channels.inputs) else { return false };
+        let Some(r) = self.recorder.as_mut() else { return false };
         r.out.marks += 1;
         let n = r.out.marked_count();
         log::info!("problem mark {n} at tick {}", r.out.tick());

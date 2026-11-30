@@ -359,7 +359,7 @@ impl Page {
                 rgb(t.ink)
             };
             p.text(r.center(), Align2::CENTER_CENTER, label, draw::label_font(16.0), col);
-            if ui.interact(r, egui::Id::new(("data-kind", k)), egui::Sense::click()).clicked() {
+            if super::draw::named(ui.interact(r, egui::Id::new(("data-kind", k)), egui::Sense::click()), label).clicked() {
                 self.kind_pick = Some(k);
             }
             x = r.right() + 6.0;
@@ -461,7 +461,7 @@ impl Page {
                 font(LABEL, 14.0),
                 rgb(if c.editable { t.ink } else { t.dim }),
             );
-            if ui.interact(r, egui::Id::new(("data-head", i)), egui::Sense::click()).clicked() {
+            if super::draw::named(ui.interact(r, egui::Id::new(("data-head", i)), egui::Sense::click()), c.label.clone()).clicked() {
                 self.col = i;
                 self.row = None;
                 self.anchor = None;
@@ -588,8 +588,8 @@ impl Page {
                             rgb(t.dim),
                         );
                     }
-                    if ui
-                        .interact(r.intersect(body), egui::Id::new(("data-cell", i, ci)), egui::Sense::click())
+                    if super::draw::named(ui
+                        .interact(r.intersect(body), egui::Id::new(("data-cell", i, ci)), egui::Sense::click()), words::t(words::CELL))
                         .clicked()
                     {
                         if ui.input(|i| i.modifiers.shift) && self.row.is_some() {

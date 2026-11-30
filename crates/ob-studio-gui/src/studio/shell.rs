@@ -27,8 +27,9 @@ use super::memory::Memories;
 use super::mod_page::{self, Act};
 use super::nav::{self, Area, Command, KEYS, Level, Nav, Pad};
 use super::new_mod;
+use super::settings;
 use super::words;
-use super::workspace::{Kind, Section, Workspace};
+use super::workspace::{Kind, Workspace};
 use super::windows::Dock as Pop;
 use ob_studio::create::Template;
 
@@ -124,6 +125,10 @@ pub struct Studio {
     pub data: data::Page,
     /// The Mod page.
     pub mod_page: mod_page::Page,
+    /// The Settings page.
+    pub settings: settings::Page,
+    /// The performance overlay's figures (filled only while the setting is on).
+    pub(super) perf: super::perf::Meter,
     /// The Agents page.
     pub agents: super::agents::Page,
     /// The Browser workspace.
@@ -243,6 +248,8 @@ impl Studio {
             ghost: None,
             data: data::Page::default(),
             mod_page: mod_page::Page::new(maps.clone()),
+            settings: Default::default(),
+            perf: Default::default(),
             agents: super::agents::Page::new(maps.clone()),
             browser: browser::Page::new(),
             kept_target: None,
@@ -755,6 +762,24 @@ impl Studio {
                 self.nav.level = Level::Row;
                 if let Some(a) = act {
                     self.hud_act(a);
+                }
+                return;
+            }
+        }
+        if self.on_settings_rows() {
+            let act = match b {
+                Pad::Up => Some(self.settings.step_focus(-1)).map(|_| None),
+                Pad::Down => Some(self.settings.step_focus(1)).map(|_| None),
+                Pad::Left => Some(self.settings.change(-1)),
+                Pad::Right => Some(self.settings.change(1)),
+                Pad::A => Some(self.settings.activate()),
+                _ => None,
+            };
+            if let Some(act) = act {
+                self.nav.input = kind;
+                self.nav.level = Level::Row;
+                if let Some(a) = act {
+                    self.settings_act(a);
                 }
                 return;
             }
@@ -1347,6 +1372,16 @@ impl Studio {
         }
     }
 
+    /// The Settings page's rows have the keys (↑ ↓ between rows, ← → the choice, Enter / A the next choice).
+    pub(super) fn on_settings_rows(&self) -> bool {
+        self.nav.workspace == Workspace::Settings
+            && self.nav.area == Area::View
+            && self.nav.level != Level::Menu
+            && !self.nav.find_open
+            && !self.nav.address_text
+            && self.verdict.is_none()
+    }
+
     /// The Mod page's rows have the keys (↑ ↓, Enter / A), as the Changes page's do.
     fn on_mod_rows(&self) -> bool {
         self.nav.workspace == Workspace::Mod
@@ -1709,7 +1744,9 @@ impl Studio {
             || self.on_home_rows()
             || self.on_browser_rows()
             || self.on_looks_rows()
-            || self.on_hud_rows();
+            || self.on_hud_rows()
+            || self.on_settings_rows();
+        let settings_rows = self.on_settings_rows();
         let data_rows = self.on_data_rows() && !self.data.typing();
         let agents_rows = self.on_agents_rows();
         let browser_rows = self.on_browser_rows();
@@ -1871,7 +1908,7 @@ impl Studio {
                     && (matches!(
                         key,
                         egui::Key::ArrowUp | egui::Key::ArrowDown | egui::Key::Enter | egui::Key::Tab
-                    ) || ((data_rows || hud_rows || agents_rows) && matches!(key, egui::Key::ArrowLeft | egui::Key::ArrowRight))) =>
+                    ) || ((data_rows || hud_rows || agents_rows || settings_rows) && matches!(key, egui::Key::ArrowLeft | egui::Key::ArrowRight))) =>
             {
                 row_keys.push((*key, modifiers.shift));
                 false
@@ -2030,6 +2067,25 @@ impl Studio {
                     egui::Key::ArrowUp => self.home_step(-1),
                     egui::Key::ArrowDown => self.home_step(1),
                     _ => self.home_activate(),
+                }
+                continue;
+            }
+            if self.nav.workspace == Workspace::Settings {
+                let act = match key {
+                    egui::Key::ArrowUp => {
+                        self.settings.step_focus(-1);
+                        None
+                    }
+                    egui::Key::ArrowDown => {
+                        self.settings.step_focus(1);
+                        None
+                    }
+                    egui::Key::ArrowLeft => self.settings.change(-1),
+                    egui::Key::ArrowRight => self.settings.change(1),
+                    _ => self.settings.activate(),
+                };
+                if let Some(a) = act {
+                    self.settings_act(a);
                 }
                 continue;
             }
@@ -2210,10 +2266,18 @@ impl Studio {
         self.spots.begin();
         self.refresh_stack();
         self.refresh_preview();
+        // The performance overlay (Settings; off: not even the clock is read).
+        let timing = super::access::perf_overlay().then(std::time::Instant::now);
         let mut full = ctx.run_ui(raw, |ui| {
             self.declare_popouts(ui.ctx());
-            self.ui(ui)
+            self.ui(ui);
+            if timing.is_some() {
+                self.perf.draw(&ctx, ui.max_rect());
+            }
         });
+        if let Some(began) = timing {
+            self.perf.frame(began, began.elapsed());
+        }
         self.spots.end();
         if let Some(o) = super::stack::take_open(&ctx) {
             self.show_stack(&o.0);
@@ -2455,7 +2519,7 @@ impl Studio {
         .enumerate()
         {
             let r = half.translate(vec2(i as f32 * (half.width() + 4.0), 0.0));
-            let resp = ui.interact(r, egui::Id::unique(("backfwd", i)), egui::Sense::click());
+            let resp = super::draw::named(ui.interact(r, egui::Id::unique(("backfwd", i)), egui::Sense::click()), words::t(if i == 0 { words::BACK } else { words::FORWARD }));
             if !self.spot(&p, Area::Address, spot, r, true) {
                 p.rect_filled(r, 4.0, theme::over(t.button_fill, t.page));
             }
@@ -2516,7 +2580,7 @@ impl Studio {
                     rgb(t.dim),
                 );
             }
-            if ui.interact(a, egui::Id::unique("address"), egui::Sense::click()).clicked() {
+            if super::draw::named(ui.interact(a, egui::Id::unique("address"), egui::Sense::click()), words::ADDRESS).clicked() {
                 self.command(Command::EditAddress, None);
             }
         }
@@ -2548,7 +2612,7 @@ impl Studio {
                 font("body", 15.0),
                 rgb(t.placeholder),
             );
-            if ui.interact(f, egui::Id::unique("find"), egui::Sense::click()).clicked() {
+            if super::draw::named(ui.interact(f, egui::Id::unique("find"), egui::Sense::click()), words::FIND).clicked() {
                 self.command(Command::Find, None);
             }
         }
@@ -2583,7 +2647,7 @@ impl Studio {
         );
         draw::lamp(&p, pos2(r.left() + 18.0, r.top() + 10.0 + 9.0), 10.0, Mark::Warn, 0.0);
         p.galley(pos2(r.left() + 32.0, r.top() + 10.0), galley, rgb(t.ink));
-        if ui.interact(r, egui::Id::unique("verdict"), egui::Sense::click()).clicked() {
+        if super::draw::named(ui.interact(r, egui::Id::unique("verdict"), egui::Sense::click()), words::t(words::MARK_WARN)).clicked() {
             self.verdict = None;
         }
     }
@@ -2624,40 +2688,13 @@ impl Studio {
             Stroke::new(2.0, rgb(t.rail)),
         );
         let names = l.rail_names;
-        let item_h = if names { 82.0 } else { 42.0 };
-        let mut top = r.top() + 8.0;
-        let mut bottom = r.bottom() - 8.0;
-        let mut slots = vec![];
-        let mut last_section = Section::Top;
-        for w in Workspace::ALL.into_iter().filter(|w| matches!(w.section(), Section::Top | Section::Make)) {
-            if names && w.section() != last_section {
-                p.text(pos2(r.center().x, top + 8.0), Align2::CENTER_CENTER, "MAKE", font("body", 11.0), rgb(t.dim));
-                top += 20.0;
-                last_section = w.section();
-            }
-            slots.push((w, Rect::from_min_size(pos2(r.left() + 6.0, top), vec2(r.width() - 14.0, item_h))));
-            top += item_h + 4.0;
+        let (slots, heads) = layout::rail_slots(r, names);
+        for (word, at) in heads {
+            p.text(at, Align2::CENTER_CENTER, word, font("body", 11.0), rgb(t.dim));
         }
-        for w in Workspace::ALL.into_iter().rev().filter(|w| matches!(w.section(), Section::Share | Section::Bottom)) {
-            bottom -= item_h;
-            slots.push((w, Rect::from_min_size(pos2(r.left() + 6.0, bottom), vec2(r.width() - 14.0, item_h))));
-            if names && w.section() == Section::Share {
-                p.text(
-                    pos2(r.center().x, bottom - 12.0),
-                    Align2::CENTER_CENTER,
-                    "SHARE",
-                    font("body", 11.0),
-                    rgb(t.dim),
-                );
-                bottom -= 20.0;
-            }
-            bottom -= 4.0;
-        }
-        // Reading order: top to bottom.
-        slots.sort_by(|a, b| a.1.top().total_cmp(&b.1.top()));
         for (w, slot) in slots {
             let current = w == self.nav.workspace.on_rail();
-            let resp = ui.interact(slot, egui::Id::unique(("rail", w.name())), egui::Sense::click());
+            let resp = super::draw::named(ui.interact(slot, egui::Id::unique(("rail", w.name())), egui::Sense::click()), w.name());
             let focused = self.spot(&p, Area::Rail, Spot::Rail(w), slot, !current);
             if current {
                 p.rect_filled(slot, 6.0, theme::over(t.slab, t.page));
@@ -2807,16 +2844,11 @@ impl Studio {
                     self.refresh_mod(&f);
                 }
             }
-            w => {
-                p.text(inner.left_top(), Align2::LEFT_TOP, w.name(), font(TITLE, 34.0), rgb(t.lime));
-                p.text(
-                    inner.left_top() + vec2(0.0, 58.0),
-                    Align2::LEFT_TOP,
-                    words::t(words::SETTINGS_PAGE),
-                    font("body", 16.0),
-                    rgb(t.dim),
-                );
-                self.world_view_setting(ui, inner.min + vec2(0.0, 110.0), inner.width());
+            _ => {
+                let focused = self.nav.area == Area::View && self.nav.legend();
+                if let Some(a) = self.settings.draw(ui, inner, focused) {
+                    self.settings_act(a);
+                }
             }
         }
     }
@@ -2860,34 +2892,23 @@ impl Studio {
         }
     }
 
-    /// Settings ▸ World view: Auto, Full or Weak GPU, kept in the settings file.
-    fn world_view_setting(&mut self, ui: &mut egui::Ui, at: egui::Pos2, width: f32) {
+    /// A choice on the Settings page: put in force, applied to the window and kept in the settings file.
+    pub fn settings_act(&mut self, a: settings::Act) {
+        use super::access::{self, UiSize};
         use crate::editor::weak::{self, Pref};
-        let t = tokens();
-        let p = ui.painter().clone();
-        p.text(at, Align2::LEFT_TOP, words::t(words::WORLD_VIEW), font("body", 13.0), rgb(t.dim));
-        let row = Rect::from_min_size(at + vec2(0.0, 26.0), vec2(width.min(560.0), 40.0));
-        let now = weak::pref();
-        let mut chosen = None;
-        ui.scope_builder(egui::UiBuilder::new().max_rect(row), |ui| {
-            ui.horizontal(|ui| {
-                for c in Pref::ALL {
-                    let mut b = draw::pill(c.label());
-                    if c == now {
-                        b = b.stroke(Stroke::new(2.0, rgb(t.lime)));
-                    }
-                    if ui.add(b).clicked() {
-                        chosen = Some(c);
-                    }
-                }
-            });
-        });
-        if let Some(c) = chosen {
-            weak::set_pref(c);
-            weak::save(c);
+        let settings::Act(row, k) = a;
+        match row {
+            settings::Row::WorldView => weak::set_pref(Pref::ALL[k.min(Pref::ALL.len() - 1)]),
+            settings::Row::UiSize => access::set_ui_size(UiSize::ALL[k.min(UiSize::ALL.len() - 1)]),
+            settings::Row::HighContrast => access::set_high_contrast(k == 1),
+            settings::Row::ReducedMotion => access::set_reduced_motion(k == 1),
+            settings::Row::PerfOverlay => {
+                access::set_perf_overlay(k == 1);
+                self.perf.clear();
+            }
         }
-        let g = p.layout(words::WORLD_VIEW_LINE.to_string(), font("body", 14.0), rgb(t.dim), width.min(560.0));
-        p.galley(at + vec2(0.0, 80.0), g, rgb(t.dim));
+        access::apply(&self.ctx);
+        access::save();
     }
 
     fn home(&mut self, ui: &mut egui::Ui, inner: Rect) {
@@ -3037,7 +3058,7 @@ impl Studio {
                 }
                 places += 1;
                 let row = Rect::from_min_size(pos2(left.left(), y), vec2(left.width(), step - 2.0));
-                let resp = ui.interact(row, egui::Id::unique(("home.place", w.name())), egui::Sense::click());
+                let resp = super::draw::named(ui.interact(row, egui::Id::unique(("home.place", w.name())), egui::Sense::click()), w.name());
                 if resp.hovered() {
                     p.rect_filled(row, 6.0, theme::over(t.hover, t.slab.over(t.page)));
                 }
@@ -3083,7 +3104,7 @@ impl Studio {
             y += 22.0;
             for (n, tut) in guide::Tutorial::ALL.into_iter().enumerate() {
                 let row = Rect::from_min_size(pos2(col.left(), y), vec2(col.width(), 56.0));
-                let resp = ui.interact(row, egui::Id::unique(("home.tutorial", n)), egui::Sense::click());
+                let resp = super::draw::named(ui.interact(row, egui::Id::unique(("home.tutorial", n)), egui::Sense::click()), tut.row().0);
                 p.rect_filled(
                     row,
                     6.0,
@@ -3165,7 +3186,7 @@ impl Studio {
             let sub = if open { format!("open · {}", m.line()) } else { m.line() };
             let sub = draw::elide(&p, &sub, font("body", 13.0), row.width() - 48.0, false);
             p.text(pos2(row.left() + 40.0, row.top() + 40.0), Align2::LEFT_CENTER, sub, font("body", 13.0), rgb(t.dim));
-            let clicked = ui.interact(row, egui::Id::unique(("mod", i)), egui::Sense::click()).clicked();
+            let clicked = super::draw::named(ui.interact(row, egui::Id::unique(("mod", i)), egui::Sense::click()), m.name.clone()).clicked();
             take(row, clicked, &mut target, &mut acted);
             y += 60.0;
         }
@@ -3174,13 +3195,13 @@ impl Studio {
             let g = p.layout_no_wrap(text, draw::label_font(13.0), rgb(t.lime));
             let at = pos2(col.right() - g.size().x, heading_y - 2.0);
             let row = Rect::from_min_size(at, g.size()).expand2(vec2(4.0, 2.0));
-            let resp = ui.interact(row, egui::Id::unique("home.more"), egui::Sense::click());
+            let resp = super::draw::named(ui.interact(row, egui::Id::unique("home.more"), egui::Sense::click()), words::MORE);
             p.galley(at, g, rgb(t.lime));
             take(row, resp.clicked(), &mut target, &mut acted);
         }
         if more > 0 && more_row {
             let row = Rect::from_min_size(pos2(col.left(), y), vec2(col.width(), MORE_H - 4.0));
-            let resp = ui.interact(row, egui::Id::unique("home.more"), egui::Sense::click());
+            let resp = super::draw::named(ui.interact(row, egui::Id::unique("home.more"), egui::Sense::click()), words::MORE);
             if resp.hovered() {
                 p.rect_filled(row, 6.0, theme::over(t.hover, t.slab.over(t.page)));
             }
@@ -3210,7 +3231,7 @@ impl Studio {
                 y += 14.0;
             }
             let row = Rect::from_min_size(pos2(col.left(), y), vec2(col.width(), step - 4.0));
-            let resp = ui.interact(row, egui::Id::unique(("home.new", k)), egui::Sense::click());
+            let resp = super::draw::named(ui.interact(row, egui::Id::unique(("home.new", k)), egui::Sense::click()), new_mod::template_words(tpl).0);
             if resp.hovered() {
                 p.rect_filled(row, 6.0, theme::over(t.hover, t.slab.over(t.page)));
             }
@@ -3326,7 +3347,7 @@ impl Studio {
                 _ => strip(&p, r, if editing && self.nav.workspace == Workspace::Runs { words::t(words::RUNS) } else { words::t(words::MOD) }),
             }
             if l.left_dock == Dock::Folded
-                && ui.interact(r, egui::Id::unique("left-strip"), egui::Sense::click()).clicked()
+                && super::draw::named(ui.interact(r, egui::Id::unique("left-strip"), egui::Sense::click()), words::t(words::SHOW_PANEL)).clicked()
             {
                 self.set_memory(|m| m.left_folded = Some(false));
             }
@@ -3402,7 +3423,7 @@ impl Studio {
                 }
             }
             for (i, tr) in rects.into_iter().enumerate() {
-                if ui.interact(tr, egui::Id::unique(("btab", i)), egui::Sense::click()).clicked() {
+                if super::draw::named(ui.interact(tr, egui::Id::unique(("btab", i)), egui::Sense::click()), names.get(i).copied().unwrap_or_default()).clicked() {
                     self.pick_bottom_tab(i);
                 }
             }
@@ -3441,7 +3462,7 @@ impl Studio {
         cursor: egui::CursorIcon,
         set: impl Fn(&mut Memory, Pos2),
     ) {
-        let resp = ui.interact(edge, egui::Id::unique(("resize", id)), egui::Sense::drag());
+        let resp = super::draw::named(ui.interact(edge, egui::Id::unique(("resize", id)), egui::Sense::drag()), words::t(words::RESIZE_PANEL));
         if resp.hovered() || resp.dragged() {
             ui.ctx().set_cursor_icon(cursor);
             let mid = edge.center();
@@ -3516,7 +3537,7 @@ impl Studio {
                 _ => strip(&p, r, if self.nav.workspace == Workspace::Mod { words::t(words::BROWSER) } else { words::t(words::INSPECTOR) }),
             }
             if !matches!(l.right_dock, Dock::Open(_))
-                && ui.interact(r, egui::Id::unique("right-strip"), egui::Sense::click()).clicked()
+                && super::draw::named(ui.interact(r, egui::Id::unique("right-strip"), egui::Sense::click()), words::t(words::SHOW_PANEL)).clicked()
             {
                 if matches!(l.right_dock, Dock::Drawer { .. }) {
                     self.nav.drawer_open = !self.nav.drawer_open;
@@ -3550,7 +3571,7 @@ impl Studio {
         for (tab, tr) in all.into_iter().zip(rects) {
             self.spot(p, Area::Right, Spot::RightTab(tab), tr, false);
             let i = tab as usize;
-            if ui.interact(tr, egui::Id::unique(("rtab", i)), egui::Sense::click()).clicked() && !page {
+            if super::draw::named(ui.interact(tr, egui::Id::unique(("rtab", i)), egui::Sense::click()), words::t([words::INSPECTOR, words::HISTORY, words::HELP, words::BROWSER][i.min(3)])).clicked() && !page {
                 self.right_tab = tab;
             }
         }
@@ -3804,7 +3825,7 @@ impl Studio {
                 p.text(pos2(end - bw, cy), Align2::RIGHT_CENTER, a, f.clone(), col);
                 // A click shows them: the Problems tab while the map editor has the mod, else the Mod page's list.
                 let hit = Rect::from_min_max(pos2(end - bw - aw - 4.0, r.top()), pos2(end + 4.0, r.bottom()));
-                clicked = ui.interact(hit, egui::Id::unique("status-problems"), egui::Sense::click()).clicked();
+                clicked = super::draw::named(ui.interact(hit, egui::Id::unique("status-problems"), egui::Sense::click()), words::PROBLEMS).clicked();
             }
         }
         if clicked {

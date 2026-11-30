@@ -2,6 +2,7 @@
 //! leaf crate over the lower crates (no dependency on the game library:
 //! scripts/checks/crate_layers.sh refuses it).
 
+pub mod clip;
 pub mod editor;
 pub mod studio;
 

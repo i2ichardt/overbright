@@ -166,6 +166,7 @@ impl Runner {
         let raw = w.egui.take_egui_input(&w.window);
         let mut full = self.app.frame(raw);
         let platform = std::mem::take(&mut full.platform_output);
+        ob_studio_gui::clip::after_frame(&platform);
         w.egui.handle_platform_output(&w.window, platform);
         self.repaint_at =
             full.viewport_output.get(&egui::ViewportId::ROOT).and_then(|v| Instant::now().checked_add(v.repaint_delay));
@@ -240,6 +241,7 @@ impl ApplicationHandler for Runner {
             }
             _ => {}
         }
+        ob_studio_gui::clip::before_event(&mut w.egui, &event);
         let r = w.egui.on_window_event(&w.window, &event);
         if r.repaint {
             w.window.request_redraw();

@@ -327,7 +327,7 @@ impl Page {
                     let (row, _) = ui.allocate_exact_size(vec2(r.width(), ROW_H), Sense::hover());
                     self.rows.push(row);
                     self.ids.push((id, e.name.clone()));
-                    let resp = ui.interact(row, id, Sense::click());
+                    let resp = super::draw::named(ui.interact(row, id, Sense::click()), e.name.clone());
                     let on = self.cursor.as_deref() == Some(e.name.as_str());
                     if self.want_focus && on {
                         resp.request_focus();
