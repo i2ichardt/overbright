@@ -19,6 +19,11 @@ const ROW_H: f32 = 28.0;
 const HEAD_H: f32 = 30.0;
 /// The room at the right of a row for its "In Changes" button.
 const SHOW_W: f32 = 112.0;
+/// The least width of a column: a table with many columns (the Cars table has dozens) scrolls sideways instead of
+/// squeezing every label to nothing.
+const MIN_COL: f32 = 120.0;
+/// The least width of the name column.
+const MIN_NAME: f32 = 170.0;
 
 /// The kind's name on its tab.
 pub fn kind_name(kind: &str) -> &'static str {
@@ -102,6 +107,8 @@ pub struct Page {
     /// A kind tab was clicked (the shell loads it: the rows are the Changes page's).
     pub kind_pick: Option<&'static str>,
     scroll: f32,
+    /// How far the columns are scrolled sideways.
+    hscroll: f32,
     /// The rows the last frame had room for.
     pub shown: usize,
     pub last: Drawn,
@@ -129,6 +136,7 @@ impl Default for Page {
             queued: Vec::new(),
             kind_pick: None,
             scroll: 0.0,
+            hscroll: 0.0,
             shown: 10,
             last: Drawn::default(),
             index: Default::default(),
@@ -562,14 +570,40 @@ impl Page {
             })
             .collect();
         let sum: f32 = widths.iter().sum();
-        let widths: Vec<f32> = widths.iter().map(|w| w * width / sum).collect();
+        let widths: Vec<f32> = grid
+            .columns
+            .iter()
+            .zip(&widths)
+            .map(|(c, w)| (w * width / sum).max(if matches!(c.field, "name" | "position") { MIN_NAME } else { MIN_COL }.min(width)))
+            .collect();
+        // The columns sit in a view `width` wide (the In Changes button stays beside it) and scroll sideways when
+        // they are wider.
+        let content_w: f32 = widths.iter().sum();
+        self.hscroll = self.hscroll.clamp(0.0, (content_w - width).max(0.0));
+        if let Some(c) = (self.col < widths.len()).then_some(self.col)
+            && content_w > width
+        {
+            let (a, b) = (widths[..c].iter().sum::<f32>(), widths[..=c].iter().sum::<f32>());
+            if b - self.hscroll > width {
+                self.hscroll = b - width;
+            }
+            if a < self.hscroll {
+                self.hscroll = a;
+            }
+        }
+        let cols_x = |top: f32, h: f32| Rect::from_min_size(pos2(inner.left(), top), vec2(width, h));
         // The header.
         let head = Rect::from_min_size(pos2(inner.left(), top), vec2(inner.width(), HEAD_H));
         p.rect_filled(head, 6.0, theme::over(t.panel, t.slab.over(t.page)));
         drawn.header = Some(head);
-        let mut cx = inner.left();
+        let head_view = cols_x(top, HEAD_H);
+        let mut cx = inner.left() - self.hscroll;
         for (i, c) in grid.columns.iter().enumerate() {
             let r = Rect::from_min_size(pos2(cx, top), vec2(widths[i], HEAD_H));
+            if r.right() < head_view.left() || r.left() > head_view.right() {
+                cx += widths[i];
+                continue;
+            }
             let arrow = match grid.sort {
                 Some((s, up)) if s == i => {
                     if up {
@@ -586,7 +620,7 @@ impl Page {
                 drawn.focus = Some(r);
             }
             let mut clip = p.clone();
-            clip.set_clip_rect(r.shrink2(vec2(4.0, 0.0)));
+            clip.set_clip_rect(r.shrink2(vec2(4.0, 0.0)).intersect(head_view));
             clip.text(
                 pos2(r.left() + 10.0, r.center().y),
                 Align2::LEFT_CENTER,
@@ -594,7 +628,7 @@ impl Page {
                 font(LABEL, 14.0),
                 rgb(if c.editable { t.ink } else { t.dim }),
             );
-            if super::draw::named(ui.interact(r, egui::Id::new(("data-head", i)), egui::Sense::click()), c.label.clone()).clicked() {
+            if super::draw::named(ui.interact(r.intersect(head_view), egui::Id::new(("data-head", i)), egui::Sense::click()), c.label.clone()).clicked() {
                 self.col = i;
                 self.row = None;
                 self.anchor = None;
@@ -608,7 +642,14 @@ impl Page {
         let total = grid.counts().1;
         self.shown = ((body.height() / ROW_H).floor() as usize).max(1);
         if ui.rect_contains_pointer(body) {
-            self.scroll -= ui.input(|i| i.smooth_scroll_delta.y);
+            let (dx, dy, shift) = ui.input(|i| (i.smooth_scroll_delta.x, i.smooth_scroll_delta.y, i.modifiers.shift));
+            if shift {
+                self.hscroll -= dy + dx;
+            } else {
+                self.scroll -= dy;
+                self.hscroll -= dx;
+            }
+            self.hscroll = self.hscroll.clamp(0.0, (content_w - width).max(0.0));
         }
         if let Some(r) = self.row {
             let (a, b) = (r as f32 * ROW_H, (r + 1) as f32 * ROW_H);
@@ -637,8 +678,24 @@ impl Page {
             }
             p.rect_filled(thumb, 2.0, rgb(t.dim).gamma_multiply(if grab.hovered() || grab.dragged() { 0.9 } else { 0.5 }));
         }
+        // The sideways scroll bar along the foot of the rows.
+        if content_w > width {
+            let track = Rect::from_min_size(pos2(inner.left(), body.bottom() - 8.0), vec2(width, 8.0));
+            let thumb_w = (width * width / content_w).max(24.0);
+            let room = (track.width() - thumb_w).max(1.0);
+            let at = track.left() + self.hscroll / (content_w - width) * room;
+            let thumb = Rect::from_min_size(pos2(at, track.top() + 2.0), vec2(thumb_w, 4.0));
+            let grab = ui.interact(track, egui::Id::new("data-hscroll"), egui::Sense::drag());
+            if grab.dragged() {
+                self.hscroll += grab.drag_delta().x / room * (content_w - width);
+                self.hscroll = self.hscroll.clamp(0.0, content_w - width);
+            }
+            p.rect_filled(thumb, 2.0, rgb(t.dim).gamma_multiply(if grab.hovered() || grab.dragged() { 0.9 } else { 0.5 }));
+        }
         let mut clip = p.clone();
         clip.set_clip_rect(body);
+        let mut cells = p.clone();
+        cells.set_clip_rect(body.intersect(cols_x(body.top(), body.height())));
         if total == 0 {
             p.text(
                 pos2(body.left() + 6.0, body.top() + 10.0),
@@ -662,9 +719,13 @@ impl Page {
             if i % 2 == 1 {
                 clip.rect_filled(line, 0.0, theme::over(t.panel, t.slab.over(t.page)).gamma_multiply(0.5));
             }
-            let mut cx = inner.left();
+            let mut cx = inner.left() - self.hscroll;
             for (ci, c) in grid.columns.iter().enumerate() {
                 let r = Rect::from_min_size(pos2(cx, y), vec2(widths[ci], ROW_H));
+                cx += widths[ci];
+                if r.right() < inner.left() || r.left() > inner.left() + width {
+                    continue;
+                }
                 let cell = grid.cell(i, ci).unwrap_or_else(|| ob_studio::data::Cell {
                     text: String::new(),
                     from: From::Original,
@@ -673,13 +734,13 @@ impl Page {
                 });
                 let here = on_row && self.col == ci;
                 if span.is_some_and(|sp| sp.contains(i, ci)) {
-                    clip.rect_filled(r.shrink(1.0), 4.0, rgb(t.lime).gamma_multiply(0.16));
+                    cells.rect_filled(r.shrink(1.0), 4.0, rgb(t.lime).gamma_multiply(0.16));
                 }
                 if here && focused {
-                    clip.rect_stroke(r.shrink(1.0), 4.0, Stroke::new(2.0, rgb(t.lime)), StrokeKind::Inside);
+                    cells.rect_stroke(r.shrink(1.0), 4.0, Stroke::new(2.0, rgb(t.lime)), StrokeKind::Inside);
                     drawn.focus = Some(r);
                 }
-                let mut cc = clip.clone();
+                let mut cc = cells.clone();
                 // The Stack chip at the cell's right edge (when the cell has room beside its value): the text stops
                 // before it.
                 let chip = grid
@@ -690,7 +751,7 @@ impl Page {
                     Some((_, n)) => r.shrink2(vec2(2.0, 0.0)).with_max_x(r.right() - super::stack::chip_width(ui, n) - 8.0),
                     None => r.shrink2(vec2(2.0, 0.0)),
                 };
-                cc.set_clip_rect(clip.clip_rect().intersect(text_r));
+                cc.set_clip_rect(cells.clip_rect().intersect(text_r));
                 if here && self.editing.is_some() {
                     let mut text = self.editing.clone().unwrap_or_default();
                     let resp = ui
@@ -722,7 +783,7 @@ impl Page {
                         );
                     }
                     if super::draw::named(ui
-                        .interact(r.intersect(body), egui::Id::new(("data-cell", i, ci)), egui::Sense::click()), words::t(words::CELL))
+                        .interact(r.intersect(body).intersect(cols_x(body.top(), body.height())), egui::Id::new(("data-cell", i, ci)), egui::Sense::click()), words::t(words::CELL))
                         .clicked()
                     {
                         if ui.input(|i| i.modifiers.shift) && self.row.is_some() {
@@ -744,7 +805,6 @@ impl Page {
                         }
                     }
                 }
-                cx += widths[ci];
             }
             // A string has no entry on the Changes page (its rows are the Data page's own).
             if on_row && grid.kind != ob_studio::strings::KIND {

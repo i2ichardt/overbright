@@ -846,3 +846,95 @@ fn the_language_row_reaches_every_language() {
     assert!(d.pick(1));
     assert_eq!(d.lang, 0, "wraps round");
 }
+
+/// The text shapes of a frame, each as (text, the part of it that shows after the clip).
+fn shown_texts(out: &egui::FullOutput) -> Vec<(String, egui::Rect, f32)> {
+    fn walk(shape: &egui::epaint::Shape, clip: egui::Rect, into: &mut Vec<(String, egui::Rect, f32)>) {
+        match shape {
+            egui::epaint::Shape::Vec(v) => v.iter().for_each(|s| walk(s, clip, into)),
+            egui::epaint::Shape::Text(t) => {
+                let whole = t.galley.rect.translate(t.pos.to_vec2());
+                into.push((t.galley.text().to_string(), whole.intersect(clip), whole.width()));
+            }
+            _ => {}
+        }
+    }
+    let mut into = Vec::new();
+    for c in &out.shapes {
+        walk(&c.shape, c.clip_rect, &mut into);
+    }
+    into
+}
+
+/// What the window draws, not what the model holds: with the game's own records (the loader the window uses) every
+/// Data tab shows its column labels and its cells as text a person can read, at the smallest and the largest size.
+/// (The Cars table has dozens of columns; a width of nothing per column once drew it blank.)
+#[test]
+#[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
+fn every_data_tab_draws_readable_labels_and_cells_with_the_games_records() {
+    let root = crate::testkit::game_root();
+    let dir = maps("readable");
+    let mut problems = Vec::new();
+    for kind in ob_studio::data::all_kinds() {
+        for size in [(960u32, 600u32), (1920, 1080)] {
+            let mut s = Studio::new(dir.clone(), Some("harbour-edits"));
+            s.game = Some(Some(root.clone()));
+            s.go(&Address::parse("ob://harbour-edits/@data").unwrap()).unwrap();
+            s.data.set_kind(kind, &[]);
+            s.data_reload();
+            let mut out = None;
+            for i in 0..3 {
+                out = Some(s.frame(raw_input(size, 1.0, i, vec![])));
+            }
+            let texts = shown_texts(&out.unwrap());
+            let Some(grid) = s.data.grid.as_ref() else {
+                problems.push(format!("{kind} {size:?}: no table"));
+                continue;
+            };
+            let records = ob_studio::records::kind(kind).is_some();
+            let rows = grid.counts().1;
+            if records && rows == 0 {
+                problems.push(format!("{kind} {size:?}: no rows from the game's records"));
+            }
+            let labels: Vec<String> = grid.columns.iter().map(|c| c.label.to_string()).collect();
+            let head = s.data.last.header.unwrap_or(egui::Rect::NOTHING);
+            // The header: the first labels are there and show most of their letters.
+            let seen = |t: &str, area: egui::Rect| {
+                texts.iter().any(|(x, r, whole)| {
+                    x.trim_end_matches(['▲', '▼', ' ']) == t && area.intersects(*r) && r.width() >= 0.6 * whole && r.width() >= 24.0
+                })
+            };
+            for l in labels.iter().take(2) {
+                if !seen(l, head) {
+                    problems.push(format!("{kind} {size:?}: header `{l}` is not readable in {head:?}"));
+                }
+            }
+            if let Some(first) = s.data.last.rows.first() {
+                let readable = texts
+                    .iter()
+                    .filter(|(x, r, whole)| !x.is_empty() && x != "-" && first.intersects(*r) && r.width() >= 0.6 * whole && r.width() >= 8.0)
+                    .count();
+                if readable == 0 {
+                    problems.push(format!("{kind} {size:?}: the first row shows no cell text"));
+                }
+            } else if rows > 0 {
+                problems.push(format!("{kind} {size:?}: {rows} rows but none drawn"));
+            }
+            // The last column is reachable: focusing it scrolls the table sideways to it.
+            if let Some(last) = labels.last().filter(|_| labels.len() > 6) {
+                s.data.col = labels.len() - 1;
+                let mut out = None;
+                for i in 3..6 {
+                    out = Some(s.frame(raw_input(size, 1.0, i, vec![])));
+                }
+                let texts = shown_texts(&out.unwrap());
+                let head = s.data.last.header.unwrap_or(egui::Rect::NOTHING);
+                if !texts.iter().any(|(x, r, whole)| x == last && head.intersects(*r) && r.width() >= 24.0_f32.min(*whole)) {
+                    problems.push(format!("{kind} {size:?}: the last column `{last}` does not scroll into view"));
+                }
+            }
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(problems.is_empty(), "{problems:#?}");
+}
