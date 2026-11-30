@@ -59,8 +59,8 @@ and `import.toml` `MRG.6`, dependencies and conflicts `ORD.2`–`ORD.4`) and mou
 A pack that is refused is not mounted at all and the log and the launcher say why ("made for the base set nfsu2-pc12-eu;
 the one in use is …"). A pack made from a Studio map mod holds the kinds as their own files: `world/<REGION>/placements.toml`
 (`ob.placements`), `races/<id>.toml` (`ob.race`) and image-only texture entries (`world/_any/textures/images/0x<HASH>.png`,
-`cars/_any/textures/images/…`); the static collision edits, which have no kind file yet, stay in a `map.obmap` that holds
-nothing else. An older pack with its whole map in `map.obmap` and `textures/world|car/…` still reads, and a converted texture
+`cars/_any/textures/images/…`); the static collision edits and the props' texture swaps and tints (`[look]`, world.md §3.9), which have no kind
+file yet, stay in a `map.obmap` that holds nothing else. An older pack with its whole map in `map.obmap` and `textures/world|car/…` still reads, and a converted texture
 pack's `global/textures/images/` folders are read by renderer (§7). The game reads them above the plain map mods and
 reports clashes between packs (§4) in its log and in the launcher's Mods page. A `.obpk` is unpacked once into the cache,
 keyed by its digest.

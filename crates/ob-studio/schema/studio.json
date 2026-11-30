@@ -940,6 +940,69 @@
       ]
     },
     {
+      "name": "props.swap",
+      "kind": "edit",
+      "summary": "Put another of the region's textures on one texture of a prop (to equal from takes the swap back)",
+      "args": [
+        {
+          "key": "key",
+          "type": "text",
+          "required": "yes",
+          "merge": false,
+          "label": "Object"
+        },
+        {
+          "key": "from",
+          "type": "text",
+          "required": "yes",
+          "merge": false,
+          "label": "Texture"
+        },
+        {
+          "key": "to",
+          "type": "text",
+          "required": "yes",
+          "merge": false,
+          "label": "New texture"
+        }
+      ]
+    },
+    {
+      "name": "props.tint",
+      "kind": "edit",
+      "summary": "Multiply a prop's colours by a tint (red, green, blue, 0 to 2; left out takes the tint back)",
+      "args": [
+        {
+          "key": "key",
+          "type": "text",
+          "required": "yes",
+          "merge": false,
+          "label": "Object"
+        },
+        {
+          "key": "tint",
+          "type": "vec3",
+          "required": "no",
+          "merge": false,
+          "label": "Tint"
+        }
+      ]
+    },
+    {
+      "name": "props.look.reset",
+      "kind": "edit",
+      "summary": "Take every swapped texture and the tint off a prop",
+      "args": [
+        {
+          "key": "key",
+          "type": "text",
+          "required": "yes",
+          "merge": false,
+          "label": "Object"
+        }
+      ]
+    },
+    {
       "name": "collision.remove",
       "kind": "edit",
       "summary": "Take out a wall of the original's collision, or a drawn wall or ground",

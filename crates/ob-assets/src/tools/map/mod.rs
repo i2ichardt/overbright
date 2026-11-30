@@ -55,6 +55,8 @@ pub struct Applied {
     /// A live re-apply changed the world after its loaded state was taken
     /// ([`crate::world::World::reset_to_loaded`] takes it again first).
     pub loaded_stale: bool,
+    /// The texture swaps and tints made (`World::apply_looks`).
+    pub looks: crate::world::LooksApplied,
 }
 
 impl Applied {

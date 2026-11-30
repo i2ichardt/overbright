@@ -296,7 +296,10 @@ fn needs_world(op: &Op) -> bool {
         | Op::Reset { .. }
         | Op::Add { .. }
         | Op::Duplicate { .. }
-        | Op::DropToGround { .. } => true,
+        | Op::DropToGround { .. }
+        | Op::SwapTexture { .. }
+        | Op::TintProp { .. }
+        | Op::RevertLook { .. } => true,
         Op::Group { ops, .. } => ops.iter().any(needs_world),
         _ => false,
     }

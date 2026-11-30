@@ -105,7 +105,7 @@ A menu item that cannot act now is greyed out and says why when hovered (Duplica
 | Menu | Items |
 |---|---|
 | File | **File ▸ New map mod…** (Ctrl+N: a name, its folder and the region), **File ▸ Open map mod…** (Ctrl+O), the five most recent mods, **File ▸ Save** (Ctrl+S), **File ▸ Mod details…** (name, author, description), **File ▸ Import…** (a mod folder, a `map.obmap` or a `.zip`), **File ▸ Export…** (a `.zip` or a folder: the map and the mod's textures, `looks.toml` and `textures/`, never `work/` or `.editor/`; textures from the original game's pixels are warned about first; it proposes `<folder>.zip` in the `exports` folder of Overbright's data folder, made on the first export, and the status line says where the file went), **File ▸ Export as mod pack…** (a `.obpk` file for the launcher's Mods page: the placements, races and textures as the asset format's own files; it proposes `<folder>-1.0.0.obpk` in the `exports` folder), **File ▸ Quit** (Ctrl+Q; saves first, and asks only when that fails) |
-| Edit | **Edit ▸ Undo** and **Edit ▸ Redo**, named by the step they undo or redo (256 steps), **Edit ▸ Duplicate**, **Edit ▸ Delete**, **Edit ▸ Select all of this solid**, **Edit ▸ Drop to ground**, **Edit ▸ Rotate 90°**, **Edit ▸ Face camera**, **Edit ▸ Select street** (see Select street), **Edit ▸ Snap ▸ To surface**, **Edit ▸ Snap ▸ Keep height**, **Edit ▸ Snap ▸ Free** (see Snap modes), **Edit ▸ Collision ▸ Draw wall**, **Edit ▸ Collision ▸ Draw ground** and **Edit ▸ Collision ▸ Remove wall** (see Removed and drawn collision) |
+| Edit | **Edit ▸ Undo** and **Edit ▸ Redo**, named by the step they undo or redo (256 steps), **Edit ▸ Duplicate**, **Edit ▸ Delete**, **Edit ▸ Select all of this solid**, **Edit ▸ Drop to ground**, **Edit ▸ Revert look**, **Edit ▸ Rotate 90°**, **Edit ▸ Face camera**, **Edit ▸ Select street** (see Select street), **Edit ▸ Snap ▸ To surface**, **Edit ▸ Snap ▸ Keep height**, **Edit ▸ Snap ▸ Free** (see Snap modes), **Edit ▸ Collision ▸ Draw wall**, **Edit ▸ Collision ▸ Draw ground** and **Edit ▸ Collision ▸ Remove wall** (see Removed and drawn collision) |
 | View | **View ▸ Roads** (the road network over the top view), **View ▸ Show nearest road**, **View ▸ Frame selection** (F), **View ▸ Reset camera** (the region's overview), **View ▸ Top view** (T), **View ▸ Isometric view**, **View ▸ Go to…**, **View ▸ Views ▸ Save view…** and the Views menu's **Delete view** submenu (see Hiding props, views and Go to), **View ▸ Collision ▸ Off**, **View ▸ Collision ▸ Invisible barriers** and **View ▸ Collision ▸ All collision**, **View ▸ Collision ▸ By kind** and **View ▸ Collision ▸ By surface** (see Collision), the Kinds submenu of View ▸ Collision (**View ▸ Collision ▸ Kinds ▸ Invisible walls**, **View ▸ Collision ▸ Kinds ▸ Barriers**, **View ▸ Collision ▸ Kinds ▸ Walls behind scenery**, **View ▸ Collision ▸ Kinds ▸ Road floors**, **View ▸ Collision ▸ Kinds ▸ Floors that are not ground**, **View ▸ Collision ▸ Kinds ▸ Added props'**, **View ▸ Collision ▸ Kinds ▸ Moved props'**, **View ▸ Collision ▸ Kinds ▸ Drawn by this mod**, **View ▸ Collision ▸ Kinds ▸ Show every kind**), the Opacity submenu (**View ▸ Collision ▸ Opacity ▸ 25 %**, **View ▸ Collision ▸ Opacity ▸ 50 %**, **View ▸ Collision ▸ Opacity ▸ 75 %**, **View ▸ Collision ▸ Opacity ▸ 100 %**), **View ▸ Collision ▸ Wireframe** and **View ▸ Collision ▸ Full-height walls** (see Collision), **View ▸ Collision ▸ Show race barriers** (only in Studio's World: the other races' barriers, off by default), **View ▸ Hide selected** (H), **View ▸ Isolate selected** (Shift+H), **View ▸ Show all** (Alt+H), **View ▸ This mod's changes only** (see Hiding props), **View ▸ Hint line** |
 | Race | **Race ▸ New race**, **Race ▸ Test race** (F5), **Race ▸ Drive here** (Shift+F5), **Race ▸ Restart race** (Ctrl+F5), **Race ▸ Drive to record**, **Race ▸ Test without selected props**, **Race ▸ What the game loaded**, **Race ▸ Test car and clock…** |
 | Help | **Help ▸ Controls**: every key, made from the editor's key table |
@@ -220,6 +220,32 @@ mod saved with props hidden is byte for byte the mod saved without.
   and tilt with **Upright** (stand it straight, heading kept) and the ground under it, **Reset to original**,
   **Duplicate**, **Delete**, and what happens to its collision (see Limits). With several props selected, moves
   and turns apply to all, around their centre.
+
+## Texture swap and tint
+
+A selected prop can have another of the region's textures on one of its surfaces, and a tint. It changes that
+prop only (not every prop of the same model), is off unless you use it, and ships no art: the mod stores the
+name of the texture and three numbers.
+
+- The **Look** section of the Properties panel lists the textures the prop's model draws with. Each has a list of the region's own
+  textures (from your install; type to narrow it); choosing one swaps it, **As the game has it** takes the swap
+  back. The list offers only textures with the same cut-out and blend setting as the one replaced, so the prop keeps its
+  transparent edges and its mapping (the model's UV coordinates are not touched). Elsewhere (the CLI, a hand-made
+  file) a swap that would change the edges is refused or, in a file, left out with a log line.
+- **Tint** is three numbers (R, G, B, 0 to 2) beside a swatch of the colour they make. The prop's colours are
+  multiplied by it: 1 leaves them, 0 takes a colour out; values above 1 brighten until white. Leaving a number
+  (or Enter) applies it; the picture in the viewport and in a running test follows.
+- **Edit ▸ Revert look** (and the Revert look button) takes every swap and the tint off the selected props.
+- Each change is one undo step ("Swap texture NAME", "Tint NAME", "Revert look NAME"). With several props
+  selected the change goes to each of them (a swap to those whose model has that texture). A copy of a prop
+  made with Duplicate has the same look; an added prop taken out takes its look with it.
+- Keyboard and pad: the lists, the three numbers and the buttons are ordinary controls reached with Tab (D-pad),
+  Enter (A) opens a list, the arrows choose, Enter takes it; **Edit ▸ Revert look** is the menu route.
+
+How it is drawn: the prop is drawn with a copy of its model whose texture list names the swapped textures and
+whose baked vertex colours are multiplied by the tint, so it uses the same material and shader as every other
+scenery (no new effect, nothing in the frame changes for props without a look). Props with the same look share one
+copy. The same edit is `props swap`, `props tint` and `props look reset` in the command-line tool.
 
 ## Races
 
@@ -744,6 +770,14 @@ Open: the original's own pack build is not traced (the cell rule is read from th
   collision (benches, most signs) has none when added.
 - Overlays (route, checkpoints, handles, collision) are drawn over the world without depth.
 - Drawn ground is flat between its corners.
+- A texture swap takes a texture of the region the mod is made for, with the edges of the one it replaces (the
+  same cut-out and blend); the swap is by the model's texture, so it reaches every part of that prop drawn with it. A
+  tint multiplies the colours baked into the model, so a prop lit mostly by the game's lights shows it less than a
+  bright one. At most 8 swaps on a prop and 50 000 props with a look in a mod. A prop with a look makes a copy of its
+  model in memory (props with the same look share it): a thousand different looks cost a thousand draws. Measured
+  in free roam with 100 props near the car, every one with its own tint (a third also with a swapped texture): 254
+  model copies, 367 more draws in a frame of 63 648, and the same frame time as with no look (0.62 to 0.65 ms
+  against 0.63 to 0.65 ms, the headless explore bench).
 - Shops, event markers, traffic lanes and AI lanes cannot be edited yet. Drag races are not offered (their lanes
   are fixed to the drag tracks).
 - Copy and paste in text fields work only inside the editor (no system clipboard); screen readers are not
@@ -784,6 +818,7 @@ Header: `name`, `author`, `description` (optional, at most 200 characters each).
 | `[prop.move]` | `region`, `section`, `solid`, `at`, `nth` — the original placement; `position` (x y z), `rotation` (9 numbers: the local x, y, z axes as rows) |
 | `[prop.delete]` | `region`, `section`, `solid`, `at`, `nth` |
 | `[prop.add]` | `id`, `region`, `solid`, `position`, `rotation` |
+| `[look]` | `region`; the prop: `section`, `solid`, `at`, `nth` (an original placement, as `[prop.move]` names it) or `id` (a prop this mod added, with no other key but `region`); `swap` (two texture names: the texture the model has, the texture it gets; repeated, at most 8, each `from` once), `tint` (three numbers, 0 to 2: red, green, blue). At least one of `swap` and `tint`; one `[look]` per prop |
 | `[collision.remove]` | `region`, `corner` (x y z, 3 or 4 times: an original face's corners as its pack stores them) |
 | `[collision.wall]` | `id` (a-z 0-9 - _, unique among the drawn walls and ground), `region`, `from`, `to` (x y z: the wall's ends on the ground, 0.5 to 500 m apart), `height` (0.5 to 50 m), `surface` (0 to 255) |
 | `[collision.ground]` | `id`, `region`, `point` (x y z, 3 to 32 times, an outline that does not cross itself, at most 500 m across), `surface` |
@@ -807,6 +842,10 @@ when it differs, so files without these keys read and write byte for byte as bef
 be changed by one edit per mod. Rotation rows must be unit axes (a mirrored placement, as the race barriers have,
 is allowed); added placements take their lower LODs, view flags and section from the nearest placement of the
 same solid (or the nearest placement for the section).
+
+A `[look]` changes one prop's surface (see Texture swap and tint): it stays valid beside a move of the same prop,
+it is not a placement edit, and a file with no `[look]` reads and writes byte for byte as before. The texture names
+are the names the game's files give (as the Browser shows them); the file holds names and numbers, no picture.
 
 A file is refused as a whole, with its line, when the first line is wrong, its version is newer than the build
 reads, a section or key is unknown, a key is missing or given twice, a number does not parse or is out of

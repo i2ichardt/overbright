@@ -906,6 +906,25 @@ another game version: 3 placements not found, first L4RA/1407/12"). Studio still
 stale item for repair. Only legacy format-1 map mods (§4.4) keep today's rule instead: an edit that resolves to
 nothing is skipped and counted (`WLD.15`).
 
+#### 3.9.1 A placement's look (texture swap and tint)
+
+A mod may give one placement another texture on a surface of its model and a tint, with no copy of any picture.
+It is not a field of a `placements.toml` entry in this version: it is a `[look]` section of the pack's
+`map.obmap` (the file that holds what no kind file holds yet, layering.md), which names the placement the way
+a legacy edit does (`region`, `section`, `solid`, `at`, `nth`, or `region` and `id` for an addition) and carries:
+
+| Key | Type | Req. | Meaning |
+|---|---|---|---|
+| `swap` | two texture names, repeated (at most 8; each first name once) | no | The texture the placement's drawn solid has, and the texture of the same region it gets instead. Names are the texture records' names in the region's unit (textures.md). The swapped texture MUST cut out and blend as the replaced one does (`alpha_test`, blend mode), else the entry is skipped: the placement keeps its mapping (UVs are not touched) and its edges. |
+| `tint` | 3 × f32, each 0 to 2 | no | Red, green, blue factors the placement's baked vertex colours are multiplied by (the alpha is kept). 1 1 1 is no tint. |
+
+At least one of the two. A look neither moves nor hides the placement and may stand beside a move of it. An engine
+draws the placement with a copy of its LOD solids whose texture list and vertex colours carry the look; the
+original solid, other placements of it and every placement without a look are untouched, so a pack without
+`[look]` sections maps to the world it always did. A look that names a placement, a solid texture or a region texture
+this base set lacks is skipped and listed, like an edit that resolves to nothing (`WLD.15`). Limits: 50,000 looks
+per pack.
+
 ### 4.4 Legacy references (today's map mods)
 
 Today's map mods (`maps/<folder>/map.obmap`, format 1, docs/modding/map-editor.md "File format") are mounted as legacy packs

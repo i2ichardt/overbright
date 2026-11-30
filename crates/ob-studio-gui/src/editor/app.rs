@@ -696,6 +696,9 @@ mod parts {
             if menu::take(ctx, Command::DropToGround) {
                 props::drop_selection(s);
             }
+            if menu::take(ctx, Command::RevertLook) {
+                props::revert_look_selection(s);
+            }
             if menu::take(ctx, Command::Rotate90) {
                 props::rotate_selection(s, 90.0);
             }
@@ -708,12 +711,12 @@ mod parts {
             p.context_menu(s, ctx, rect);
             if menu::take(ctx, Command::SelectAllOfSolid)
                 && let Some(solid) =
-                    s.selection.first().and_then(|&i| s.session.world.placements.get(i)).map(|pl| pl.solid)
+                    s.selection.first().and_then(|&i| s.session.world.plain_solid(i))
             {
                 let hidden = crate::world::HIDDEN_FLAG;
                 s.selection = (0..s.session.world.placements.len())
                     .filter(|&i| {
-                        s.session.world.placements[i].solid == solid
+                        s.session.world.plain_solid(i) == Some(solid)
                             && s.session.world.placements[i].flags & hidden == 0
                     })
                     .collect();

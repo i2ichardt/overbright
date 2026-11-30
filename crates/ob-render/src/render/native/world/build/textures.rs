@@ -214,7 +214,8 @@ pub(in crate::render) fn upload_textures(
             drop(t_upload);
             // A first load leaves the data in the track's cache (not a
             // diagnostic subset of it); with a pack, in the pack's file.
-            if made && only_texture.is_none() && let Some(c) = &world.cache {
+            // A world with copies of models for texture swaps and tints (map mods) leaves the track's cache as it is.
+            if made && only_texture.is_none() && world.map_overlay.looks.copies() == 0 && let Some(c) = &world.cache {
                 if !pack {
                     if let Some(sections) = prepared::to_sections(&geometry, &arrays, &slot_hashes, bc, max_layers) {
                         c.store_gpu(sections, prepared::texture_map(&arrays, &sources));

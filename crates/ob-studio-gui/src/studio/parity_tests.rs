@@ -30,7 +30,7 @@ const WINDOW_STATE: &str =
 fn workspace(w: Workspace) -> Cli {
     match w {
         Workspace::Home => Has(&["pack create", "game find"]),
-        Workspace::World => Has(&["props move", "props add", "collision show", "collision wall", "checks run"]),
+        Workspace::World => Has(&["props move", "props add", "props swap", "props tint", "props look reset", "collision show", "collision wall", "checks run"]),
         Workspace::Races => Has(&["race create", "race set", "race point add", "race tracks", "checks run"]),
         Workspace::Browser => Has(&["browser search", "browser used", "browser export", "browser import", "browser sounds", "browser strings", "browser wav", "browser mesh", "browser area", "props solids", "looks find"]),
         Workspace::Runs => Has(&["runs list", "runs show", "runs telemetry", "runs compare", "runs check", "runs rename", "runs delete"]),
@@ -73,6 +73,7 @@ fn menu_command(c: Command) -> Cli {
         Command::Duplicate => Has(&["props duplicate"]),
         Command::Delete => Has(&["props delete", "race point delete", "race delete"]),
         Command::DropToGround => Has(&["props drop"]),
+        Command::RevertLook => Has(&["props look reset"]),
         Command::RemoveWall => Has(&["collision remove"]),
         Command::NewRace => Has(&["race create"]),
         Command::SelectAllOfSolid => WindowOnly("a selection in the window; a script names the props it means (`props solids` lists where each is placed)"),

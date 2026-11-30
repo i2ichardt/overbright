@@ -5,7 +5,7 @@ use glam::{Mat3, Vec3};
 use ob_asset_format::modpack::{self, BaseId};
 
 use super::*;
-use crate::tools::map::{MapMod, PropEdit, PropRef};
+use crate::tools::map::{MapMod, PropEdit, PropLook, PropRef, TextureSwap};
 
 /// The mounted base, the mounted packs and the cache folder are process-wide: the tests that set them take turns.
 fn serial() -> std::sync::MutexGuard<'static, ()> {
@@ -204,6 +204,20 @@ fn full_mod() -> MapMod {
             region: "L4RA".into(),
             corners: vec![Vec3::ZERO, Vec3::X, Vec3::Y],
         }],
+        looks: vec![
+            PropLook {
+                region: "L4RA".into(),
+                key: ob_map::tools::map::ops::PropKey::Original(target()),
+                swaps: vec![TextureSwap { from: "CONE_01".into(), to: "CONE_02".into() }],
+                tint: Some([1.0, 0.5, 0.25]),
+            },
+            PropLook {
+                region: "L4RA".into(),
+                key: ob_map::tools::map::ops::PropKey::Added("a1".into()),
+                swaps: Vec::new(),
+                tint: Some([0.5, 0.5, 2.0]),
+            },
+        ],
     }
 }
 
@@ -246,13 +260,16 @@ fn a_pack_holds_each_kind_as_its_own_file_and_reads_back_whole() {
     // The collision edits have no kind file yet: the map file holds them and nothing else.
     let only = store::read_file(&root.join("map.obmap")).unwrap();
     assert!(only.props.is_empty() && only.races.is_empty() && only.collision.len() == 1);
+    assert_eq!(only.looks, m.looks, "the looks ride in the map file beside the collision, nothing else does");
     let back = content::read(&root).unwrap().unwrap();
     assert_eq!(back.props, m.props, "placements read back bit for bit");
     assert_eq!(back.races, m.races);
     assert_eq!(back.collision, m.collision);
-    // Without collision edits there is no map file at all.
+    assert_eq!(back.looks, m.looks, "texture swaps and tints read back bit for bit");
+    // Without collision edits and looks there is no map file at all.
     let mut plain = full_mod();
     plain.collision.clear();
+    plain.looks.clear();
     make(&maps, "plain", &plain, false);
     let e = export_map_mod(&maps, "plain", &out, None, &opts()).unwrap();
     let r2 = scratch("kinds-root2");

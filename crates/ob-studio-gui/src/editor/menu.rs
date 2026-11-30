@@ -99,6 +99,8 @@ pub enum Command {
     RemoveWall,
     SelectAllOfSolid,
     DropToGround,
+    /// Edit ▸ Revert look: the selected props' swapped textures and tint taken off.
+    RevertLook,
     Rotate90,
     FaceCamera,
     /// Edit ▸ Select street: the selected props' street, up to the junctions at both ends.
@@ -120,12 +122,13 @@ pub enum Command {
 
 impl Command {
     /// Every command, for the test that each one has a taker.
-    pub const ALL: [Command; 17] = [
+    pub const ALL: [Command; 18] = [
         Command::Duplicate,
         Command::Delete,
         Command::RemoveWall,
         Command::SelectAllOfSolid,
         Command::DropToGround,
+        Command::RevertLook,
         Command::Rotate90,
         Command::FaceCamera,
         Command::SelectStreet,
@@ -158,6 +161,7 @@ impl Command {
             Command::Duplicate
                 | Command::SelectAllOfSolid
                 | Command::DropToGround
+                | Command::RevertLook
                 | Command::Rotate90
                 | Command::FaceCamera
                 | Command::SelectStreet
@@ -666,6 +670,7 @@ pub fn edit_items(app: &App, ui: &mut egui::Ui, out: &mut Vec<Action>) {
     command(ui, s, words::DELETE, "Del", Command::Delete);
     command(ui, s, "Select all of this solid", "", Command::SelectAllOfSolid);
     command(ui, s, "Drop to ground", "End", Command::DropToGround);
+    command(ui, s, "Revert look", "", Command::RevertLook);
     command(ui, s, "Rotate 90°", "", Command::Rotate90);
     command(ui, s, "Face camera", "", Command::FaceCamera);
     command(ui, s, "Select street", "", Command::SelectStreet);

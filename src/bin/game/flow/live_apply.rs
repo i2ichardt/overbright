@@ -53,11 +53,12 @@ impl Game {
         if !d.world.has_live_base() {
             return Err("this world does not keep its original placements".into());
         }
-        let (tail_before, props_before) = (tail(&d.world), props_of(&d.world));
+        let (tail_before, props_before, looks_before) = (tail(&d.world), props_of(&d.world), d.world.look_state());
         if !d.world.reapply_map_mod(&d.region, folder, new) {
             return Ok("nothing changed in the world");
         }
-        let rebuilt = tail(&d.world) != tail_before;
+        // A prop's texture swap or tint is another model: the renderer's draws are made again, like for an add.
+        let rebuilt = tail(&d.world) != tail_before || d.world.look_state() != looks_before;
         let changed = d.world.take_changed();
         if props_of(&d.world) != props_before {
             d.props = Props::new(&d.world);
@@ -82,7 +83,8 @@ impl Game {
 mod tests {
     use super::*;
     use crate::flow::race_setup::map_test_tests::sprint_mod;
-    use nfsu2::tools::map::{CollisionEdit, PropEdit, store};
+    use nfsu2::tools::map::ops::PropKey;
+    use nfsu2::tools::map::{CollisionEdit, PropEdit, PropLook, TextureSwap, store};
     use glam::{Mat3, Mat4};
 
     /// The races are the run's start, not its world: only a change of the run's own race starts it over.
@@ -144,6 +146,17 @@ mod tests {
         )
     }
 
+    /// What the props with a look are drawn with: the placement, the textures and colours of the model it has.
+    fn looks_of(w: &World) -> Vec<(usize, Vec<u32>, Vec<[u8; 4]>)> {
+        (0..w.placements.len())
+            .filter(|&i| w.has_look(i))
+            .map(|i| {
+                let s = &w.solids[w.placements[i].solid];
+                (i, s.textures.clone(), s.vertices.iter().map(|v| v.color).collect())
+            })
+            .collect()
+    }
+
     /// The world a load of `m` makes (the plain way, no link).
     fn fresh(game: &Game, region: &str, m: &MapMod) -> World {
         save(m);
@@ -177,6 +190,15 @@ mod tests {
         assert!(d.world.has_live_base(), "a linked run's world keeps its originals");
         let (target, was, solid) = scenery_near(&d.world, &region, at);
         let car = d.state.position;
+        // A texture of the scenery's model and another of the region that keeps its edges.
+        let (surface, other) = {
+            let w = &d.world;
+            let i = w.find_placement(&target).expect("the placement");
+            w.look_surfaces(i)
+                .into_iter()
+                .find_map(|f| w.swap_choices(&f).into_iter().next().map(|t| (f, t)))
+                .expect("a texture of the model with another to swap it for")
+        };
         let base = MapMod { name: "Test".into(), races: vec![race.clone()], ..Default::default() };
         let moved = |dx: f32| PropEdit::Move {
             target: target.clone(),
@@ -208,6 +230,18 @@ mod tests {
                 ..base.clone()
             },
             base.clone(),
+            // A texture swapped and a tint on the original, then a tint on an added prop, then none.
+            MapMod {
+                looks: vec![PropLook {
+                    region: region.clone(),
+                    key: PropKey::Original(target.clone()),
+                    swaps: vec![TextureSwap { from: surface.clone(), to: other.clone() }],
+                    tint: Some([0.5, 0.75, 1.0]),
+                }],
+                ..base.clone()
+            },
+            MapMod { props: vec![moved(2.0)], looks: vec![PropLook { region: region.clone(), key: PropKey::Original(target.clone()), swaps: Vec::new(), tint: Some([0.25, 1.0, 1.0]) }], ..base.clone() },
+            base.clone(),
         ];
         let mut old = base.clone();
         let mut tris = 0;
@@ -215,7 +249,7 @@ mod tests {
             let hid_before = game.sim.drive.as_ref().unwrap().world.placements.iter().filter(|p| p.flags & nfsu2::world::HIDDEN_FLAG != 0).count();
             save(m);
             let how = game.apply_map_live(&old, m, FOLDER, Some(&race.id)).unwrap_or_else(|e| panic!("step {k}: {e}"));
-            let expect_rebuilt = k == 2 || k == 4;
+            let expect_rebuilt = matches!(k, 2 | 4 | 6 | 7 | 8);
             assert_eq!(how.contains("rebuilt"), expect_rebuilt, "step {k}: {how}");
             let wf = fresh(&game, &region, m);
             let want = world_of(&wf);
@@ -230,6 +264,8 @@ mod tests {
             assert!(diff.is_empty(), "step {k}: placements differ at {diff:?} ({:?} vs {:?})", got.0.get(diff[0]), want.0.get(diff[0]));
             assert!(got.1 == want.1, "step {k}: knock-over props");
             assert_eq!(got.2, want.2, "step {k}: collision triangles");
+            assert_eq!(looks_of(&d.world), looks_of(&wf), "step {k}: the looks");
+            assert_eq!(looks_of(&d.world).is_empty(), !matches!(k, 6 | 7), "step {k}: the looked props");
             if k == 4 {
                 assert!(got.2 != tris, "the drawn wall is in the collision");
             }

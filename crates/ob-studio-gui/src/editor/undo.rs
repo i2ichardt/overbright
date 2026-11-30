@@ -17,7 +17,7 @@ pub fn run(s: &mut EditorState, op: Op) -> Result<Change, Refused> {
     match &r {
         Ok(c) if c.changed => s.status = c.label.clone(),
         Ok(_) => {}
-        Err(e) => s.status = e.to_string(),
+        Err(e) => s.status = s.session.refused_why.take().unwrap_or_else(|| e.to_string()),
     }
     noted(s);
     tidy(s);
