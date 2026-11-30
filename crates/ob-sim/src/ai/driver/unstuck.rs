@@ -66,7 +66,15 @@ pub fn travel_frame(car: &CarState, p: Vec3) -> (f32, f32) {
     } else {
         car.forward().truncate().normalize_or_zero()
     };
-    let r = (p - car.position).truncate();
+    travel_outputs(d, (p - car.position).truncate())
+}
+
+/// 0x591FD0's two outputs for an offset `r` from the car with its frame's
+/// travel direction `d` (unit): the transposed-twice product
+/// (r.x·d.y + r.y·d.x, r.y·d.y − r.x·d.x) of [`travel_frame`]. Shared by
+/// every caller of 0x591FD0 (0x421030, 0x402A40 and the traffic's look
+/// ahead 0x402CC0).
+pub fn travel_outputs(d: Vec2, r: Vec2) -> (f32, f32) {
     (r.x * d.y + r.y * d.x, r.y * d.y - r.x * d.x)
 }
 

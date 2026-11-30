@@ -92,6 +92,11 @@ impl SpeedTarget {
         self.skill
     }
 
+    /// The target speed's distance jitter (controller +0x704).
+    pub fn jitter(&self) -> f32 {
+        self.jitter
+    }
+
     /// The catch-up multiplier last worked out (controller +0x770); the
     /// car's grip bonus is it at least 1 (car +0x468).
     pub fn catch_up(&self) -> f32 {
@@ -139,6 +144,28 @@ impl SpeedTarget {
         let v = route.speed_at(route.distance() + self.jitter);
         let v = if v.abs() < 0.001 { 30.0 } else { v };
         v * tuning.speed_factor(self.skill) * self.catch_up
+    }
+
+    /// The speed for the driver in a Street X race (0x41C5E0 with
+    /// Race_IsStreetX 0x401930 true, 0x41C7BA..0x41C7E2): the route's speed
+    /// at the car's own distance **without** the jitter (it is still drawn,
+    /// 0x41C6E0..0x41C731, and only the other races' branch 0x41C83D adds
+    /// it), times the row's Street X factor (+0x540, row max(skill, 0))
+    /// and the catch-up (30 m/s when the route reads 0). **Verified**
+    /// (disassembly) and **observed** under Wine: the rivals' target speed
+    /// at the green then equals the original's.
+    pub fn update_street_x(
+        &mut self,
+        tuning: &AiTuning,
+        route: &RacerRoute,
+        rng: &mut GameRng,
+        clock: f64,
+        catch_up: Option<CatchUp>,
+    ) -> f32 {
+        self.refresh(tuning, rng, clock, catch_up);
+        let v = route.speed_at(route.distance());
+        let v = if v.abs() < 0.001 { 30.0 } else { v };
+        v * tuning.street_x_speed_factor(self.skill) * self.catch_up
     }
 
     /// Shared timer work precedes the native race-state branch.

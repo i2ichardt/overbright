@@ -1266,4 +1266,45 @@ mod tests {
         let slots: Vec<Option<usize>> = (0..8).map(|u| think_slot(u, 4)).collect();
         assert_eq!(slots, vec![None, Some(0), None, Some(1), None, Some(2), None, Some(3)]);
     }
+
+    /// 0x402CC0 reads 0x591FD0's two outputs as they come (the frame
+    /// transposed twice), not as the distance across and ahead: rows
+    /// logged in the original under Wine (free roam, stage-1 save; the
+    /// call at 0x402FF7 and 0x402CC0's own call of 0x591FD0 hooked) give
+    /// these distances, and the same inputs here give them too. The third
+    /// car is 15 m straight ahead of a car driving south: the original's
+    /// look-ahead does not see it (its outputs put it 16 m to the side).
+    #[test]
+    fn look_ahead_reads_the_travel_frame_literally() {
+        // x y vx vy fspeed heading | ox oy ovx ovy ofx ofy ohx ohy | chy chx | dist
+        let rows: [[f32; 17]; 3] = [
+            [497.56235, 353.84506, 0.58298, -4.99524, 4.90983, 50368.0, 484.5881, 230.74709, -1.83874, -8.1899, -0.21901, -0.97572, 2.15242, 1.03354, 0.85082, 1.98431, 119.63535],
+            [476.04089, 201.7361, 1.21634, -6.15824, 6.27719, 51200.0, 470.59064, 171.20129, -2.62697, -7.91995, -0.31371, -0.94947, 2.01802, 0.91606, 0.93131, 2.38035, 26.6138],
+            [481.45572, 216.64822, -0.73003, -3.44047, 3.51702, 46976.0, 476.77896, 198.01503, 0.29536, -7.6253, 0.01255, -0.99992, 2.38035, 0.93131, 0.91606, 2.01802, 99999.0],
+        ];
+        for r in rows {
+            let h = r[5] * std::f32::consts::TAU / 65536.0;
+            let own = Other {
+                position: Vec2::new(r[0], r[1]),
+                z: 0.0,
+                velocity: Vec2::new(r[2], r[3]),
+                forward: Vec2::new(h.cos(), h.sin()),
+                half: Vec2::new(r[15], r[14]),
+                traffic: Some(0),
+                human: false,
+                id: 0,
+            };
+            let other = Other {
+                position: Vec2::new(r[6], r[7]),
+                velocity: Vec2::new(r[8], r[9]),
+                forward: Vec2::new(r[10], r[11]),
+                half: Vec2::new(r[12], r[13]),
+                id: 1,
+                ..own
+            };
+            let e = Entry { side: 0.0, closing: 0.0, across: 0.0, along: 0.0, s: 0.0, step: 0, d: 0.0, lateral: 0.0, x: [0.0; 5], other };
+            let (dist, _) = box_ahead(&own, r[4], &e);
+            assert!((dist - r[16]).abs() < 0.01 * r[16].max(1.0), "{dist} against the original's {}", r[16]);
+        }
+    }
 }
