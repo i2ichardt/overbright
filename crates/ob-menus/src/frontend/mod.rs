@@ -12,6 +12,7 @@ pub mod cheats;
 pub mod format;
 pub mod custom_hud;
 pub mod dday;
+pub mod dir_repeat;
 pub mod enh;
 pub(crate) mod fe_ids;
 pub mod feng;

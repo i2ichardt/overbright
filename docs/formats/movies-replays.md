@@ -770,7 +770,7 @@ PAD_START, 7 / 8 PAD_LTRIGGER / RTRIGGER, 9..0x12 PAD_BUTTON0..9
 (0xC519BFBF..0xC519BFC8) — while held 7 / 8 repeat 0x447315AF /
 0x20AD4EB5 (0x7F7D50[bit]), and on release 0x7F7D78[bit] (bit 4:
 0xC12E9E27); bits 0..3 are the directions (pairs from 0x7F7CFC, messages
-0x7F7C90, auto-repeat after 0x140 then 200 ticks). 0xD97360E9 is not in
+0x7F7C90, auto-repeat after 0x140 = 320 package ms, then every 0x140 − 0xC8 = 120; front-end.md "Held directions repeat"). 0xD97360E9 is not in
 these tables: no pad bit sends it.
 * **FE events on the PC keys** (**verified** unless marked; the clone's
   keys for them are Key::Start, Button0, Button3 and Quit in

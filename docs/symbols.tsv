@@ -3977,3 +3977,5 @@ CarDriver_t+0x1D9	struct-field	CarDriver_t.keep_path	0x420D40 keeps the path's f
 0x409EA0	function	AIPid_Sensitivity	mean(dx/dt) / mean(gain steps) clamped ±1000, or the sign of mean(dx/dt) (0 under 0.001)	verified	formats/ai.md (Helpers)
 0x81E7FC	global	g_InvShortUnit	1 / 32767 (set by 0x77A620): i16 directions to unit	verified	formats/ai.md (Racer actions)
 0x4270E0	function	AIController_StreamAction	the controller's action through the field stream (0x578CF0 / 0x5716D0 / 0x571650, type +0x204); rebuilds an action of the stored type with null arguments	inferred	formats/ai.md (Racer actions)
+0x504FA0	function	FEPadState_Update	FE pad state: previous mask = current, current = poll; held bits count the ms (0 on the press)	verified	formats/front-end.md (Held directions repeat)
+0x504FF0	function	FEPadState_HeldMs	the smallest held-ms counter of the bits in a mask	verified	formats/front-end.md (Held directions repeat)

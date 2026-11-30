@@ -130,7 +130,9 @@ Other things the original does with a pad, which Original keeps:
 
 - Steering and pedals use the original's 8-bit values. At rest the steering reads 1/128 right and the
   throttle 2/255; a full stick reads 125/128 left and −1 right. There is no dead zone and no curve.
-- In menus the stick moves one step per push and never repeats. L1 / R1 (the `[` `]` keys) are unbound on
+- In menus the stick moves one step per push and never repeats; a held d-pad direction repeats like a held arrow
+  key (after 0.27 s, then ten steps a second; [formats/front-end.md](../formats/front-end.md), "Held directions
+  repeat"). L1 / R1 (the `[` `]` keys) are unbound on
   every pad without a preset, so world-map zoom and list paging are out of reach. The profile name can only
   be typed, so a pad can only accept "NAME".
 - With two pads, buttons from both count; analog input comes from the first pad attached (**inferred**).
