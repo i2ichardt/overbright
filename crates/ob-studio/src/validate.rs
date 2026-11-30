@@ -90,16 +90,42 @@ pub struct Check {
     pub fix: Option<Fix>,
     /// The drawn wall or ground the entry names (its id): Show selects it.
     pub wall: Option<String>,
+    /// The placement (index in the world) the entry is about: Show selects it.
+    pub prop: Option<usize>,
+    /// The kind of finding, for scripts (`prop_floating`, `wall_across_road` …); None for the older entries.
+    pub code: Option<&'static str>,
 }
 
 impl Check {
     fn new(level: Level, race: usize, text: String) -> Check {
-        Check { level, ok: false, text, race: Some(race), point: None, at: None, fix: None, wall: None }
+        Check {
+            level,
+            ok: false,
+            text,
+            race: Some(race),
+            point: None,
+            at: None,
+            fix: None,
+            wall: None,
+            prop: None,
+            code: None,
+        }
     }
 
     /// An entry of the mod as a whole (its drawn and removed collision), not of one race.
     pub fn general(level: Level, text: String, at: Vec2) -> Check {
-        Check { level, ok: false, text, race: None, point: None, at: Some(at), fix: None, wall: None }
+        Check {
+            level,
+            ok: false,
+            text,
+            race: None,
+            point: None,
+            at: Some(at),
+            fix: None,
+            wall: None,
+            prop: None,
+            code: None,
+        }
     }
 
     /// Name the drawn wall or ground the entry is about.
@@ -581,7 +607,7 @@ pub fn collision_checks(
 }
 
 /// Where segment `a` → `b` first crosses `line` (None: it does not).
-fn crossing(line: &[Vec2], a: Vec2, b: Vec2) -> Option<Vec2> {
+pub(crate) fn crossing(line: &[Vec2], a: Vec2, b: Vec2) -> Option<Vec2> {
     let d = b - a;
     line.windows(2).find_map(|w| {
         let e = w[1] - w[0];

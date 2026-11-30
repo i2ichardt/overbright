@@ -314,6 +314,9 @@ pub const START_THE_GAME_ON_THE_CHOSEN: &str = "Start the game on the chosen rac
 pub const ENTER_OPEN_IT_C_COMPARE_WITH: &str = "Enter: open it · C: compare with the run shown · F2: rename · Delete: delete";
 pub const RENAME: &str = "Rename";
 pub const CANCEL: &str = "Cancel";
+/// The Validation tab while the placement and collision checks run, and after one was cancelled.
+pub const CHECKING_PLACEMENT: &str = "Checking placement and collision";
+pub const CHECK_AGAIN: &str = "Check again";
 pub const DELETE: &str = "Delete";
 pub const KEEP: &str = "Keep";
 pub const SHOW_IT_IN_THE_VIEW_ENTER: &str = "Show it in the view (Enter)";
@@ -690,6 +693,8 @@ pub const ALL: &[&str] = &[
     ENTER_OPEN_IT_C_COMPARE_WITH,
     RENAME,
     CANCEL,
+    CHECKING_PLACEMENT,
+    CHECK_AGAIN,
     DELETE,
     KEEP,
     SHOW_IT_IN_THE_VIEW_ENTER,
