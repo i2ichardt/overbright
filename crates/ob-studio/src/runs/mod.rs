@@ -10,4 +10,5 @@ pub mod findings;
 pub mod library;
 pub mod line_race;
 pub mod record;
+pub mod replay;
 pub mod telemetry;

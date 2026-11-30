@@ -221,9 +221,9 @@ fn dispatch(line: &args::Line, env: &Env) -> Done {
         "hud.export" => hud_export(line, env),
         "hud.show" | "hud.start" | "hud.set" => with_mod(line, |m| crate::cli::hud::run(cmd.name, line, env, m)),
         "props.solids" | "race.tracks" | "looks.find" | "game.find" => find::run(cmd.name, line, env),
-        "runs.list" | "runs.show" | "runs.findings" | "runs.telemetry" | "runs.compare" | "runs.check" | "runs.rename" | "runs.delete" => {
-            with_mod(line, |m| runs::run(cmd.name, line, m))
-        }
+        "runs.list" | "runs.show" | "runs.findings" | "runs.telemetry" | "runs.compare" | "runs.check" | "runs.rename" | "runs.delete"
+        | "runs.note" => with_mod(line, |m| runs::run(cmd.name, line, m)),
+        "runs.replay" => with_mod(line, |m| runs::replay_check(line, env, m)),
         "data.kinds" | "data.show" => with_mod(line, |m| data::run(cmd.name, line, m)),
         "data.export" => with_mod(line, |m| data::export(line, env, m)),
         "collision.show" => collision::show(line, env),

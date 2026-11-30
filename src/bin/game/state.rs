@@ -46,6 +46,9 @@ pub(crate) struct Game {
     pub(crate) recorder: Option<crate::enh::sim_stream::Recorder>,
     /// The recorded run shown as a see-through car (`--ghost`, `enh::ghost`); read-only: not part of the run.
     pub(crate) ghost: Option<crate::enh::ghost::GhostCar>,
+    /// A recorded run's inputs driving the player's car (`--replay`, `enh::replay`): a replay, or the part of a
+    /// run before the player takes over. None: the player's own input (the game's).
+    pub(crate) feed: Option<crate::enh::replay::Feed>,
     /// The front end's state between screens ([`menus::FeState`]).
     pub(crate) fe: menus::FeState,
     /// The save points and customize session ([`menus::save_flow::SaveFlow`]).
@@ -200,6 +203,7 @@ impl Game {
             test_clock: None,
             recorder: None,
             ghost: None,
+            feed: None,
             fe: menus::FeState::new(boot_profiles),
             save_flow: Default::default(),
             dyno: Default::default(),

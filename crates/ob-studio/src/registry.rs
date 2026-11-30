@@ -608,7 +608,7 @@ pub const COMMANDS: &[Command] = &[
     Command {
         name: "runs.show",
         kind: CommandKind::Read,
-        summary: "Open a run: its race, seed, how it ended, the results and the problems it found",
+        summary: "Open a run: its race, seed, how it ended, the results, the problems it found, its replay check and its problem marks (\"is here\" with what should be there)",
         args: &[RUN_NAME],
     },
     Command {
@@ -634,6 +634,22 @@ pub const COMMANDS: &[Command] = &[
         kind: CommandKind::Read,
         summary: "Whether a run file is complete (header, end, every tick, every channel it says it has) and can be raced against as a ghost in a race of the mod, with every reason when it is not",
         args: &[RUN_NAME, f("race", TEXT, Req::No, "The race of the test (default: the run's own; `-` for free roam)")],
+    },
+    Command {
+        name: "runs.replay",
+        kind: CommandKind::Run,
+        summary: "The cross-rate replay check: the game replays a run recorded with its inputs at 30, 60, 120 and 200 frames a second and compares the state hashes tick for tick; it says that the run passes or the rate and tick where it first differs, and keeps the verdict with the run (only a run that passes is offered as a ghost)",
+        args: &[RUN_NAME],
+    },
+    Command {
+        name: "runs.note",
+        kind: CommandKind::Run,
+        summary: "Write what should be at a run's problem mark (\"should be here\"), kept with the run; an empty text removes the note",
+        args: &[
+            RUN_NAME,
+            f("tick", U32, Req::Yes, "The mark's tick, as `runs show` lists it"),
+            f("text", TEXT, Req::Yes, "What should be there"),
+        ],
     },
     Command {
         name: "runs.race",

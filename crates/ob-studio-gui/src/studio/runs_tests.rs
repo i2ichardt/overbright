@@ -231,6 +231,11 @@ fn race_against_a_run_asks_for_a_complete_one_only() {
     let mut s = studio(&sc);
     enter(&mut s);
     let (d, ctx) = (dir(&s), s.ctx.clone());
+    // Not checked yet: no ghost is offered.
+    s.runs.race(&d, &ctx, "seed1");
+    assert_eq!(s.runs.note.as_deref(), Some(super::words::RACE_NEEDS_THE_CHECK));
+    assert_eq!(take_ghost(&ctx), None, "the game is not asked");
+    passed(&mut s, "seed1");
     s.runs.race(&d, &ctx, "seed1");
     let note = s.runs.note.clone().unwrap_or_default();
     assert!(note.starts_with("Cannot race against seed1") && note.contains("has no look"), "{note}");
@@ -257,9 +262,110 @@ fn race_against_a_run_asks_for_a_complete_one_only() {
     lines.push(Line::End("quit".into()));
     let whole: String = lines.iter().map(|l| l.write() + "\n").collect();
     std::fs::write(library::path(&d, "whole"), whole).unwrap();
+    passed(&mut s, "whole");
     s.runs.race(&d, &ctx, "whole");
     assert_eq!(s.runs.note, None, "{:?}", s.runs.note);
     assert_eq!(take_ghost(&ctx), Some(GhostAsk { path: library::path(&d, "whole"), race: Some("r".into()) }));
+}
+
+/// Run `name` passes the replay check (its notes say so for the file as it is), and the list has read it.
+fn passed(s: &mut Studio, name: &str) {
+    use ob_studio::runs::replay::{Notes, Verdict};
+    let d = dir(s);
+    let bytes = std::fs::metadata(library::path(&d, name)).unwrap().len();
+    let mut n = Notes::read(&d, name);
+    n.check = Some((Verdict::Passes { ticks: 9 }, bytes));
+    n.write(&d, name).unwrap();
+    s.runs.changed();
+    frames(s, SIZE, 1.0, 2);
+}
+
+/// Run `name` with a problem mark of the player's at 10 s (tick 660).
+fn with_mark(s: &Studio, name: &str) {
+    use ob_map::tools::map::sim::format::{Event, EventKind, Line};
+    let d = dir(s);
+    let mut l = lines(1, true, false);
+    let end = l.len() - 4;
+    l.insert(end, Line::Event(Event { tick: 660, time: 10.0, kind: EventKind::Mark, car: 0, checkpoint: 2, value: 0.0 }));
+    std::fs::write(library::path(&d, name), l.iter().map(|x| x.write() + "\n").collect::<String>()).unwrap();
+}
+
+/// Replay check (R) asks the test panel for the run's check; Take over here (T) asks the game for the shown run at the
+/// timeline's tick, and refuses a run not shown or without inputs; a check's verdict shows on the row; Race against it
+/// waits for a passing check.
+#[test]
+fn replay_check_and_take_over_ask_for_the_run() {
+    use crate::editor::testplay::{CheckAsk, take_check, take_take_over};
+    let sc = Scratch::new("runs-replay");
+    let mut s = studio(&sc);
+    enter(&mut s);
+    let (d, ctx, sm) = (dir(&s), s.ctx.clone(), sim(&s));
+    // The ask is read here before a frame: the test panel would take it (and start the game) in the next one.
+    s.runs.replay_check(&d, &ctx, "seed1");
+    assert_eq!(take_check(&ctx), Some(CheckAsk { dir: d.clone(), name: "seed1".into() }));
+    s.runs.take_over(&d, &sm, &ctx, "seed1");
+    assert_eq!(s.runs.note.as_deref(), Some(super::words::TAKE_OVER_OPEN_FIRST), "not shown: refused");
+    s.runs.open(&d, &sm, &ctx, "seed1");
+    frames(&mut s, SIZE, 1.0, 3);
+    s.runs.take_over(&d, &sm, &ctx, "seed1");
+    assert!(s.runs.note.as_deref().unwrap_or_default().starts_with(super::words::REPLAY_CANNOT), "{:?}", s.runs.note);
+    assert_eq!(take_take_over(&ctx), None);
+    // A verdict on the row, in the window's words.
+    use ob_studio::runs::replay::{Notes, Verdict};
+    let bytes = std::fs::metadata(library::path(&d, "seed2")).unwrap().len();
+    Notes { check: Some((Verdict::Differs { fps: 120, tick: 532, time: Some(8.9) }, bytes)), ..Default::default() }.write(&d, "seed2").unwrap();
+    s.runs.changed();
+    frames(&mut s, SIZE, 1.0, 2);
+    assert_eq!(super::runs::verdict_words(s.runs.verdict("seed2").unwrap()), "Replay check: differs at 120 fps from tick 532 (8.9 s)");
+    assert!(s.runs.verdict("seed1").is_none());
+    // The take-over ask of a run with inputs: the timeline's tick.
+    let rec_text: String = {
+        let base: String = lines(1, true, false).iter().map(|x| x.write() + "\n").collect();
+        let mut out = String::new();
+        for l in base.lines() {
+            if let Some(rest) = l.strip_prefix("F ") {
+                let tick = rest.split(' ').next().unwrap();
+                out.push_str(&format!("I {tick} 0.016666668 0 0 0 0 - 0 0 0\n"));
+            }
+            out.push_str(l);
+            out.push('\n');
+        }
+        out
+    };
+    // The fixture's ticks are 15 apart: not a complete run, so it is refused with the reason.
+    std::fs::write(library::path(&d, "inputs"), &rec_text).unwrap();
+    s.runs.changed();
+    s.runs.open(&d, &sm, &ctx, "inputs");
+    frames(&mut s, SIZE, 1.0, 3);
+    s.runs.take_over(&d, &sm, &ctx, "inputs");
+    assert!(s.runs.note.as_deref().unwrap_or_default().contains("not complete"), "{:?}", s.runs.note);
+}
+
+/// A run's problem marks under its row: "is here" with the spot, and the "should be here" note typed and kept beside
+/// the run, renamed with it.
+#[test]
+fn a_problem_marks_note_is_typed_and_kept() {
+    let sc = Scratch::new("runs-marks");
+    let mut s = studio(&sc);
+    with_mark(&s, "seed1");
+    enter(&mut s);
+    let d = dir(&s);
+    s.runs.cursor = Some("seed1".into());
+    frames(&mut s, SIZE, 1.0, 2);
+    s.runs.typing = Some(("seed1".into(), 660, "the barrier should end here".into()));
+    frames(&mut s, SIZE, 1.0, 1);
+    let ev = egui::Event::Key { key: egui::Key::Enter, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() };
+    s.frame(raw_input(SIZE, 1.0, 0, vec![ev]));
+    frames(&mut s, SIZE, 1.0, 1);
+    let n = ob_studio::runs::replay::Notes::read(&d, "seed1");
+    assert_eq!(n.marks.get(&660).map(String::as_str), Some("the barrier should end here"));
+    assert!(s.runs.typing.is_none());
+    let sm = sim(&s);
+    s.runs.rename(&d, &sm, "seed1", "marked");
+    assert!(ob_studio::runs::replay::notes_path(&d, "marked").is_file(), "the notes go with the run");
+    let rec = Recording::read(&std::fs::read_to_string(library::path(&d, "marked")).unwrap());
+    assert_eq!(rec.marks().len(), 1);
+    assert!(rec.marks()[0].at.is_some(), "is here: the car's spot at the mark");
 }
 
 /// The pad: LT / RT to the list, the D-pad over the runs, A opens, X's menu compares.
@@ -338,8 +444,17 @@ fn it_draws_at_the_review_sizes() {
             let (px, scale) = ((size.w, size.h), matrix::scale_of(size));
             s.nav.input = input;
             frames(&mut s, px, scale, 3);
+            with_mark(&s, "seed1");
             let d = dir(&s);
             let (sm, ctx) = (sim(&s), s.ctx.clone());
+            {
+                use ob_studio::runs::replay::{Notes, Verdict};
+                let bytes = std::fs::metadata(library::path(&d, "seed1")).unwrap().len();
+                let mut n = Notes { check: Some((Verdict::Passes { ticks: 241 }, bytes)), ..Default::default() };
+                n.marks.insert(660, "the barrier should end here".into());
+                n.write(&d, "seed1").unwrap();
+            }
+            s.runs.cursor = Some("seed1".into());
             s.runs.open(&d, &sm, &ctx, "seed1");
             frames(&mut s, px, scale, 3);
             s.runs.compare(&d, &sm, "seed2");
@@ -357,7 +472,13 @@ fn it_draws_at_the_review_sizes() {
                 p.push("the list did not draw".into());
             }
             if let Some(left) = l.left {
-                let rows: Vec<(&str, _)> = s.runs.rows.iter().map(|r| ("row", matrix::rect(*r))).collect();
+                // The rows the list shows whole: one the list's scroll cuts at the panel's foot (under the cursor
+                // row's buttons, verdict and marks) is scrolled to, not clipped.
+                let rows: Vec<(&str, _)> =
+                    s.runs.rows.iter().filter(|r| r.max.y <= left.max.y).map(|r| ("row", matrix::rect(*r))).collect();
+                if rows.is_empty() {
+                    p.push("no run row shows whole".into());
+                }
                 p.extend(ob_testkit::matrix::clipped(matrix::rect(left), &rows));
             }
             if let Some(bottom) = l.bottom.filter(|_| matches!(l.bottom_dock, layout::Dock::Open(_))) {

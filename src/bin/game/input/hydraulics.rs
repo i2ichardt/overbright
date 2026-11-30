@@ -94,7 +94,7 @@ impl Game {
     /// in). A mode on drops the throttle, brake and steering.
     pub(crate) fn hydraulics_controls(&mut self, mut controls: Controls, dt: f32) -> Controls {
         use ob_sim::pad::act;
-        let held = self.held_actions();
+        let held = self.feed_held().unwrap_or_else(|| self.held_actions());
         let on = |a: u8| held & (1u64 << a) != 0;
         let keys = ob_sim::hydraulics::Keys {
             bounce: on(act::HYD_BOUNCE),

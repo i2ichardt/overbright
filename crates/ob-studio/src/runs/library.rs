@@ -118,13 +118,21 @@ pub fn rename(dir: &Path, from: &str, to: &str) -> Result<(), String> {
     if b.exists() {
         return Err(format!("There is a run called {to} already"));
     }
-    std::fs::rename(&a, &b).map_err(|e| format!("{to}: {e}"))
+    std::fs::rename(&a, &b).map_err(|e| format!("{to}: {e}"))?;
+    // The run's notes (its replay check, its marks' notes) go with it.
+    let notes = super::replay::notes_path(dir, from);
+    if notes.is_file() {
+        std::fs::rename(&notes, super::replay::notes_path(dir, to)).map_err(|e| format!("{to}: {e}"))?;
+    }
+    Ok(())
 }
 
 /// Delete run `name`.
 pub fn delete(dir: &Path, name: &str) -> Result<(), String> {
     check_name(name)?;
-    std::fs::remove_file(file(dir, name)).map_err(|e| format!("{name}: {e}"))
+    std::fs::remove_file(file(dir, name)).map_err(|e| format!("{name}: {e}"))?;
+    let _ = std::fs::remove_file(super::replay::notes_path(dir, name));
+    Ok(())
 }
 
 /// A free run name made from `base` (`-2`, `-3` … when it is taken); the folder is made.

@@ -959,6 +959,15 @@ fn the_runs_commands_read_and_change_the_runs_the_window_lists() {
     assert_eq!(doc["speed"]["max"], 20.0);
     // Deleting left the other run alone.
     assert!(dir.join(store::EDITOR_DIR).join("runs").join("seed1.obrun").is_file());
+    // The replay check of a run without inputs: refused in words, nothing started; a note needs a mark at its tick.
+    let (code, out, _) = run(&["runs", "replay", "--mod", "<mod>", "--run", "seed1", "--game", "/nowhere", "--json"], &dir, &e);
+    assert_eq!(code, cli::FAILED, "{out}");
+    let doc: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(doc["error"]["reason"], "cannot_replay", "{doc}");
+    assert!(doc["check"]["why"].as_str().unwrap().contains("not complete") || doc["check"]["why"].as_str().unwrap().contains("no inputs"), "{doc}");
+    let (code, out, _) = run(&["runs", "note", "--mod", "<mod>", "--run", "seed1", "--tick", "5", "--text", "x", "--json"], &dir, &e);
+    assert_eq!(code, cli::FAILED, "{out}");
+    assert_eq!(serde_json::from_str::<Value>(&out).unwrap()["error"]["reason"], "no_mark");
 }
 
 /// A race from a run's line: one history step, a race that builds on the road and follows the line, the same

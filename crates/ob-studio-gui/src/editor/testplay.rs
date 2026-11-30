@@ -101,7 +101,7 @@ pub fn run_args(
     a.extend(["--studio-link".to_string(), link.display().to_string()]);
     a.extend(focus.args());
     if let Some(r) = record {
-        a.extend(["--record".to_string(), r.display().to_string(), "--run-channels".to_string(), "drive,hash".to_string()]);
+        a.extend(["--record".to_string(), r.display().to_string(), "--run-channels".to_string(), "drive,hash,inputs".to_string()]);
     }
     if let Some(g) = ghost {
         a.extend(["--ghost".to_string(), g.display().to_string()]);
@@ -110,6 +110,11 @@ pub fn run_args(
         a.extend(["--telemetry".to_string(), t.to_string()]);
     }
     a
+}
+
+/// Take over here's part of the game's command line: the run replayed up to `tick`, the player from there.
+pub fn replay_args(run: &Path, tick: u64) -> Vec<String> {
+    vec!["--replay".to_string(), run.display().to_string(), "--take-over".to_string(), tick.to_string()]
 }
 
 /// A test run's result as the game wrote it.
@@ -247,6 +252,23 @@ impl TestPlay {
     /// [`TestPlay::start`], with `record` the drive is kept as a run in the mod's runs folder
     /// (`.editor/runs/drive-<race>.obrun`, never over another run).
     pub fn start_run(s: &mut EditorState, exe: &Path, target: Target, record: bool, ghost: Option<&Path>) -> Result<TestPlay, String> {
+        TestPlay::start_with(s, exe, target, record, ghost, None)
+    }
+
+    /// Take over here: the run `ask.path` replayed to its tick `ask.tick` by the game, the player driving from
+    /// there (`--replay`, `--take-over`); the drive is recorded as a new run (`takeover-<run>`).
+    pub fn start_take_over(s: &mut EditorState, exe: &Path, target: Target, ask: &TakeOverAsk) -> Result<TestPlay, String> {
+        TestPlay::start_with(s, exe, target, true, None, Some(ask))
+    }
+
+    fn start_with(
+        s: &mut EditorState,
+        exe: &Path,
+        target: Target,
+        record: bool,
+        ghost: Option<&Path>,
+        take_over: Option<&TakeOverAsk>,
+    ) -> Result<TestPlay, String> {
         if let Some(why) = blocked(s, &target) {
             return Err(why);
         }
@@ -266,9 +288,10 @@ impl TestPlay {
         };
         let label = race.as_ref().map_or_else(|| "free roam".to_string(), |r| r.name.clone());
         let recording = if record {
-            let base = match &target {
-                Target::Race(id) => format!("drive-{id}"),
-                Target::At(..) => "drive-free-roam".to_string(),
+            let base = match (&target, take_over) {
+                (_, Some(t)) => format!("takeover-{}", t.name),
+                (Target::Race(id), None) => format!("drive-{id}"),
+                (Target::At(..), None) => "drive-free-roam".to_string(),
             };
             let dir = super::sim::library::dir(&s.maps, &s.session.folder);
             let name = super::sim::library::free_name(&dir, &base)?;
@@ -288,6 +311,7 @@ impl TestPlay {
                 ghost,
                 s.run_telemetry,
             ))
+            .args(take_over.map_or_else(Vec::new, |t| replay_args(&t.path, t.tick)))
             .args(link::mem_cap_args())
             .env("NFSU2_ROOT", &s.root)
             .stdin(Stdio::null())
@@ -301,6 +325,9 @@ impl TestPlay {
             _ => String::new(),
         };
         s.status = match (&target, &recording) {
+            (_, Some((_, n))) if take_over.is_some() => {
+                format!("Taking over {} at tick {}, recorded as {n}…{unsaved}", take_over.map_or("", |t| t.name.as_str()), take_over.map_or(0, |t| t.tick))
+            }
             (Target::Race(_), Some((_, n))) => format!("Recording {label} as {n}…{unsaved}"),
             (Target::At(..), Some((_, n))) => format!("Recording a drive from the camera's spot as {n}…{unsaved}"),
             (Target::Race(_), None) => format!("Testing {label}…{unsaved}"),
@@ -609,9 +636,45 @@ impl TestPanel {
         let restart = super::menu::take(&ctx, super::menu::Command::RestartTest);
         let record = super::menu::take(&ctx, super::menu::Command::RecordDrive);
         let ghost = take_ghost(&ctx);
+        let take_over = take_take_over(&ctx);
+        if let Some(ask) = take_check(&ctx) {
+            s.status = match start_check(&ctx, s, &ask) {
+                Ok(()) => format!("Replay check of {} started (30, 60, 120 and 200 fps)", ask.name),
+                Err(e) => e,
+            };
+        }
         s.run_telemetry = super::run_race::telemetry(&ctx);
         if let Some(ask) = super::run_race::take(&ctx) {
             super::run_race::make(s, &ask);
+        }
+        if take_over.is_some() && self.test.is_some() {
+            s.status = "A test is open: close its game window, then Take over here starts a new one".into();
+            return;
+        }
+        if let Some(ask) = &take_over {
+            let target = match (&ask.race, ask.at) {
+                (Some(id), _) if s.session.map.races.iter().any(|r| &r.id == id) => Some(Target::Race(id.clone())),
+                (Some(id), _) => {
+                    s.status = format!("The run is of the race {id}, which this mod does not have");
+                    None
+                }
+                (None, Some((p, h))) => Some(Target::At(p, h)),
+                (None, None) => {
+                    s.status = "The run does not say where it started".into();
+                    None
+                }
+            };
+            if let Some(t) = target {
+                match TestPlay::start_take_over(s, &exe(&ctx), t, ask) {
+                    Ok(t) => {
+                        self.test = Some(t);
+                        count_start(&ctx);
+                    }
+                    Err(e) => s.status = e,
+                }
+                ctx.request_repaint_after(POLL_EVERY);
+            }
+            return;
         }
         if ghost.is_some() && self.test.is_some() {
             s.status = "A test is open: close its game window, then Race against a run starts a new one".into();
@@ -743,6 +806,105 @@ pub struct GhostAsk {
     pub path: PathBuf,
     /// The custom race it is of (None: free roam).
     pub race: Option<String>,
+}
+
+/// Take over here: Runs asks, the test panel starts the game replaying the run up to the tick.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct TakeOverAsk {
+    /// The run file and its name.
+    pub path: PathBuf,
+    pub name: String,
+    /// The tick the player takes over at.
+    pub tick: u64,
+    /// The custom race it is of (None: free roam from `at`).
+    pub race: Option<String>,
+    pub at: Option<(Vec3, f32)>,
+}
+
+/// A replay check Runs asks for: the test panel writes the run copy and checks the run on a thread
+/// (`ob_studio::runs::replay::check`), its verdict kept with the run.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct CheckAsk {
+    pub dir: PathBuf,
+    pub name: String,
+}
+
+/// The replay check under way: the run and the rate being replayed (0: starting), shared with its thread.
+pub type Checking = std::sync::Arc<std::sync::Mutex<Option<(String, u32)>>>;
+
+fn take_over_id() -> egui::Id {
+    egui::Id::unique("editor.testplay.take_over")
+}
+
+fn check_id() -> egui::Id {
+    egui::Id::unique("editor.testplay.check")
+}
+
+fn checking_id() -> egui::Id {
+    egui::Id::unique("editor.testplay.checking")
+}
+
+/// Ask for Take over here (taken by the open editor's next frame).
+pub fn ask_take_over(ctx: &egui::Context, ask: TakeOverAsk) {
+    ctx.data_mut(|d| d.insert_temp(take_over_id(), ask));
+    ctx.request_repaint();
+}
+
+pub(crate) fn take_take_over(ctx: &egui::Context) -> Option<TakeOverAsk> {
+    ctx.data_mut(|d| d.remove_temp::<TakeOverAsk>(take_over_id()))
+}
+
+/// Ask for a replay check of a run.
+pub fn ask_check(ctx: &egui::Context, ask: CheckAsk) {
+    ctx.data_mut(|d| d.insert_temp(check_id(), ask));
+    ctx.request_repaint();
+}
+
+pub(crate) fn take_check(ctx: &egui::Context) -> Option<CheckAsk> {
+    ctx.data_mut(|d| d.remove_temp::<CheckAsk>(check_id()))
+}
+
+/// The replay check under way (the run, the rate), if any.
+pub fn checking(ctx: &egui::Context) -> Option<(String, u32)> {
+    let c: Option<Checking> = ctx.data(|d| d.get_temp(checking_id()));
+    c.and_then(|c| c.lock().ok().and_then(|g| g.clone()))
+}
+
+/// Start the replay check `ask` on a thread: the run copy written now, the verdict kept with the run when done.
+pub(crate) fn start_check(ctx: &egui::Context, s: &EditorState, ask: &CheckAsk) -> Result<(), String> {
+    if checking(ctx).is_some() {
+        return Err("A replay check is running; wait for it to end".into());
+    }
+    let file = write_run_copy(s)?;
+    let flag: Checking = std::sync::Arc::new(std::sync::Mutex::new(Some((ask.name.clone(), 0))));
+    ctx.data_mut(|d| d.insert_temp(checking_id(), flag.clone()));
+    let (exe, root, ask, ctx2) = (exe(ctx), s.root.clone(), ask.clone(), ctx.clone());
+    std::thread::Builder::new()
+        .name("replay check".into())
+        .spawn(move || {
+            use ob_studio::runs::{library, replay};
+            let run = library::path(&ask.dir, &ask.name);
+            let work = ask.dir.join(format!(".replay-check-{}", std::process::id()));
+            let v = replay::check(&exe, &root, &file, &run, &work, |fps| {
+                if let Ok(mut g) = flag.lock() {
+                    *g = Some((ask.name.clone(), fps));
+                }
+                ctx2.request_repaint();
+            });
+            let _ = std::fs::remove_dir(&work);
+            let bytes = std::fs::metadata(&run).map_or(0, |m| m.len());
+            let mut notes = replay::Notes::read(&ask.dir, &ask.name);
+            notes.check = Some((v, bytes));
+            if let Err(e) = notes.write(&ask.dir, &ask.name) {
+                log::warn!("replay check: not kept: {e}");
+            }
+            if let Ok(mut g) = flag.lock() {
+                *g = None;
+            }
+            ctx2.request_repaint();
+        })
+        .map_err(|e| e.to_string())?;
+    Ok(())
 }
 
 fn ghost_id() -> egui::Id {
@@ -936,7 +1098,7 @@ mod tests {
         let rec = Path::new("/m/m/.editor/runs/drive-dock.obrun");
         let a = run_args(f, &Target::Race("dock".into()), r, l, k, &link::Focus::default(), Some(rec), None, None);
         assert_eq!(a[..plain.len()], plain[..], "the same test");
-        assert_eq!(a[plain.len()..], ["--record", "/m/m/.editor/runs/drive-dock.obrun", "--run-channels", "drive,hash"]);
+        assert_eq!(a[plain.len()..], ["--record", "/m/m/.editor/runs/drive-dock.obrun", "--run-channels", "drive,hash,inputs"]);
     }
 
     #[test]
@@ -1181,7 +1343,7 @@ mod tests {
         let kept: Vec<String> = super::super::sim::library::list(&runs).into_iter().map(|e| e.name).collect();
         assert_eq!(kept.len(), 2, "{kept:?}");
         let argv = std::fs::read_to_string(dir.join("args")).unwrap();
-        assert!(argv.contains("--record\n") && argv.contains("--run-channels\ndrive,hash\n"), "{argv}");
+        assert!(argv.contains("--record\n") && argv.contains("--run-channels\ndrive,hash,inputs\n"), "{argv}");
         // A test that is open is not turned into a recording: the command says so and starts nothing.
         let mut panel = TestPanel::default();
         let ctx = egui::Context::default();

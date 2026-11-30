@@ -1,4 +1,5 @@
 use crate::*;
+use ob_map::tools::map::sim::format::{ACT_CAMERA, ACT_RESET, ACT_SHIFT_DOWN, ACT_SHIFT_UP};
 
 impl Game {
     /// A key pressed (`exit` ends the game: Back on the main menu).
@@ -38,6 +39,11 @@ impl Game {
         if code == KeyCode::F3 {
             self.platform.perf_overlay
                 .cycle(self.platform.keys.contains(&KeyCode::ShiftLeft) || self.platform.keys.contains(&KeyCode::ShiftRight));
+            return Ok(());
+        }
+        // A test run that is recorded: the problem mark key drops a mark into the run (`enh::replay::MARK_KEY`;
+        // the run file's `mark` event: where the car is now). Nothing outside a recorded test run.
+        if code == crate::enh::replay::MARK_KEY && self.drop_mark() {
             return Ok(());
         }
         // The Enhancements page's Mark Spot Key writes a report of this
@@ -284,6 +290,7 @@ impl Game {
             }
         } else if camera {
             self.cycle_camera();
+            self.note_act(ACT_CAMERA);
         } else if (up || down) && self.scenes.shop.is_none() {
             // The human input's shift handlers (0x407FC0 / 0x4080B0) are
             // registered by its constructor (0x41E19F…0x41E1F2) on the
@@ -295,6 +302,7 @@ impl Game {
             if let Some(d) = self.sim.drive.as_mut() {
                 d.state.shift(&d.car, up);
             }
+            self.note_act(if up { ACT_SHIFT_UP } else { ACT_SHIFT_DOWN });
         } else if reset && let Some(d) = self.sim.drive.as_mut() {
             // 0x602BE0 case 0xA1 takes no race type: free roam resets as a
             // race does (0x6009B0), behind the same gate.
@@ -305,7 +313,19 @@ impl Game {
                 let routes = encounter_routes(&self.game_data.caches, &self.game_data.root, stage, None, None).ok();
                 let zones = free_roam_reset_zones(&self.game_data.caches, &self.game_data.root);
                 reset_in_free_roam(d, routes.as_deref(), zones);
+                self.note_act(ACT_RESET);
             }
+        }
+    }
+
+    /// A recorded run's presses of one tick (`enh::replay`): the camera, the reset and the gear shift done as the
+    /// keys did them, in free roam or in a race.
+    pub(crate) fn replay_acts(&mut self, camera: bool, reset: bool, up: bool, down: bool) {
+        let acts = Acts { pause: false, camera, reset, up, down, engage: false, world_map: false, read_sms: false, career_stats: false };
+        match &self.mode {
+            Mode::Explore => self.explore_key(acts),
+            Mode::Race(r) if r.replay.playback.is_none() => self.race_key(acts),
+            _ => {}
         }
     }
 
@@ -320,11 +340,13 @@ impl Game {
             self.mode = self.icon_menu(MenuKind::RacePause);
         } else if camera {
             self.cycle_camera();
+            self.note_act(ACT_CAMERA);
         } else if up || down {
             // Shift up / down with a manual gearbox.
             if let Some(d) = self.sim.drive.as_mut() {
                 d.state.shift(&d.car, up);
             }
+            self.note_act(if up { ACT_SHIFT_UP } else { ACT_SHIFT_DOWN });
             if let Mode::Race(r) = &mut self.mode
                 && let Some(rec) = r.replay.recording.as_mut()
             {
@@ -338,6 +360,7 @@ impl Game {
             if let Some(rec) = r.replay.recording.as_mut() {
                 rec.reset = true;
             }
+            self.note_act(ACT_RESET);
         }
     }
 

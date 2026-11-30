@@ -5,7 +5,8 @@
 //! Open, Compare, Rename and Delete on the row the cursor is on.
 //!
 //! ↑ ↓ move over the rows (Tab over a row's buttons), Enter / A opens, C compares the row with the run shown,
-//! F2 renames, Delete asks to delete (Enter confirms, Esc keeps).
+//! R runs its replay check, T takes over at the timeline's point, F2 renames, Delete asks to delete (Enter confirms,
+//! Esc keeps). Under the cursor row: its problem marks, each "is here" with a "should be here" note to type.
 
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -15,6 +16,8 @@ use egui::{Align2, Key, Rect, Sense, Stroke, vec2};
 use super::changes::small_button;
 use ob_studio::runs::library;
 use ob_studio::runs::library::Entry;
+use ob_studio::runs::record::Mark;
+use ob_studio::runs::replay::{Notes, Verdict};
 use crate::editor::sim::panel::{Shared, ghost_colour, load_recording};
 use crate::editor::theme::{self, LABEL, font, rgb, tokens};
 use super::words;
@@ -50,6 +53,12 @@ pub struct Page {
     pub key: Option<Key>,
     /// Send telemetry: on, and the port as typed.
     pub telemetry: (bool, String),
+    /// Each run's notes (its replay check, its marks' notes), read with the list.
+    notes: std::collections::HashMap<String, Notes>,
+    /// The cursor run's problem marks (its name and size when read).
+    marks: Option<(String, u64, Vec<Mark>)>,
+    /// A mark's note being typed: the run, the mark's tick, the text.
+    pub typing: Option<(String, u64, String)>,
 }
 
 /// The port Send telemetry offers first.
@@ -86,6 +95,7 @@ impl Page {
         let stamp = (dir.to_path_buf(), now, count);
         if self.stamp.as_ref() != Some(&stamp) {
             self.entries = library::list(dir);
+            self.notes = self.entries.iter().map(|e| (e.name.clone(), Notes::read(dir, &e.name))).collect();
             self.stamp = Some(stamp);
         }
     }
@@ -155,9 +165,49 @@ impl Page {
         }
     }
 
+    /// The replay check's verdict of run `name`, for the run as it is now.
+    pub fn verdict(&self, name: &str) -> Option<&Verdict> {
+        let bytes = self.entries.iter().find(|e| e.name == name)?.bytes;
+        self.notes.get(name)?.verdict(bytes)
+    }
+
+    /// Replay check of run `name`: the test panel writes the run copy and replays it on a thread.
+    pub fn replay_check(&mut self, dir: &Path, ctx: &egui::Context, name: &str) {
+        crate::editor::testplay::ask_check(ctx, crate::editor::testplay::CheckAsk { dir: dir.to_path_buf(), name: name.to_string() });
+        self.note = None;
+    }
+
+    /// Take over here: run `name` shown, at the timeline's tick; the test panel starts the game from it.
+    pub fn take_over(&mut self, dir: &Path, sim: &Shared, ctx: &egui::Context, name: &str) {
+        let s = sim.borrow();
+        if s.shown != name {
+            self.note = Some(words::t(words::TAKE_OVER_OPEN_FIRST).into());
+            return;
+        }
+        let tick = s.rec.frame_at(s.play.time).map_or(0, |f| f.tick);
+        let Some(h) = s.rec.header.clone() else { return };
+        drop(s);
+        let path = library::path(dir, name);
+        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        if let Err(e) = ob_studio::runs::replay::replayable(&text) {
+            self.note = Some(format!("{}: {e}", words::t(words::REPLAY_CANNOT)));
+            return;
+        }
+        let race = (!h.race.is_empty()).then(|| h.race.clone());
+        crate::editor::testplay::ask_take_over(
+            ctx,
+            crate::editor::testplay::TakeOverAsk { path, name: name.to_string(), tick, race, at: h.at },
+        );
+        self.note = None;
+    }
+
     /// Race against run `name`: the game starts a test race with it as a see-through car (the test panel takes the
-    /// ask). A run that is not complete, or has no player's car, is refused here with every reason.
+    /// ask). A run that has not passed the replay check, is not complete or has no player's car is refused here.
     pub fn race(&mut self, dir: &Path, ctx: &egui::Context, name: &str) {
+        if !self.verdict(name).is_some_and(Verdict::passes) {
+            self.note = Some(words::t(words::RACE_NEEDS_THE_CHECK).into());
+            return;
+        }
         let path = library::path(dir, name);
         let run = std::fs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|t| GhostRun::read(&t));
         match run {
@@ -235,6 +285,7 @@ impl Page {
         let shown = sim.borrow().shown.clone();
         let ghost = sim.borrow().ghost_name.clone();
         let running = sim.borrow().running();
+        let checking = crate::editor::testplay::checking(&ctx);
         let count = self.entries.len();
         let mut act: Option<(&'static str, String)> = None;
         ui.scope_builder(egui::UiBuilder::new().max_rect(r), |ui| {
@@ -320,7 +371,11 @@ impl Page {
                     p.with_clip_rect(row.shrink2(vec2(4.0, 0.0))).text(
                         row.left_top() + vec2(8.0, 26.0),
                         Align2::LEFT_TOP,
-                        describe(e),
+                        match (checking.as_ref().filter(|c| c.0 == e.name), self.verdict(&e.name)) {
+                            (Some(c), _) => format!("{} · {} ({} fps)", describe(e), words::t(words::REPLAY_CHECKING), c.1),
+                            (None, Some(v)) => format!("{} · {}", describe(e), verdict_words(v)),
+                            (None, None) => describe(e),
+                        },
                         font("body", 13.0),
                         theme::dim(),
                     );
@@ -330,7 +385,14 @@ impl Page {
                         act = Some(("open", e.name.clone()));
                     }
                     if on {
-                        self.row_buttons(ui, &e.name, is_shown, is_ghost, &mut act);
+                        let passes = self.verdict(&e.name).is_some_and(Verdict::passes);
+                        self.row_buttons(ui, &e.name, is_shown, is_ghost, passes, &mut act);
+                        // The replay check's verdict in full under the buttons (the row's line may be cut).
+                        if let Some(v) = self.verdict(&e.name) {
+                            let colour = if passes { rgb(t.lime) } else { rgb(t.warn) };
+                            ui.label(egui::RichText::new(verdict_words(v)).font(font("body", 13.0)).color(colour));
+                        }
+                        self.marks_ui(ui, dir, sim, e);
                     }
                 }
                 if let Some(n) = &self.note {
@@ -348,6 +410,8 @@ impl Page {
         {
             act = match k {
                 Key::C => Some(("compare", name)),
+                Key::R => Some(("check", name)),
+                Key::T => Some(("take-over", name)),
                 Key::G => Some(("race", name)),
                 Key::M => Some(("make-race", name)),
                 Key::F2 => Some(("rename", name)),
@@ -361,6 +425,8 @@ impl Page {
                 "open" => self.open(dir, sim, &ctx, &name),
                 "compare" => self.compare(dir, sim, &name),
                 "race" => self.race(dir, &ctx, &name),
+                "check" => self.replay_check(dir, &ctx, &name),
+                "take-over" => self.take_over(dir, sim, &ctx, &name),
                 "make-race" => self.make_race(dir, &ctx, &name),
                 "rename" => {
                     self.cursor = Some(name.clone());
@@ -395,6 +461,7 @@ impl Page {
         name: &str,
         shown: bool,
         ghost: bool,
+        passes: bool,
         act: &mut Option<(&'static str, String)>,
     ) {
         let t = tokens();
@@ -437,7 +504,19 @@ impl Page {
             if ui.add(small_button(cmp, ghost)).on_hover_text(words::DRAW_IT_AS_GHOSTS_OVER_THE).clicked() {
                 *act = Some(("compare", name.to_string()));
             }
-            if ui.add(small_button(words::t(words::RACE_AGAINST_IT), false)).on_hover_text(words::START_A_TEST_RACE_WITH_THIS_RUN).clicked() {
+            if ui.add(small_button(words::t(words::REPLAY_CHECK), false)).on_hover_text(words::t(words::REPLAY_CHECK_HOVER)).clicked() {
+                *act = Some(("check", name.to_string()));
+            }
+            if ui.add(small_button(words::t(words::TAKE_OVER_HERE), false)).on_hover_text(words::t(words::TAKE_OVER_HOVER)).clicked() {
+                *act = Some(("take-over", name.to_string()));
+            }
+            let race = ui.add_enabled(passes, small_button(words::t(words::RACE_AGAINST_IT), false));
+            let race = if passes {
+                race.on_hover_text(words::t(words::START_A_TEST_RACE_WITH_THIS_RUN))
+            } else {
+                race.on_disabled_hover_text(words::t(words::RACE_NEEDS_THE_CHECK))
+            };
+            if race.clicked() {
                 *act = Some(("race", name.to_string()));
             }
             if ui.add(small_button(words::t(words::MAKE_A_RACE), false)).on_hover_text(words::MAKE_A_RACE_FROM_THIS_RUN).clicked() {
@@ -450,6 +529,98 @@ impl Page {
                 *act = Some(("delete", name.to_string()));
             }
         });
+    }
+}
+
+impl Page {
+    /// The cursor run's problem marks: each "is here" (time, place) with its "should be here" note, typed in place
+    /// (Enter keeps it, Esc leaves it), and Go to, which moves the shown run's timeline there.
+    fn marks_ui(&mut self, ui: &mut egui::Ui, dir: &Path, sim: &Shared, e: &Entry) {
+        if self.marks.as_ref().is_none_or(|m| m.0 != e.name || m.1 != e.bytes) {
+            let text = std::fs::read_to_string(&e.path).unwrap_or_default();
+            let marks = if text.contains(" mark ") { ob_studio::runs::record::Recording::read(&text).marks() } else { Vec::new() };
+            self.marks = Some((e.name.clone(), e.bytes, marks));
+        }
+        let marks = self.marks.as_ref().map(|m| m.2.clone()).unwrap_or_default();
+        if marks.is_empty() {
+            return;
+        }
+        let t = tokens();
+        ui.label(egui::RichText::new(words::t(words::MARKS)).font(font(LABEL, 13.0)).color(theme::dim()));
+        for k in &marks {
+            let note = self.notes.get(&e.name).and_then(|n| n.marks.get(&k.tick)).cloned();
+            let at = k.at.map_or(String::new(), |(p, _)| format!("{:.1}, {:.1}", p.x, p.y));
+            ui.horizontal_wrapped(|ui| {
+                ui.label(
+                    egui::RichText::new(format!("{} {:.1} s · is here {at}", words::t(words::MARK_AT), k.time))
+                        .font(font("body", 13.0))
+                        .color(rgb(t.ink)),
+                );
+                if ui.add(small_button(words::t(words::GO_TO_MARK), false)).clicked() {
+                    let mut g = sim.borrow_mut();
+                    let s = &mut *g;
+                    if s.shown == e.name {
+                        s.play.seek(&s.rec, k.time);
+                    } else {
+                        drop(g);
+                        self.note = Some(words::t(words::TAKE_OVER_OPEN_FIRST).into());
+                    }
+                }
+            });
+            let typing = self.typing.as_mut().filter(|(n, tick, _)| *n == e.name && *tick == k.tick);
+            match typing {
+                Some((_, _, text)) => {
+                    let r = ui.add(
+                        egui::TextEdit::singleline(text)
+                            .hint_text(words::t(words::SHOULD_BE_HERE_HINT))
+                            .desired_width(ui.available_width() - 8.0)
+                            .font(font("body", 13.0)),
+                    );
+                    if !r.has_focus() && !r.lost_focus() {
+                        r.request_focus();
+                    }
+                    let (enter, esc) = ui.input(|i| (i.key_pressed(Key::Enter), i.key_pressed(Key::Escape)));
+                    if esc {
+                        self.typing = None;
+                    } else if r.lost_focus() && enter {
+                        let text = text.trim().to_string();
+                        let mut n = Notes::read(dir, &e.name);
+                        if text.is_empty() {
+                            n.marks.remove(&k.tick);
+                        } else {
+                            n.marks.insert(k.tick, text);
+                        }
+                        if let Err(err) = n.write(dir, &e.name) {
+                            self.note = Some(err);
+                        }
+                        self.notes.insert(e.name.clone(), n);
+                        self.typing = None;
+                    }
+                }
+                None => {
+                    let shown = note.clone().unwrap_or_else(|| words::t(words::SHOULD_BE_HERE_HINT).to_string());
+                    let label = format!("{}: {shown}", words::t(words::SHOULD_BE_HERE));
+                    let colour = if note.is_some() { rgb(t.ink) } else { theme::dim() };
+                    if ui.add(egui::Button::new(egui::RichText::new(label).font(font("body", 13.0)).color(colour)).frame(false)).clicked() {
+                        self.typing = Some((e.name.clone(), k.tick, note.unwrap_or_default()));
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The replay check's verdict in the window's words.
+pub fn verdict_words(v: &Verdict) -> String {
+    match v {
+        Verdict::Passes { .. } => words::t(words::REPLAY_PASSES).to_string(),
+        Verdict::Differs { fps, tick, time } => format!(
+            "{} at {fps} fps from tick {tick}{}",
+            words::t(words::REPLAY_DIFFERS),
+            time.map_or(String::new(), |t| format!(" ({t:.1} s)"))
+        ),
+        Verdict::Short { fps, ticks, of } => format!("{} ({fps} fps: {ticks}/{of})", words::t(words::REPLAY_STOPPED)),
+        Verdict::Cannot(why) => format!("{}: {why}", words::t(words::REPLAY_CANNOT)),
     }
 }
 

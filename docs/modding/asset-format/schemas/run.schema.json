@@ -14,6 +14,9 @@
       "$ref": "#/$defs/recordL"
     },
     {
+      "$ref": "#/$defs/recordI"
+    },
+    {
       "$ref": "#/$defs/recordF"
     },
     {
@@ -80,6 +83,26 @@
           "minimum": 1,
           "maximum": 1000000,
           "x-since": 1
+        },
+        "car": {
+          "type": "string",
+          "pattern": "^[!-{}~]{1,64}$",
+          "x-since": 2
+        },
+        "clock": {
+          "$ref": "#/$defs/num",
+          "x-since": 2
+        },
+        "at": {
+          "type": "string",
+          "pattern": "^[-0-9.eE+]+(,[-0-9.eE+]+){3}$",
+          "x-since": 2
+        },
+        "sound": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1,
+          "x-since": 2
         }
       },
       "required": [
@@ -155,6 +178,83 @@
         "model",
         "camber",
         "parts"
+      ],
+      "additionalProperties": false
+    },
+    "recordI": {
+      "description": "The player's inputs of the tick after it (the inputs channel, 1.2): before each `F`, every number exact (the shortest decimal that reads back to the same bits), so the run is replayed from them.",
+      "type": "object",
+      "properties": {
+        "record": {
+          "const": "I"
+        },
+        "tick": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9223372036854775807,
+          "x-since": 2
+        },
+        "dt": {
+          "$ref": "#/$defs/num",
+          "x-since": 2
+        },
+        "throttle": {
+          "$ref": "#/$defs/num",
+          "x-since": 2
+        },
+        "brake": {
+          "$ref": "#/$defs/num",
+          "x-since": 2
+        },
+        "handbrake": {
+          "$ref": "#/$defs/num",
+          "x-since": 2
+        },
+        "steer": {
+          "$ref": "#/$defs/num",
+          "x-since": 2
+        },
+        "wheel": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/num"
+            },
+            {
+              "const": "-"
+            }
+          ],
+          "x-since": 2
+        },
+        "nitrous": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255,
+          "x-since": 2
+        },
+        "held": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{1,16}$",
+          "x-since": 2
+        },
+        "acts": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 15,
+          "x-since": 2
+        }
+      },
+      "required": [
+        "record",
+        "tick",
+        "dt",
+        "throttle",
+        "brake",
+        "handbrake",
+        "steer",
+        "wheel",
+        "nitrous",
+        "held",
+        "acts"
       ],
       "additionalProperties": false
     },

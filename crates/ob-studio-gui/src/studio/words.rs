@@ -336,7 +336,24 @@ pub const MOVE_AND_LOOK_IN_THE_3D: &str = "Move and look in the 3D view while it
 pub const THAT_RUN_IS_THE_ONE_SHOWN: &str = "That run is the one shown: pick another to compare it with";
 pub const DRIVE_TO_RECORD: &str = "Drive to record";
 pub const START_THE_GAME_ON_THE_CHOSEN: &str = "Start the game on the chosen race (or from the camera's spot), drive it yourself, and keep the drive here as a run";
-pub const ENTER_OPEN_IT_C_COMPARE_WITH: &str = "Enter: open it · C: compare with the run shown · G: race against it · M: make a race from it · F2: rename · Delete: delete";
+pub const ENTER_OPEN_IT_C_COMPARE_WITH: &str = "Enter: open it · C: compare with the run shown · R: replay check · T: take over here · G: race against it · M: make a race from it · F2: rename · Delete: delete";
+/// The cross-rate replay check, Take over here and the problem marks (Runs; `runs replay-check`, `runs note`).
+pub const REPLAY_CHECK: &str = "Replay check";
+pub const REPLAY_CHECK_HOVER: &str = "Replay this run from its inputs at 30, 60, 120 and 200 frames a second and compare it tick for tick (R)";
+pub const REPLAY_CHECKING: &str = "Replay check under way";
+pub const REPLAY_PASSES: &str = "Passes the replay check";
+pub const REPLAY_DIFFERS: &str = "Replay check: differs";
+pub const REPLAY_STOPPED: &str = "Replay check: a replay stopped early";
+pub const REPLAY_CANNOT: &str = "Cannot be replayed";
+pub const TAKE_OVER_HERE: &str = "Take over here";
+pub const TAKE_OVER_HOVER: &str = "Start the game at the timeline's point of this run, replayed to there, and drive on from it yourself (T); the drive is kept as a new run";
+pub const TAKE_OVER_OPEN_FIRST: &str = "Open the run and move its timeline to the point to take over at";
+pub const RACE_NEEDS_THE_CHECK: &str = "Only a run that passes the replay check is offered as a ghost: run Replay check (R) first";
+pub const MARKS: &str = "Problem marks";
+pub const MARK_AT: &str = "Mark at";
+pub const SHOULD_BE_HERE: &str = "Should be here";
+pub const SHOULD_BE_HERE_HINT: &str = "What should be here (Enter keeps it)";
+pub const GO_TO_MARK: &str = "Go to";
 pub const RACE_AGAINST_IT: &str = "Race against it";
 pub const START_A_TEST_RACE_WITH_THIS_RUN: &str = "Start a test race in the game with this run as a see-through car (G)";
 pub const CANNOT_RACE_AGAINST: &str = "Cannot race against";
@@ -953,6 +970,22 @@ pub const ALL: &[&str] = &[
     DRIVE_TO_RECORD,
     START_THE_GAME_ON_THE_CHOSEN,
     ENTER_OPEN_IT_C_COMPARE_WITH,
+    REPLAY_CHECK,
+    REPLAY_CHECK_HOVER,
+    REPLAY_CHECKING,
+    REPLAY_PASSES,
+    REPLAY_DIFFERS,
+    REPLAY_STOPPED,
+    REPLAY_CANNOT,
+    TAKE_OVER_HERE,
+    TAKE_OVER_HOVER,
+    TAKE_OVER_OPEN_FIRST,
+    RACE_NEEDS_THE_CHECK,
+    MARKS,
+    MARK_AT,
+    SHOULD_BE_HERE,
+    SHOULD_BE_HERE_HINT,
+    GO_TO_MARK,
     RACE_AGAINST_IT,
     START_A_TEST_RACE_WITH_THIS_RUN,
     CANNOT_RACE_AGAINST,

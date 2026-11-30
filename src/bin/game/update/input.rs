@@ -30,12 +30,20 @@ impl Game {
         }
         self.track_undim();
         self.dyno_zoom(dt);
-        // The script's input mode 0xA (0x5EA6F2): no driving input.
-        let controls = if self.career_world.dday.holds_input() && matches!(self.mode, Mode::Explore) {
+        // The script's input mode 0xA (0x5EA6F2): no driving input. A recorded run's inputs while they drive
+        // (`--replay`, `enh::replay`: its presses done first).
+        let controls = if let Some((c, _)) = self.feed_controls() {
+            c
+        } else if self.career_world.dday.holds_input() && matches!(self.mode, Mode::Explore) {
             Controls::default()
         } else {
             self.controls()
         };
+        // The run file's inputs channel (`--run-channels inputs`): what this tick took, read only.
+        if self.recorder.as_ref().is_some_and(|r| r.out.channels.inputs) {
+            let held = self.feed_held().unwrap_or_else(|| self.held_actions());
+            self.note_input(&controls, held);
+        }
         let controls = if matches!(self.mode, Mode::Explore | Mode::Race(_)) {
             self.hydraulics_controls(controls, dt)
         } else {

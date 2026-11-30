@@ -984,6 +984,7 @@ fn event_text(e: &super::format::Event) -> String {
         EventKind::Crash => format!("crash ({:.0} km/h lost)", e.value * 3.6),
         EventKind::Stuck => format!("stuck before checkpoint {}", e.checkpoint),
         EventKind::WrongWay => format!("wrong way before checkpoint {}", e.checkpoint),
+        EventKind::Mark => "problem mark".to_string(),
     }
 }
 
