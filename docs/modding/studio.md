@@ -16,7 +16,7 @@ overbright-studio --shot out.png [--size WxH] [--scale F] [--mod <folder>] [--ma
                   [--collision off|invisible|all]
                   [--shading game|textured|unlit|vertex|wire] [--popout runs|log|browser|view]
                   [--search WORDS] [--kind models|textures|sounds|strings|menus|fonts|animations|magazines|movies|speech]
-                  [--run FILE] [--compare FILE] [--car N] [--at FRAME]
+                  [--run FILE] [--compare FILE] [--car N] [--at FRAME] [--dyno CAR]
 overbright-studio --version
 ```
 
@@ -527,7 +527,7 @@ each cell carries the same mark (ring: the original game's, lime dot: yours, pin
 value of yours shows "was" and the original beside it. A mod's value is an overlay on the original's: the table
 holds only what the mod gives.
 
-**Cars.** The game's car records are a third kind (**Cars**, the kind `car`): a row per car type, a column per field of its record. A value you change is saved in the mod's own `records/car.toml` ([asset-format/records.md](asset-format/records.md)); the game applies it over the record when it loads, packs in their load order, and a field you do not change keeps the original's bytes. A value outside what the record's layout allows is refused with the range; a value beyond what any original car has is accepted with a note. Two more kinds of the game's own records work the same way: **Parts** (the kind `part`: the performance packages the shops sell, a row per package such as `engine-2`, its parts' prices and gains; `records/part.toml`) and **Preset cars** (the kind `preset`: the named cars races and the front end start from, their performance level and the part in each slot; `records/preset.toml`). The tabs read the game folder Studio knows; with none set, an edit says so. The command line has the same (`data show --kind car|part|preset`, [studio-cli.md](studio-cli.md)).
+**Cars.** The game's car records are a third kind (**Cars**, the kind `car`): a row per car type, a column per field of its record. A value you change is saved in the mod's own `records/car.toml` ([asset-format/records.md](asset-format/records.md)); the game applies it over the record when it loads, packs in their load order, and a field you do not change keeps the original's bytes. A value outside what the record's layout allows is refused with the range; a value beyond what any original car has is accepted in the table with a note (the [Dyno](#dyno) holds values to that range unless you turn it off). Two more kinds of the game's own records work the same way: **Parts** (the kind `part`: the performance packages the shops sell, a row per package such as `engine-2`, its parts' prices and gains; `records/part.toml`) and **Preset cars** (the kind `preset`: the named cars races and the front end start from, their performance level and the part in each slot; `records/preset.toml`). The tabs read the game folder Studio knows; with none set, an edit says so. The command line has the same (`data show --kind car|part|preset`, [studio-cli.md](studio-cli.md)).
 
 - **Sort.** Click a header, or ↑ to the header, ← → to a column and Enter (A): up, then down, then off.
 - **Search** narrows the rows to those with the words in any cell.
@@ -558,6 +558,19 @@ their count and a prop's Object is shown only: those columns cannot be written h
 and Hidden are edited while World has the mod open (they need the city loaded); without it the page says so.
 
 **How Data's output is checked.** `studio::data_tests` draws the Props and Races tables at the six matrix sizes for the mouse, keys and pad, and each edit is checked in the mod's file and as one undo step.
+
+### Dyno
+
+On **Cars**, the **Dyno** button (or Enter, A on a car's name) shows one car's engine and gearbox as curves; **Table** (or Esc, B) goes back. It edits the same values as the table, so every change is one undo step of the mod's history and shows in the table.
+
+- **The chart.** Torque (lime, N m, left scale) and power (blue, hp, right scale) over rpm, from idle to maximum rpm. The original car's curves are the grey base line behind yours. The game reads the nine torque points as a line through nine evenly spaced values, and the chart draws them the same way. The orange line is the redline; the game shifts up 100 rpm under it (the top gear at maximum rpm + 500), and the chart says where.
+- **Change a value.** Drag a torque point up or down, or the redline sideways: the curve follows while you drag, and letting go is one step. Or use the list at the right, which has every value (torque points, idle, redline and maximum rpm, the gears' ratios, the final drives) with "was" beside a changed one, and for each gear its shift rpm and speed in mph. ↑ ↓ (D-pad) change the focused value by one step (torque 1 N m, rpm 50, ratios 0.01); Shift (View on the pad) makes it ten steps. ← → (D-pad) move to the next value, and past the last one to the next car; Page Up and Page Down (or ◀ ▶) change the car. Enter (A, or a double click) types a value over the focused one in the unit shown.
+- **Limits.** By default every value stays inside the range the game's own cars use: for each field, the smallest and largest value any original car record has. The shaded band behind the curve is that range at each torque point. A drag stops at its edge, a key step says "Already at the limit", and a typed value outside it is refused with the range. **Beyond the original's limits** (the box under the chart) is a separate choice for this mod, kept in `records/car.toml` as `beyond_limits = true`, and it is one undo step too. While it is on, the page says so in orange and values may go past every original car, up to ten times the largest of the game's own and never below zero. A mod that has values beyond the range without the choice is shown with "beyond" marks in `dyno show` and in the Dyno list (orange).
+- **Test drive** starts the game on this mod (the same target as F5) so the change can be driven at once.
+
+The command line has the same page: `dyno show` (the curves, shift points, speeds and each value's range), `dyno set` and `dyno beyond` ([studio-cli.md](studio-cli.md)).
+
+**How Dyno is checked.** `studio::dyno::tests` draws it at the six matrix sizes for the mouse, keys and pad, checks the keys, the range and the opt-in, and (with the game's files) the edits in the mod's history; `ob_studio::dyno` tests the curve and the shift points against the game's own functions (`Curve::at`, `shift_points`).
 
 ## Agents
 

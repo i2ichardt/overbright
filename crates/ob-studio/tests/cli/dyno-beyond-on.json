@@ -1,0 +1,28 @@
+{
+  "command": "dyno.beyond",
+  "diff": {
+    "items": [
+      {
+        "after": true,
+        "change": "added",
+        "item": "car:@beyond_limits"
+      }
+    ],
+    "lines": [
+      " schema = \"ob.record-overlay/1.0\"",
+      " kind = \"car\"",
+      "+beyond_limits = true",
+      " ",
+      " [[set]]",
+      "@@"
+    ]
+  },
+  "exit": 0,
+  "format": 1,
+  "label": "Beyond the original's limits on",
+  "ok": true,
+  "outcome": "made",
+  "step": 2,
+  "via": "file",
+  "warnings": []
+}

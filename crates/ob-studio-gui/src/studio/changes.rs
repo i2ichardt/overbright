@@ -1011,20 +1011,82 @@ impl Page {
         edits: &[ob_studio::data::CellEdit],
         label: &str,
     ) -> std::result::Result<String, String> {
+        self.write_records(session, folder, kind, originals, edits, label, false)
+    }
+
+    /// The dyno's edits: [`edit_records`](Self::edit_records), each value also held to the range the game's own
+    /// records use unless the mod opted in to going beyond it.
+    #[allow(clippy::too_many_arguments)]
+    pub fn edit_dyno(
+        &mut self,
+        session: Option<&mut MapSession>,
+        folder: &str,
+        originals: &[Vec<u8>],
+        edits: &[ob_studio::data::CellEdit],
+        label: &str,
+    ) -> std::result::Result<String, String> {
+        self.write_records(session, folder, ob_studio::records::CAR, originals, edits, label, true)
+    }
+
+    /// The mod's opt-in to values beyond the original's limits, turned on or off as one step.
+    pub fn set_beyond_limits(
+        &mut self,
+        session: Option<&mut MapSession>,
+        folder: &str,
+        on: bool,
+    ) -> std::result::Result<String, String> {
+        let label = crate::studio::words::t(if on { crate::studio::words::DYNO_STEP_ON } else { crate::studio::words::DYNO_STEP_OFF });
+        let kind = ob_studio::records::CAR;
         let apply = |h: &mut History| -> std::result::Result<String, String> {
             let file_name = ob_studio::records::file_of(kind);
             let mine = ob_studio::records::read(kind, h.doc(file_name).unwrap_or_default())?;
+            let file = ob_studio::dyno::set_beyond(&mine, on);
+            Self::commit_records(h, file_name, &file, label)
+        };
+        if let Some(h) = writer(session, folder).and_then(|s| s.history.as_mut()) {
+            return apply(h);
+        }
+        let mut h = open_write(&self.maps, folder).map_err(|e| format!("{e:#}"))?;
+        apply(&mut h)
+    }
+
+    fn commit_records(
+        h: &mut History,
+        file_name: &str,
+        file: &ob_asset_format::records::File,
+        label: &str,
+    ) -> std::result::Result<String, String> {
+        let docs = BTreeMap::from([(file_name.to_string(), Some(ob_studio::records::write(file)))]);
+        match h.transact(history::STUDIO, label, None, &docs, None) {
+            Ok(Outcome::Made(_) | Outcome::Unchanged) => {}
+            Ok(Outcome::Refused(why)) => return Err(why),
+            Ok(o) => return Err(format!("{o:?}")),
+            Err(e) => return Err(e.to_string()),
+        }
+        h.save().map_err(|e| e.to_string())?;
+        Ok(label.to_string())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn write_records(
+        &mut self,
+        session: Option<&mut MapSession>,
+        folder: &str,
+        kind: &str,
+        originals: &[Vec<u8>],
+        edits: &[ob_studio::data::CellEdit],
+        label: &str,
+        limited: bool,
+    ) -> std::result::Result<String, String> {
+        let apply = |h: &mut History| -> std::result::Result<String, String> {
+            let file_name = ob_studio::records::file_of(kind);
+            let mine = ob_studio::records::read(kind, h.doc(file_name).unwrap_or_default())?;
+            if limited {
+                ob_studio::dyno::within(&mine, originals, edits).map_err(|r| ob_studio::data::refusals_sentence(&r))?;
+            }
             let file = ob_studio::records::plan(&mine, originals, edits)
                 .map_err(|r| ob_studio::data::refusals_sentence(&r))?;
-            let docs = BTreeMap::from([(file_name.to_string(), Some(ob_studio::records::write(&file)))]);
-            match h.transact(history::STUDIO, label, None, &docs, None) {
-                Ok(Outcome::Made(_) | Outcome::Unchanged) => {}
-                Ok(Outcome::Refused(why)) => return Err(why),
-                Ok(o) => return Err(format!("{o:?}")),
-                Err(e) => return Err(e.to_string()),
-            }
-            h.save().map_err(|e| e.to_string())?;
-            Ok(label.to_string())
+            Self::commit_records(h, file_name, &file, label)
         };
         if let Some(h) = writer(session, folder).and_then(|s| s.history.as_mut()) {
             return apply(h);

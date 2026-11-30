@@ -41,7 +41,7 @@ fn workspace(w: Workspace) -> Cli {
         Workspace::Agents => Has(&["agents show", "agents stop", "agents resume", "agents mode", "suggestions accept", "suggestions reject"]),
         Workspace::Settings => WindowOnly("Studio's own settings: layout, units and the look of the window"),
         Workspace::Changes => Has(&["data show", "history show"]),
-        Workspace::Data => Has(&["data kinds", "data show", "data set", "data export", "data import"]),
+        Workspace::Data => Has(&["data kinds", "data show", "data set", "data export", "data import", "dyno show", "dyno set", "dyno beyond"]),
     }
 }
 

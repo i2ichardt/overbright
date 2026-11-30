@@ -28,7 +28,7 @@ fn game(line: &args::Line, env: &Env) -> Option<std::path::PathBuf> {
 }
 
 /// The mod's overlay of the `kind` records and the game's original records.
-fn record_inputs(line: &args::Line, env: &Env, h: &History, kind: &str) -> Result<(rec::File, Vec<Vec<u8>>), Done> {
+pub(super) fn record_inputs(line: &args::Line, env: &Env, h: &History, kind: &str) -> Result<(rec::File, Vec<Vec<u8>>), Done> {
     let root = game(line, env).ok_or_else(|| {
         fail(NO_GAME, "the game folder is not known: give --game <folder>, set NFSU2_ROOT, or choose it once in the launcher")
     })?;
@@ -306,12 +306,29 @@ fn try_edit_records(line: &args::Line, env: &Env, m: &Mod) -> Result<Done, Done>
         History::open(&m.dir, &m.edir, crate::MOD_DOCS, AUTHOR, Arc::new(disk::Real))
     }
     .map_err(|e| fail(FAILED, format!("{}: {e}", m.dir.display())))?;
-    let kind = records::kind(&t("kind")).unwrap_or(records::CAR);
+    let cmd = line.command.map_or("", |c| c.name);
+    let dyno = cmd.starts_with("dyno.");
+    let kind = if dyno { records::CAR } else { records::kind(&t("kind")).unwrap_or(records::CAR) };
     let file_name = records::file_of(kind);
     let (mine, originals) = record_inputs(line, env, &h, kind)?;
     let rows = records::rows(&originals, &mine, &rec::Stack::new());
     let g = Grid::from_rows(kind, &rows).ok_or_else(|| fail(FAILED, format!("no {kind} rows")))?;
-    let edits = if line.command.is_some_and(|c| c.name == "data.import") {
+    let edits = if cmd == "dyno.beyond" {
+        Vec::new()
+    } else if dyno {
+        let car = t("car");
+        if crate::dyno::find(&originals, &car).is_none() {
+            let mut d = fail(USAGE, format!("--car: no car `{car}` (see `data show --kind car`)"));
+            d.doc["error"]["reason"] = json!("bad_row");
+            return Err(d);
+        }
+        let Some(f) = crate::dyno::handles().into_iter().find(|h| h.key == t("field")).and_then(|h| rec::field(kind, &h.key)) else {
+            let mut d = fail(USAGE, format!("--field: `{}` is not a value of the dyno (see `dyno show`)", t("field")));
+            d.doc["error"]["reason"] = json!("bad_column");
+            return Err(d);
+        };
+        vec![data::CellEdit { key: format!("car:{car}"), field: f.key.as_str(), text: t("value") }]
+    } else if cmd == "data.import" {
         let text = data::read_file(std::path::Path::new(&t("from"))).map_err(|e| fail(FAILED, e))?;
         g.import(&text).map_err(|r| bad(data::refusals_sentence(&r)))?
     } else {
@@ -322,8 +339,21 @@ fn try_edit_records(line: &args::Line, env: &Env, m: &Mod) -> Result<Done, Done>
         })?;
         vec![data::CellEdit { key: t("row"), field: col.field, text: t("value") }]
     };
-    let file = records::plan(&mine, &originals, &edits).map_err(|r| bad(data::refusals_sentence(&r)))?;
-    let label = if line.command.is_some_and(|c| c.name == "data.import") {
+    if dyno && cmd == "dyno.set" {
+        crate::dyno::within(&mine, &originals, &edits).map_err(|r| bad(data::refusals_sentence(&r)))?;
+    }
+    let file = if cmd == "dyno.beyond" {
+        match t("state").as_str() {
+            "on" => crate::dyno::set_beyond(&mine, true),
+            "off" => crate::dyno::set_beyond(&mine, false),
+            other => return Err(fail(USAGE, format!("--state: `{other}` is not on or off"))),
+        }
+    } else {
+        records::plan(&mine, &originals, &edits).map_err(|r| bad(data::refusals_sentence(&r)))?
+    };
+    let label = if cmd == "dyno.beyond" {
+        format!("Beyond the original's limits {}", t("state"))
+    } else if cmd == "data.import" {
         format!("Import {} cells", edits.len())
     } else {
         records::label(kind, &edits)

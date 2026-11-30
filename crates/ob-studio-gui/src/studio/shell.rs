@@ -1545,6 +1545,52 @@ impl Studio {
         let rows = self.data_rows(self.data.kind);
         self.data.index = self.changes.data().map(|d| d.index.clone()).unwrap_or_default();
         self.data.load(&rows);
+        if self.data.kind == ob_studio::records::CAR {
+            self.dyno_feed();
+        }
+    }
+
+    /// The Dyno view's inputs: the game's car records and this mod's overlay.
+    fn dyno_feed(&mut self) {
+        let kind = ob_studio::records::CAR;
+        let originals = self.records_of(kind);
+        let mine = self
+            .open_mod()
+            .map(|m| m.folder.clone())
+            .and_then(|f| std::fs::read_to_string(self.maps.join(f).join(ob_studio::records::file_of(kind))).ok())
+            .and_then(|t| ob_studio::records::read(kind, &t).ok())
+            .unwrap_or_else(|| ob_asset_format::records::File::new(kind));
+        self.data.dyno.feed(originals, mine);
+    }
+
+    /// The Dyno's edits of one car as one undo step, held to the game's own range unless the mod opted in.
+    fn dyno_edits(&mut self, edits: &[ob_studio::data::CellEdit], label: &str) {
+        let Some(folder) = self.open_mod().map(|m| m.folder.clone()) else { return };
+        let Some(originals) = self.records_of(ob_studio::records::CAR) else {
+            self.data.note = Some(words::t(words::GAME_FOLDER_NOT_SET).into());
+            return;
+        };
+        let session = self.editor.as_mut().and_then(|h| h.app.state.as_mut()).map(|s| &mut s.session);
+        let done = self.changes.edit_dyno(session, &folder, &originals, edits, label);
+        self.data.note = Some(match done {
+            Ok(l) => format!("{l} · {}", words::t(words::TAKES_IT_BACK)),
+            Err(e) => format!("{}: {e}", words::t(words::NOT_CHANGED)),
+        });
+        self.changes.load(&folder);
+        self.data_reload();
+    }
+
+    /// "Beyond the original's limits" turned on or off, as one undo step.
+    fn dyno_beyond(&mut self, on: bool) {
+        let Some(folder) = self.open_mod().map(|m| m.folder.clone()) else { return };
+        let session = self.editor.as_mut().and_then(|h| h.app.state.as_mut()).map(|s| &mut s.session);
+        let done = self.changes.set_beyond_limits(session, &folder, on);
+        self.data.note = Some(match done {
+            Ok(l) => format!("{l} · {}", words::t(words::TAKES_IT_BACK)),
+            Err(e) => format!("{}: {e}", words::t(words::NOT_CHANGED)),
+        });
+        self.changes.load(&folder);
+        self.data_reload();
     }
 
     /// The rows of `kind` for the Data page: the Changes page's, or for a kind of the game's own records the
@@ -1616,7 +1662,7 @@ impl Studio {
     }
 
     /// What the Data page asked of the shell.
-    fn data_ask(&mut self, ask: Option<data::Ask>) {
+    pub(super) fn data_ask(&mut self, ask: Option<data::Ask>) {
         match ask {
             Some(data::Ask::Edit { kind, key, field, text }) => self.data_edit(kind, &key, field, &text),
             Some(data::Ask::Changes { kind, key }) => self.data_show_changes(kind, &key),
@@ -1624,6 +1670,9 @@ impl Studio {
             Some(data::Ask::Copy(text)) => self.ctx.copy_text(text),
             Some(data::Ask::Export) => self.data_export(),
             Some(data::Ask::Import) => self.data_import(),
+            Some(data::Ask::Dyno { edits, label }) => self.dyno_edits(&edits, &label),
+            Some(data::Ask::Beyond(on)) => self.dyno_beyond(on),
+            Some(data::Ask::TestDrive) => self.command(Command::Test, None),
             Some(data::Ask::Moved) | None => {}
         }
     }
@@ -1908,7 +1957,8 @@ impl Studio {
                     && (matches!(
                         key,
                         egui::Key::ArrowUp | egui::Key::ArrowDown | egui::Key::Enter | egui::Key::Tab
-                    ) || ((data_rows || hud_rows || agents_rows || settings_rows) && matches!(key, egui::Key::ArrowLeft | egui::Key::ArrowRight))) =>
+                    ) || ((data_rows || hud_rows || agents_rows || settings_rows) && matches!(key, egui::Key::ArrowLeft | egui::Key::ArrowRight))
+                        || (data_rows && matches!(key, egui::Key::PageUp | egui::Key::PageDown))) =>
             {
                 row_keys.push((*key, modifiers.shift));
                 false
@@ -2095,6 +2145,11 @@ impl Studio {
                     egui::Key::ArrowDown => _ = self.data.step_row(1, shift),
                     egui::Key::ArrowLeft => _ = self.data.step_col(-1, shift),
                     egui::Key::ArrowRight => _ = self.data.step_col(1, shift),
+                    egui::Key::PageUp | egui::Key::PageDown => {
+                        if self.data.on_dyno() {
+                            self.data.dyno.step_car(if key == egui::Key::PageUp { -1 } else { 1 });
+                        }
+                    }
                     _ => self.data_activate(),
                 }
                 continue;
@@ -2775,12 +2830,22 @@ impl Studio {
             Workspace::Data => {
                 let inner = slab.shrink2(vec2(20.0, 14.0));
                 let focused = self.nav.area == Area::View && self.nav.legend();
+                self.data.pad_hint = self.nav.input != InputKind::Keyboard && self.nav.input != InputKind::Mouse;
                 let (ask, _) = self.data.draw(ui, inner, focused);
                 if let Some(k) = self.data.kind_pick.take() {
                     let rows = self.data_rows(k);
                     self.data.set_kind(k, &rows);
+                    self.data_reload();
+                }
+                if self.data.kind == ob_studio::records::CAR
+                    && let Some(car) = self.data.dyno_open.take()
+                {
+                    self.data.dyno.open(&car);
                 }
                 self.data_ask(ask);
+                for a in std::mem::take(&mut self.data.queued) {
+                    self.data_ask(Some(a));
+                }
             }
             Workspace::Browser => {
                 let inner = slab.shrink2(vec2(20.0, 14.0));

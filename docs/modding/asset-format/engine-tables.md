@@ -8,6 +8,8 @@ Rule prefix: `TBL`.
 
 ## 1. Scope
 
+A car's own torque curve, gear ratios and rpm limits are not in these tables: they are fields of the car type record ([records.md](records.md)), edited on Studio's Dyno ([studio.md](../studio.md#dyno)). The tables here are the executable's shared curves.
+
 The original game keeps many numbers, curves and names in its executable: the race tunes, the steering and lateral
 curves, the car sound records, the garage camera views, the opponent pools, the codec tables. Overbright carries
 them in its own code, `crates/ob-formats/src/exe_tables/**` (docs/original/exe-tables.md): one process-wide `Tables` holder

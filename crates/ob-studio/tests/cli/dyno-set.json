@@ -1,0 +1,33 @@
+{
+  "command": "dyno.set",
+  "diff": {
+    "items": [
+      {
+        "after": [
+          0.4000000059604645,
+          0.375
+        ],
+        "change": "added",
+        "item": "car:ALPHA@engine.torque.4"
+      }
+    ],
+    "lines": [
+      "+schema = \"ob.record-overlay/1.0\"",
+      "+kind = \"car\"",
+      "+",
+      "+[[set]]",
+      "+record = \"ALPHA\"",
+      "+field = \"engine.torque.4\"",
+      "+value = 0.4",
+      "+guard = 0.375"
+    ]
+  },
+  "exit": 0,
+  "format": 1,
+  "label": "ALPHA engine.torque.4 0.4",
+  "ok": true,
+  "outcome": "made",
+  "step": 1,
+  "via": "file",
+  "warnings": []
+}

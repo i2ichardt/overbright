@@ -21,6 +21,8 @@ ob-formats = { path = "../ob-formats" }
 ob-map = { path = "../ob-map" }
 # Studio without a window: the map session (one mod open on one region, its undo history).
 ob-studio = { path = "../ob-studio" }
+# The Data page's record views (the Dyno) read and write the record overlay files.
+ob-asset-format = { path = "../ob-asset-format" }
 # The look shared with the launcher (colour tokens, type, lamps, legends).
 ob-look = { path = "../ob-look" }
 anyhow.workspace = true
@@ -56,8 +58,6 @@ ob-testkit = { path = "../ob-testkit" }
 ab_glyph.workspace = true
 # The Agents page test reads the MCP server's JSON answers.
 serde_json.workspace = true
-# The Data page's record test builds records of the game's own layout.
-ob-asset-format = { path = "../ob-asset-format" }
 
 [features]
 # The game library's allocator choice and developer harness, as the root

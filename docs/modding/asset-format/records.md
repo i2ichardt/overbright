@@ -109,3 +109,13 @@ same with `data show|set|import --kind car|part|preset` ([studio-cli.md](../stud
 | REC.6 | A `record` this install does not have: the entry is left out (warning). |
 | REC.7 | An overlay file over 1 MiB. |
 <!-- /generated -->
+
+## Beyond the original's limits
+
+An overlay file may carry `beyond_limits = true` at its top level (next to `schema` and `kind`). It is the mod's own
+choice to go past the range the game's own records use for a field (the smallest and largest value any original
+record has, `ob_asset_format::records::limits`). The game applies every entry either way; the choice only decides what
+Studio does: with it off the Dyno and `dyno set` hold values to that range and the table and `data set` warn about a
+value outside it; with it on they stop warning and the Dyno allows values up to the record's layout, never below zero
+and at most ten times the largest the game's cars have. Without the key the value is `false`, so every file
+written before it reads as it did. In the history it is one item of its own (`car:@beyond_limits`).

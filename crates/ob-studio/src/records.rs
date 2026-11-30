@@ -40,6 +40,9 @@ pub fn kind(kind: &str) -> Option<&'static str> {
     KINDS.iter().copied().find(|k| *k == kind)
 }
 
+/// The history item of the mod's opt-in to values beyond the game's own range (`File::beyond_limits`).
+pub const BEYOND_ITEM: &str = "@beyond_limits";
+
 /// The row key of a record (`car:350Z`, `part:engine-2`).
 pub fn key_of(kind: &str, name: &str) -> String {
     format!("{kind}:{name}")
@@ -167,25 +170,32 @@ pub fn read(kind: &str, text: &str) -> Result<File, String> {
 
 /// The file as the history writes it.
 pub fn write(file: &File) -> String {
-    if file.entries.is_empty() { String::new() } else { rec::render(file) }
+    if file.entries.is_empty() && !file.beyond_limits { String::new() } else { rec::render(file) }
 }
 
 /// The history's items of an overlay file: one per record and field (`car:350Z@mass`), so two writers who changed
 /// different fields both keep their change.
 pub fn items(kind: &str, text: &str) -> Option<Vec<(String, String)>> {
     let f = read(kind, text).ok()?;
-    Some(
-        f.entries
-            .iter()
-            .map(|e| (format!("{kind}:{}@{}", e.record, e.field), serde_json::json!([e.value, e.guard]).to_string()))
-            .collect(),
-    )
+    let mut list: Vec<(String, String)> = f
+        .entries
+        .iter()
+        .map(|e| (format!("{kind}:{}@{}", e.record, e.field), serde_json::json!([e.value, e.guard]).to_string()))
+        .collect();
+    if f.beyond_limits {
+        list.push((format!("{kind}:{BEYOND_ITEM}"), "true".into()));
+    }
+    Some(list)
 }
 
 /// The file made of `items` (as [`items`] gives them).
 pub fn join(kind: &str, items: &[(String, String)]) -> Option<String> {
     let mut f = File::new(kind);
     for (k, v) in items {
+        if k.strip_prefix(kind).and_then(|k| k.strip_prefix(':')) == Some(BEYOND_ITEM) {
+            f.beyond_limits = v == "true";
+            continue;
+        }
         let (record, field) = k.strip_prefix(kind)?.strip_prefix(':')?.split_once('@')?;
         let (value, guard): (f64, Option<f64>) = serde_json::from_str(v).ok()?;
         f.entries.push(Entry { record: record.into(), field: field.into(), value, guard });

@@ -1,0 +1,10 @@
+{
+  "command": "dyno.beyond",
+  "error": {
+    "kind": "usage",
+    "message": "--state: `maybe` is not on or off"
+  },
+  "exit": 2,
+  "format": 1,
+  "ok": false
+}

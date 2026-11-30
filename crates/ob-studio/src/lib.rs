@@ -13,6 +13,7 @@ pub mod cli;
 pub mod collision_view;
 pub mod create;
 pub mod data;
+pub mod dyno;
 pub mod history;
 pub mod keys;
 pub mod looks;
