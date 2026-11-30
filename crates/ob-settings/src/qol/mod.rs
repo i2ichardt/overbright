@@ -484,6 +484,7 @@ mod tests {
             launcher_skip: true,
             skip_title: 1,
             skip_movies: true,
+            car_sound_tuner: true,
         };
         let mut out = String::new();
         e.write(&mut out);
@@ -493,7 +494,7 @@ mod tests {
             assert!(back.parse(k, v));
         }
         assert_eq!(back, e);
-        assert_eq!(e.deviations().len(), 82);
+        assert_eq!(e.deviations().len(), 83);
         assert!(!back.parse("detail", "3"));
         // Volumetric Fog's Next-Gen tier (3) and the Sky row round-trip, clamped.
         let mut n = Enhancements::default();

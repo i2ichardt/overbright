@@ -1,5 +1,6 @@
 use super::nitrous::Ramp;
 use super::tables::{TURBO_BANKS, TURBO_DECAY, TURBO_FULL, fade};
+use super::tuner;
 
 /// The running mean of the last three values (0x579F30 init with 3,
 /// 0x576980 push: the window fills up first, so the mean is over the
@@ -81,7 +82,15 @@ impl Turbo {
         blow_done: bool,
         dt: f32,
     ) -> Option<TurboEvent> {
-        let (_, whine_vol, blow1, blow23) = TURBO_BANKS[record.min(14)];
+        // The record's volumes, full spool and decay (+4 … +0x14; a Car Sound Tuner's when one is in use).
+        let (whine_vol, blow1, blow23, full, decay) = match tuner::turbo(record) {
+            Some(t) => (t.whine, t.blow1, t.blow23, t.full, t.decay),
+            None => {
+                let (_, w, b1, b23) = TURBO_BANKS[record.min(14)];
+                (w, b1, b23, TURBO_FULL, TURBO_DECAY)
+            }
+        };
+        let spool = (full, decay);
         // 0x47CAD0: the rate.
         self.rate = if boost <= 20.0 { 0.0 } else { boost * 0.01 };
         // 0x4726E0: while a blow-off plays, throttle back above 20 with the
@@ -96,7 +105,7 @@ impl Turbo {
                 self.blowing = false;
             }
         }
-        self.spool_tick(rpm, whine_vol, dt, dt > 0.0);
+        self.spool_tick(rpm, whine_vol, spool, dt, dt > 0.0);
         // The state machine (0x47CAD0).
         match self.state {
             0 if boost > 20.0 => self.state = 1,
@@ -106,7 +115,7 @@ impl Turbo {
                 // The spool drops to 0 at once (+0xF4 := 0) and is
                 // re-evaluated (0x472770 again).
                 self.spool = 0.0;
-                self.spool_tick(rpm, whine_vol, 0.0, dt > 0.0);
+                self.spool_tick(rpm, whine_vol, spool, 0.0, dt > 0.0);
                 return ev;
             }
             2 if !self.blowing => self.state = 0,
@@ -138,25 +147,25 @@ impl Turbo {
     /// 307.2 (0x4598F0 segments (0, 0, 1000 ms) and (0, 0.6 · 512,
     /// 2000 ms), linear); the volume is trunc(fraction · 32767) × record
     /// +4 >> 15, times fade[index] >> 15 while fading.
-    fn spool_tick(&mut self, rpm: f32, whine_vol: i32, dt: f32, step: bool) {
+    fn spool_tick(&mut self, rpm: f32, whine_vol: i32, (full, decay): (f32, f32), dt: f32, step: bool) {
         // One step per call, whatever the dt (0x472770 does not read it;
         // nothing while the audio is paused, [0x82B884]+0x13): once per
         // audio update, and again at a blow-off's start (0x47CBAF).
         if step {
-            self.spool += if self.rate > 0.01 { self.rate } else { -TURBO_DECAY };
+            self.spool += if self.rate > 0.01 { self.rate } else { -decay };
         }
-        self.spool = self.spool.clamp(0.0, TURBO_FULL);
+        self.spool = self.spool.clamp(0.0, full);
         let x = (((rpm as i32) - 1000) as f32 * 0.01).clamp(0.0, 1.0);
         let k = x * 0.6 + 0.4;
-        let cap = k * TURBO_FULL;
+        let cap = k * full;
         self.spool = self.spool.clamp(0.0, cap);
         if self.spool == cap && !self.fading {
             self.fading = true;
             self.fade_time = 0.0;
-        } else if self.spool != TURBO_FULL && self.fading {
+        } else if self.spool != full && self.fading {
             self.fading = false;
         }
-        self.fraction = self.spool / TURBO_FULL;
+        self.fraction = self.spool / full;
         self.whine = ((self.fraction * 32767.0) as i32 * whine_vol) >> 15;
         if self.fading {
             self.fade_time += dt;

@@ -12,6 +12,7 @@
 pub mod nitrous;
 pub mod player;
 pub mod tables;
+pub mod tuner;
 pub mod turbo;
 pub mod transients;
 pub mod hydraulics;

@@ -3,7 +3,6 @@ use super::doppler::Doppler;
 use super::others::{ENV_COMMON, OtherCars};
 use super::stereo::Stereo;
 use crate::audio::carfx::{Sink, open_bank, run_bank};
-use crate::audio::hybrid::ENGINES;
 use glam::Vec3;
 
 pub(super) struct Ai {
@@ -17,12 +16,7 @@ pub(super) struct Ai {
 
 /// The AI engine's bank: the engine record's SPU bank (rec80 +4).
 pub fn ai_bank(entry: usize) -> String {
-    let id = match entry {
-        41 => 14,
-        42 => 12,
-        e => e,
-    };
-    format!("SOUND/ENGINE/CAR_{id:02}_ENG_MB_SPU.abk")
+    format!("SOUND/ENGINE/{}", crate::audio::car::tuner::engine(entry).aux_bank)
 }
 
 impl OtherCars {
@@ -69,24 +63,21 @@ impl OtherCars {
             if let Some(ev) = self.env_bank.as_mut().map(|b| &mut b.events) {
                 self.stereos += a.stereo.frame(ev, inp.mix.level(15, 0), inp.mix.az(15, 0)) as usize;
             }
-            let rec = &ENGINES[inp.entry.min(ENGINES.len() - 1)];
-            let id = match inp.entry {
-                41 => 14,
-                42 => 12,
-                e => e as i32,
-            };
+            let engine = crate::audio::car::tuner::engine(inp.entry);
+            let rec = &engine.rec;
+            let (id, id_max) = (engine.car_id, crate::audio::car::tuner::id_max());
             let d = player.truncate().distance(inp.position.truncate()) as i32;
             a.doppler.update(d, dt);
             let Some(Some(b)) = self.banks.get_mut(&path) else { continue };
             let ev = &mut b.events;
             if a.event.is_none_or(|e| !ev.alive(e)) {
                 let mut first = [0; 26];
-                first[0] = id.clamp(0, 60);
+                first[0] = id.clamp(0, id_max);
                 a.event = ev.module("CAR").and_then(|m| ev.play(m, &first));
             }
             if let Some(e) = a.event {
                 let mut blk = [0; 26];
-                blk[0] = id.clamp(0, 60);
+                blk[0] = id.clamp(0, id_max);
                 blk[1] = ((inp.ctx_rpm - 1000.0) * 0.000_111_111_11 * (rec.rpm_max - rec.rpm_min) + rec.rpm_min) as i32;
                 blk[1] = blk[1].clamp(0, 10000);
                 blk[3] = ((inp.throttle * 100.0 * 10.24) as i32).clamp(0, 0x400);

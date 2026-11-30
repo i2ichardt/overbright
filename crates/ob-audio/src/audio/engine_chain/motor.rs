@@ -95,7 +95,7 @@ pub struct HybridMotor {
 impl HybridMotor {
     pub fn new(entry: usize) -> HybridMotor {
         HybridMotor {
-            entry: entry.min(ENGINES.len() - 1),
+            entry: entry.min(crate::audio::car::tuner::engine_count() - 1),
             ctx: Context::default(),
             mean: RunningMean3::default(),
             eng_throttle: 0.0,
@@ -125,14 +125,18 @@ impl HybridMotor {
     }
 
     pub fn rec80(&self) -> &'static Rec80 {
-        &ENGINES[self.entry]
+        match crate::audio::car::tuner::active() {
+            Some(_) => &crate::audio::car::tuner::engine(self.entry).rec,
+            None => &ENGINES[self.entry],
+        }
     }
 
     /// The decel record: rec80 +0x14, or entry 0 when the entry is not
     /// hybrid (SetCar 0x4594F5; the [0x850078] = 4 case is not taken).
     pub fn rec84(&self) -> &'static Rec84 {
         let r = self.rec80();
-        &DECELS[if r.hybrid { r.decel.min(DECELS.len() - 1) } else { 0 }]
+        let k = if r.hybrid { r.decel } else { 0 };
+        crate::audio::car::tuner::decel(k).unwrap_or(&DECELS[k.min(DECELS.len() - 1)])
     }
 
     /// The trapezoid 0x45CF90 builds from rec84 at HM +0x88, read by
@@ -212,14 +216,20 @@ impl HybridMotor {
             };
         }
         // SFXCTL_Shifting 0x483130 and SFXCTL_AccelTrans 0x4831A0.
-        let rec = SHIFT_RECS[input.shift_record.min(15)];
+        let rec = crate::audio::car::tuner::shift(input.shift_record).map_or(SHIFT_RECS[input.shift_record.min(15)], |s| s.rec);
         self.shift.level = input.transmission;
         // 0x470540 / 0x4701A0 test Physics +0xD8 (scripted) before 0x5ECD80.
         self.shifting = input.shifting && !self.phys.scripted;
         let mut eng = (self.eng_rpm, self.eng_prev);
         self.shift.update(&self.phys, &rec, &mut eng, self.eng_throttle, dt);
         (self.eng_rpm, self.eng_prev) = eng;
-        let launch = LAUNCHES[LAUNCH_INDEX[self.entry] as usize];
+        let launch = match crate::audio::car::tuner::active() {
+            Some(_) => {
+                let k = crate::audio::car::tuner::engine(self.entry).launch;
+                crate::audio::car::tuner::launch(k).unwrap_or(LAUNCHES[0])
+            }
+            None => LAUNCHES[LAUNCH_INDEX[self.entry] as usize],
+        };
         self.accel.update(&self.phys, self.shift.state, false, self.eng_rpm, launch, dt);
         // SFXCTL_Engine 0x47C010.
         self.engine(dt);
@@ -445,15 +455,12 @@ impl HybridMotor {
     /// over SPU at 0x465C80) and its id (+0x08: the entry, 41 and 42
     /// reuse 14 and 12).
     pub fn abk_id(&self) -> i32 {
-        match self.entry {
-            41 => 14,
-            42 => 12,
-            e => e as i32,
-        }
+        crate::audio::car::tuner::engine(self.entry).car_id
     }
 
+    /// The EE bank's path (rec80 +0x00: `CAR_xx_ENG_MB_EE.abk`, or the name a Car Sound Tuner's record gives).
     pub fn abk_path(&self) -> String {
-        format!("SOUND/ENGINE/CAR_{:02}_ENG_MB_EE.abk", self.abk_id())
+        format!("SOUND/ENGINE/{}", crate::audio::car::tuner::engine(self.entry).main_bank)
     }
 
     /// The "CAR" event's creation block (0x47D920: +4 the id clamped
@@ -461,7 +468,7 @@ impl HybridMotor {
     /// parameters from +4.
     pub fn abk_first_block(&self) -> [i32; 26] {
         let mut b = [0; 26];
-        b[0] = self.abk_id().clamp(0, 60);
+        b[0] = self.abk_id().clamp(0, crate::audio::car::tuner::id_max());
         b[12] = 1;
         b
     }

@@ -212,7 +212,7 @@ fn walk(
 }
 
 /// Size and SHA-256 of a file, read in 1 MiB pieces.
-fn hash_file(p: &Path) -> std::io::Result<(u64, [u8; 32])> {
+pub(crate) fn hash_file(p: &Path) -> std::io::Result<(u64, [u8; 32])> {
     let mut f = std::fs::File::open(p)?;
     let mut h = sha2::Sha256::new();
     let mut buf = vec![0u8; 1 << 20];

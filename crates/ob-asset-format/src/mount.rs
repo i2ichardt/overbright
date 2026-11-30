@@ -28,6 +28,26 @@ pub struct BaseSet {
     dirs: std::sync::OnceLock<HashMap<String, Vec<(String, bool)>>>,
     /// Bytes hashed at this mount (0 when every bundle's stamp matched).
     pub hashed: u64,
+    /// Game files added to a content folder after the import, or changed there ([`BaseSet::follow_folder`]): read
+    /// from the folder.
+    added: std::collections::HashSet<String>,
+    /// The folders that hold such files: listed from the folder.
+    added_dirs: std::collections::HashSet<String>,
+}
+
+/// What [`BaseSet::follow_folder`] found in the game folder.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct FolderChanges {
+    /// Files the set holds whose folder copy now has other bytes (upper-case keys, sorted).
+    pub changed: Vec<String>,
+    /// Content files the set does not hold (added after the import).
+    pub added: Vec<String>,
+}
+
+/// The stamp file of the game folder's files under a set: one `<key>\t<size>\t<mtime ns>\t<same|diff>` line per
+/// file whose bytes were compared with the set's.
+fn source_stamp_path(dir: &Path, id: &str) -> PathBuf {
+    dir.join(format!("base-sources-{id}.txt"))
 }
 
 /// The stamp file of a set: one `<bundle> <size> <mtime ns> <inode> <digest>` line per verified bundle.
@@ -181,7 +201,16 @@ impl BaseSet {
             }
         }
         let skipped = rec.scan.skipped.iter().map(|(p, _)| p.replace('\\', "/").to_ascii_uppercase()).collect();
-        Ok(BaseSet { id: rec.id, files, digests, skipped, dirs: std::sync::OnceLock::new(), hashed })
+        Ok(BaseSet {
+            id: rec.id,
+            files,
+            digests,
+            skipped,
+            dirs: std::sync::OnceLock::new(),
+            hashed,
+            added: Default::default(),
+            added_dirs: Default::default(),
+        })
     }
 
     pub fn id(&self) -> &str {
@@ -204,6 +233,81 @@ impl BaseSet {
             .collect();
         v.sort();
         v
+    }
+
+    /// Makes the game folder `root` win over the set where they differ, as the original reads the folder: a set
+    /// file whose folder copy now has another size, or the same size with other bytes, and a content file the
+    /// import did not see (a mod installed into the game folder after the import) are read from the folder from now
+    /// on. One `stat` per file; a same-size file is hashed only when its size or modification time differs from
+    /// the last mount's stamp (`base-sources-<id>.txt` in `stamps`, the cache folder). Without a stamp (the first
+    /// mount, or no cache folder) a same-size file is taken as the set's. Returns what it found.
+    pub fn follow_folder(&mut self, root: &Path, stamps: Option<&Path>) -> FolderChanges {
+        let Ok(scan) = import::scan(root) else { return FolderChanges::default() };
+        let kept: HashMap<String, (u64, u64, bool)> = stamps
+            .and_then(|d| std::fs::read_to_string(source_stamp_path(d, &self.id)).ok())
+            .map(|t| {
+                t.lines()
+                    .filter_map(|l| {
+                        let f: Vec<&str> = l.split('\t').collect();
+                        let [k, s, m, same] = f[..] else { return None };
+                        Some((k.to_string(), (s.parse().ok()?, m.parse().ok()?, same == "same")))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let mut out = FolderChanges::default();
+        let mut lines = String::new();
+        for f in &scan.files {
+            let key = f.path.replace('\\', "/").to_ascii_uppercase();
+            let Some(m) = self.files.get(&key) else {
+                out.added.push(key);
+                continue;
+            };
+            if f.size != m.len() as u64 {
+                out.changed.push(key);
+                continue;
+            }
+            let path = root.join(&f.path);
+            let mtime = std::fs::metadata(&path).map(|md| file_stamp(&md).1).unwrap_or(0);
+            let same = match kept.get(&key) {
+                Some(&(s, t, same)) if s == f.size && t == mtime => same,
+                // Touched since the last mount: compare the bytes.
+                Some(_) => match (import::hash_file(&path), self.digests.get(&key)) {
+                    (Ok((_, d)), Some(want)) => d == *want,
+                    // Unreadable (a sealed copy's skeleton): the set's.
+                    (Err(_), _) => true,
+                    (Ok(_), None) => false,
+                },
+                None => true,
+            };
+            lines += &format!("{key}\t{}\t{mtime}\t{}\n", f.size, if same { "same" } else { "diff" });
+            if !same {
+                out.changed.push(key);
+            }
+        }
+        if let Some(d) = stamps {
+            let _ = std::fs::create_dir_all(d);
+            let tmp = d.join(format!(".base-sources-{}.{}", self.id, ob_core::unique_tag()));
+            if std::fs::write(&tmp, &lines).is_ok() && std::fs::rename(&tmp, source_stamp_path(d, &self.id)).is_err() {
+                let _ = std::fs::remove_file(&tmp);
+            }
+        }
+        out.changed.sort();
+        out.added.sort();
+        for k in &out.changed {
+            self.files.remove(k);
+            self.digests.remove(k);
+        }
+        // Both are read from the folder: not "absent", and their folders listed from the folder.
+        for k in out.added.iter().chain(&out.changed) {
+            let mut dir = k.as_str();
+            while let Some((up, _)) = dir.rsplit_once('/') {
+                self.added_dirs.insert(up.to_string());
+                dir = up;
+            }
+            self.added.insert(k.clone());
+        }
+        out
     }
 
     /// How many game files the set holds.
@@ -240,6 +344,7 @@ impl ob_core::game_fs::Layer for BaseSet {
             sets.into_iter().map(|(k, v)| (k, v.into_iter().collect())).collect()
         });
         if dir.is_empty()
+            || self.added_dirs.contains(dir)
             || self.skipped.iter().any(|s| s == dir || s.strip_prefix(dir).is_some_and(|r| r.starts_with('/')))
         {
             return None;
@@ -252,6 +357,7 @@ impl ob_core::game_fs::Layer for BaseSet {
     fn absent(&self, key: &str) -> bool {
         let top = key.split('/').next().unwrap_or_default();
         key.contains('/')
+            && !self.added.contains(key)
             && import::CONTENT_FOLDERS.iter().any(|c| c.eq_ignore_ascii_case(top))
             && !self.files.contains_key(key)
             && !self.files.keys().any(|f| f.strip_prefix(key).is_some_and(|r| r.starts_with('/')))

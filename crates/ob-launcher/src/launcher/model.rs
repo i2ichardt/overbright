@@ -399,6 +399,8 @@ pub struct Choices {
     pub skip_movies: bool,
     /// The game's Skip Title Screen row (`enh.skip_title`).
     pub skip_title: bool,
+    /// Car sounds from a Car Sound Tuner install in the game folder (`enh.car_sound_tuner`; off = the 2004 game's).
+    pub car_sound_tuner: bool,
     /// The HUD mod's folder ("" = none; `texture-pack-root.txt`).
     pub texture_pack: String,
     /// Use the HUD mod: the game's HD UI + Maps setting (`enh.hd_ui`).
@@ -697,10 +699,11 @@ pub enum ListKind {
     Pack,
     Hud,
     Map,
+    Sound,
 }
 
 impl ListKind {
-    pub const ALL: [ListKind; 4] = [ListKind::Texture, ListKind::Pack, ListKind::Hud, ListKind::Map];
+    pub const ALL: [ListKind; 5] = [ListKind::Texture, ListKind::Pack, ListKind::Hud, ListKind::Map, ListKind::Sound];
     /// The name of one of the kind, and of the kind's filter.
     pub fn one(self) -> &'static str {
         match self {
@@ -708,6 +711,7 @@ impl ListKind {
             ListKind::Pack => "Mod pack",
             ListKind::Hud => "HUD mod",
             ListKind::Map => "Map mod",
+            ListKind::Sound => "Sound mod",
         }
     }
     pub fn many(self) -> &'static str {
@@ -716,6 +720,7 @@ impl ListKind {
             ListKind::Pack => "Mod packs",
             ListKind::Hud => "HUD",
             ListKind::Map => "Map mods",
+            ListKind::Sound => "Sound mods",
         }
     }
 }
@@ -2700,6 +2705,7 @@ pub fn choices_of(s: &Settings) -> Choices {
         skip: s.enh.launcher_skip,
         skip_movies: s.enh.skips_movies(),
         skip_title: s.enh.skips_title(),
+        car_sound_tuner: s.enh.car_sound_tuner,
         texture_pack: ob_assets::qol::setup::saved_texture_pack().map(|p| p.display().to_string()).unwrap_or_default(),
         hud_mod: s.enh.hd_ui,
         language: ob_assets::qol::setup::saved_language().unwrap_or_default(),
@@ -2737,6 +2743,7 @@ pub fn apply_choices(s: &mut Settings, c: &Choices) {
     s.resolution = c.resolution;
     s.enh.launcher_skip = c.skip;
     s.enh.set_skips(c.skip_movies, c.skip_title);
+    s.enh.car_sound_tuner = c.car_sound_tuner;
     s.enh.hd_ui = c.hud_mod;
     if Graphics::of(&s.enh) == c.graphics {
         return;
@@ -2871,6 +2878,7 @@ impl Env for FakeEnv {
             skip: false,
             skip_movies: false,
             skip_title: false,
+            car_sound_tuner: false,
             texture_pack: String::new(),
             hud_mod: false,
             language: String::new(),

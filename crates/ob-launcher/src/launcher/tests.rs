@@ -457,6 +457,7 @@ fn saving_respects_the_first_run() {
         skip: true,
         skip_movies: true,
         skip_title: false,
+        car_sound_tuner: false,
         texture_pack: String::new(),
         hud_mod: false,
         language: String::new(),
@@ -624,6 +625,7 @@ fn first_write_uses_the_probes_card() {
         skip: false,
         skip_movies: false,
         skip_title: false,
+        car_sound_tuner: false,
         texture_pack: String::new(),
         hud_mod: false,
         language: String::new(),
@@ -3580,6 +3582,27 @@ fn mods_look_inside_try_it_once_and_the_saves_copy() {
 }
 
 /// The Mods page's one list: every kind of mod in it (texture packs, mod packs, the HUD mod, map mods), each row
+/// The Car Sound Tuner line: absent without a tuner install and with the setting off (the default), shown with the
+/// setting on, and its toggle is the setting `enh.car_sound_tuner`.
+#[test]
+fn mods_car_sound_tuner_line_is_the_opt_in_setting() {
+    let fonts = Fonts::new();
+    let env = FakeEnv;
+    let mut a = app(&env, &fonts, Screen::Mods, 1280, 720, 1.0);
+    assert!(!a.model.choices.car_sound_tuner, "off by default");
+    let has = |a: &App| super::screens::mod_lines(&a.model).iter().any(|l| l.id == "car_sounds");
+    if a.model.root.as_deref().is_none_or(|r| ob_core::game_fs::find_in(r, "scripts", "NFSU2CarSoundTuner.asi").is_none()) {
+        assert!(!has(&a));
+    }
+    a.model.choices.car_sound_tuner = true;
+    assert!(has(&a));
+    a.event(&Event::Toggle("car_sounds"));
+    assert!(!a.model.choices.car_sound_tuner);
+    let mut s = ob_menus::frontend::options::Settings::default();
+    super::model::apply_choices(&mut s, &Choices { car_sound_tuner: true, ..a.model.choices.clone() });
+    assert!(s.enh.car_sound_tuner);
+}
+
 /// naming its kind; the filter chips narrow it by kind; the actions under it follow the chosen row's kind.
 #[test]
 fn mods_one_list_with_filters_and_chosen_actions() {
@@ -3589,7 +3612,9 @@ fn mods_one_list_with_filters_and_chosen_actions() {
     let lines = super::screens::mod_lines(&a.model);
     let kinds: Vec<_> = lines.iter().map(|l| l.kind).collect();
     for k in super::model::ListKind::ALL {
-        assert!(kinds.contains(&k) || k == super::model::ListKind::Hud, "{k:?} is in the list");
+        // The HUD mod and the Car Sound Tuner line show only when there is one.
+        let optional = matches!(k, super::model::ListKind::Hud | super::model::ListKind::Sound);
+        assert!(kinds.contains(&k) || optional, "{k:?} is in the list");
         assert!(lines.iter().filter(|l| l.kind == k).all(|l| l.detail.starts_with(k.one())), "{k:?} named in its rows");
     }
     for id in ["pk0", "mk0", "mp0"] {

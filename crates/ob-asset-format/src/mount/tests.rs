@@ -190,3 +190,44 @@ fn a_name_the_install_lacks_is_absent_without_asking_the_folder() {
     assert_eq!(after, before, "no read fell through to the folder");
     assert!(absent >= 3);
 }
+
+/// A sound pack installed into the game folder after the import (an engine bank of the same size, a bank of another
+/// size, a new GIN): with the folder followed, the game reads the pack's files, as the original does; the files
+/// the pack did not touch still come from the set.
+#[test]
+fn a_mod_installed_after_the_import_is_read_from_the_folder() {
+    let (s, game, _base, dir) = imported("mount-follow");
+    let stamps = s.path().join("cache");
+    // The first mount with the folder followed records the stamps (nothing changed yet).
+    let mut set = BaseSet::open(&dir, Some(&stamps)).unwrap();
+    assert_eq!(set.follow_folder(&game, Some(&stamps)), FolderChanges::default());
+    // The pack: the same size with other bytes, another size, a new file in a folder the set holds.
+    std::fs::write(game.join("SOUND/ENGINE/CAR_00_ENG_MB_EE.abk"), b"ENGINE").unwrap();
+    let t = std::time::SystemTime::now() + std::time::Duration::from_secs(5);
+    std::fs::File::options().write(true).open(game.join("SOUND/ENGINE/CAR_00_ENG_MB_EE.abk")).unwrap().set_modified(t).unwrap();
+    std::fs::write(game.join("SOUND/MIXMAPS/MAPOUTPUT.mxb"), b"a bigger mix map").unwrap();
+    std::fs::write(game.join("SOUND/ENGINE/GIN_New.gin"), b"new gin").unwrap();
+    let mut set = BaseSet::open(&dir, Some(&stamps)).unwrap();
+    let found = set.follow_folder(&game, Some(&stamps));
+    assert_eq!(found.changed, ["SOUND/ENGINE/CAR_00_ENG_MB_EE.ABK", "SOUND/MIXMAPS/MAPOUTPUT.MXB"]);
+    assert_eq!(found.added, ["SOUND/ENGINE/GIN_NEW.GIN"]);
+    let _turn = MOUNTED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    ob_core::game_fs::mount(&game, std::sync::Arc::new(set));
+    let engine = ob_core::game_fs::read(&game, "SOUND/ENGINE/CAR_00_ENG_MB_EE.abk");
+    let mix = ob_core::game_fs::read(&game, "SOUND/MIXMAPS/MAPOUTPUT.mxb");
+    let gin = ob_core::game_fs::read(&game, "SOUND/ENGINE/GIN_New.gin");
+    let listed = ob_core::game_fs::find_in(&game, "SOUND/ENGINE", "gin_new.gin");
+    let untouched = ob_core::game_fs::read(&game, "TRACKS/L4RA.BUN");
+    let id = ob_core::game_fs::identity(&game.join("SOUND/ENGINE/CAR_00_ENG_MB_EE.abk"));
+    ob_core::game_fs::unmount();
+    assert_eq!(engine.unwrap(), b"ENGINE");
+    assert_eq!(mix.unwrap(), b"a bigger mix map");
+    assert_eq!(gin.unwrap(), b"new gin");
+    assert!(listed.is_some(), "the new file is in the folder's listing");
+    assert_eq!(untouched.unwrap(), b"track bundle");
+    assert!(id.is_none(), "a changed file's cache key is the folder's, not the set's digest");
+    // Put back as it was (same bytes, new time): the set's copy again, after one hash.
+    std::fs::write(game.join("SOUND/ENGINE/CAR_00_ENG_MB_EE.abk"), b"engine").unwrap();
+    let mut set = BaseSet::open(&dir, Some(&stamps)).unwrap();
+    assert_eq!(set.follow_folder(&game, Some(&stamps)).changed, ["SOUND/MIXMAPS/MAPOUTPUT.MXB"]);
+}

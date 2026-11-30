@@ -20,6 +20,12 @@ art; every pack is one you add yourself.
 | [Texture pack cache](texture-pack-cache.md) | How packs are compressed and cached so loads stay fast. |
 | [Upscaled world texture pack](texture-pack-generator.md) | Making an upscaled pack from your own game files, on your machine. |
 
+## Sound mods
+
+| Page | What it covers |
+|---|---|
+| [Sound packs](sound-packs.md) | Engine and car sound packs in the game folder, the Car Sound Tuner setting, and what to check when a pack is not heard. |
+
 ## Tools
 
 | Page | What it covers |

@@ -1162,3 +1162,8 @@ place shows in the other. Both ticked, nothing plays between the start and the m
 Both are off by default (native). Render state `skip-movies` (the movies skipped, the title kept). Tests:
 `skip_boxes_round_trip_through_options_txt`, the focus order on Settings (`display`, `resolution`, `graphics`,
 `skip_movies`, `skip_title`, `skip`, `advanced`, `reset`).
+
+**Car Sound Tuner sounds** is a line of the Mods list (kind Sound mod, filter `kf_sound`), shown when the game folder
+holds an NFSU2 Car Sound Tuner install (`scripts/NFSU2CarSoundTuner.asi`) or the setting is on. It is options.txt's
+`enh.car_sound_tuner` (`Choices::car_sound_tuner`; no game-side row), off by default: on, the game reads the car
+sound records of `scripts/CarSoundData` ([sound packs](modding/sound-packs.md)); off, the 2004 game's.

@@ -54,7 +54,7 @@ pub fn mount(spec: &str, base: &Path, root: &Path) -> Result<String, ob_asset_fo
     let set = ob_asset_format::mount::resolve(spec, base)?;
     let t = std::time::Instant::now();
     let stamps = ob_core::cache::dir();
-    let s = ob_asset_format::mount::BaseSet::open(&set, stamps.as_deref())?;
+    let mut s = ob_asset_format::mount::BaseSet::open(&set, stamps.as_deref())?;
     let id = s.id().to_string();
     log::info!(
         "asset layer: base set {id} verified in {:.0} ms ({} files, {} MB hashed)",
@@ -62,18 +62,18 @@ pub fn mount(spec: &str, base: &Path, root: &Path) -> Result<String, ob_asset_fo
         s.len(),
         s.hashed >> 20
     );
-    let changed = s.changed_in(root);
-    if !changed.is_empty() {
-        // A mod that swaps a game file after the import (an HD sky's TRACKS/LOC4DYNTEX.BIN) does not reach the
-        // game while the set is mounted: say so instead of ignoring it quietly.
-        log::warn!(
-            "asset layer: {} game {} changed in the game folder since your own copy was made; the copy's {} used \
-             ({VAR}=off reads the folder): {}",
-            changed.len(),
-            if changed.len() == 1 { "file" } else { "files" },
-            if changed.len() == 1 { "is" } else { "are" },
-            changed.join(", ")
-        );
+    // A mod installed into the game folder after the import (a sound pack's engine banks and GINs, an HD sky's
+    // TRACKS/LOC4DYNTEX.BIN): the original reads the folder, so the folder's files win where they differ.
+    let found = s.follow_folder(root, stamps.as_deref());
+    for (what, list) in [("changed", &found.changed), ("added", &found.added)] {
+        if !list.is_empty() {
+            log::info!(
+                "asset layer: {} game {} {what} in the game folder since your own copy was made, read from the folder: {}",
+                list.len(),
+                if list.len() == 1 { "file" } else { "files" },
+                list.join(", ")
+            );
+        }
     }
     ob_core::game_fs::mount(root, std::sync::Arc::new(s));
     crate::mod_packs::set_base(crate::mod_packs::base_of(&set.display().to_string(), base));

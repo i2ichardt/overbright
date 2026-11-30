@@ -278,10 +278,10 @@ fn every_ui_value_is_kept_by_the_table() {
     // Customize Display rows (Texture Filtering, Car Reflection Update
     // Rate) read them and put them to 0 on any change (graphics_table);
     // boot_loading_min_ms has no row (options.txt only); launcher.skip is
-    // the launcher's (L1).
+    // the launcher's (L1), and so is car_sound_tuner (its Mods page).
     assert_eq!(
         unset,
-        ["enh.anisotropy", "enh.reflection_rate", "enh.boot_loading_min_ms", "launcher.skip"],
+        ["enh.anisotropy", "enh.reflection_rate", "enh.boot_loading_min_ms", "launcher.skip", "enh.car_sound_tuner"],
         "keys no settings-page row sets"
     );
 }
