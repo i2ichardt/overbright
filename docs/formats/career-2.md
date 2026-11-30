@@ -782,10 +782,23 @@ Part of [docs/formats.md](../formats.md), the traced behaviour of `SPEED2.EXE`; 
   allows: always in a drag race (0x89E7D8 / 0x890108), else after the row's
   +0x570 s (**verified** the outrun-pace pass; the clone ended drag rivals' shots only on an
   empty tank). 0x416F70's strategy outside drag races is traced (see
-  Difficulty, "AI nitrous outside drag") and ported (2026-11-01):
-  the request each frame (0x416F70 with 0x40D850), a shot started whenever
-  none runs, ended once it has run +0x570 s and the request fails or when
-  the tank empties, the end stamping +0x7AC. On the MeloMvr and the
+  Difficulty, "AI nitrous outside drag") and ported (2026-11-01): a
+  shot ends once it has run +0x570 s and 0x40D850 fails (light think) or
+  0x416F70 fails (full think, 0x42B0E6, asked only with a shot running),
+  or when the tank empties, the end stamping +0x7AC. A shot starts only
+  from the running action (verified 2026-11-27, ported): 0x40E390 clears
+  the action's +0x1FF and sets it when the car is a racer, no shot runs
+  and slot +0xA0 agrees; its callers are JustDrive (0x42B581), Pass while
+  the target closes within 5 m/s (0x42B9E3), AvoidAvoidable's far branch
+  (0x42F5EE) and the drag lane action in a drag race (0x424386). Any other
+  update leaves +0x1FF as it was; a new action starts with it clear
+  (0x423539). 0x420810, called only right after an action update (the
+  full think 0x42B254, Block's update between thinks 0x42ADC4), starts a
+  shot (slot +0xA4 stamps +0x7A8, 0x59FB00) when +0x1FF is set and none
+  runs. So a racer blocking, hit, recovering or getting unstuck starts no
+  shot, and shots start only on its think frames. 0x416F70's +0x7B0 is a
+  stamp moved only by its calls past the refusals (set when unset and the
+  road ahead is flat, cleared when not). On the MeloMvr and the
   BeltMover a shot only drains the tank: the stage's readers (0x59FA40)
   are the physics mover (0x5ABD75, whose one caller is 0x5B72E0) and its
   grip set-up (0x5A5106) alone (verified from every call of 0x59FA40).

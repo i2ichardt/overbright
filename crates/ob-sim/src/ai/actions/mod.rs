@@ -157,7 +157,14 @@ pub struct Actions {
     pub reset_pending: bool,
     /// Whether this update called 40E390; +1FF persists when it did not.
     pub nitrous_query: bool,
+    /// The action's nitrous ask (+0x1FF): 0x40E390 sets it when the car
+    /// is a racer, no shot runs (0x59FA40) and the controller's slot
+    /// +0xA0 agrees; a new action starts with it clear (0x423539).
     pub nitrous_request: bool,
+    /// The action updated since the caller last took this (slot +0xB0,
+    /// after which 0x420810 reads +0x1FF: the full think 0x42B24C and
+    /// Block's update between thinks 0x42ADBC).
+    pub updated: bool,
 }
 
 impl Default for Actions {
@@ -182,6 +189,7 @@ impl Default for Actions {
             reset_pending: false,
             nitrous_query: false,
             nitrous_request: false,
+            updated: false,
         }
     }
 }

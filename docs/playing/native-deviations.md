@@ -233,6 +233,5 @@ These still differ from the original. They are bugs, not choices (what you notic
 - **Physics:** a car held against a wall turns off it the same way as in the original, but leaves it
   sooner or later: from the second push of a hold the contacts' timing differs (docs/notes/parity/cornering-parity.md
   section 6).
-- **AI:** free-roam encounter racers hit traffic cars about six times as often as in the original, a drag
-  rival goes back to its lane more slowly after a shove and can be totaled by it, and Quick Race circuit
-  traffic dodges and queues more (docs/original/coverage/, the gap lists).
+- **AI:** a drag rival goes back to its lane a little more slowly after a shove and can be totaled by
+  it, and Quick Race circuit traffic dodges and queues more (docs/original/coverage/, the gap lists).

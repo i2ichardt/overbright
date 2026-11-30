@@ -26,6 +26,7 @@ impl Actions {
         self.kind = Kind::JustDrive;
         self.priority = -1;
         self.target = None;
+        self.nitrous_request = false;
         self.last_path = path.to_vec();
     }
 
@@ -70,6 +71,7 @@ impl Actions {
             self.kind = Kind::JustDrive;
             self.priority = -1;
             self.target = None;
+            self.nitrous_request = false;
             let path = route.line_path(
                 scene.routes,
                 self.plan.rate,
@@ -137,6 +139,7 @@ impl Actions {
         fresh: bool,
     ) -> Steer {
         self.nitrous_query = false;
+        self.updated = true;
         let steer = match self.kind {
             Kind::JustDrive => {
                 self.nitrous_query = true;
