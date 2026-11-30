@@ -14,6 +14,14 @@
 #                ($OB_PRIVATE names a folder, or REPO/tests/fixtures/native_saves exists). A step that skips
 #                for lack of the set (src/bin/game/dev/private.rs, exit status 3) is then a failure, not a skip.
 # ck_data_tests LOG REPO  the data-test rule on a cargo test log (below).
+# ck_fast_open NAME NEED_MB   a RAM-backed folder for a run's short-lived outputs (scratch data folders, the game's asset cache,
+#                a Wine prefix: never results, logs or build outputs). Off unless CK_FAST_TMP names a folder on a RAM
+#                filesystem (/dev/shm, /tmp on tmpfs). Sets CK_FAST_DIR and returns 0, or returns 1 (callers keep the
+#                disk): CK_FAST_TMP unset, not writable, or less than NEED_MB + CK_FAST_MARGIN_MB (default 8192) free
+#                (the smaller of the filesystem's free space and MemAvailable). The first caller (gate.sh) makes the
+#                per-run folder and exports it as CK_FAST_RUN; scripts it starts use that folder without checking again.
+# ck_fast_sub NAME             a fresh folder NAME inside it (prints the path).
+# ck_fast_close                removes the per-run folder when this process made it (call from the EXIT trap).
 # CK_PROFILE, CK_PDIR  the Cargo profile of the checks' own builds and its output folder under the target dir:
 #                $CHECKS_PROFILE, default `gate` (Cargo.toml [profile.gate], docs/developing/build-times.md); `release` for the
 #                shipped profile. Releases, perf.sh, perfgate, pgo.sh and release_check.sh always use --release.
@@ -169,4 +177,28 @@ ck_player_compare() {
   [ -z "$d" ] && return 0
   echo "$d"
   return 1
+}
+
+CK_FAST_DIR="" CK_FAST_OWNER=0
+ck_fast_open() {
+  CK_FAST_DIR=""; CK_FAST_OWNER=0
+  [ -n "${CK_FAST_TMP:-}" ] || return 1
+  if [ -n "${CK_FAST_RUN:-}" ] && [ -d "$CK_FAST_RUN" ]; then CK_FAST_DIR=$CK_FAST_RUN; return 0; fi
+  local need=${2:-2048} margin=${CK_FAST_MARGIN_MB:-8192} fs mem free
+  mkdir -p "$CK_FAST_TMP" 2> /dev/null && [ -w "$CK_FAST_TMP" ] || { echo "$(basename "$0"): CK_FAST_TMP=$CK_FAST_TMP is not writable: using the disk" >&2; return 1; }
+  fs=$(df -Pm "$CK_FAST_TMP" 2> /dev/null | awk 'NR == 2 {print $4}')
+  mem=$(awk '/^MemAvailable:/ {print int($2 / 1024)}' /proc/meminfo 2> /dev/null)
+  free=${fs:-0}; [ -n "$mem" ] && [ "$mem" -lt "$free" ] && free=$mem
+  if [ "$free" -lt $((need + margin)) ]; then
+    echo "$(basename "$0"): CK_FAST_TMP: $free MB free, need $need MB + $margin MB spare: using the disk" >&2; return 1
+  fi
+  CK_FAST_DIR=$(mktemp -d "$CK_FAST_TMP/$1.XXXXXX" 2> /dev/null) || return 1
+  export CK_FAST_RUN=$CK_FAST_DIR; CK_FAST_OWNER=1
+}
+ck_fast_sub() { mkdir -p "$CK_FAST_DIR/$1" && printf '%s\n' "$CK_FAST_DIR/$1"; }
+ck_fast_close() {
+  [ "$CK_FAST_OWNER" = 1 ] && [ -n "$CK_FAST_DIR" ] && rm -rf -- "$CK_FAST_DIR"
+  [ "$CK_FAST_OWNER" = 1 ] && unset CK_FAST_RUN
+  CK_FAST_OWNER=0
+  return 0
 }

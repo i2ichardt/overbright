@@ -37,6 +37,14 @@ echo "gate: checks profile $CK_PROFILE; parity builds: release (both sides)"
 # The player's folders before the gate (its builds, checks and parity); compared at the end (ck_player_snapshot).
 ck_player_snapshot > "$G/player-before.txt"
 [ -z "$PLAYER_DIRS" ] || ck_player_watch "$G/player-games.txt"
+# CK_FAST_TMP (scripts/local.env, docs/developing/checks.md "RAM temp folders"): one per-gate folder in RAM (when there is
+# room) for the short-lived outputs: this script's scratch data folders, and, through CK_FAST_RUN, the checks' scratch
+# folders, asset cache and Wine prefix. Removed at the end and on any exit. Build outputs and results stay on the disk.
+GT=$G/tmp
+if ck_fast_open gate 6144; then
+  GT=$(ck_fast_sub gate-tmp) || GT=$G/tmp
+  echo "gate: scratch folders in RAM ($CK_FAST_DIR)"; trap 'ck_fast_close' EXIT
+fi
 # Affected tests (scope.py, docs/developing/checks.md "Affected tests"): the fast set against a commit base runs only what the
 # diff can affect. CHECKS_SCOPE=all, the full set, a base folder, or a safety trigger (manifest, lock file, build script, shader,
 # fixture, script, doc: anything but a Rust file in a crate) runs everything. checks.sh reads the same base (CHECKS_BASE).
@@ -122,7 +130,7 @@ export SHOTS SHOT_BASE_MAP NFSU2_SHOT_CLOCK=$SC
 export RATE=${RATE:-strict}
 GATES_RUN=$PG
 # The game binaries' own data folders (std::env::temp_dir) under OUTDIR, not /tmp.
-mkdir -p "$G/tmp"
+mkdir -p "$GT"
 # The harness reads the maintainer's private set from $OB_PRIVATE, else from the source folder its binary was built
 # in (src/bin/game/dev/private.rs). A base binary taken from the cache was built in another gate's folder, which may
 # be gone: both binaries read this gate's copy of the new tree unless the caller names a set.
@@ -149,7 +157,7 @@ if [ -n "${ASSET_LAYER:-}" ] && [ "$ASSET_LAYER" != 0 ]; then
   fi
   echo "gate: asset layer on: the new binary reads through base set $NFSU2_BASE"
 fi
-TMPDIR="$G/tmp" OB_PRIVATE="$PRIV" PERF_WORK=$PW GATES=$GATES_RUN scripts/perf/perf.sh parity "$G/parity" "$G/a/game" "$G/b/game" > "$G/parity.log" 2>&1; PRC=$?
+TMPDIR="$GT" OB_PRIVATE="$PRIV" PERF_WORK=$PW GATES=$GATES_RUN scripts/perf/perf.sh parity "$G/parity" "$G/a/game" "$G/b/game" > "$G/parity.log" 2>&1; PRC=$?
 grep -E '^(FAIL: |images|window|enhanced|shots|audio|sim|rate|RATE|PARITY)' "$G/parity.log" | cut -c1-240
 if [ -n "${NFSU2_BASE:-}" ]; then
   # Every new-side run read through the layer (the exit line), none fell back because the set was refused.
@@ -167,7 +175,7 @@ if [ -n "${NFSU2_BASE:-}" ]; then
 fi
 grep -q '^PARITY: ' "$G/parity.log" || { echo "gate: perf.sh parity ended without a verdict (rc $PRC): $(tail -3 "$G/parity.log" | tr '\n' ' ')"; [ $PRC != 0 ] || PRC=1; }
 fi
-rm -rf "$G/src-a" "$G/src-b" "$G/private-set" "$PW" "$G/tmp" "$G/base"
+rm -rf "$G/src-a" "$G/src-b" "$G/private-set" "$PW" "$GT" "$G/base"
 BRC=0; [ $SAME = 1 ] && [ $SRC_SAME = 0 ] && BRC=1
 if [ -n "$PLAYER_DIRS" ]; then
   ck_player_snapshot > "$G/player-after.txt"

@@ -311,6 +311,23 @@ the gate's first line):
 | `IGPU_DEVICE` | `IGPU=1` (MESA_VK_DEVICE_SELECT) | `IGPU=1` stops with a message |
 | `SAMPLY` | perf.sh profile | `samply` on PATH |
 | `GATE_EXCLUDE` | gate.sh's rsync of the trees | only `/target*`, `.git`, `scripts/local.env` excluded |
+| `CK_FAST_TMP` | gate.sh, checks.sh, wine_smoke.sh (RAM temp folders, below) | every output stays under OUTDIR on the disk |
+
+### RAM temp folders (`CK_FAST_TMP`)
+
+The short-lived outputs of a run can live in RAM instead of the disk, which spares a slow or nearly full disk the
+writes (a gate's checks write about 2 GB of them: the game's asset cache, the scratch data folders of the shots and
+flows, the home mask, and the Wine smoke's prefix). Set `CK_FAST_TMP` in `scripts/local.env` to a folder on a RAM
+filesystem, for example `/dev/shm/ob-checks`; unset (the default) keeps every output under OUTDIR as before.
+
+- `gate.sh` makes one folder per gate under it and exports it, so the checks it starts use the same one; `checks.sh`
+  and `wine_smoke.sh` started alone make their own.
+- Before using it, the scripts check that the free space (the smaller of the filesystem's and `MemAvailable`) is the
+  space the step needs plus `CK_FAST_MARGIN_MB` (default 8192 MB) and say so when they fall back to the disk.
+- The folder is removed when the script ends, whatever the result (exit trap). `WINE_KEEP_PREFIX=1` keeps the Wine
+  prefix, so it keeps it on the disk.
+- Results, logs, shots and evidence never go there, and neither do build outputs and target folders. The checks'
+  verdicts are the same; only the place of the scratch data differs.
 
 Tools are checked up front (`ck_need_tools`: cargo, timeout, python3, …).
 `RADV_DEBUG=nodcc` stays the parity/check default: only Mesa's RADV reads it.

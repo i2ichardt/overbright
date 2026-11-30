@@ -85,8 +85,16 @@ SELFCHECK=0 ENVCHECK=0
 [ "${1:-}" = --env-check ] && { ENVCHECK=1; shift; }
 O=${1:?usage: wine_smoke.sh [--selfcheck|--env-check] OUTDIR [LINUX_BIN]}
 mkdir -p "$O"; O=$(cd "$O" && pwd)
+# The prefix (about 1 GB once the Windows asset cache is in) and the runs' scratch data folders are short-lived: with
+# CK_FAST_TMP set (scripts/local.env, docs/developing/checks.md "RAM temp folders") they live in RAM and are removed
+# at the end; WINE_KEEP_PREFIX=1 keeps them, so it keeps them on the disk. Logs, shots and results stay in OUTDIR.
+PFX=$O/prefix TMPD=$O/tmp FASTWS=""
+if [ "${WINE_KEEP_PREFIX:-0}" != 1 ] && ck_fast_open checks 4096; then
+  FASTWS=$(ck_fast_sub "wine-smoke-$$") && PFX=$FASTWS/prefix TMPD=$FASTWS/tmp || FASTWS=""
+  [ -z "$FASTWS" ] || { echo "wine_smoke: prefix and scratch folders in RAM ($FASTWS)"; trap 'rm -rf "$FASTWS"; ck_fast_close' EXIT; }
+fi
 # The game's asset cache: the caller's NFSU2_CACHE_DIR, else a folder of this run (never the player's cache).
-export NFSU2_CACHE_DIR="${NFSU2_CACHE_DIR:-$O/cache}"
+export NFSU2_CACHE_DIR="${NFSU2_CACHE_DIR:-${FASTWS:-$O}/cache}"
 TGT=${CARGO_TARGET_DIR:-$REPO/target}
 LBIN=${2:-$TGT/$CK_PDIR/game}
 PIXDIFF=${PIXDIFF:-$TGT/$CK_PDIR/examples/pixdiff}
@@ -101,10 +109,12 @@ skip() { say "WINE_SMOKE: SKIP ($*) ($(( $(date +%s) - T0 )) s)"; exit 3; }
 # ---- the steps (defined first: --env-check runs some of them on a stand-in for wine) ---------------------
 DNUM="" XPID=""
 cleanup() {
-  WINEPREFIX="$O/prefix" W wineserver -k > /dev/null 2>&1
+  WINEPREFIX="$PFX" W wineserver -k > /dev/null 2>&1
   [ -n "$XPID" ] && kill "$XPID" 2> /dev/null && wait "$XPID" 2> /dev/null
   # The prefix holds the Windows asset cache (~1 GB): removed unless WINE_KEEP_PREFIX=1.
-  [ "${WINE_KEEP_PREFIX:-0}" = 1 ] || rm -rf "$O/prefix" "$O/tmp"
+  [ "${WINE_KEEP_PREFIX:-0}" = 1 ] || rm -rf "$PFX" "$TMPD"
+  [ -z "$FASTWS" ] || rm -rf "$FASTWS"
+  ck_fast_close
 }
 # Every Wine process: our Xvfb only, with a runtime folder of our own (winex11 would take Wayland first if it
 # were set, and without an X display Wine looks for the desktop's Wayland socket in XDG_RUNTIME_DIR).
@@ -125,7 +135,7 @@ WWIN() {
 # 250 characters or more counts as cut whatever its tail.
 wp() {
   local w z="Z:${1//\//\\}"
-  w=$(WINEPREFIX="$O/prefix" W winepath -w "$1" 2> /dev/null)
+  w=$(WINEPREFIX="$PFX" W winepath -w "$1" 2> /dev/null)
   case $z in "$w"?*) w=$z ;; esac
   [ ${#w} -ge 250 ] && w=$z
   printf '%s\n' "$w"
@@ -136,8 +146,8 @@ FAIL=() XFAIL=()
 WENV=()
 wrun() {
   local name=$1 to=$2 exe=$3; shift 3
-  mkdir -p "$O/tmp/$name"
-  local tw; tw=$(wp "$O/tmp/$name")
+  mkdir -p "$TMPD/$name"
+  local tw; tw=$(wp "$TMPD/$name")
   local t=$(date +%s)
   W "${WENV[@]}" NFSU2_ROOT="$ROOT_W" OB_PRIVATE="$PRIV_W" XDG_DATA_HOME="$tw" TMP="$tw" TEMP="$tw" NFSU2_HEADLESS_ONLY=1 NFSU2_SHOT_CLOCK=${SHOT_CLOCK-0} \
     RUST_LOG="${RUST_LOG:-info},naga=warn,wgpu_hal=warn,wgpu_core=warn" timeout "$to" wine "$exe" "$@" > "$O/$name.log" 2>&1 &
@@ -163,7 +173,7 @@ evidence() {
   d="$base/$(date +%Y%m%d-%H%M%S)-$rev-$n"
   mkdir -p "$d" 2> /dev/null || return 0
   for f in "$O/$n.log" "$O/$n"*.png; do [ -f "$f" ] && cp -- "$f" "$d/"; done
-  for f in "$O/$n" "$O/tmp/$n"; do [ -d "$f" ] && { mkdir -p "$d/$(basename "$f")_dir"; cp -r -- "$f/." "$d/$(basename "$f")_dir/" 2> /dev/null; }; done
+  for f in "$O/$n" "$TMPD/$n"; do [ -d "$f" ] && { mkdir -p "$d/$(basename "$f")_dir"; cp -r -- "$f/." "$d/$(basename "$f")_dir/" 2> /dev/null; }; done
   printf 'step=%s\nseconds=%s\ndetail=%s\nrev=%s\ndate=%s\n' "$n" "$2" "$3" "$rev" "$(date -Is)" > "$d/timing.txt"
   EVID+=("$d")
   # Keep the 20 newest (the names start with the date-time); older ones go by literal path.
@@ -182,8 +192,8 @@ evidence() {
 settle() {
   [ -n "$DNUM" ] && command -v xdotool > /dev/null || return 0
   local i n
-  WINEPREFIX="$O/prefix" timeout 20 wineserver -k > /dev/null 2>&1
-  WINEPREFIX="$O/prefix" timeout 30 wineserver -w > /dev/null 2>&1
+  WINEPREFIX="$PFX" timeout 20 wineserver -k > /dev/null 2>&1
+  WINEPREFIX="$PFX" timeout 30 wineserver -w > /dev/null 2>&1
   for i in $(seq 50); do
     n=$(DISPLAY=":$DNUM" xdotool search --onlyvisible --name . 2> /dev/null | wc -l)
     [ "$n" = 0 ] && return 0
@@ -260,7 +270,7 @@ until_title() {
     DISPLAY=":$DNUM" xdotool search --onlyvisible --name 'Need for Speed' key Return > /dev/null 2>&1
     sleep 1
   done
-  WINEPREFIX="$O/prefix" wineserver -k > /dev/null 2>&1
+  WINEPREFIX="$PFX" wineserver -k > /dev/null 2>&1
   wait "$pid" 2> /dev/null
   f=$(ls -t $glob 2> /dev/null | head -1)
   [ -n "$f" ] && grep -q 'boot: the title screen' "$f" && TITLE=1
@@ -273,8 +283,8 @@ sound_lines() {
   echo $n
 }
 check_window() { # EXE
-  mkdir -p "$O/tmp/w_window"
-  local tw; tw=$(wp "$O/tmp/w_window")
+  mkdir -p "$TMPD/w_window"
+  local tw; tw=$(wp "$TMPD/w_window")
   local t=$(date +%s)
   WWIN NFSU2_ROOT="$ROOT_W" NFSU2_DATA_DIR="$tw" TMP="$tw" TEMP="$tw" NFSU2_NO_PADS=1 MESA_VK_WSI_DEBUG=sw WGPU_BACKEND=vulkan \
     RUST_LOG="${RUST_LOG:-info},naga=warn,wgpu_hal=warn,wgpu_core=warn" timeout 180 wine "$1" > "$O/w_window.log" 2>&1 &
@@ -301,7 +311,7 @@ link_wait() { # DIR SEQ SECS: until game.txt says it dealt with command SEQ
   return 1
 }
 check_link() { # EXE
-  local d="$O/tmp/w_link"; rm -rf "$d"; mkdir -p "$d/data/maps/smoke" "$d/link"
+  local d="$TMPD/w_link"; rm -rf "$d"; mkdir -p "$d/data/maps/smoke" "$d/link"
   printf 'overbright-map 1\nname = Wine link\n' > "$d/data/maps/smoke/map.obmap"
   local t=$(date +%s) ok=ok why=""
   W NFSU2_ROOT="$ROOT_W" NFSU2_DATA_DIR="$(wp "$d/data")" TMP="$(wp "$d")" TEMP="$(wp "$d")" NFSU2_NO_PADS=1 NFSU2_HEADLESS_ONLY=1 \
@@ -325,7 +335,7 @@ check_link() { # EXE
     for ((i = 0; i < 60; i++)); do kill -0 $pid 2> /dev/null || break; sleep 1; done
     kill -0 $pid 2> /dev/null && { ok=no; why="the run did not end on stop"; }
   fi
-  WINEPREFIX="$O/prefix" wineserver -k > /dev/null 2>&1
+  WINEPREFIX="$PFX" wineserver -k > /dev/null 2>&1
   wait $pid 2> /dev/null
   BAD=$(ck_bad "$O/w_link.log")
   [ "$BAD" = 0 ] || { ok=no; why="$why panic=$BAD"; }
@@ -334,7 +344,7 @@ check_link() { # EXE
 # check_play LAUNCHER_EXE: the launcher with "Start the game directly" set starts the game beside it, as a
 # player's double-click does: the game's own log (in the launcher's data folder) reaches the title screen.
 check_play() {
-  local pdata="$O/tmp/play-data"; rm -rf "$pdata"; mkdir -p "$pdata"
+  local pdata="$TMPD/play-data"; rm -rf "$pdata"; mkdir -p "$pdata"
   printf 'launcher.skip 1\n' > "$pdata/options.txt"
   local t=$(date +%s)
   WWIN NFSU2_DATA_DIR="$(wp "$pdata")" NFSU2_ROOT="$ROOT_W" NFSU2_NO_PADS=1 MESA_VK_WSI_DEBUG=sw WGPU_BACKEND=vulkan \
@@ -357,8 +367,8 @@ compare() {
 reference() {
   local s=$1 name=$2; shift 2
   if [ $# = 0 ] && [ -n "${WINE_REF:-}" ] && [ -s "$WINE_REF/$s.png" ]; then echo "$WINE_REF/$s.png"; return; fi
-  mkdir -p "$O/linux" "$O/tmp/linux-$name"
-  env "$@" XDG_DATA_HOME="$O/tmp/linux-$name" NFSU2_HEADLESS_ONLY=1 NFSU2_SHOT_CLOCK=${SHOT_CLOCK-0} \
+  mkdir -p "$O/linux" "$TMPD/linux-$name"
+  env "$@" XDG_DATA_HOME="$TMPD/linux-$name" NFSU2_HEADLESS_ONLY=1 NFSU2_SHOT_CLOCK=${SHOT_CLOCK-0} \
     RADV_DEBUG=${RADV_DEBUG-nodcc} timeout 900 "$LBIN" --shot "$s" "$O/linux/$name.png" > "$O/linux/$name.log" 2>&1 &
   wait $!
   echo "$O/linux/$name.png"
@@ -409,11 +419,11 @@ editor_args() {
 # editor_reference NAME: the Linux editor's shot (headless: no display variable at all), its path on stdout; with
 # REF_BIN set, that program's (Studio's s_start).
 editor_reference() {
-  local name=$1; mkdir -p "$O/linux" "$O/tmp/linux-$name/data" "$O/tmp/linux-$name/cache"
+  local name=$1; mkdir -p "$O/linux" "$TMPD/linux-$name/data" "$TMPD/linux-$name/cache"
   editor_side "$O/editor-linux"
   # shellcheck disable=SC2046
-  ( cd "$O/editor-linux" && env -u DISPLAY -u WAYLAND_DISPLAY -u XDG_SESSION_TYPE XDG_DATA_HOME="$O/tmp/linux-$name/data" \
-    XDG_CACHE_HOME="$O/tmp/linux-$name/cache" NFSU2_HEADLESS_ONLY=1 RADV_DEBUG=${RADV_DEBUG-nodcc} \
+  ( cd "$O/editor-linux" && env -u DISPLAY -u WAYLAND_DISPLAY -u XDG_SESSION_TYPE XDG_DATA_HOME="$TMPD/linux-$name/data" \
+    XDG_CACHE_HOME="$TMPD/linux-$name/cache" NFSU2_HEADLESS_ONLY=1 RADV_DEBUG=${RADV_DEBUG-nodcc} \
     timeout 900 "${REF_BIN:-$LED}" --shot "$O/linux/$name.png" --maps maps $(editor_args "$name") > "$O/linux/$name.log" 2>&1 )
   echo "$O/linux/$name.png"
 }
@@ -467,7 +477,7 @@ check_editor() {
 # WAYLAND_DISPLAY, our XDG_RUNTIME_DIR), the headless run carries NFSU2_HEADLESS_ONLY itself.
 if [ "$ENVCHECK" = 1 ]; then
   export NFSU2_HEADLESS_ONLY=1 WAYLAND_DISPLAY=wayland-0 XDG_SESSION_TYPE=wayland DISPLAY=:0
-  SB="$O/stand-in"; rm -rf "$SB" "$O/tmp"; mkdir -p "$SB" "$O/exe" "$O/tmp" "$O/xdg"
+  SB="$O/stand-in"; rm -rf "$SB" "$TMPD"; mkdir -p "$SB" "$O/exe" "$TMPD" "$O/xdg"
   cat > "$SB/wine" << 'EOF'
 #!/bin/sh
 # wine EXE [ARGS]: the environment the program gets; with no arguments the game's window start (refused under
@@ -569,7 +579,7 @@ LED=${LINUX_EDITOR:-$TGT/$CK_PDIR/overbright-editor}
 SEXE=${WINE_STUDIO:-$(dirname "$EXE")/../windows/overbright-studio.exe}
 LST=${LINUX_STUDIO:-$TGT/$CK_PDIR/overbright-studio}
 # The exe in a folder of its own (the DXC goes next to it); the asset cache, profiles and temp under OUTDIR.
-mkdir -p "$O/exe" "$O/tmp"
+mkdir -p "$O/exe" "$TMPD"
 cp -f "$EXE" "$O/exe/game.exe"
 if [ -n "${WINE_DXC_DIR:-}" ]; then
   for f in dxcompiler.dll dxil.dll; do [ -f "$WINE_DXC_DIR/$f" ] && cp -f "$WINE_DXC_DIR/$f" "$O/exe/"; done
@@ -577,7 +587,7 @@ fi
 say "exe $EXE md5 $(md5sum < "$EXE" | cut -c1-12)${WINE_DXC_DIR:+ dxc from $WINE_DXC_DIR}"
 
 # ---- Xvfb and the prefix -------------------------------------------------------------------------------------
-export WINEPREFIX="$O/prefix" WINEDEBUG=${WINEDEBUG:--all} WINEDLLOVERRIDES="mscoree=;mshtml=;winealsa.drv=;winepulse.drv=;wineoss.drv=;winecoreaudio.drv="
+export WINEPREFIX="$PFX" WINEDEBUG=${WINEDEBUG:--all} WINEDLLOVERRIDES="mscoree=;mshtml=;winealsa.drv=;winepulse.drv=;wineoss.drv=;winecoreaudio.drv="
 if [ -n "${WINE_DISPLAY:-}" ]; then   # a display of your own (else Xvfb picks a free one)
   echo "${WINE_DISPLAY#:}" > "$O/xvfb.display"
   Xvfb ":${WINE_DISPLAY#:}" -screen 0 1280x960x24 -nolisten tcp > "$O/xvfb.log" 2>&1 &
@@ -693,7 +703,7 @@ LOB=${LINUX_LAUNCHER:-$TGT/$CK_PDIR/overbright}
 if [ "$SELFCHECK" = 0 ] && [ -f "$LEXE" ] && [ -x "$LOB" ]; then
   cp -f "$LEXE" "$O/exe/overbright.exe"
   say "launcher $LEXE md5 $(md5sum < "$LEXE" | cut -c1-12)"
-  LDATA="$O/tmp/launcher-data"; mkdir -p "$LDATA"
+  LDATA="$TMPD/launcher-data"; mkdir -p "$LDATA"
   LENV=(NFSU2_DATA_DIR="$(wp "$LDATA")" NFSU2_NO_PADS=1)
   for st in mods state:mods-hud-set-up state:mods-hud-waiting state:browse-hud first-run; do
     s=${st#state:}
@@ -707,7 +717,7 @@ if [ "$SELFCHECK" = 0 ] && [ -f "$LEXE" ] && [ -x "$LOB" ]; then
   # A long folder with accents as a drive-letter path, past MAX_PATH (260) whatever the length of OUTDIR: Rust's
   # std hands such paths to Windows in the \\?\ form, which has no MAX_PATH limit (the manifest's longPathAware
   # covers the rest). Folders are added until the Windows path is over 300 characters.
-  LONG="$O/tmp/Données été" i=0
+  LONG="$TMPD/Données été" i=0
   while [ $(( ${#LONG} + 7 )) -le 300 ]; do i=$((i + 1)); LONG="$LONG/a-rather-long-folder-name-for-the-path-test-$i"; done
   LONG="$LONG/mods"
   mkdir -p "$LONG"
