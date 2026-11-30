@@ -313,7 +313,13 @@ fn start_marked(
         let (m, pid) = (marker.clone(), child.id());
         std::thread::spawn(move || {
             std::thread::sleep(Duration::from_secs_f32(START_SECS));
+            // The marker is still this game's: it is still running, the start is past, so a freshly installed version
+            // has now started once (docs/launcher.md "Updates").
+            let alive = std::fs::read_to_string(&m).is_ok_and(|t| t.trim() == format!("pid {pid}"));
             clear_marker_of(&m, pid);
+            if alive && let Some(own) = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf)) {
+                super::update_swap::note_started(&own);
+            }
         });
     }
     let shared = Arc::new(Mutex::new(shared));
@@ -457,6 +463,40 @@ pub fn single_instance(path: &Path) -> Result<Option<std::fs::File>, String> {
         Err(std::fs::TryLockError::WouldBlock) => Ok(None),
         Err(std::fs::TryLockError::Error(e)) => Err(format!("{}: {e}", path.display())),
     }
+}
+
+/// Opens a web page in the system's browser (`xdg-open`, `explorer.exe`, `open`); only `https://` pages.
+pub fn open_url(url: &str) -> Result<(), String> {
+    if !url.starts_with("https://") {
+        return Err("only https pages are opened".into());
+    }
+    let prog = if cfg!(windows) {
+        "explorer.exe"
+    } else if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    Command::new(prog)
+        .arg(url)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("{prog}: {e}"))
+}
+
+/// Starts another Overbright program (a staged update's launcher) on its own, beside nothing of this one.
+pub fn start_detached(exe: &Path) -> Result<(), String> {
+    Command::new(exe)
+        .current_dir(exe.parent().unwrap_or(Path::new(".")))
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("{}: {e}", exe.display()))
 }
 
 /// Opens `dir` in the system's file manager (Explorer, Finder,

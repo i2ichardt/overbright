@@ -213,6 +213,14 @@ pub struct App<'e> {
     /// keep between runs.
     pub saves_rx: Option<std::sync::mpsc::Receiver<super::saves::jobs::Done>>,
     pub saves_ctx: Option<super::saves::jobs::Ctx>,
+    /// The update check's or install's worker ([`super::update_check`], [`super::update_swap`]).
+    pub update_rx: Option<std::sync::mpsc::Receiver<UpdateMsg>>,
+}
+
+/// What the update worker sends back.
+pub enum UpdateMsg {
+    Checked(Result<super::update_check::Found, String>),
+    Staged(Result<super::update_swap::Staged, String>),
 }
 
 fn res_text(m: &Model, r: (u32, u32)) -> String {
@@ -357,6 +365,11 @@ pub fn build(b: &mut Builder, m: &Model, screen: Screen) {
             "Screen, resolution, graphics, intro movies and the start choice go back to what Overbright picked \
              for this computer. Mods and the game folder stay as they are.",
             &[("keep_settings", "Keep my settings"), ("reset_yes", "Back to defaults")],
+        ),
+        Some(Dialog::UpdateCheck) if screen == Screen::Main => b.dialog(
+            super::update_check::words::ASK_TITLE,
+            super::update_check::words::ASK_TEXT,
+            &[("update_no", super::update_check::words::NO), ("update_yes", super::update_check::words::YES)],
         ),
         _ => {}
     }
@@ -982,7 +995,47 @@ fn build_main(b: &mut Builder, m: &Model) {
         b.sum_row("row_mods", "Mods", &mods_summary(m));
         shader_block(b, m, true);
     }
+    update_block(b, m);
     message(b, m);
+}
+
+/// The update notice under the main page's rows: a newer version, what to do about it, how the install went.
+fn update_block(b: &mut Builder, m: &Model) {
+    use super::update_check::{UpdateState as S, words as w};
+    let u = &m.update;
+    let mut buttons = Vec::new();
+    match &u.state {
+        S::Idle | S::Checking => return,
+        S::Available(r) | S::Failed(r, _) => {
+            b.gap(10.0);
+            match &u.state {
+                S::Failed(_, why) => b.status(Mark::Error, why),
+                _ => b.status(Mark::Info, &w::available(&r.version.to_string())),
+            }
+            buttons.push(Ctrl::button("update_notes", w::NOTES));
+            if u.can_install() && r.archive().is_some() {
+                buttons.push(Ctrl::button("update_install", w::INSTALL));
+            } else if !u.can_install() {
+                b.dim(w::PACKAGE_NOTE);
+            }
+        }
+        S::NoRoots => {
+            b.gap(10.0);
+            b.status(Mark::Warn, w::NO_ROOTS);
+            return;
+        }
+        S::Installing(r) => {
+            b.gap(10.0);
+            b.status(Mark::Info, &format!("Downloading Overbright {}…", r.version));
+            return;
+        }
+        S::Installed(s) => {
+            b.gap(10.0);
+            b.status(Mark::Ok, &w::installed(&s.version));
+            buttons.push(Ctrl::primary("update_start", w::START_NEW));
+        }
+    }
+    b.buttons(Align::Left, buttons);
 }
 
 /// What the shaders' preparation is at, for its block.
@@ -1458,6 +1511,10 @@ fn build_advanced(b: &mut Builder, m: &Model) {
         false,
         true,
     );
+    {
+        use super::update_check::words as w;
+        b.value_row("updates", w::ROW, if m.prefs.updates == Some(true) { w::ROW_ON } else { w::ROW_OFF }, &[w::ROW_OFF.into(), w::ROW_ON.into()], false, true);
+    }
     if m.root.is_some() {
         b.sum_row("prepare", "Get shaders ready again", "");
         b.sum_row("game_data", "Game data", &m.game_data.row_words());
@@ -1810,6 +1867,9 @@ fn build_recover(b: &mut Builder, m: &Model) {
     let w = Issue::StartUnfinished.words();
     let mut ctrls = issue_buttons(&w);
     ctrls.push(Ctrl::button("support", "Save support file…"));
+    if let Some((_, v)) = &m.update.rollback {
+        ctrls.push(Ctrl::button("update_rollback", &super::update_check::words::go_back(v)));
+    }
     b.message_with(Mark::Warn, &w.title, &w.text, ctrls);
     b.default_focus = Some("safe");
     support_line(b, m);
@@ -2605,6 +2665,7 @@ impl<'e> App<'e> {
             game_data_job: None,
             saves_rx: None,
             saves_ctx: None,
+            update_rx: None,
         };
         a.rebuild(fonts);
         a
@@ -2622,7 +2683,7 @@ impl<'e> App<'e> {
             self.size.1,
             self.dpi,
             // A long page scrolls instead of shrinking.
-            !s.document() && s != Screen::Storage,
+            !s.document() && !matches!(s, Screen::Storage | Screen::Advanced),
             scale,
             // The Mods list grows with the mods: it scrolls before its text gets small.
             if s == Screen::Mods { super::ui::MIN_UNIT_LIST } else { super::ui::MIN_UNIT },
@@ -3639,6 +3700,11 @@ impl<'e> App<'e> {
                         self.export_map(&f, &dir, true);
                     }
                 }
+                Event::Activate(id @ ("update_yes" | "update_no")) => {
+                    m.ask = None;
+                    let yes = *id == "update_yes";
+                    self.set_updates(yes);
+                }
                 Event::Activate("reset_yes") => {
                     self.reset_defaults();
                     self.model.ask = None;
@@ -3655,6 +3721,9 @@ impl<'e> App<'e> {
                 _ => {}
             }
             return Some(Outcome::Stay);
+        }
+        if let Some(o) = self.update_event(e) {
+            return Some(o);
         }
         match (self.screen, e) {
             (_, Event::Activate("page:game")) => self.go_page(0),
@@ -4400,6 +4469,10 @@ impl<'e> App<'e> {
     /// The window's poll: a finished support file shown, the map editor's
     /// end. True when the screen changed.
     pub fn poll_jobs(&mut self, fonts: &Fonts) -> bool {
+        if self.poll_update() | self.update_question() {
+            self.rebuild(fonts);
+            return true;
+        }
         if self.poll_editor() | self.poll_studio() | self.poll_game_data() || self.poll_saves() {
             self.rebuild(fonts);
             return true;
@@ -4935,6 +5008,146 @@ impl<'e> App<'e> {
                 false
             }
         }
+    }
+
+    /// At the window's start: with the update feature present, the question is due when the player was never asked
+    /// (nothing is sent), and the check starts in the background when the player allowed it.
+    /// `OVERBRIGHT_NO_UPDATE_CHECK=1` (the scripted window tests) turns the feature off for the run: no question, no request.
+    pub fn start_background(&mut self) {
+        if std::env::var_os("OVERBRIGHT_NO_UPDATE_CHECK").is_some_and(|v| v != "0") {
+            return;
+        }
+        let Some(http) = self.env.update_http() else { return };
+        self.model.update.kind = Some(self.env.install_kind());
+        match self.model.prefs.updates {
+            None => self.model.update.question_due = true,
+            Some(true) => self.start_update_check(http),
+            Some(false) => {}
+        }
+    }
+
+    fn start_update_check(&mut self, http: std::sync::Arc<dyn super::update_check::Http>) {
+        if self.update_rx.is_some() {
+            return;
+        }
+        self.model.update.kind.get_or_insert_with(|| self.env.install_kind());
+        self.model.update.state = super::update_check::UpdateState::Checking;
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.update_rx = Some(rx);
+        // The program's own version (what the user sees in the footer), asked on the worker: never blocks the window.
+        std::thread::spawn(move || {
+            let _ = tx.send(UpdateMsg::Checked(super::update_check::check(&*http, env!("CARGO_PKG_VERSION"))));
+        });
+    }
+
+    /// The answer to "Check for new versions?" (the dialog, or Settings › Advanced).
+    fn set_updates(&mut self, on: bool) {
+        use super::update_check::UpdateState;
+        self.model.prefs.updates = Some(on);
+        self.model.update.question_due = false;
+        if let Err(e) = self.env.save_prefs(&self.model.prefs) {
+            self.model.message = Some((Mark::Error, format!("The launcher's settings could not be saved: {e}")));
+        }
+        if on {
+            if let Some(h) = self.env.update_http() {
+                self.start_update_check(h);
+            }
+        } else if matches!(self.model.update.state, UpdateState::Available(_) | UpdateState::Checking) {
+            self.model.update.state = UpdateState::Idle;
+        }
+    }
+
+    /// The question opens over the main page once per start, until it is answered.
+    fn update_question(&mut self) -> bool {
+        let m = &mut self.model;
+        if m.update.question_due && self.screen == Screen::Main && m.ask.is_none() && m.failure.is_none() {
+            m.update.question_due = false;
+            m.ask = Some(Dialog::UpdateCheck);
+            return true;
+        }
+        false
+    }
+
+    fn poll_update(&mut self) -> bool {
+        use super::update_check::{Found, UpdateState as S};
+        let Some(rx) = &self.update_rx else { return false };
+        let msg = match rx.try_recv() {
+            Ok(m) => m,
+            Err(std::sync::mpsc::TryRecvError::Empty) => return false,
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                self.update_rx = None;
+                return false;
+            }
+        };
+        self.update_rx = None;
+        let state = std::mem::take(&mut self.model.update.state);
+        self.model.update.state = match (msg, state) {
+            (UpdateMsg::Checked(Ok(Found::Newer(r))), _) if self.model.prefs.updates == Some(true) => S::Available(r),
+            (UpdateMsg::Checked(Ok(_)), _) => S::Idle,
+            (UpdateMsg::Checked(Err(e)), _) if e == super::update_check::NO_ROOTS => S::NoRoots,
+            (UpdateMsg::Checked(Err(e)), _) => {
+                log::info!("update check: {e}");
+                S::Idle
+            }
+            (UpdateMsg::Staged(Ok(s)), _) => S::Installed(s),
+            (UpdateMsg::Staged(Err(e)), S::Installing(r)) => {
+                log::warn!("update install: {e}");
+                S::Failed(r, e)
+            }
+            (UpdateMsg::Staged(Err(_)), s) => s,
+        };
+        true
+    }
+
+    /// The update buttons (the main page's notice, the recovery page's way back).
+    fn update_event(&mut self, e: &Event) -> Option<Outcome> {
+        use super::update_check::UpdateState as S;
+        match e {
+            Event::Step("updates", _) if self.screen == Screen::Advanced => {
+                self.set_updates(self.model.prefs.updates != Some(true));
+            }
+            Event::Activate("update_notes") => {
+                let page = match &self.model.update.state {
+                    S::Available(r) | S::Installing(r) | S::Failed(r, _) => Some(r.page.clone()),
+                    _ => None,
+                };
+                if let Some(p) = page
+                    && let Err(e) = self.env.open_url(&p)
+                {
+                    self.model.message = Some((Mark::Error, format!("The release page could not be opened: {e}")));
+                }
+            }
+            Event::Activate("update_install") => {
+                let rel = match &self.model.update.state {
+                    S::Available(r) | S::Failed(r, _) if self.model.update.can_install() => Some(r.clone()),
+                    _ => None,
+                };
+                if let (Some(rel), Some(http), Some(dir)) = (rel, self.env.update_http(), self.env.install_dir()) {
+                    self.model.update.state = S::Installing(rel.clone());
+                    let (tx, rx) = std::sync::mpsc::channel();
+                    self.update_rx = Some(rx);
+                    std::thread::spawn(move || {
+                        let _ = tx.send(UpdateMsg::Staged(super::update_swap::stage(&*http, &rel, &dir)));
+                    });
+                }
+            }
+            Event::Activate("update_start") => {
+                let S::Installed(s) = &self.model.update.state else { return Some(Outcome::Stay) };
+                match self.env.start_program(&super::update_swap::program_in(&s.dir)) {
+                    Ok(()) => return Some(self.quit()),
+                    Err(e) => self.model.message = Some((Mark::Error, format!("The new version could not be started: {e}"))),
+                }
+            }
+            Event::Activate("update_rollback") => {
+                let Some(own) = self.env.install_dir() else { return Some(Outcome::Stay) };
+                match super::update_swap::roll_back(&own).and_then(|exe| self.env.start_program(&exe)) {
+                    Ok(()) => return Some(Outcome::Quit),
+                    Err(e) => self.model.message = Some((Mark::Error, format!("The old version could not be started: {e}"))),
+                }
+            }
+            _ => return None,
+        }
+        Some(Outcome::Stay)
     }
 
     fn quit(&mut self) -> Outcome {

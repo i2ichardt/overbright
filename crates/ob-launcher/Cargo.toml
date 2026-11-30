@@ -34,6 +34,14 @@ winit.workspace = true
 ab_glyph.workspace = true
 sha2.workspace = true
 semver.workspace = true
+serde_json.workspace = true
+# The update check and download (docs/launcher.md "Updates"): HTTPS through rustls (ring) that trusts the operating
+# system's certificates (rustls-platform-verifier; no bundled root list), all MIT / Apache-2.0 / ISC; the Linux archive
+# is a gzip'd tar (tar: MIT OR Apache-2.0; flate2: already in the tree).
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+tar = { version = "0.4", default-features = false }
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 # Gamepads and joysticks (the launcher's pad navigation and its #309 filter).
 gilrs = "0.11"
 # The window's pixel buffer, MIT OR Apache-2.0 (no KMS backend). tiny-skia (BSD-3-Clause) and ab_glyph (Apache-2.0)

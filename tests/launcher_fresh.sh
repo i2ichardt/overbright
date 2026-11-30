@@ -61,12 +61,12 @@ X() { env -u WAYLAND_DISPLAY -u XDG_SESSION_TYPE DISPLAY="$DISP" "$@"; }
 shot() { command -v import > /dev/null && X import -window root "$W/$1.png" 2> /dev/null; }
 # The fresh machine: nothing but these.
 run() {
-  (cd "$H" && exec env -i HOME="$H" PATH=/usr/bin:/bin DISPLAY="$DISP" LANG=C.UTF-8 NFSU2_NO_PADS=1 OVERBRIGHT_OWN_PICKER=1 NFSU2_AUDIO_HOST=none \
+  (cd "$H" && exec env -i HOME="$H" PATH=/usr/bin:/bin DISPLAY="$DISP" LANG=C.UTF-8 NFSU2_NO_PADS=1 OVERBRIGHT_NO_UPDATE_CHECK=1 OVERBRIGHT_OWN_PICKER=1 NFSU2_AUDIO_HOST=none \
     MESA_VK_WSI_DEBUG=sw RUST_LOG="info,launcher::screen=debug" "$@")
 }
 # The launcher in the background, its output in $L; LPID is its own PID (stopped by it).
 launch() {
-  (cd "$H" && exec env -i HOME="$H" PATH=/usr/bin:/bin DISPLAY="$DISP" LANG=C.UTF-8 NFSU2_NO_PADS=1 OVERBRIGHT_OWN_PICKER=1 NFSU2_AUDIO_HOST=none \
+  (cd "$H" && exec env -i HOME="$H" PATH=/usr/bin:/bin DISPLAY="$DISP" LANG=C.UTF-8 NFSU2_NO_PADS=1 OVERBRIGHT_NO_UPDATE_CHECK=1 OVERBRIGHT_OWN_PICKER=1 NFSU2_AUDIO_HOST=none \
     MESA_VK_WSI_DEBUG=sw RUST_LOG="info,launcher::screen=debug" "$BIN/overbright" > "$L" 2>&1) &
   LPID=$!
 }

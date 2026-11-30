@@ -70,7 +70,7 @@ EOF
 fi
 
 # Never the desktop: no Wayland, our own X display.
-env -u WAYLAND_DISPLAY -u XDG_SESSION_TYPE DISPLAY="$DISP" NFSU2_NO_PADS=1 OB_GAME_EXE="$STUB" \
+env -u WAYLAND_DISPLAY -u XDG_SESSION_TYPE DISPLAY="$DISP" NFSU2_NO_PADS=1 OVERBRIGHT_NO_UPDATE_CHECK=1 OB_GAME_EXE="$STUB" \
   $RUN $ARGS > "$W/launcher.out" 2>&1 &
 PID=$!
 echo "launcher pid $PID"
@@ -114,7 +114,7 @@ done
 grep -q "Overbright" "$SUP" || fail "the support file is empty: $(head -3 "$SUP")"
 echo "support file $(basename "$SUP"): ok"
 # A second launcher: refused.
-env -u WAYLAND_DISPLAY -u XDG_SESSION_TYPE DISPLAY="$DISP" NFSU2_NO_PADS=1 OB_GAME_EXE="$STUB" \
+env -u WAYLAND_DISPLAY -u XDG_SESSION_TYPE DISPLAY="$DISP" NFSU2_NO_PADS=1 OVERBRIGHT_NO_UPDATE_CHECK=1 OB_GAME_EXE="$STUB" \
   $RUN > "$W/second.out" 2>&1
 grep -q "already running" "$W/second.out" || fail "a second launcher started: $(cat "$W/second.out")"
 echo "second launcher refused: ok"
@@ -142,7 +142,7 @@ kill "$PID" 2>/dev/null
 wait "$PID" 2>/dev/null
 # 4. A panic in the window (OB_LAUNCHER_PANIC_TEST): exit code 101, the
 #    panic and the log's path on stderr, the panic in launcher.log.
-env -u WAYLAND_DISPLAY -u XDG_SESSION_TYPE DISPLAY="$DISP" NFSU2_NO_PADS=1 OB_GAME_EXE="$STUB" \
+env -u WAYLAND_DISPLAY -u XDG_SESSION_TYPE DISPLAY="$DISP" NFSU2_NO_PADS=1 OVERBRIGHT_NO_UPDATE_CHECK=1 OB_GAME_EXE="$STUB" \
   OB_LAUNCHER_PANIC_TEST=1 timeout 60 $RUN --launcher > "$W/panic.out" 2>&1
 CODE=$?
 [ "$CODE" = 101 ] || fail "a panic ended the launcher with $CODE, not 101: $(cat "$W/panic.out")"
@@ -154,7 +154,7 @@ echo "panic: exit 101, in launcher.log: ok"
 # 5. Windows: the system folder dialog (IFileOpenDialog) from the first-run screen, cancelled.
 if [ "${OB_WINE:-}" = 1 ]; then
   DDATA=$W/data-dialog; mkdir -p "$DDATA"
-  env -u WAYLAND_DISPLAY -u XDG_SESSION_TYPE -u NFSU2_ROOT DISPLAY="$DISP" NFSU2_NO_PADS=1 \
+  env -u WAYLAND_DISPLAY -u XDG_SESSION_TYPE -u NFSU2_ROOT DISPLAY="$DISP" NFSU2_NO_PADS=1 OVERBRIGHT_NO_UPDATE_CHECK=1 \
     NFSU2_DATA_DIR="$(winepath -w "$DDATA" 2>/dev/null)" $RUN > "$W/dialog.out" 2>&1 &
   PID=$!
   LWIN=""
