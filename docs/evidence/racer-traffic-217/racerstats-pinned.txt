@@ -1,0 +1,52 @@
+== Street X, 200 s
+== ours before (master): 12 runs
+  car contacts per run: median 16.0 range 5-26  [5, 7, 8, 10, 15, 16, 16, 17, 18, 21, 24, 26]
+  wall contacts per run: median 9.5 range 6-18  [6, 7, 8, 8, 8, 9, 10, 11, 12, 18, 18, 18]
+  car contact seconds per run: median 15.1 range 6.3-26.5
+  avoid episodes per rival-minute: median 2.39 range 1.12-4.67
+  lap time: median 24.4 s (n 252), p25 23.8, p75 25.2
+  speed at 1 s: median 5.8 m/s range 4.5-7.0
+  speed at 2 s: median 9.5 m/s range 8.4-11.8
+  speed at 3 s: median 13.9 m/s range 12.6-16.2
+== ours after: 16 runs
+  car contacts per run: median 10.0 range 4-18  [4, 5, 5, 5, 5, 6, 9, 9, 11, 12, 12, 15, 15, 16, 17, 18]
+  wall contacts per run: median 14.0 range 4-28  [4, 7, 8, 10, 10, 11, 13, 14, 14, 15, 16, 17, 18, 19, 20, 28]
+  car contact seconds per run: median 13.1 range 5.2-23.0
+  avoid episodes per rival-minute: median 2.49 range 0.61-4.37
+  lap time: median 24.4 s (n 332), p25 23.8, p75 25.2
+  speed at 1 s: median 5.8 m/s range 4.5-7.4
+  speed at 2 s: median 9.5 m/s range 8.4-11.8
+  speed at 3 s: median 14.0 m/s range 12.6-16.2
+
+== Street X, first 60 s (the original: 8 new boots of 60 s, fixed 1/60 s, every frame guard valid)
+== ours before (master): 12 runs
+  car contacts per run: median 11.5 range 4-20  [4, 6, 6, 8, 10, 11, 12, 14, 14, 16, 16, 20]
+  wall contacts per run: median 4.0 range 0-9  [0, 2, 3, 3, 3, 4, 4, 5, 6, 6, 9, 9]
+  car contact seconds per run: median 12.7 range 3.5-23.0
+  avoid episodes per rival-minute: median 4.39 range 2.11-7.38
+  lap time: median 24.1 s (n 36), p25 23.5, p75 24.6
+  speed at 1 s: median 5.8 m/s range 4.5-7.0
+  speed at 2 s: median 9.5 m/s range 8.4-11.8
+  speed at 3 s: median 13.9 m/s range 12.6-16.2
+== ours after: 16 runs
+  car contacts per run: median 4.5 range 2-18  [2, 2, 3, 3, 4, 4, 4, 4, 5, 7, 9, 10, 11, 12, 12, 18]
+  wall contacts per run: median 6.5 range 1-10  [1, 3, 4, 4, 4, 4, 4, 6, 7, 7, 7, 8, 8, 8, 8, 10]
+  car contact seconds per run: median 8.0 range 3.4-18.2
+  avoid episodes per rival-minute: median 2.81 range 0.35-7.03
+  lap time: median 23.9 s (n 47), p25 23.2, p75 24.7
+  speed at 1 s: median 5.8 m/s range 4.5-7.4
+  speed at 2 s: median 9.5 m/s range 8.4-11.8
+  speed at 3 s: median 14.0 m/s range 12.6-16.2
+== original: 8 runs
+  car contacts per run: median 2.5 range 0-19  [0, 2, 2, 2, 3, 4, 8, 19]
+  wall contacts per run: median 5.5 range 2-8  [2, 4, 5, 5, 6, 6, 7, 8]
+  car contact seconds per run: median 13.1 range 0.0-25.1
+  avoid episodes per rival-minute: median 1.41 range 0.00-7.03
+  lap time: median 23.4 s (n 22), p25 23.0, p75 23.6
+  speed at 1 s: median 5.8 m/s range 4.4-8.4
+  speed at 2 s: median 9.8 m/s range 7.5-14.7
+  speed at 3 s: median 14.8 m/s range 11.1-17.0
+
+== car contact episodes (one sample per 0.2 s, over 5 m/s, after 3 s, to 200 s)
+ours before episodes 183 dur med 1.07 imp med 7.8 re-touch<3s 95 early<15s 115
+ours after episodes 164 dur med 1.03 imp med 10.3 re-touch<3s 61 early<15s 76

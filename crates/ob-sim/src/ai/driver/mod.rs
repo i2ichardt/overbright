@@ -359,15 +359,22 @@ mod tests {
 
     #[test]
     fn contacts_in_the_frame_of_travel() {
-        // Heading +x, moving +x: a point ahead and to the right.
+        // Heading +x, moving +x: a point 2 m ahead and 0.5 m to the right
+        // comes out as (r.x·u.y + r.y·u.x, r.y·u.y − r.x·u.x) = (−0.5, −2)
+        // (0x591FD0 multiplies by its frame's rows, not their transpose).
         let mut car = CarState::new(Vec3::ZERO, 0.0);
         car.velocity = Vec3::new(10.0, 0.0, 0.0);
-        let (right, along) = travel_frame(&car, Vec3::new(2.0, -0.5, 0.0));
-        assert!((right - 0.5).abs() < 1e-5 && (along - 2.0).abs() < 1e-5);
+        let (x, y) = travel_frame(&car, Vec3::new(2.0, -0.5, 0.0));
+        assert!((x + 0.5).abs() < 1e-5 && (y + 2.0).abs() < 1e-5, "{x} {y}");
         // Reversing: the frame keeps facing the nose.
         car.velocity = Vec3::new(-10.0, 0.0, 0.0);
-        let (right, along) = travel_frame(&car, Vec3::new(2.0, -0.5, 0.0));
-        assert!((right - 0.5).abs() < 1e-5 && (along - 2.0).abs() < 1e-5);
+        let (x, y) = travel_frame(&car, Vec3::new(2.0, -0.5, 0.0));
+        assert!((x + 0.5).abs() < 1e-5 && (y + 2.0).abs() < 1e-5, "{x} {y}");
+        // Heading +y: the same point beside the car's right comes out as
+        // its distance right and along (0.5 m right, 2 m ahead).
+        car.velocity = Vec3::new(0.0, 10.0, 0.0);
+        let (x, y) = travel_frame(&car, Vec3::new(0.5, 2.0, 0.0));
+        assert!((x - 0.5).abs() < 1e-5 && (y - 2.0).abs() < 1e-5, "{x} {y}");
         // Past the edge: 3 m beyond a 5 m right half width, 2 m inside it.
         let edge = RoadEdge {
             position: Vec2::ZERO,

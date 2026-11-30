@@ -96,10 +96,24 @@ for the steering rate).
   the other car (0x592CA0) under 26.82 m/s (+0x430, 60 mph), or against
   an upright track polygon (0x5A0170: a type-3 body whose polygon normal
   z, +0x60 → +0x78, is under 0.1 in size) replaces the PID's output by
-  lock-curve(signed speed)·min(made − 0.6, 1)°, negative when the push's
-  point (+0x30) lies at or left of the way of travel (0x591FD0 in the
-  frame 0x591DF0: the velocity's direction, reversed when the forward
-  speed is negative, the heading when |v|² ≤ 1) — steering away from it.
+  lock-curve(signed speed)·min(made − 0.6, 1)°, positive (left) when
+  0x591FD0's first output for the push's point (+0x30) is above 0, else
+  negative (0x42187E..0x42188F). 0x591DF0 builds the frame's rows from
+  the travel direction u (the velocity's, reversed when the forward speed
+  is negative, the heading when |v|² ≤ 1): (u.y, −u.x) right, u, up,
+  orthonormalised (0x5BB0E0); 0x591FD0 transposes that matrix twice
+  (0x43C9D0 into a copy, then in place) and multiplies the point less the
+  car's +0x60 as a row vector (0x441000), so its outputs are (r.x·u.y +
+  r.y·u.x, r.y·u.y − r.x·u.x): with a the point's distance ahead, l left
+  and θ the travel's angle, a·sin 2θ + l·cos 2θ and l·sin 2θ − a·cos 2θ
+  (**verified**, the disassembly and the decompile). The sign therefore
+  turns with the heading: travelling along ±x a car pinned by a car
+  beside it steers towards it, along ±y away from it. **Observed** under
+  Wine (Street X, Industrial Park Track 2, θ ≈ −155°): two rivals side
+  by side both steer into each other from 0.6 s into their contact,
+  ramping to full lock, and ride or spin out together; the clone does the
+  same since it ports the literal outputs (`driver::travel_frame`; it took
+  them as right and ahead before and steered the pair apart).
   The clone keeps the records (`CarState::contacts`, `drive::ContactNote`).
 * **Pedals:** no driven wheel down: full (capped) gas. Target under 2
   m/s: brake. Forward/reverse direction latches (−7/−2 and 7/2 m/s): going
@@ -708,10 +722,11 @@ Everything above the low-level driver; verified except where noted.
   pushed within 0.3 s anyway); speed is car +0x430 (|v|), ≤ 5 m/s as
   under 5 or within 0.001 (0x4010C0) for the start and slot 7, strictly
   under for slot 6; slot 6 also wants the minimum run (+0x218 / +0x210 /
-  +0x214). 0x402A40: the record's point (+0x30) in the frame of travel
-  (0x591FD0, see the pinned rule); within 95% of the car's half width
-  (0x5EC260's box) it is front (0) or rear (1) by its sign along the way
-  of travel, else a side (2, 3). Off route (0x401C10 on 0x40CC40): l = the
+  +0x214). 0x402A40: the record's point (+0x30) through 0x591FD0 (see
+  the pinned rule: its outputs are the point's distance across and along
+  the way of travel only for travel along ±y); the first output within
+  95% of the car's half width (0x5EC260's box) makes it front (0) or rear
+  (1) by the second's sign, else a side (2, 3). Off route (0x401C10 on 0x40CC40): l = the
   offset right of the way of travel off the route point; l − right half
   width when l > 0, else −l − left (+0x14/+0x16 /256, swapped backward,
   0x401BC0) — the distance past the road's edge (`driver::past_edge`).
