@@ -36,10 +36,18 @@ ck_local_env
 ck_need_root
 ck_need_tools cargo timeout python3 xargs md5sum awk
 mkdir -p "$O"; O=$(cd "$O" && pwd)
+# CK_FAST_TMP (scripts/local.env, docs/developing/checks.md "RAM temp folders"): the scratch data folders, the game's asset
+# cache and the home mask of this run live in RAM when there is room, and are removed at the end, also on failure.
+# Logs, shots and results stay in OUTDIR.
+FASTCK="" CKT=$O/tmp CKC=$O/cache HMD=$O/home-mask
+if ck_fast_open checks 4096; then
+  FASTCK=$(ck_fast_sub "checks-$$") && CKT=$FASTCK/tmp CKC=$FASTCK/cache HMD=$FASTCK/home-mask || FASTCK=""
+  [ -z "$FASTCK" ] || { echo "checks: scratch folders in RAM ($FASTCK)"; trap 'rm -rf "$FASTCK"; ck_fast_close' EXIT; }
+fi
 # The game's asset cache for every run started here: a folder of this run (or the caller's NFSU2_CACHE_DIR), never
 # the player's own cache folder: a check must not write into it, and builds of different trees must not rewrite
 # each other's entries there.
-export NFSU2_CACHE_DIR="${NFSU2_CACHE_DIR:-$O/cache}"
+export NFSU2_CACHE_DIR="${NFSU2_CACHE_DIR:-$CKC}"
 mkdir -p "$NFSU2_CACHE_DIR"
 # The player's own cache and data folders are read-only for a check: their file lists are taken now and again at the
 # end, and any change fails the run ("player folders"; ck_player_snapshot, PLAYER_DIRS= leaves the step out).
@@ -49,7 +57,7 @@ cd "$REPO" || exit 2
 export CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-6} NFSU2_HEADLESS_ONLY=1
 export CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-$REPO/target}
 # The shots', flows' and selftest's own data folders (std::env::temp_dir) under OUTDIR, removed at the end.
-export TMPDIR="$O/tmp"; mkdir -p "$TMPDIR"
+export TMPDIR="$CKT"; mkdir -p "$TMPDIR"
 # RADV's delta colour compression changes a pixel of ~2 % of frames run to run (docs/developing/perf-gates.md).
 export RADV_DEBUG=${RADV_DEBUG-nodcc}
 JOBS=${JOBS:-4}
@@ -168,12 +176,12 @@ if [ -z "${SKIP_TESTS:-}" ] && [ "$SET" != shots ]; then
   TL=$(step_limit 3600)
   if [ "$SCOPE_MODE" = all ] || [ -z "$SCOPE_TEST" ]; then TARGS=(--features dev-harness)
   else TARGS=(); for c in $SCOPE_TEST; do TARGS+=(-p "$c"); done; case " $SCOPE_TEST " in *" nfsu2 "*) TARGS+=(--features nfsu2/dev-harness) ;; esac; fi
-  run tests "$TL" "$HERE/home_mask.sh" run "$O/home-mask" cargo test --profile "$CK_PROFILE" --no-fail-fast "${TARGS[@]}"
+  run tests "$TL" "$HERE/home_mask.sh" run "$HMD" cargo test --profile "$CK_PROFILE" --no-fail-fast "${TARGS[@]}"
   # A SIGTERM/SIGKILL below the limit came from outside (a stray kill, not a failing test): say so and run the step
   # once more (the first log is kept as tests.killed.log); a second kill, or any other rc, stands.
   if { [ "$RC" = 143 ] || [ "$RC" = 137 ]; } && [ "${STEP_S[tests]}" -lt "$TL" ]; then
     explain_rc tests "$TL"; mv "$O/tests.log" "$O/tests.killed.log"; say "  tests: running the step once more"
-    run tests "$TL" "$HERE/home_mask.sh" run "$O/home-mask" cargo test --profile "$CK_PROFILE" --no-fail-fast "${TARGS[@]}"
+    run tests "$TL" "$HERE/home_mask.sh" run "$HMD" cargo test --profile "$CK_PROFILE" --no-fail-fast "${TARGS[@]}"
   fi
   explain_rc tests "$TL"
   # A test that runs the game's own test binary as a child prints the child's "test result" lines too:
@@ -188,7 +196,7 @@ if [ -z "${SKIP_TESTS:-}" ] && [ "$SET" != shots ]; then
   say "tests: $TESTS; rc=$RC ${STEP_S[tests]} s"
   grep -E 'panicked|^error|signal:|SIGSEGV|SIGABRT|^failures:|^    [a-z_:0-9]+$' "$O/tests.log" | head -40 | tee -a "$OUT"
   if [ "$RC" != 0 ] || [ "$F" != 0 ] || [ "$B" != "$R" ] || [ "$P" = 0 ]; then fail "tests ($TESTS, rc=$RC)"; fi
-  "$HERE/home_mask.sh" verify "$O/home-mask" > "$O/home-mask.txt" 2>&1; HM=$?
+  "$HERE/home_mask.sh" verify "$HMD" > "$O/home-mask.txt" 2>&1; HM=$?
   tee -a "$OUT" < "$O/home-mask.txt"
   [ $HM = 0 ] || fail "tests (wrote to the player's folders: $O/home-mask.txt)"
   # Data tests (docs/developing/testing.md): counted by reason (game files, private set, both); a skip fails only
