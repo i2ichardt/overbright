@@ -30,6 +30,8 @@ pub(crate) struct Autopilot {
     /// `enh::sim_stream`; never in play): the racer is not finished until
     /// it is.
     pub(crate) racing: bool,
+    /// The last think's target speed and aim, for the run file (`super::AiView`).
+    pub(crate) view: super::AiView,
 }
 
 impl Autopilot {
@@ -55,6 +57,7 @@ impl Autopilot {
             lane: Default::default(),
             drift: drift.then(Default::default),
             racing: false,
+            view: Default::default(),
         }
     }
 }

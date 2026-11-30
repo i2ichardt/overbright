@@ -1079,6 +1079,72 @@
       "words": "runs telemetry"
     },
     {
+      "command": "runs.ai",
+      "flags": [
+        {
+          "flag": "--run",
+          "label": "The run's name (`runs list`)",
+          "needed": true,
+          "type": "text"
+        },
+        {
+          "flag": "--car",
+          "label": "Car number (default: the first car with AI records)",
+          "needed": false,
+          "type": "u32"
+        }
+      ],
+      "kind": "read",
+      "summary": "What an AI car did over a run written with the AI channel: its action and goal as spans of the timeline, how long each action ran, and the speed it aimed for (default: the first car that has them)",
+      "words": "runs ai"
+    },
+    {
+      "command": "runs.perf",
+      "flags": [
+        {
+          "flag": "--run",
+          "label": "The run's name (`runs list`)",
+          "needed": true,
+          "type": "text"
+        },
+        {
+          "flag": "--worst",
+          "label": "How many of the longest frames to list (default 5)",
+          "needed": false,
+          "type": "u32"
+        }
+      ],
+      "kind": "read",
+      "summary": "How a test run performed: its frame times (mean, median, 95th and 99th percentile, worst), the longest frames with the spans that ran in them, and the game's profiler spans by total time; a run has them when it was recorded with Profile test runs on (or with NFSU2_TRACE set)",
+      "words": "runs perf"
+    },
+    {
+      "command": "runs.profile",
+      "flags": [
+        {
+          "flag": "--run",
+          "label": "The run's name (`runs list`)",
+          "needed": true,
+          "type": "text"
+        },
+        {
+          "flag": "--to",
+          "label": "The file to write (never inside the game's folder; an existing file is only replaced with --overwrite)",
+          "needed": true,
+          "type": "text"
+        },
+        {
+          "flag": "--overwrite",
+          "label": "Replace the file when it is there",
+          "needed": false,
+          "type": "bool"
+        }
+      ],
+      "kind": "run",
+      "summary": "Write a run's performance trace as a Chrome trace file for a profiler (Perfetto, chrome://tracing, Speedscope)",
+      "words": "runs profile"
+    },
+    {
       "command": "runs.findings",
       "flags": [
         {
@@ -1468,6 +1534,90 @@
       "kind": "read",
       "summary": "List and search a language file's lines by words, 0x hash or label, as the Browser's Strings chip does",
       "words": "browser strings"
+    },
+    {
+      "command": "browser.menus",
+      "flags": [
+        {
+          "flag": "--text",
+          "label": "Words of the screen's name or its line (all must be in it)",
+          "needed": false,
+          "type": "text"
+        }
+      ],
+      "kind": "read",
+      "summary": "List and search the game's menus (front-end screens) by name, with their objects, buttons and texts, as the Browser's Menus chip does",
+      "words": "browser menus"
+    },
+    {
+      "command": "browser.fonts",
+      "flags": [
+        {
+          "flag": "--text",
+          "label": "Words of the font's name (all must be in it)",
+          "needed": false,
+          "type": "text"
+        }
+      ],
+      "kind": "read",
+      "summary": "List and search the front end's bitmap fonts by name, with their glyph counts and line height, as the Browser's Fonts chip does",
+      "words": "browser fonts"
+    },
+    {
+      "command": "browser.animations",
+      "flags": [
+        {
+          "flag": "--text",
+          "label": "Words of the model's name (all must be in it)",
+          "needed": false,
+          "type": "text"
+        }
+      ],
+      "kind": "read",
+      "summary": "List and search the region's world animations (self-playing ones and shop doors) by the model they move, as the Browser's Animations chip does",
+      "words": "browser animations"
+    },
+    {
+      "command": "browser.magazines",
+      "flags": [
+        {
+          "flag": "--text",
+          "label": "Words of the cover's name (all must be in it)",
+          "needed": false,
+          "type": "text"
+        }
+      ],
+      "kind": "read",
+      "summary": "List and search the magazine covers with the pictures each picks from, as the Browser's Magazines chip does",
+      "words": "browser magazines"
+    },
+    {
+      "command": "browser.movies",
+      "flags": [
+        {
+          "flag": "--text",
+          "label": "Words of the movie's name or line (all must be in it)",
+          "needed": false,
+          "type": "text"
+        }
+      ],
+      "kind": "read",
+      "summary": "List and search the game's movies with their length, size and sound and the rules the original plays them by (read from the header only; nothing is decoded), as the Browser's Movies chip does",
+      "words": "browser movies"
+    },
+    {
+      "command": "browser.speech",
+      "flags": [
+        {
+          "flag": "--text",
+          "label": "Words of the line's bank, entry or keys (all must be in it)",
+          "needed": false,
+          "type": "text"
+        }
+      ],
+      "kind": "read",
+      "summary": "List and search the speech banks' lines (the records of each entry, with their keys), as the Browser's Speech chip does",
+      "words": "browser speech"
     },
     {
       "command": "browser.wav",

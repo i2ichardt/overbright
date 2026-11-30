@@ -101,7 +101,7 @@ pub fn run_args(
     a.extend(["--studio-link".to_string(), link.display().to_string()]);
     a.extend(focus.args());
     if let Some(r) = record {
-        a.extend(["--record".to_string(), r.display().to_string(), "--run-channels".to_string(), "drive,hash,inputs".to_string()]);
+        a.extend(["--record".to_string(), r.display().to_string(), "--run-channels".to_string(), "drive,hash,inputs,ai".to_string()]);
     }
     if let Some(g) = ghost {
         a.extend(["--ghost".to_string(), g.display().to_string()]);
@@ -299,24 +299,29 @@ impl TestPlay {
         } else {
             None
         };
-        let child = Command::new(exe)
-            .args(run_args(
-                &file,
-                &target,
-                &result,
-                &s.maps.join(&s.session.folder).join(store::TEXTURES),
-                &link,
-                &s.run_focus,
-                recording.as_ref().map(|r| r.0.as_path()),
-                ghost,
-                s.run_telemetry,
-            ))
-            .args(take_over.map_or_else(Vec::new, |t| replay_args(&t.path, t.tick)))
-            .args(link::mem_cap_args())
-            .env("NFSU2_ROOT", &s.root)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
+        let mut cmd = Command::new(exe);
+        cmd.args(run_args(
+            &file,
+            &target,
+            &result,
+            &s.maps.join(&s.session.folder).join(store::TEXTURES),
+            &link,
+            &s.run_focus,
+            recording.as_ref().map(|r| r.0.as_path()),
+            ghost,
+            s.run_telemetry,
+        ))
+        .args(take_over.map_or_else(Vec::new, |t| replay_args(&t.path, t.tick)))
+        .args(link::mem_cap_args())
+        .env("NFSU2_ROOT", &s.root)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+        // Profile test runs: the game writes its Chrome trace beside the run it keeps (the Performance view).
+        if let (true, Some((_, name))) = (s.run_profile, recording.as_ref()) {
+            cmd.env("NFSU2_TRACE", ob_studio::runs::library::trace_path(&super::sim::library::dir(&s.maps, &s.session.folder), name));
+        }
+        let child = cmd
             .spawn()
             .map_err(|e| format!("The game could not start ({}): {e}", exe.display()))?;
         let unsaved = match (s.session.dirty, s.left_out.len()) {
@@ -644,6 +649,7 @@ impl TestPanel {
             };
         }
         s.run_telemetry = super::run_race::telemetry(&ctx);
+        s.run_profile = super::run_race::profile(&ctx);
         if let Some(ask) = super::run_race::take(&ctx) {
             super::run_race::make(s, &ask);
         }
@@ -1098,7 +1104,7 @@ mod tests {
         let rec = Path::new("/m/m/.editor/runs/drive-dock.obrun");
         let a = run_args(f, &Target::Race("dock".into()), r, l, k, &link::Focus::default(), Some(rec), None, None);
         assert_eq!(a[..plain.len()], plain[..], "the same test");
-        assert_eq!(a[plain.len()..], ["--record", "/m/m/.editor/runs/drive-dock.obrun", "--run-channels", "drive,hash,inputs"]);
+        assert_eq!(a[plain.len()..], ["--record", "/m/m/.editor/runs/drive-dock.obrun", "--run-channels", "drive,hash,inputs,ai"]);
     }
 
     #[test]
@@ -1343,7 +1349,7 @@ mod tests {
         let kept: Vec<String> = super::super::sim::library::list(&runs).into_iter().map(|e| e.name).collect();
         assert_eq!(kept.len(), 2, "{kept:?}");
         let argv = std::fs::read_to_string(dir.join("args")).unwrap();
-        assert!(argv.contains("--record\n") && argv.contains("--run-channels\ndrive,hash,inputs\n"), "{argv}");
+        assert!(argv.contains("--record\n") && argv.contains("--run-channels\ndrive,hash,inputs,ai\n"), "{argv}");
         // A test that is open is not turned into a recording: the command says so and starts nothing.
         let mut panel = TestPanel::default();
         let ctx = egui::Context::default();

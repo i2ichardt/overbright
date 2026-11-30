@@ -9,7 +9,7 @@
 //!                   [--workspace home|world|races|looks|browser|runs|hud|mod|settings|changes|data|agents] [--input mouse|keyboard|xbox|playstation|deck]
 //!                   [--focus rail|address|toolbar|left|view|right|bottom] [--drawer] [--files] [--warning] [--find] [--address]
 //!                   [--run NAME] [--compare NAME] [--car ID] [--at SECONDS]
-//!                   [--select N] [--preview N] [--collision off|invisible|all] [--search WORDS] [--kind models|textures|sounds|strings] [--row N] [--places] [--job WORDS] [--right-tab inspector|history|help|browser] [--shading game|textured|unlit|vertex|wire] [--popout runs|log|browser|view] [--new-mod NAME]
+//!                   [--select N] [--preview N] [--collision off|invisible|all] [--search WORDS] [--kind models|textures|sounds|strings] [--row N] [--places] [--job WORDS] [--right-tab inspector|history|help|browser] [--editor-tab telemetry|performance] [--shading game|textured|unlit|vertex|wire] [--popout runs|log|browser|view] [--new-mod NAME]
 //!                                   the whole window drawn off-screen into a PNG (no window)
 //! ```
 //! A `--shot` prints one line "studio layout: fits …" or "studio layout: clipped: …" (the clip and overlap check).
@@ -81,6 +81,8 @@ struct Cli {
     job: Option<String>,
     /// The right dock's tab (`--right-tab inspector|history|help|browser`, a `--shot`).
     right_tab: Option<RightTab>,
+    /// Runs: the bottom tab shown (`--editor-tab telemetry|performance`, a `--shot`).
+    editor_tab: Option<String>,
     /// The 3D view's shading mode (`--shading game|textured|unlit|vertex|wire`, a `--shot`).
     shading: Option<ob_studio_gui::studio::windows::Shade>,
     /// The shot is of this pop-out's window (`--popout runs|log|browser|view`).
@@ -134,6 +136,7 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Cli> {
             "--drawer" => c.drawer = true,
             "--row" => c.row = Some(val("--row")?.parse()?),
             "--places" => c.places = true,
+            "--editor-tab" => c.editor_tab = Some(val("--editor-tab")?),
             "--job" => c.job = Some(val("--job")?),
             "--right-tab" => {
                 c.right_tab = Some(match val("--right-tab")?.as_str() {
@@ -407,6 +410,9 @@ fn run_shot(cli: &Cli) -> Result<()> {
                 }
             }
         }
+        if let Some(t) = cli.editor_tab.as_deref().and_then(|t| ["telemetry", "performance"].into_iter().find(|k| *k == t)) {
+            s.editor_pick_tab(t);
+        }
         shot::frames(&mut s, size, scale, 3);
     } else if s.nav.workspace == Workspace::Hud {
         // The game's HUD is read on a thread: frames until it shows (at most 30 s), then the focused row.
@@ -443,6 +449,12 @@ fn run_shot(cli: &Cli) -> Result<()> {
             Some("textures") => s.browser.query.kind = Kind::Textures,
             Some("sounds") => s.browser.query.kind = Kind::Sounds,
             Some("strings") => s.browser.query.kind = Kind::Strings,
+            Some("menus") => s.browser.query.kind = Kind::Menus,
+            Some("fonts") => s.browser.query.kind = Kind::Fonts,
+            Some("animations") => s.browser.query.kind = Kind::Animations,
+            Some("magazines") => s.browser.query.kind = Kind::Magazines,
+            Some("movies") => s.browser.query.kind = Kind::Movies,
+            Some("speech") => s.browser.query.kind = Kind::Speech,
             _ => {}
         }
         shot::frames(&mut s, size, scale, 2);

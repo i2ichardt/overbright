@@ -828,9 +828,9 @@ mod map_test_tests {
         let t = MapTest::parse(&args(&["--map-mod", "m", "--map-at", "1,2,3,4", "--record", "r.obrun", "--run-channels", "drive,hash"]))
             .unwrap()
             .unwrap();
-        assert_eq!(t.channels, Channels { drive: true, hash: true, inputs: false });
+        assert_eq!(t.channels, Channels { drive: true, hash: true, inputs: false, ai: false });
         let t = MapTest::parse(&args(&["--map-mod", "m", "--map-race", "r", "--simulate", "--run-channels", "hash"])).unwrap().unwrap();
-        assert_eq!(t.channels, Channels { drive: false, hash: true, inputs: false });
+        assert_eq!(t.channels, Channels { drive: false, hash: true, inputs: false, ai: false });
         assert_eq!(MapTest::parse(&args(&["--map-mod", "m", "--map-race", "r"])).unwrap().unwrap().record, None, "no flag, no file");
         for bad in [
             &["--map-mod", "m", "--map-race", "r", "--run-channels", "drive"][..],

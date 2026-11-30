@@ -1,0 +1,88 @@
+{
+  "command": "browser.movies",
+  "count": 2,
+  "exit": 0,
+  "format": 1,
+  "found": {
+    "models": 0,
+    "textures": 0
+  },
+  "hits": [
+    {
+      "audio": {
+        "channels": 2,
+        "rate": 32000,
+        "samples": 128000
+      },
+      "bytes": 1500000,
+      "facts": [
+        {
+          "label": "Group",
+          "value": "Story movies"
+        },
+        {
+          "label": "File",
+          "value": "Scene01_en.vp6"
+        }
+      ],
+      "file": "Scene01_en.vp6",
+      "fps": 25.0,
+      "frames": 100,
+      "line": "4.0 s · 512 × 256",
+      "name": "Scene01",
+      "opens": "the English file",
+      "rules": [
+        {
+          "rule": "Plays",
+          "value": "A new career's start (UI_StartCareer), once; D-Day starts after it"
+        },
+        {
+          "rule": "Skip",
+          "value": "Enter or the Start key skips it once the screen has run 0.5 s"
+        }
+      ],
+      "seconds": 4.0,
+      "size": [
+        512,
+        256
+      ],
+      "type": "movies"
+    },
+    {
+      "audio": null,
+      "bytes": 0,
+      "facts": [
+        {
+          "label": "Group",
+          "value": "Tutorial movies"
+        },
+        {
+          "label": "File",
+          "value": "none"
+        }
+      ],
+      "file": null,
+      "fps": 0.0,
+      "frames": 0,
+      "line": "not in this game folder",
+      "name": "DragTut",
+      "opens": "no file",
+      "rules": [
+        {
+          "rule": "Plays",
+          "value": "An event's tutorial, from the career event's record"
+        }
+      ],
+      "seconds": 0.0,
+      "size": [
+        0,
+        0
+      ],
+      "type": "movies"
+    }
+  ],
+  "language": null,
+  "ok": true,
+  "region": "L4RA",
+  "text": ""
+}

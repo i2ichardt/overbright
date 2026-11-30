@@ -12,10 +12,10 @@ overbright-studio --shot out.png [--size WxH] [--scale F] [--mod <folder>] [--ma
                   [--workspace home|world|races|looks|browser|runs|hud|mod|settings|changes|data|agents] [--input mouse|keyboard|xbox|playstation|deck]
                   [--focus rail|address|toolbar|left|view|right|bottom] [--drawer] [--files] [--warning]
                   [--find] [--address] [--select N] [--preview N] [--row N] [--places] [--job WORDS]
-                  [--right-tab inspector|history|help|browser] [--new-mod NAME] [--tutorial N] [--race-tutorial N]
+                  [--right-tab inspector|history|help|browser] [--editor-tab telemetry|performance] [--new-mod NAME] [--tutorial N] [--race-tutorial N]
                   [--collision off|invisible|all]
                   [--shading game|textured|unlit|vertex|wire] [--popout runs|log|browser|view]
-                  [--search WORDS] [--kind models|textures|sounds|strings]
+                  [--search WORDS] [--kind models|textures|sounds|strings|menus|fonts|animations|magazines|movies|speech]
                   [--run FILE] [--compare FILE] [--car N] [--at FRAME]
 overbright-studio --version
 ```
@@ -29,7 +29,7 @@ typed. `--files` folds the Mod page's Files open, `--warning` shows its "Made fr
 `--tutorial N` shows *Your first mod* at step N (1 to 5; 6 is the last card), `--race-tutorial N` *Make your first
 race* at step N (1 to 6; 7 is the last card). `--row N` focuses the focused
 area's N-th control, `--places` opens the places under ← (after World and Mod), `--job WORDS` shows a running
-job, `--right-tab` picks the right dock's tab. `--collision` sets World's collision layer. On Browser, `--search` types
+job, `--right-tab` picks the right dock's tab, `--editor-tab` Runs' bottom tab (telemetry or performance). `--collision` sets World's collision layer. On Browser, `--search` types
 words into the field, `--kind` picks the chip and `--select N` focuses the N-th result. On Runs, `--run` opens a run
 file of the mod's runs folder, `--compare` compares it with another, `--car` picks the telemetry car and `--at` seeks
 to a frame. The game folder is
@@ -290,7 +290,7 @@ search.
 Ctrl+4 (MAKE ▸ Browser, `ob://<mod id>/@browser`) searches the game's assets of the region the open mod is edited
 on: its models (the solids the region draws) and its textures, by name across both kinds. Type words of a name (all
 must be in it), a hash (`0x1A2B3C4D`) or `section:1407` (what is placed or seen in that streaming section). The chips
-under the field pick the kind (All, Models, Textures, Sounds, Strings, each with how many the words find) and that kind's filter:
+under the field pick the kind (All, Models, Textures, Sounds, Strings, Menus, Fonts, Animations, Magazines, Movies, Speech, each with how many the words find; the chips run on to a second line when they do not fit one) and that kind's filter:
 models by category (the prop browser's), textures by use (In use, Unused, Animated, Large).
 
 Every result says where it is used, worked out once from the loaded region and kept while it stays the same: a
@@ -331,10 +331,38 @@ the output is opened by that first click and never before, and nothing plays by 
 writes the sound as a 16-bit mono WAV into `.editor/reference/`, marked as from the game files like a glTF; only the
 banks' own codec is decoded, the others are listed and say so. `browser sounds`, `browser strings` and `browser wav`
 do the same from the command line, and `browser area` the area export.
+
+The other six chips are viewers of what the game ships besides models, textures, sounds and strings. Each is read from
+the game folder the first time its chip is chosen, kept, and searched by the same field (all words must be in the
+name or the line under it); each has a `browser` command that lists the same things.
+
+- Menus: the front end's screens (the FEng packages, `UI_Main`, `HUD_Drag` …) by name, with their objects, buttons,
+  scripts and the texts they show. The preview is the screen as its scripts start it, 1.5 seconds in, laid out the way
+  the game lays it out (back to front, 4:3, fonts included); a picture that is not read yet leaves its place faint
+  until the next frame. `browser menus`.
+- Fonts: the front end's bitmap fonts. The viewer shows the glyph sheet with each glyph's cell outlined and one sample
+  line set the way the game sets a string (each glyph's advance, and the kerning after the character before it).
+  `browser fonts`.
+- Animations: the region's world animations (the ones that play by themselves, such as searchlights, cranes, planes
+  and trains, and the shop doors), named by the model they move, with their parts, length and place. Enter (A) or Play
+  in World takes the camera to the animation and plays it in the World view, the parts moving as their placements;
+  Stop, Esc or Enter again puts every part back where it stood. Nothing of the region changes and nothing is saved.
+  A door opens and closes again; one that the track does not load says so. `browser animations`.
+- Magazines: the magazine covers the front end builds from (one setup each): the backgrounds, mastheads, models and
+  extras a cover picks from, as the pictures themselves, with its cameras and environment maps. `browser magazines`.
+- Movies: the movies the game asks for, with the file this game opens, its length, size and sound (read from the
+  file's header; nothing is decoded) and the rules the original plays it by: when it asks for it, which file name it
+  builds and what it does when that file is missing (it plays nothing), that Enter or Start skips it once the screen
+  has run half a second and Back does nothing, and that this edition shows no subtitles. A movie the folder lacks is
+  listed and says so. `browser movies`.
+- Speech: the speech banks' lines (the records of each entry of `UG2_Speech` and `nisaudio` in `SDATA/sdat.viv`)
+  with their keys and size; the viewer measures the line it shows. Enter (A) or Play plays it through the same player
+  as a sound, opened by that click and never before. `browser speech`.
+
 ↑ ↓ and Tab move over the chips and results, ← → change a chip (in the results they move in the search field), Esc
 (B) goes back. Cars and regions the mod is not edited on are not indexed yet.
 
-**How the Browser's output is checked.** `studio::browser_tests` draws the models, sounds and strings kinds at the six matrix sizes for the mouse, keys and pad (every part inside its slab, none over the viewer), reads the index against the world, checks that the command line prints the viewer's numbers, and checks that a missing game folder is said instead of listing nothing.
+**How the Browser's output is checked.** `studio::browser_tests` draws the models, sounds, strings, menus, fonts, animations, magazines, movies and speech kinds at the six matrix sizes for the mouse, keys and pad (every part inside its slab, none over the viewer), reads the index against the world, checks that the command line prints the viewer's numbers, and checks that a missing game folder is said instead of listing nothing.
 
 ## Runs
 
@@ -357,6 +385,27 @@ leaves room for.
   channels (Drive to record, below, or `--run-channels drive`) also has the car's gear, throttle, brake and steering
   input as graphs, and the gear in the readout; a channel the file does not carry is not drawn (an older run has
   none of them), and the lateral graph says so when the run's race is not in the open mod.
+- AI view. For a racer of a run recorded with the AI channel (Drive to record has it on; `--run-channels ai`):
+  under the graphs, two tracks over the run's time, the action it was running (drive the line, pass, block, avoid,
+  recover, got hit, pursue, drag lane) and the goal it belonged to, each stretch in its own colour with its word, and the
+  speed it aimed for over the speed it drove in the Speed graph. The racer is the one chosen for Telemetry. In the
+  view, the AI marks tick box (shown for a run with the channel) puts a marker where the racer changed its action,
+  with its word, up to the time shown, and a line from the car to the point of its path it aims at, with the action and
+  the target speed; in the Map the same. A click or drag on a track moves the playback. A run recorded without the
+  channel says so under the graphs; a car the AI does not drive (your own car in a recording, traffic) has no tracks.
+  `runs ai` prints the same numbers.
+- Performance. The Performance tab (after Telemetry) shows a test run's frame times and the game's profiler spans. Turn
+  on Profile test runs under Drive to record (off every time Studio starts): the game then also writes its Chrome trace
+  beside the run it keeps (`<run>.trace.json`: one `frame` span per frame drawn, and the spans of the loads and the
+  rest, each with its thread). The tab gives the number of frames and their mean, median, 95th and 99th percentile and
+  worst time, the frame times as a graph over the run (each column the longest frame of its stretch; frames over
+  1.5 times the median in the warning colour, over 3 times in the error colour), the eight worst frames with the spans
+  that ran in each, and Export for profiler. The trace is the game's own Chrome trace format (the JSON array of
+  events, `ph` `X`); the file the game writes is never closed, which the format allows, and Export for profiler writes
+  it whole next to the run (`<run>-profile.json`), which these open: Perfetto (ui.perfetto.dev), chrome://tracing in a
+  Chromium-based browser, Speedscope (speedscope.app) and the Firefox Profiler (profiler.firefox.com). A run
+  renamed or deleted takes its trace with it. Profiling reads the game's clock and changes nothing in the run.
+  `runs perf` and `runs profile` do the same on the command line.
 - Compare. Compare on a second run draws its racers as ghost outlines in the view (and arrows in the Map) on the
   same race clock, a row of its events under the timeline's track, its graphs in the Telemetry tab, and where it
   parts from the first: the first state hash that differs (the tick itself when both runs carry the hash of every
@@ -427,7 +476,7 @@ leaves room for.
 
 Runs only reads the files (and keeps, renames or deletes them, with their notes), and makes a race of a line.
 
-**How Runs' output is checked.** `studio::runs_tests` draws the page at the six matrix sizes for the mouse, keys and pad, opens and compares runs in the editor's playback, checks that a run that is cut off or has not passed the replay check is refused as a ghost and one that passes starts the game with it, that Replay check and Take over here ask the game for the run, that a problem mark's note is kept, checks the telemetry against the run file, makes a race from a run's line in one undo step (its checkpoints and route follow the line, a run that is too short or off the road is refused), and keeps the list honest after a rename or delete; a run recorded in the game is the same with recording on or off (the frame-rate and parity checks), a recorded drive replays from its inputs with every state hash at 30, 60, 120 and 200 fps, and taking over at a tick starts at that tick's state (`enh::sim_stream` tests).
+**How Runs' output is checked.** `studio::runs_tests` draws the page at the six matrix sizes for the mouse, keys and pad, opens and compares runs in the editor's playback, checks that a run that is cut off or has not passed the replay check is refused as a ghost and one that passes starts the game with it, that Replay check and Take over here ask the game for the run, that a problem mark's note is kept, checks the telemetry against the run file, makes a race from a run's line in one undo step (its checkpoints and route follow the line, a run that is too short or off the road is refused), and keeps the list honest after a rename or delete; a run recorded in the game is the same with recording on or off (the frame-rate and parity checks), a recorded drive replays from its inputs with every state hash at 30, 60, 120 and 200 fps, and taking over at a tick starts at that tick's state (`enh::sim_stream` tests). The AI tracks and marks, the target-speed line and the Performance tab are drawn with the page at the same sizes; a run without the AI channel or without a trace says so.
 
 ## The game link
 

@@ -1,0 +1,11 @@
+{
+  "command": "runs.perf",
+  "error": {
+    "kind": "failed",
+    "message": "run seed2 has no performance trace (record it with Profile test runs on, or with NFSU2_TRACE set)",
+    "reason": "no_trace"
+  },
+  "exit": 1,
+  "format": 1,
+  "ok": false
+}

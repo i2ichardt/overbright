@@ -19,6 +19,7 @@ use ob_formats::formats::roads::{RoadNet, Segment};
 use ob_map::tools::map::format::{CustomRace, MapMod, RaceKind, Spot};
 use ob_map::tools::map::store;
 use ob_studio::browser::media::{GivenMedia, Line, Pcm, Sound};
+use ob_studio::browser::views;
 use ob_studio::cli::{self, Env};
 use ob_studio::history::{self, History, disk};
 use ob_studio::registry;
@@ -928,6 +929,69 @@ fn the_runs_commands_show_the_drive_channels_and_the_tick_two_runs_part_at() {
     assert!(doc["hash_tick"].is_null() && doc["same"] == true);
 }
 
+/// A run recorded with the AI channel (docs/modding/asset-format/runs.md, 3.3): what each racer did, and the same
+/// numbers from a run without it as a refusal that says how to get them.
+#[test]
+fn runs_ai_gives_each_racers_actions_and_refuses_a_run_without_the_channel() {
+    use ob_studio::runs::{fixtures, library};
+    let (s, dir) = fixture("cli-runs-ai", false);
+    let e = env();
+    put_runs(&dir);
+    let runs = dir.join(store::EDITOR_DIR).join("runs");
+    let text: String = fixtures::ai_lines(1).iter().map(|l| l.write() + "\n").collect();
+    library::save(&runs, "ai1", &text).unwrap();
+    let cases: &[(&str, &[&str], i32)] = &[
+        ("runs-ai", &["runs", "ai", "--mod", "<mod>", "--run", "ai1"], cli::OK),
+        ("runs-ai-car", &["runs", "ai", "--mod", "<mod>", "--run", "ai1", "--car", "2"], cli::OK),
+        ("runs-ai-player-has-none", &["runs", "ai", "--mod", "<mod>", "--run", "ai1", "--car", "0"], cli::FAILED),
+        ("runs-ai-none", &["runs", "ai", "--mod", "<mod>", "--run", "seed1"], cli::FAILED),
+    ];
+    for (case, words, code) in cases {
+        assert_eq!(golden(case, words, &s, &dir, &e), *code, "{case}");
+    }
+    let (_, out, _) = run(&["runs", "ai", "--mod", "<mod>", "--run", "ai1", "--json"], &dir, &e);
+    let doc: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(doc["car"], 1);
+    let words: Vec<&str> = doc["actions"].as_array().unwrap().iter().map(|a| a["word"].as_str().unwrap()).collect();
+    assert_eq!(words, ["just-drive", "pass", "block"]);
+}
+
+/// A test run's performance trace (the game's Chrome trace, docs/modding/studio.md, "Runs"): frame times and the
+/// spans, and the same file written out whole for a profiler.
+#[test]
+fn runs_perf_reads_the_trace_beside_a_run_and_exports_it_for_a_profiler() {
+    use ob_studio::runs::{library, perf};
+    let (s, dir) = fixture("cli-runs-perf", false);
+    let e = env();
+    put_runs(&dir);
+    let runs = dir.join(store::EDITOR_DIR).join("runs");
+    // The game never closes the array: the trace here is left open too.
+    std::fs::write(library::trace_path(&runs, "seed1"), perf::sample(200, 16.0, 120)).unwrap();
+    let out_file = dir.join("seed1-profile.json");
+    let to = out_file.to_string_lossy().to_string();
+    let cases: &[(&str, &[&str], i32)] = &[
+        ("runs-perf", &["runs", "perf", "--mod", "<mod>", "--run", "seed1", "--worst", "3"], cli::OK),
+        ("runs-perf-no-trace", &["runs", "perf", "--mod", "<mod>", "--run", "seed2"], cli::FAILED),
+        ("runs-perf-no-run", &["runs", "perf", "--mod", "<mod>", "--run", "nothing"], cli::FAILED),
+    ];
+    for (case, words, code) in cases {
+        assert_eq!(golden(case, words, &s, &dir, &e), *code, "{case}");
+    }
+    let export = ["runs", "profile", "--mod", "<mod>", "--run", "seed1", "--to", to.as_str()];
+    assert_eq!(run(&export, &dir, &e).0, cli::OK);
+    let written = std::fs::read_to_string(&out_file).unwrap();
+    let json: Value = serde_json::from_str(&written).expect("a complete JSON array a profiler opens");
+    assert_eq!(json.as_array().unwrap().iter().filter(|v| v["name"] == "frame").count(), 200);
+    assert_eq!(run(&export, &dir, &e).0, cli::FAILED, "an existing file is not replaced");
+    let again = ["runs", "profile", "--mod", "<mod>", "--run", "seed1", "--to", to.as_str(), "--overwrite"];
+    assert_eq!(run(&again, &dir, &e).0, cli::OK);
+    // A run's trace goes with it when it is renamed or deleted.
+    assert_eq!(run(&["runs", "rename", "--mod", "<mod>", "--run", "seed1", "--to", "moved"], &dir, &e).0, cli::OK);
+    assert!(library::trace_path(&runs, "moved").is_file() && !library::trace_path(&runs, "seed1").exists());
+    assert_eq!(run(&["runs", "delete", "--mod", "<mod>", "--run", "moved"], &dir, &e).0, cli::OK);
+    assert!(!library::trace_path(&runs, "moved").exists());
+}
+
 #[test]
 fn the_runs_commands_read_and_change_the_runs_the_window_lists() {
     let (s, dir) = fixture("cli-runs", false);
@@ -1145,6 +1209,15 @@ fn model_env() -> Env {
                 cull_radius: 5.0,
             };
             w.placements = vec![place];
+            // One animation that plays by itself, standing the cone's model on a turn.
+            w.loops = vec![ob_assets::world::WorldLoop {
+                id: 0x1234,
+                transform: glam::Mat4::from_translation(glam::Vec3::new(10.0, 20.0, 0.0)),
+                player: ob_assets::world::LoopPlayer { speed: 1.0, ..Default::default() },
+                pieces: vec![ob_assets::world::LoopPiece { hash: 7, placement: 0, length: 90.0, ..Default::default() }],
+                active: true,
+                ..Default::default()
+            }];
             Ok(w)
         }),
         ..env()
@@ -1215,6 +1288,9 @@ fn media() -> GivenMedia {
             ("English".into(), lines(&[(0x10, "Press START"), (0x20, "Race Again")])),
             ("German".into(), lines(&[(0x10, "START dr\u{fc}cken"), (0x20, "Nochmal")])),
         ],
+        items: { use ob_studio::browser::Kind; [Kind::Menus, Kind::Fonts, Kind::Magazines, Kind::Movies, Kind::Speech] }.into_iter().map(|k| (k, views::sample(k))).collect(),
+        pictures: views::sample_pictures(),
+        ..Default::default()
     }
 }
 
@@ -1246,6 +1322,36 @@ fn the_sound_and_string_commands_list_what_the_viewers_list() {
     assert_eq!(doc["count"], 3);
     assert_eq!(doc["hits"][1]["name"], "FX_TURBO_01");
     for w in [&["browser", "sounds"][..], &["browser", "strings"]] {
+        assert_eq!(run(w, &dir, &no_game()).0, cli::NO_GAME, "{w:?}");
+    }
+}
+
+#[test]
+fn the_menu_font_animation_cover_movie_and_speech_commands_list_what_the_viewers_list() {
+    let (s, dir) = fixture("cli-views", false);
+    let e = media_env();
+    let cases: &[(&str, &[&str], i32)] = &[
+        ("browser-menus", &["browser", "menus"], cli::OK),
+        ("browser-menus-words", &["browser", "menus", "drag"], cli::OK),
+        ("browser-fonts", &["browser", "fonts"], cli::OK),
+        ("browser-animations", &["browser", "animations"], cli::OK),
+        ("browser-animations-none", &["browser", "animations", "zebra"], cli::OK),
+        ("browser-magazines", &["browser", "magazines", "zoom"], cli::OK),
+        ("browser-movies", &["browser", "movies"], cli::OK),
+        ("browser-speech", &["browser", "speech", "keys 01"], cli::OK),
+        ("browser-search-menus", &["browser", "search", "--kind", "menus", "main"], cli::OK),
+    ];
+    for (case, words, code) in cases {
+        assert_eq!(golden(case, words, &s, &dir, &e), *code, "{case}");
+    }
+    // Hits in the order the viewer lists them, each with its facts.
+    let (_, out, _) = run(&["browser", "movies", "--json"], &dir, &e);
+    let doc: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(doc["count"], 2);
+    assert_eq!(doc["hits"][1]["file"], Value::Null, "a movie the folder lacks is listed and says so");
+    assert!(doc["hits"][0]["rules"].as_array().unwrap().iter().any(|r| r["rule"] == "Skip"));
+    // Nothing is read without a game folder (the animations come with a region's world).
+    for w in [&["browser", "menus"][..], &["browser", "fonts"], &["browser", "magazines"], &["browser", "movies"], &["browser", "speech"]] {
         assert_eq!(run(w, &dir, &no_game()).0, cli::NO_GAME, "{w:?}");
     }
 }

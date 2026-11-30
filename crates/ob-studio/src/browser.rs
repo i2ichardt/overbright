@@ -80,7 +80,7 @@ impl Tex {
 }
 
 /// What the search looks at.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 pub enum Kind {
     #[default]
     All,
@@ -90,10 +90,34 @@ pub enum Kind {
     Sounds,
     /// A language file's lines (read when asked for; not in All).
     Strings,
+    /// The front end's screens (read when asked for; not in All).
+    Menus,
+    /// The front end's bitmap fonts.
+    Fonts,
+    /// The region's world animations.
+    Animations,
+    /// The magazine covers.
+    Magazines,
+    /// The game's movies.
+    Movies,
+    /// The speech banks' lines.
+    Speech,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 5] = [Kind::All, Kind::Models, Kind::Textures, Kind::Sounds, Kind::Strings];
+    pub const ALL: [Kind; 11] = [
+        Kind::All,
+        Kind::Models,
+        Kind::Textures,
+        Kind::Sounds,
+        Kind::Strings,
+        Kind::Menus,
+        Kind::Fonts,
+        Kind::Animations,
+        Kind::Magazines,
+        Kind::Movies,
+        Kind::Speech,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -102,6 +126,12 @@ impl Kind {
             Kind::Textures => "Textures",
             Kind::Sounds => "Sounds",
             Kind::Strings => "Strings",
+            Kind::Menus => "Menus",
+            Kind::Fonts => "Fonts",
+            Kind::Animations => "Animations",
+            Kind::Magazines => "Magazines",
+            Kind::Movies => "Movies",
+            Kind::Speech => "Speech",
         }
     }
 }
@@ -164,6 +194,8 @@ pub enum Hit {
     Sound(usize),
     /// An index into [`Index::lines`].
     Line(usize),
+    /// An index into the items of a viewer kind ([`Index::items`]).
+    Item(Kind, usize),
 }
 
 /// The words of a search text, split into name words, a section and a hash.
@@ -207,6 +239,8 @@ pub struct Index {
     pub language: String,
     pub languages: Vec<String>,
     pub lines: Option<Vec<Line>>,
+    /// What the other viewers list, once read (the animations come with the world): by kind.
+    pub items: HashMap<Kind, Vec<views::Item>>,
     tex_at: HashMap<u32, usize>,
     model_at: HashMap<usize, usize>,
 }
@@ -230,7 +264,9 @@ impl Index {
         let knock: HashSet<usize> =
             world.smackables.iter().filter_map(|p| world.placements.get(p.placement)).map(|p| p.solid).collect();
         let animated: HashSet<u32> = world.texture_animations.keys().copied().collect();
-        Index::from_parts(region, &world.solids, &world.placements, &world.textures, &knock, &animated)
+        let mut ix = Index::from_parts(region, &world.solids, &world.placements, &world.textures, &knock, &animated);
+        ix.items.insert(Kind::Animations, views::animations(world));
+        ix
     }
 
     /// The index of `solids` placed by `placements`, with the world's `textures`.
@@ -395,6 +431,10 @@ impl Index {
             let all = self.lines.as_deref().unwrap_or_default();
             out.extend(media::find_lines(all, &q.text).into_iter().map(Hit::Line));
         }
+        if views::is_view(q.kind) {
+            let all = self.items.get(&q.kind).map_or(&[][..], Vec::as_slice);
+            out.extend(views::find(all, &q.text).into_iter().map(|i| Hit::Item(q.kind, i)));
+        }
         out
     }
 
@@ -418,6 +458,16 @@ impl Index {
         )
     }
 
+    /// How many items of a viewer kind the words of `text` find (0 until they are read).
+    pub fn item_count(&self, kind: Kind, text: &str) -> usize {
+        self.items.get(&kind).map_or(0, |a| views::find(a, text).len())
+    }
+
+    /// The item a hit of a viewer kind is.
+    pub fn item(&self, kind: Kind, i: usize) -> Option<&views::Item> {
+        self.items.get(&kind)?.get(i)
+    }
+
     /// How many models and textures the words of `text` find (every filter at its widest), for the kind chips.
     pub fn counts(&self, text: &str) -> (usize, usize) {
         let all = Query { text: text.to_string(), ..Default::default() };
@@ -433,6 +483,7 @@ impl Index {
             Hit::Texture(i) => &self.textures[i].name,
             Hit::Sound(i) => self.sounds.as_deref().and_then(|s| s.get(i)).map_or("", |s| s.name.as_str()),
             Hit::Line(i) => self.lines.as_deref().and_then(|l| l.get(i)).map_or("", |l| l.text.as_str()),
+            Hit::Item(k, i) => self.item(k, i).map_or("", |it| it.name.as_str()),
         }
     }
 
@@ -492,6 +543,7 @@ pub mod gltf;
 pub mod import;
 pub mod media;
 pub mod mesh;
+pub mod views;
 pub mod worker;
 
 #[cfg(test)]

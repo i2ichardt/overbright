@@ -121,6 +121,37 @@ pub fn parse_audio_header(p: &[u8]) -> Option<AudioHeader> {
     }
 }
 
+/// The video and sound headers of a movie from its first bytes (the chunks that fit in `head`; a chunk cut off at
+/// the end is not read): what a listing needs without reading the file whole.
+pub fn read_headers(head: &[u8]) -> Option<(Header, Option<AudioHeader>)> {
+    let (mut header, mut audio) = (None, None);
+    let mut at = 0;
+    while at + 8 <= head.len() {
+        let size = le(head, at + 4) as usize;
+        if size < 8 || at + size > head.len() {
+            break;
+        }
+        let p = &head[at + 8..at + size];
+        match &head[at..at + 4] {
+            b"MVhd" if p.len() >= 24 => {
+                header = Some(Header {
+                    width: u16::from_le_bytes([p[4], p[5]]),
+                    height: u16::from_le_bytes([p[6], p[7]]),
+                    frames: le(p, 8),
+                    largest: le(p, 12),
+                    rate: le(p, 16),
+                    scale: u16::from_le_bytes([p[20], p[21]]),
+                });
+            }
+            b"SCHl" => audio = parse_audio_header(p),
+            b"MV0K" | b"MV0F" | b"SCDl" => break,
+            _ => {}
+        }
+        at += size;
+    }
+    Some((header?, audio))
+}
+
 impl Movie {
     /// Split a movie into chunks: a 4-byte tag and a little-endian size
     /// that counts the 8-byte head.

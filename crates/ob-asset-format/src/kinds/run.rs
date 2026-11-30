@@ -18,11 +18,13 @@ use crate::{Refusal, Rule};
 /// The kind's name in a schema id, and the major and highest minor version this reader knows.
 pub const KIND: &str = "run";
 pub const MAJOR: u32 = 1;
-pub const MINOR: u32 = 2;
+pub const MINOR: u32 = 3;
 /// The schema id a writer of this version puts in the header (`schema=`).
 pub const SCHEMA: &str = "ob.run/1.0";
 /// The schema id of a run written with the drive channels or a state hash at another interval.
 pub const SCHEMA_DRIVE: &str = "ob.run/1.1";
+/// The schema id of a run written with the AI channel (the `A` records).
+pub const SCHEMA_AI: &str = "ob.run/1.3";
 /// The schema id of a run written with the inputs channel (replayed from them).
 pub const SCHEMA_INPUTS: &str = "ob.run/1.2";
 
@@ -50,6 +52,11 @@ const fn rf1(key: &'static str, ty: Ty, req: Req, doc_type: &'static str, meanin
 /// A field added in minor version 2.
 const fn rf2(key: &'static str, ty: Ty, req: Req, doc_type: &'static str, meaning: &'static str) -> Field {
     Field { key, ty, req, doc_type, doc_meaning: meaning, since: 2, ..Field::BLANK }
+}
+
+/// A field added in minor version 3.
+const fn rf3(key: &'static str, ty: Ty, req: Req, doc_type: &'static str, meaning: &'static str) -> Field {
+    Field { key, ty, req, doc_type, doc_meaning: meaning, since: 3, ..Field::BLANK }
 }
 
 const fn rf(key: &'static str, ty: Ty, req: Req, doc_type: &'static str, meaning: &'static str) -> Field {
@@ -90,6 +97,10 @@ fn is_part(s: &str) -> bool {
 
 fn is_event_word(s: &str) -> bool {
     word(s, |c| c.is_ascii_lowercase(), |c| c.is_ascii_lowercase() || c == b'-', 1..=32)
+}
+
+fn is_ai_word(s: &str) -> bool {
+    !s.is_empty() && s.len() <= 32 && s.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
 }
 
 fn is_hash(s: &str) -> bool {
@@ -346,6 +357,36 @@ pub const RUN: &[Record] = &[
                 "f32",
                 "A lap's or the finish's time (s), the speed a crash lost (m/s), how long stuck (s).",
             ),
+        ],
+        named_from: None,
+        rest: false,
+    },
+    Record {
+        tag: "A",
+        meaning: "What an AI car did in the tick before it (the AI channel, `--run-channels ai`): written when its \
+                  action or goal changes and every sixth tick.",
+        fields: &[
+            rf3("tick", TICK, Req::Yes, "u64", "The tick."),
+            rf3("car", U32, Req::Yes, "u32", "The car."),
+            rf3(
+                "action",
+                text(pat("^[a-z0-9-]{1,32}$", is_ai_word, Rule::Conv6)),
+                Req::Yes,
+                "word",
+                "The running action: `just-drive`, `pass`, `block`, `got-hit`, `avoid`, `recover`, `pursuit`, \
+                 `drag-lane`, `drag-wall`, `drag-hit`; a reader shows a word it does not know as it is.",
+            ),
+            rf3(
+                "goal",
+                text(pat("^[a-z0-9-]{1,32}$", is_ai_word, Rule::Conv6)),
+                Req::Yes,
+                "word",
+                "The goal the action belongs to: `race`, `pursuit`.",
+            ),
+            rf3("speed", F32, Req::Yes, "f32 m/s", "The target speed."),
+            rf3("ax", F32, Req::No, "f32 m", "The farthest point of the path the car drove (none when the think made no path)."),
+            rf3("ay", F32, Req::No, "f32 m", ""),
+            rf3("az", F32, Req::No, "f32 m", ""),
         ],
         named_from: None,
         rest: false,
@@ -622,11 +663,24 @@ mod tests {
         let s = check_run(&example()).unwrap();
         assert_eq!(s.schema, SCHEMA);
         assert!(s.ended);
+        // Every record of the first minor; the inputs (1.2) and the AI channel's `A` (1.3) have their own examples.
         assert!(
-            s.records.iter().all(|r| r.1 > 0 || r.0 == "I"),
-            "the example shows every record (the inputs are the replay example's): {:?}",
+            s.records.iter().all(|r| r.1 > 0 || matches!(r.0, "I" | "A")),
+            "the example shows every record: {:?}",
             s.records
         );
+    }
+
+    #[test]
+    fn the_ai_example_passes_and_an_older_file_refuses_its_records() {
+        let path = format!("{}/../../docs/modding/asset-format/examples/runs/ai.obrun", env!("CARGO_MANIFEST_DIR"));
+        let text = std::fs::read_to_string(path).unwrap();
+        let s = check_run(&text).unwrap();
+        assert_eq!((s.schema.as_str(), s.ended), (SCHEMA_AI, true));
+        assert!(s.records.iter().any(|r| r.0 == "A" && r.1 > 0));
+        // Declared 1.2 the `A` lines are newer than the file says (VER.6); an older reader skips the record.
+        let old = text.replace("ob.run/1.3", "ob.run/1.2");
+        assert_eq!(check_run(&old).unwrap_err().rule, Rule::Ver6);
     }
 
     #[test]

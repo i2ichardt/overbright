@@ -71,6 +71,7 @@ fn given_media_answers_what_it_holds() {
         sounds: vec![sound("b.abk", "A", &[0])],
         pcm: vec![("b.abk".into(), 0, Pcm { rate: 8000, samples: vec![1.0] })],
         languages: vec![("English".into(), lines())],
+        ..Default::default()
     };
     assert_eq!(m.pcm("b.abk", 0).unwrap().rate, 8000);
     assert!(m.pcm("b.abk", 1).is_none());

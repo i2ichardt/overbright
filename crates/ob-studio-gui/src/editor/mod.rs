@@ -3,6 +3,7 @@
 //! window. Everything here but `app` runs without a window, so the tests
 //! run headless.
 
+pub mod anim_play;
 pub mod app;
 pub mod browser;
 pub mod camera;

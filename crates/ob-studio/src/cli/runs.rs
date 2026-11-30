@@ -16,6 +16,9 @@ pub(super) fn run(name: &str, line: &args::Line, m: &Mod) -> Done {
         "runs.list" => list(&dir),
         "runs.show" => with_run(line, &dir, "run", |n, rec| show(&dir, n, rec)),
         "runs.telemetry" => with_run(line, &dir, "run", |n, rec| telemetry(line, m, n, rec)),
+        "runs.ai" => with_run(line, &dir, "run", |n, rec| ai(line, n, rec)),
+        "runs.perf" => perf(line, &dir),
+        "runs.profile" => perf_export(line, &dir),
         "runs.findings" => findings(line, m, &dir),
         "runs.compare" => compare(line, &dir),
         "runs.check" => check(line, &dir),
@@ -407,6 +410,133 @@ fn telemetry(line: &args::Line, m: &Mod, name: &str, rec: &Recording) -> Done {
             "speed": t.speed, "lateral": t.lateral, "gear": t.gear, "rpm": t.rpm, "throttle": t.throttle,
             "brake": t.brake, "steer": t.steer,
         },
+    });
+    Done { code: OK, text, doc }
+}
+
+/// A run's trace text, or the reason it has none.
+fn trace_of(line: &args::Line, dir: &std::path::Path) -> Result<(String, String), Done> {
+    let name = arg(line, "run");
+    library::check_name(name).map_err(|e| fail(USAGE, format!("--run: {e}")))?;
+    if !library::path(dir, name).is_file() {
+        let mut d = fail(FAILED, format!("no run called {name} (see `runs list`)"));
+        d.doc["error"]["reason"] = json!("no_run");
+        return Err(d);
+    }
+    match std::fs::read_to_string(library::trace_path(dir, name)) {
+        Ok(t) => Ok((name.to_string(), t)),
+        Err(_) => {
+            let mut d = fail(FAILED, format!("run {name} has no performance trace (record it with Profile test runs on, or with NFSU2_TRACE set)"));
+            d.doc["error"]["reason"] = json!("no_trace");
+            Err(d)
+        }
+    }
+}
+
+/// `runs perf`: the frame times of the run's test run and its profiler spans.
+fn perf(line: &args::Line, dir: &std::path::Path) -> Done {
+    use crate::runs::perf;
+    let (name, text) = match trace_of(line, dir) {
+        Ok(t) => t,
+        Err(d) => return d,
+    };
+    let trace = match perf::read(&text) {
+        Ok(t) => t,
+        Err(e) => return fail(FAILED, format!("the trace of {name} does not read: {e}")),
+    };
+    let n = line.args.get("worst").and_then(Value::as_u64).unwrap_or(5) as usize;
+    let st = trace.stats();
+    let worst = trace.worst(n);
+    let totals = trace.totals();
+    let mut out = vec![format!("{name}: {} frames over {:.1} s", st.frames, trace.length_ms() / 1000.0)];
+    if st.frames > 0 {
+        out.push(format!(
+            "  frame time: mean {:.1} ms, median {:.1}, 95 % {:.1}, 99 % {:.1}, worst {:.1} ({} frames over 1.5 times the median)",
+            st.mean_ms, st.median_ms, st.p95_ms, st.p99_ms, st.worst_ms, st.slow
+        ));
+        for w in &worst {
+            let ran = w.spans.iter().map(|s| format!("{} {:.1} ms", s.name, s.ms)).collect::<Vec<_>>().join(", ");
+            out.push(format!("  frame {} at {:.2} s: {:.1} ms{}", w.index, w.frame.at_ms / 1000.0, w.frame.ms, if ran.is_empty() { String::new() } else { format!(" ({ran})") }));
+        }
+    } else {
+        out.push("  no frame times in this trace".into());
+    }
+    for t in totals.iter().take(10) {
+        out.push(format!("  span {}: {:.1} ms over {} (worst {:.1})", t.name, t.total_ms, t.count, t.worst_ms));
+    }
+    let doc = json!({
+        "run": name, "frames": st.frames, "length_ms": trace.length_ms(),
+        "frame_ms": { "mean": st.mean_ms, "median": st.median_ms, "p95": st.p95_ms, "p99": st.p99_ms, "worst": st.worst_ms, "slow": st.slow },
+        "worst": worst.iter().map(|w| json!({
+            "frame": w.index, "at_ms": w.frame.at_ms, "ms": w.frame.ms, "work_ms": w.frame.work_ms,
+            "spans": w.spans.iter().map(|s| json!({ "name": s.name, "ms": s.ms, "thread": trace.threads.get(&s.tid) })).collect::<Vec<_>>(),
+        })).collect::<Vec<_>>(),
+        "spans": totals.iter().map(|t| json!({ "name": t.name, "count": t.count, "total_ms": t.total_ms, "worst_ms": t.worst_ms })).collect::<Vec<_>>(),
+        "threads": trace.threads,
+    });
+    Done { code: OK, text: out, doc }
+}
+
+/// `runs profile`: the trace as a complete Chrome trace file.
+fn perf_export(line: &args::Line, dir: &std::path::Path) -> Done {
+    let (name, text) = match trace_of(line, dir) {
+        Ok(t) => t,
+        Err(d) => return d,
+    };
+    let to = std::path::PathBuf::from(arg(line, "to"));
+    if to.exists() && !line.args.get("overwrite").and_then(Value::as_bool).unwrap_or(false) {
+        return fail(FAILED, format!("{} is there already (--overwrite replaces it)", to.display()));
+    }
+    let out = match crate::runs::perf::export_text(&text) {
+        Ok(o) => o,
+        Err(e) => return fail(FAILED, format!("the trace of {name} does not read: {e}")),
+    };
+    if let Err(e) = std::fs::write(&to, &out) {
+        return fail(FAILED, format!("{}: {e}", to.display()));
+    }
+    Done {
+        code: OK,
+        text: vec![format!("{} written: open it in Perfetto (ui.perfetto.dev), chrome://tracing or Speedscope", to.display())],
+        doc: json!({ "run": name, "file": to, "bytes": out.len() }),
+    }
+}
+
+/// `runs ai`: one AI car's action, goal and target speed over the run.
+fn ai(line: &args::Line, name: &str, rec: &Recording) -> Done {
+    use crate::runs::ai;
+    let have = ai::cars(rec);
+    let asked = line.args.get("car").is_some();
+    let car = if asked { car_of(line) } else { have.first().copied().unwrap_or(0) };
+    let Some(t) = ai::of(rec, car) else {
+        let mut d = fail(
+            FAILED,
+            if have.is_empty() {
+                format!("run {name} has no AI records (record it with --run-channels ai, or with Drive to record)")
+            } else {
+                format!("run {name} has no AI records for car {car} (it has them for {})", have.iter().map(u32::to_string).collect::<Vec<_>>().join(", "))
+            },
+        );
+        d.doc["error"]["reason"] = json!(if have.is_empty() { "no_ai" } else { "no_car" });
+        return d;
+    };
+    let mut text = vec![format!("{name}, car {car} ({})", rec.name(car))];
+    for (w, secs_) in t.action_time() {
+        text.push(format!("  {w:<12} {}", secs(secs_)));
+    }
+    if let Some((lo, hi)) = telemetry::range(&t.target) {
+        text.push(format!("  target speed {lo:.1} to {hi:.1} m/s over {} records", t.target.len()));
+    }
+    let span = |s: &ai::Span| json!({ "from": s.from, "to": s.to, "word": s.word });
+    for s in &t.actions {
+        text.push(format!("  {:>7} {}", secs(s.from), s.word));
+    }
+    let doc = json!({
+        "run": name, "car": car, "name": rec.name(car), "cars": have,
+        "actions": t.actions.iter().map(span).collect::<Vec<_>>(),
+        "goals": t.goals.iter().map(span).collect::<Vec<_>>(),
+        "time": t.action_time().iter().map(|(w, s)| json!({ "action": w, "seconds": s })).collect::<Vec<_>>(),
+        "target_speed": t.target,
+        "aim": t.aim.iter().map(|(time, p)| json!([time, p.x, p.y, p.z])).collect::<Vec<_>>(),
     });
     Done { code: OK, text, doc }
 }

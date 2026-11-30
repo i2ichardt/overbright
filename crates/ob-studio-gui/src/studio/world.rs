@@ -99,7 +99,12 @@ impl Studio {
         crate::editor::menu::set_hosted(&app.ctx);
         let mut app = app;
         let sim = app.panels.sim.clone();
-        app.panels.tabs.push(("telemetry", words::t(words::TELEMETRY), Box::new(crate::editor::sim::graphs::TelemetryTab(sim))));
+        app.panels.tabs.push(("telemetry", words::t(words::TELEMETRY), Box::new(crate::editor::sim::graphs::TelemetryTab(sim.clone()))));
+        app.panels.tabs.push((
+            "performance",
+            words::t(words::PERFORMANCE),
+            Box::new(crate::editor::sim::perf::PerfTab::new(sim)),
+        ));
         self.editor = Some(Hosted { app, asked: None, tools_for: None, seen_tab, kept: Vec::new() });
     }
 
@@ -605,7 +610,7 @@ impl Studio {
                     .app
                     .tab_titles()
                     .into_iter()
-                    .filter(|t| t.0 != "log" && (runs || t.0 != "telemetry"))
+                    .filter(|t| t.0 != "log" && (runs || !matches!(t.0, "telemetry" | "performance")))
                     .filter(|t| !(ws == Workspace::World && t.0 == crate::editor::sim::TAB))
                     .filter(|t| !(ws == Workspace::Races && t.0 == "browser"))
                     .filter(|t| !(ws == Workspace::World && t.0 == crate::editor::race_strip::TAB))
@@ -622,7 +627,7 @@ impl Studio {
     }
 
     /// The editor's tab `key` was picked in the bottom dock.
-    pub(super) fn editor_pick_tab(&mut self, key: &'static str) {
+    pub fn editor_pick_tab(&mut self, key: &'static str) {
         if let Some(h) = self.editor.as_mut() {
             h.app.tab = key;
             h.seen_tab = key;

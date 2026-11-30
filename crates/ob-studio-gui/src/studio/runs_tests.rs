@@ -534,6 +534,94 @@ fn a_recorded_drive_shows_gear_and_inputs_and_compares_by_tick() {
     }
 }
 
+/// A run recorded with the AI channel shows the racer's action and goal as tracks under the graphs and the target
+/// speed over the speed driven, marks the changes in the view's overlay, and a run without the channel says so.
+#[test]
+fn an_ai_run_shows_tracks_and_marks_and_a_run_without_the_channel_says_so() {
+    use ob_studio::runs::fixtures::ai_lines;
+    for (w, h, sys) in [(960, 600, 1.0), (1920, 1080, 1.0)] {
+        let sc = Scratch::new(&format!("runs-ai-{w}x{h}"));
+        let mut s = studio(&sc);
+        let d = dir(&s);
+        let text: String = ai_lines(1).iter().map(|l| l.write() + "\n").collect();
+        std::fs::write(library::path(&d, "ai1"), text).unwrap();
+        s.runs.changed();
+        s.nav.workspace = Workspace::Runs;
+        let scale = sys * layout::ui_scale((w as f32 / sys) as u32, (h as f32 / sys) as u32);
+        frames(&mut s, (w, h), scale, 3);
+        let (sm, ctx) = (sim(&s), s.ctx.clone());
+        s.runs.open(&d, &sm, &ctx, "ai1");
+        {
+            let mut b = sm.borrow_mut();
+            b.tele_car = Some(1);
+            let rec = b.rec.clone();
+            b.play.seek_frame(&rec, 6.0);
+        }
+        let (_, l) = frames(&mut s, (w, h), scale, 4);
+        assert!(l.problems().is_empty(), "{w}x{h}: {:?}", l.problems());
+        let b = sm.borrow();
+        let t = b.ai_tracks(1).expect("racer 1 has AI tracks");
+        let words: Vec<&str> = t.actions.iter().map(|a| a.word.as_str()).collect();
+        assert_eq!(words, ["just-drive", "pass", "block"]);
+        assert_eq!(t.action_at(6.0).map(|a| a.word.as_str()), Some("pass"), "the time shown");
+        assert!(b.ai_tracks(0).is_none(), "the AI does not drive the car 0 in this run");
+        assert!(b.ai_marks, "the marks are on by default");
+        // The graphs and the strips are drawn inside the dock.
+        if let Some(bottom) = l.bottom.filter(|_| matches!(l.bottom_dock, layout::Dock::Open(_))) {
+            let g = graphs::drawn(&s.ctx);
+            assert!(!g.is_empty(), "{w}x{h}: the graphs drew");
+            for r in g {
+                assert!(r.max.y <= bottom.max.y + 1.0, "{w}x{h}: {r:?} outside {bottom:?}");
+            }
+        }
+        drop(b);
+        // A run without the channel: no tracks, and the tab says so instead of showing empty strips.
+        s.runs.open(&d, &sm, &ctx, "seed1");
+        let (_, l) = frames(&mut s, (w, h), scale, 3);
+        assert!(l.problems().is_empty(), "{w}x{h}: {:?}", l.problems());
+        assert!(sm.borrow().rec.ai.is_empty() && sm.borrow().ai_tracks(1).is_none());
+    }
+}
+
+/// The Performance tab reads the trace beside the run: frame times and worst frames against the numbers of the file,
+/// no trace says so, and Export for profiler writes the whole trace; a run renamed takes its trace with it.
+#[test]
+fn the_performance_tab_shows_the_trace_beside_the_run_and_exports_it() {
+    use ob_studio::runs::perf;
+    for (w, h, sys) in [(960, 600, 1.0), (1920, 1080, 1.0)] {
+        let sc = Scratch::new(&format!("runs-perf-{w}x{h}"));
+        let mut s = studio(&sc);
+        let d = dir(&s);
+        std::fs::write(library::trace_path(&d, "seed1"), perf::sample(300, 16.0, 150)).unwrap();
+        s.runs.changed();
+        s.nav.workspace = Workspace::Runs;
+        let scale = sys * layout::ui_scale((w as f32 / sys) as u32, (h as f32 / sys) as u32);
+        frames(&mut s, (w, h), scale, 3);
+        let (sm, ctx) = (sim(&s), s.ctx.clone());
+        s.runs.open(&d, &sm, &ctx, "seed1");
+        s.editor_pick_tab("performance");
+        let (_, l) = frames(&mut s, (w, h), scale, 4);
+        assert!(l.problems().is_empty(), "{w}x{h}: {:?}", l.problems());
+        assert_eq!(s.editor_tab(), Some("performance"));
+        // Another run has no trace: the tab says so (and draws without a problem).
+        s.runs.open(&d, &sm, &ctx, "seed2");
+        let (_, l) = frames(&mut s, (w, h), scale, 3);
+        assert!(l.problems().is_empty(), "{w}x{h}: {:?}", l.problems());
+        // The numbers are the file's.
+        let t = perf::read(&std::fs::read_to_string(library::trace_path(&d, "seed1")).unwrap()).unwrap();
+        let st = t.stats();
+        assert_eq!(st.frames, 300);
+        assert!((st.worst_ms - 96.0).abs() < 1e-6 && (st.median_ms - 16.0).abs() < 1e-6);
+        assert_eq!(t.worst(8)[0].index, 150);
+        let said = crate::editor::sim::perf::export_trace(&d, "seed1");
+        assert!(said.contains("seed1-profile.json written") && said.contains("Perfetto"), "{said}");
+        let whole = std::fs::read_to_string(d.join("seed1-profile.json")).unwrap();
+        assert!(whole.trim_start().starts_with('[') && whole.trim_end().ends_with(']'), "a complete array");
+        assert_eq!(perf::read(&whole).unwrap().frames().len(), 300);
+        assert!(crate::editor::sim::perf::export_trace(&d, "seed2").starts_with("Not exported"));
+    }
+}
+
 /// A race from a run's line: Make a race asks for it (a run that is not complete is refused with its reasons), the
 /// editor makes the race in one undo step, opens it in Races, and Undo takes it back.
 #[test]

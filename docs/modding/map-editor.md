@@ -473,9 +473,10 @@ game --map-file <run copy> --map-at x,y,z,heading --simulate-world --stream - --
   with the race's events (below). The same seed gives the same stream, byte for byte.
 - The run ends at the race's end (every racer through), after `--sim-seconds` (default 900 for a race, 120 in
   free roam), or when standard input reads `quit` (the editor's **Stop**).
-- `--run-channels drive,hash` adds the opt-in channels to the file: each car's gear, rpm and pedals, and the
-  state hash of every tick instead of every 60 (docs/modding/asset-format/runs.md, 3.3). Without it the file is
-  as it was. Reading the channels changes nothing in the run.
+- `--run-channels drive,hash,ai` adds the opt-in channels to the file: each car's gear, rpm and pedals, the
+  state hash of every tick instead of every 60, and what each AI racer is doing (its action, goal, target speed and
+  aim; docs/modding/asset-format/runs.md, 3.3). Without it the file is as it was. Reading the channels changes
+  nothing in the run.
 - `--stream`, `--sim-seed` and `--sim-seconds` without `--simulate` / `--simulate-world`, `--simulate` without
   `--map-race`, or `--simulate-world` without `--map-at` are usage errors.
 

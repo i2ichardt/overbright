@@ -221,14 +221,15 @@ fn dispatch(line: &args::Line, env: &Env) -> Done {
         "hud.export" => hud_export(line, env),
         "hud.show" | "hud.start" | "hud.set" => with_mod(line, |m| crate::cli::hud::run(cmd.name, line, env, m)),
         "props.solids" | "race.tracks" | "looks.find" | "game.find" => find::run(cmd.name, line, env),
-        "runs.list" | "runs.show" | "runs.findings" | "runs.telemetry" | "runs.compare" | "runs.check" | "runs.rename" | "runs.delete"
+        "runs.list" | "runs.show" | "runs.findings" | "runs.telemetry" | "runs.ai" | "runs.perf" | "runs.profile" | "runs.compare" | "runs.check" | "runs.rename" | "runs.delete"
         | "runs.note" => with_mod(line, |m| runs::run(cmd.name, line, m)),
         "runs.replay" => with_mod(line, |m| runs::replay_check(line, env, m)),
         "data.kinds" | "data.show" => with_mod(line, |m| data::run(cmd.name, line, m)),
         "data.export" => with_mod(line, |m| data::export(line, env, m)),
         "collision.show" => collision::show(line, env),
         "browser.search" | "browser.used" | "browser.export" | "browser.sounds" | "browser.strings" | "browser.wav"
-        | "browser.mesh" | "browser.area" => browser::run(cmd.name, line, env),
+        | "browser.mesh" | "browser.area" | "browser.menus" | "browser.fonts" | "browser.animations"
+        | "browser.magazines" | "browser.movies" | "browser.speech" => browser::run(cmd.name, line, env),
         "browser.import" => with_mod(line, |m| browser::import(line, env, &m.dir)),
         "looks.open" | "looks.import" | "looks.watch" | "looks.list" => {
             with_mod(line, |m| crate::cli::looks::run(cmd.name, line, env, m))

@@ -87,6 +87,103 @@ pub const RUNS: &str = "Runs";
 pub const NO_RUNS: &str = "No runs yet";
 pub const NO_RUNS_HOW: &str = "Simulate a race with the Simulate button and its run is kept here.";
 
+/// The Runs workspace's AI view and Performance view.
+pub const AI_ACTION: &str = "AI action";
+pub const AI_GOAL: &str = "AI goal";
+pub const AI_TARGET_SPEED: &str = "Target speed";
+pub const AI_MARKS: &str = "AI marks";
+pub const AI_MARKS_HOVER: &str = "Where the chosen racer changed what it was doing, its aim and the speed it aimed for";
+pub const AI_NONE: &str = "This run has no AI records. Record it with Drive to record, or the game's --run-channels ai.";
+pub const AI_NOT_THIS_CAR: &str = "The AI does not drive this car in this run.";
+pub const AI_JUST_DRIVE: &str = "Drive the line";
+pub const AI_PASS: &str = "Pass";
+pub const AI_BLOCK: &str = "Block";
+pub const AI_GOT_HIT: &str = "Got hit";
+pub const AI_AVOID: &str = "Avoid";
+pub const AI_RECOVER: &str = "Recover";
+pub const AI_PURSUIT: &str = "Pursue";
+pub const AI_DRAG_LANE: &str = "Drag lane";
+pub const AI_DRAG_WALL: &str = "Drag wall";
+pub const AI_DRAG_HIT: &str = "Drag hit";
+pub const AI_GOAL_PURSUIT: &str = "Pursuit";
+pub const PERFORMANCE: &str = "Performance";
+pub const PROFILE_RUNS: &str = "Profile test runs";
+pub const PROFILE_RUNS_HOVER: &str = "A kept test run also writes its frame times and the game's profiler spans beside the run, for the Performance tab. Off unless you turn it on; it changes nothing in the run";
+pub const NO_PERF: &str = "This run has no performance trace. Turn on Profile test runs on the Runs list, then Drive to record.";
+pub const FRAME_TIMES: &str = "Frame times";
+pub const WORST_FRAMES: &str = "Worst frames";
+pub const PROFILER_SPANS: &str = "Profiler spans";
+pub const EXPORT_FOR_PROFILER: &str = "Export for profiler";
+pub const EXPORT_FOR_PROFILER_HOVER: &str = "Write the trace as a Chrome trace file next to the run, for Perfetto, chrome://tracing or Speedscope";
+pub const PERF_NO_FRAMES: &str = "This trace has spans but no frame times.";
+
+/// The Browser's menus, fonts, animations, magazines, movies and speech.
+pub const SEARCH_MENUS: &str = "Search menus by name";
+pub const SEARCH_FONTS: &str = "Search fonts by name";
+pub const SEARCH_ANIMATIONS: &str = "Search animations by the model they move";
+pub const SEARCH_MAGAZINES: &str = "Search magazine covers by name";
+pub const SEARCH_MOVIES: &str = "Search movies by name";
+pub const SEARCH_SPEECH: &str = "Search speech lines by bank, entry or keys";
+pub const HINT_MENUS: &str = "The front end's screens: the preview is the screen as it starts";
+pub const HINT_FONTS: &str = "The front end's bitmap fonts: the glyph sheet and a sample line";
+pub const HINT_ANIMATIONS: &str = "The region's world animations: Enter plays one in World";
+pub const HINT_MAGAZINES: &str = "The magazine covers and the pictures each picks from";
+pub const HINT_MOVIES: &str = "The game's movies and the rules the original plays them by";
+pub const HINT_SPEECH: &str = "Speech lines: Enter plays one";
+pub const NO_MENUS: &str = "The game has no front-end screens here";
+pub const NO_FONTS: &str = "The game has no fonts here";
+pub const NO_ANIMATIONS: &str = "This region has no world animations";
+pub const NO_MAGAZINES: &str = "The game has no magazine covers here";
+pub const NO_MOVIES: &str = "The game has no movies listed here";
+pub const NO_SPEECH: &str = "The game has no speech banks here";
+pub const NO_VIEW_MATCH: &str = "Nothing matches";
+pub const PLAY_IN_WORLD: &str = "Play in World";
+pub const STOP_ANIMATION: &str = "Stop";
+pub const PLAYING_ANIMATION: &str = "Playing in World: Esc or Stop puts it back";
+pub const SAMPLE_TEXT: &str = "THE QUICK BROWN FOX JUMPS 0123456789";
+pub const PREVIEW_FONT: &str = "Font";
+pub const PREVIEW_ANIMATION: &str = "Animation";
+pub const PREVIEW_COVER: &str = "Magazine cover";
+pub const PREVIEW_MOVIE: &str = "Movie";
+pub const PREVIEW_SPEECH: &str = "Speech line";
+pub const SPEECH_LENGTH: &str = "Length";
+pub const LABEL_PACKAGE: &str = "Package";
+pub const LABEL_OBJECTS: &str = "Objects";
+pub const LABEL_IMAGES: &str = "Images";
+pub const LABEL_STRINGS: &str = "Strings";
+pub const LABEL_BUTTONS: &str = "Buttons";
+pub const LABEL_SCRIPTS: &str = "Scripts";
+pub const LABEL_RESOURCES: &str = "Resources";
+pub const LABEL_GLYPH_SHEET: &str = "Glyph sheet";
+pub const LABEL_GLYPHS: &str = "Glyphs";
+pub const LABEL_LINE_HEIGHT: &str = "Line height";
+pub const LABEL_SHEET_SIZE: &str = "Sheet size";
+pub const LABEL_KIND: &str = "Kind";
+pub const LABEL_ID: &str = "Id";
+pub const LABEL_PARTS: &str = "Parts";
+pub const LABEL_STANDS_AT: &str = "Stands at";
+pub const LABEL_IN_THIS_TRACK: &str = "In this track";
+pub const LABEL_KEYS: &str = "Keys";
+pub const LABEL_SETUP: &str = "Setup";
+pub const LABEL_BACKGROUNDS: &str = "Backgrounds";
+pub const LABEL_MASTHEADS: &str = "Mastheads";
+pub const LABEL_MODELS: &str = "Models";
+pub const LABEL_EXTRAS: &str = "Extras";
+pub const LABEL_CAMERAS: &str = "Cameras";
+pub const LABEL_ENVIRONMENT_MAPS: &str = "Environment maps";
+pub const LABEL_GROUP: &str = "Group";
+pub const LABEL_PICTURE_SIZE: &str = "Picture size";
+pub const LABEL_FILE_SIZE: &str = "File size";
+pub const LABEL_BANK: &str = "Bank";
+pub const LABEL_ENTRY: &str = "Entry";
+pub const LABEL_SELECTOR: &str = "Selector";
+pub const LABEL_LINE: &str = "Line";
+pub const LABEL_PLAYS: &str = "Plays";
+pub const LABEL_OPENS: &str = "Opens";
+pub const LABEL_SKIP: &str = "Skip";
+pub const LABEL_SUBTITLES: &str = "Subtitles";
+pub const LABEL_PICTURE: &str = "Picture";
+
 pub const NO_PROBLEMS: &str = "No problems found";
 pub const NOTHING_LOGGED: &str = "Nothing logged yet";
 pub const NO_JOBS: &str = "No jobs running";
@@ -737,6 +834,99 @@ pub const ALL: &[&str] = &[
     RUNS,
     NO_RUNS,
     NO_RUNS_HOW,
+    SEARCH_MENUS,
+    SEARCH_FONTS,
+    SEARCH_ANIMATIONS,
+    SEARCH_MAGAZINES,
+    SEARCH_MOVIES,
+    SEARCH_SPEECH,
+    HINT_MENUS,
+    HINT_FONTS,
+    HINT_ANIMATIONS,
+    HINT_MAGAZINES,
+    HINT_MOVIES,
+    HINT_SPEECH,
+    NO_MENUS,
+    NO_FONTS,
+    NO_ANIMATIONS,
+    NO_MAGAZINES,
+    NO_MOVIES,
+    NO_SPEECH,
+    NO_VIEW_MATCH,
+    PLAY_IN_WORLD,
+    STOP_ANIMATION,
+    PLAYING_ANIMATION,
+    SAMPLE_TEXT,
+    PREVIEW_FONT,
+    PREVIEW_ANIMATION,
+    PREVIEW_COVER,
+    PREVIEW_MOVIE,
+    PREVIEW_SPEECH,
+    SPEECH_LENGTH,
+    LABEL_PACKAGE,
+    LABEL_OBJECTS,
+    LABEL_IMAGES,
+    LABEL_STRINGS,
+    LABEL_BUTTONS,
+    LABEL_SCRIPTS,
+    LABEL_RESOURCES,
+    LABEL_GLYPH_SHEET,
+    LABEL_GLYPHS,
+    LABEL_LINE_HEIGHT,
+    LABEL_SHEET_SIZE,
+    LABEL_KIND,
+    LABEL_ID,
+    LABEL_PARTS,
+    LABEL_STANDS_AT,
+    LABEL_IN_THIS_TRACK,
+    LABEL_KEYS,
+    LABEL_SETUP,
+    LABEL_BACKGROUNDS,
+    LABEL_MASTHEADS,
+    LABEL_MODELS,
+    LABEL_EXTRAS,
+    LABEL_CAMERAS,
+    LABEL_ENVIRONMENT_MAPS,
+    LABEL_GROUP,
+    LABEL_PICTURE_SIZE,
+    LABEL_FILE_SIZE,
+    LABEL_BANK,
+    LABEL_ENTRY,
+    LABEL_SELECTOR,
+    LABEL_LINE,
+    LABEL_PLAYS,
+    LABEL_OPENS,
+    LABEL_SKIP,
+    LABEL_SUBTITLES,
+    LABEL_PICTURE,
+    AI_ACTION,
+    AI_GOAL,
+    AI_TARGET_SPEED,
+    AI_MARKS,
+    AI_MARKS_HOVER,
+    AI_NONE,
+    AI_NOT_THIS_CAR,
+    AI_JUST_DRIVE,
+    AI_PASS,
+    AI_BLOCK,
+    AI_GOT_HIT,
+    AI_AVOID,
+    AI_RECOVER,
+    AI_PURSUIT,
+    AI_DRAG_LANE,
+    AI_DRAG_WALL,
+    AI_DRAG_HIT,
+    AI_GOAL_PURSUIT,
+    PERFORMANCE,
+    PROFILE_RUNS,
+    PROFILE_RUNS_HOVER,
+    NO_PERF,
+    FRAME_TIMES,
+    WORST_FRAMES,
+    PROFILER_SPANS,
+    EXPORT_FOR_PROFILER,
+    EXPORT_FOR_PROFILER_HOVER,
+    PERF_NO_FRAMES,
     NO_PROBLEMS,
     NOTHING_LOGGED,
     NO_JOBS,

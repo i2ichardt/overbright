@@ -114,6 +114,11 @@ pub struct EditorState {
     /// Where the test run sends its telemetry (`--telemetry`; a local address): Runs' Send telemetry. Off (none)
     /// unless the player turns it on.
     pub run_telemetry: Option<std::net::SocketAddr>,
+    /// A kept test run also writes its performance trace beside the run (Runs' Profile test runs; off unless the
+    /// player turns it on).
+    pub run_profile: bool,
+    /// The world animation playing in the view (the Browser's Play in World).
+    pub anim_play: Option<super::anim_play::AnimPlay>,
     /// Props left out of the test layer for the one run that is open or starting (Race ▸ Test without selected
     /// props): nothing is saved, and the list is cleared when the run ends.
     pub left_out: Vec<ob_map::tools::map::ops::PropKey>,
@@ -205,6 +210,8 @@ impl EditorState {
             test_target: None,
             target_dirty: false,
             run_telemetry: None,
+            run_profile: false,
+            anim_play: None,
             left_out: Vec::new(),
             point: None,
             camera,

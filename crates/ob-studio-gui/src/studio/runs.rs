@@ -53,6 +53,8 @@ pub struct Page {
     pub key: Option<Key>,
     /// Send telemetry: on, and the port as typed.
     pub telemetry: (bool, String),
+    /// Profile test runs: a kept test run also writes its performance trace.
+    pub profile: bool,
     /// Each run's notes (its replay check, its marks' notes), read with the list.
     notes: std::collections::HashMap<String, Notes>,
     /// The cursor run's problem marks (its name and size when read).
@@ -86,6 +88,8 @@ impl Page {
             ui.label(egui::RichText::new(words::t(words::TELEMETRY_PORT_BAD)).font(font("body", 13.0)).color(rgb(tokens().warn)));
         }
         crate::editor::run_race::set_telemetry(ctx, port.filter(|_| self.telemetry.0));
+        ui.checkbox(&mut self.profile, words::t(words::PROFILE_RUNS)).on_hover_text(words::PROFILE_RUNS_HOVER);
+        crate::editor::run_race::set_profile(ctx, self.profile);
     }
 
     /// The runs in `dir`, read again when the folder changed.

@@ -48,6 +48,25 @@ pub fn set_telemetry(ctx: &egui::Context, port: Option<u16>) {
     });
 }
 
+fn profile_id() -> egui::Id {
+    egui::Id::unique("editor.run_race.profile")
+}
+
+/// Kept test runs write their performance trace beside the run (off until asked).
+pub fn set_profile(ctx: &egui::Context, on: bool) {
+    ctx.data_mut(|d| {
+        if on {
+            d.insert_temp(profile_id(), true);
+        } else {
+            d.remove::<bool>(profile_id());
+        }
+    });
+}
+
+pub(crate) fn profile(ctx: &egui::Context) -> bool {
+    ctx.data(|d| d.get_temp::<bool>(profile_id())).unwrap_or(false)
+}
+
 /// Where the test run is to send its telemetry.
 pub(crate) fn telemetry(ctx: &egui::Context) -> Option<SocketAddr> {
     ctx.data(|d| d.get_temp::<SocketAddr>(telemetry_id()))

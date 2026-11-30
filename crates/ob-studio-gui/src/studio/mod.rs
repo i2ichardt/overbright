@@ -25,6 +25,7 @@
 pub mod address;
 pub mod agents;
 pub mod browser;
+mod browser_views;
 pub mod changes;
 pub mod data;
 pub mod draw;

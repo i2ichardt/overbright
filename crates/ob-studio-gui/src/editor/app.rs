@@ -1893,6 +1893,17 @@ impl App {
     /// Start a frame: the editor's own keys read (its tools, undo, test).
     pub fn begin_frame(&mut self, ctx: &egui::Context) {
         self.started = Instant::now();
+        // A world animation playing (Browser, Animations): stepped here, Esc puts it back.
+        if let Some(st) = self.state.as_mut()
+            && super::anim_play::playing(st)
+        {
+            if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+                super::anim_play::stop(st);
+            } else {
+                super::anim_play::step(st, ctx.input(|i| i.stable_dt).clamp(0.0, 0.1));
+                ctx.request_repaint();
+            }
+        }
         let mut actions = std::mem::take(&mut self.pending);
         menu::shortcuts(self, ctx, &mut actions);
         if super::modes::take_help_request(ctx) {

@@ -815,6 +815,59 @@
           ]
         },
         {
+          "tag": "A",
+          "fields": [
+            {
+              "key": "tick",
+              "type": "u32",
+              "required": "yes",
+              "merge": false
+            },
+            {
+              "key": "car",
+              "type": "u32",
+              "required": "yes",
+              "merge": false
+            },
+            {
+              "key": "action",
+              "type": "text",
+              "required": "yes",
+              "merge": false
+            },
+            {
+              "key": "goal",
+              "type": "text",
+              "required": "yes",
+              "merge": false
+            },
+            {
+              "key": "speed",
+              "type": "f32",
+              "required": "yes",
+              "merge": false
+            },
+            {
+              "key": "ax",
+              "type": "f32",
+              "required": "no",
+              "merge": false
+            },
+            {
+              "key": "ay",
+              "type": "f32",
+              "required": "no",
+              "merge": false
+            },
+            {
+              "key": "az",
+              "type": "f32",
+              "required": "no",
+              "merge": false
+            }
+          ]
+        },
+        {
           "tag": "H",
           "fields": [
             {
@@ -2013,6 +2066,76 @@
       ]
     },
     {
+      "name": "runs.ai",
+      "kind": "read",
+      "summary": "What an AI car did over a run written with the AI channel: its action and goal as spans of the timeline, how long each action ran, and the speed it aimed for (default: the first car that has them)",
+      "args": [
+        {
+          "key": "run",
+          "type": "text",
+          "required": "yes",
+          "merge": false,
+          "label": "The run's name (`runs list`)"
+        },
+        {
+          "key": "car",
+          "type": "u32",
+          "required": "no",
+          "merge": false,
+          "label": "Car number (default: the first car with AI records)"
+        }
+      ]
+    },
+    {
+      "name": "runs.perf",
+      "kind": "read",
+      "summary": "How a test run performed: its frame times (mean, median, 95th and 99th percentile, worst), the longest frames with the spans that ran in them, and the game's profiler spans by total time; a run has them when it was recorded with Profile test runs on (or with NFSU2_TRACE set)",
+      "args": [
+        {
+          "key": "run",
+          "type": "text",
+          "required": "yes",
+          "merge": false,
+          "label": "The run's name (`runs list`)"
+        },
+        {
+          "key": "worst",
+          "type": "u32",
+          "required": "no",
+          "merge": false,
+          "label": "How many of the longest frames to list (default 5)"
+        }
+      ]
+    },
+    {
+      "name": "runs.profile",
+      "kind": "run",
+      "summary": "Write a run's performance trace as a Chrome trace file for a profiler (Perfetto, chrome://tracing, Speedscope)",
+      "args": [
+        {
+          "key": "run",
+          "type": "text",
+          "required": "yes",
+          "merge": false,
+          "label": "The run's name (`runs list`)"
+        },
+        {
+          "key": "to",
+          "type": "text",
+          "required": "yes",
+          "merge": false,
+          "label": "The file to write (never inside the game's folder; an existing file is only replaced with --overwrite)"
+        },
+        {
+          "key": "overwrite",
+          "type": "bool",
+          "required": "no",
+          "merge": false,
+          "label": "Replace the file when it is there"
+        }
+      ]
+    },
+    {
       "name": "runs.findings",
       "kind": "read",
       "summary": "What went wrong over one or several runs, as the editor's What went wrong lists it: stuck cars, crashes (into a named prop, a car or a wall), wrong way, a route driven against the base track's direction (with the fix), missed checkpoints and trouble at the start, grouped by place with how many runs it happened in, each with its time, car and spot; the findings never change the mod (the roads need the game files, so leaving them is not checked here)",
@@ -2427,6 +2550,90 @@
           "required": "no",
           "merge": false,
           "label": "The language file (default English)"
+        }
+      ]
+    },
+    {
+      "name": "browser.menus",
+      "kind": "read",
+      "summary": "List and search the game's menus (front-end screens) by name, with their objects, buttons and texts, as the Browser's Menus chip does",
+      "args": [
+        {
+          "key": "text",
+          "type": "text",
+          "required": "no",
+          "merge": false,
+          "label": "Words of the screen's name or its line (all must be in it)"
+        }
+      ]
+    },
+    {
+      "name": "browser.fonts",
+      "kind": "read",
+      "summary": "List and search the front end's bitmap fonts by name, with their glyph counts and line height, as the Browser's Fonts chip does",
+      "args": [
+        {
+          "key": "text",
+          "type": "text",
+          "required": "no",
+          "merge": false,
+          "label": "Words of the font's name (all must be in it)"
+        }
+      ]
+    },
+    {
+      "name": "browser.animations",
+      "kind": "read",
+      "summary": "List and search the region's world animations (self-playing ones and shop doors) by the model they move, as the Browser's Animations chip does",
+      "args": [
+        {
+          "key": "text",
+          "type": "text",
+          "required": "no",
+          "merge": false,
+          "label": "Words of the model's name (all must be in it)"
+        }
+      ]
+    },
+    {
+      "name": "browser.magazines",
+      "kind": "read",
+      "summary": "List and search the magazine covers with the pictures each picks from, as the Browser's Magazines chip does",
+      "args": [
+        {
+          "key": "text",
+          "type": "text",
+          "required": "no",
+          "merge": false,
+          "label": "Words of the cover's name (all must be in it)"
+        }
+      ]
+    },
+    {
+      "name": "browser.movies",
+      "kind": "read",
+      "summary": "List and search the game's movies with their length, size and sound and the rules the original plays them by (read from the header only; nothing is decoded), as the Browser's Movies chip does",
+      "args": [
+        {
+          "key": "text",
+          "type": "text",
+          "required": "no",
+          "merge": false,
+          "label": "Words of the movie's name or line (all must be in it)"
+        }
+      ]
+    },
+    {
+      "name": "browser.speech",
+      "kind": "read",
+      "summary": "List and search the speech banks' lines (the records of each entry, with their keys), as the Browser's Speech chip does",
+      "args": [
+        {
+          "key": "text",
+          "type": "text",
+          "required": "no",
+          "merge": false,
+          "label": "Words of the line's bank, entry or keys (all must be in it)"
         }
       ]
     },

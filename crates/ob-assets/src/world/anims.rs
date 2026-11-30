@@ -442,7 +442,7 @@ impl World {
     /// local × parent world (0x43C990 → 0x4013F0, row-major). The root
     /// (entity hash = tree hash) gets no model (0x4388E9) and its local is
     /// the instance matrix (0x43A7A7); it has no channels, so no player.
-    fn loop_poses(&self, lp: &WorldLoop) -> Vec<(usize, Mat4)> {
+    pub fn loop_poses(&self, lp: &WorldLoop) -> Vec<(usize, Mat4)> {
         let mut world: Vec<Mat4> = Vec::with_capacity(lp.pieces.len());
         let mut out = Vec::new();
         for piece in &lp.pieces {
