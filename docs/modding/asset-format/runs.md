@@ -213,7 +213,7 @@ minor version adds records, trailing fields and event words; a change in what a 
 
 - A cross-rate replay check (the run replayed at 30, 60, 120 and 200 frames a second from its own inputs, with the
   hashes compared) is not made: a recording carries the pedals and the steering as the car took them, not yet a
-  way to put them back. A ghost needs a complete run (3.4), not a replayed one.
+  way to put them back (#89). A ghost needs a complete run (3.4), not a replayed one.
 - A ghost is the player's car (0); another car of the run cannot be chosen yet, and a ghost is not drawn in the
   game's still pictures.
 

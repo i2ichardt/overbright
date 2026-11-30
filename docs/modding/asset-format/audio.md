@@ -7,7 +7,7 @@ The original's audio is three EA codecs (EA-XA, MicroTalk, EALayer3), a granular
 small binary settings files. Every original bitstream is kept **as it is** (codec passthrough) in a documented
 framing and decoded by Overbright's own decoders; the settings files become TOML. New content (mod packs, a
 community base set) is written in open formats: FLAC (RFC 9639, https://www.rfc-editor.org/rfc/rfc9639) now, Ogg
-Vorbis and Opus in a later minor version (§9). The one passthrough form packs may also use is an engine recording
+Vorbis and Opus in a later minor version (§9, #96). The one passthrough form packs may also use is an engine recording
 in the original GIN format (§3.3), because the community's engine-sound tools produce GIN: the kind-page exception
 that [conventions.md](conventions.md) §4.6 allows.
 

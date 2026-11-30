@@ -4,7 +4,7 @@
 > (`overbright-studio-cli looks …`, [Studio command-line tool](studio-cli.md)). In Studio's window, Changes lists
 > and resets the painted textures and the Mod page warns before sharing derived ones
 > ([Studio](studio.md#changes)); picking a texture in the 3D view, the before/after slider and where a texture is
-> used come later. `looks find` and the blank guide are described below.
+> used come later (#69). `looks find` and the blank guide are described below.
 
 Looks lets you paint the game's textures in your own paint program. Overbright ships no texture art: the textures
 you start from are your own game's, read from your game files, and what you paint stays in your mod's folder.

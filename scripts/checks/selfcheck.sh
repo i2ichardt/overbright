@@ -482,6 +482,30 @@ stray_opens() {
 expect pass stray-opens-good stray_opens stray-opens-good
 for w in new-file more stale noreason; do expect fail "stray-opens-$w" stray_opens "stray-opens-$w" "$w"; done
 
+# ---- docs_later.sh (every deferral in the public docs names an issue) ------------------------------------------
+# A small tree: a deferral with an issue reference passes, one without fails, an allowed one passes, a skipped
+# folder and fenced code are not scanned, a reference in the same list item counts but one in the next item does not.
+docs_later() {
+  local c=$1 what=${2:-} t="$O/$1"
+  mkdir -p "$t/scripts/checks" "$t/docs/notes"
+  cp "$HERE/docs_later.sh" "$HERE/docs_later.py" "$HERE/docs-later-phrases.txt" "$t/scripts/checks/"
+  printf 'docs/notes/\n' > "$t/scripts/checks/docs-later-skip.txt"
+  : > "$t/scripts/checks/docs-later-allow.txt"
+  printf 'Rain comes later (#12).\n\n- Sound: not yet there, see https://github.com/x/y/issues/7.\n- Plain item.\n' > "$t/README.md"
+  printf 'Studio is a preview.\n' > "$t/docs/notes/lab.md"
+  printf '```\ncomes later\n```\n' > "$t/docs/code.md"
+  case $what in
+    bare) printf 'The pad page comes later.\n' > "$t/docs/a.md" ;;
+    next-item) printf -- '- Planned feature.\n- Other item, see #5.\n' > "$t/docs/a.md" ;;
+    allowed) printf 'The preview of 0.5 changed it.\n' > "$t/docs/a.md"; printf 'docs/a\\.md\tpreview of 0\\.5\n' > "$t/scripts/checks/docs-later-allow.txt" ;;
+    wrong-file) printf 'The preview of 0.5 changed it.\n' > "$t/docs/a.md"; printf 'docs/b\\.md\tpreview of 0\\.5\n' > "$t/scripts/checks/docs-later-allow.txt" ;;
+  esac
+  bash "$t/scripts/checks/docs_later.sh" "$t"
+}
+expect pass docs-later-good docs_later docs-later-good
+expect pass docs-later-allowed docs_later docs-later-allowed allowed
+for w in bare next-item wrong-file; do expect fail "docs-later-$w" docs_later "docs-later-$w" "$w"; done
+
 # ---- studio_checks.sh (the Studio preview's budget, lint and registry-coverage checks) ---------------------------
 # A small tree with the files the checks read: a registry of two commands, the docs naming both, a test naming both, a
 # crate with one dependency (budget 2), clean production code. Each case breaks one thing.
