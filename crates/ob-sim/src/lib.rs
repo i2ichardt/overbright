@@ -13,8 +13,19 @@ pub(crate) use ob_core::{cache, failed_load, fingerprint, prof, race_mode};
 pub(crate) use ob_core::{game_root, persist};
 pub(crate) use ob_formats::{exe_tables, formats};
 pub(crate) use ob_settings::extras;
-pub(crate) use ob_assets::{car, glow, ground, handling, narrow, nitrous, particles, performance, race, shadow, world};
+pub(crate) use ob_assets::{car, glow, ground, handling, narrow, nitrous, particles, performance, race, shadow};
 pub(crate) use ob_assets::frontend;
+#[cfg(test)]
+pub(crate) use ob_assets::tools;
+
+/// The world (`ob_assets::world`); the prop collision's tests that run the simulation are here.
+pub(crate) mod world {
+    pub use ob_assets::world::*;
+    #[cfg(test)]
+    mod prop_collision {
+        mod tests;
+    }
+}
 
 /// This crate's build id (build_support/build_id.rs): the caches its code makes are named and checked by it.
 pub const BUILD_ID: ob_core::cache::BuildId = ob_core::cache::BuildId::from_hex(env!("OB_BUILD_ID"));

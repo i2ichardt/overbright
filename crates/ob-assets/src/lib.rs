@@ -47,6 +47,7 @@ pub mod qol {
         }
     }
 }
+pub mod asset_layer;
 pub mod world;
 pub mod car;
 pub mod part_anim;

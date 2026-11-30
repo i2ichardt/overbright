@@ -34,15 +34,13 @@ mod testkit_tests {
     }
 }
 
-pub mod asset_layer;
+pub use ob_assets::asset_layer;
 #[cfg(feature = "mimalloc")]
 pub mod allocator;
-pub mod qol;
+pub use ob_assets::qol;
 pub use ob_render::{rear_view, render, sky};
-#[cfg(test)]
-mod render_tests;
 // The opt-in modding tools (texture and map editors; docs/modding/texture-editor.md).
-pub mod tools;
+pub use ob_menus::tools;
 // Overbright's own texture-pack format (docs/modding/texture-packs.md).
 // Quality tooling (docs/playing/mark-spot.md).
 // The launcher (`overbright`, docs/launcher.md), crates/ob-launcher, at its old path.
@@ -76,10 +74,8 @@ pub use ob_core::{input, race_mode};
 // The asset layer, crates/ob-assets (ARCHITECTURE.md "Layers"): its modules at their old paths. The parts that need
 // the menus, the renderer or the simulation (`game_assets`' and `world`'s tests, `tools::map::assets`, the pack
 // loader's tests, the effect controller, the surface maps' GPU code) stay here, beside the re-exported rest.
-pub mod game_assets;
-pub mod world;
 pub use ob_assets::{
-    car, car_smooth, character, collision, fog, glow, ground, handling, hd_ui_pack, horizon_fog, hud_layout, hud_mod, mod_packs,
+    game_assets, world, car, car_smooth, character, collision, fog, glow, ground, handling, hd_ui_pack, horizon_fog, hud_layout, hud_mod, mod_packs,
     model_fixes, motion_blur, movie, narrow, neon_quality, nitrous, obpack, part_anim, particles, performance, race,
     shadow, surface_maps, texture_mods, texwizard_import, tpf_import, tuning, upscale, upscale_pack, words_table,
 };
@@ -98,29 +94,14 @@ pub use ob_core::{env_parsed, env_set, env_value, env_value_os, game_root, persi
 // crates/ob-formats.
 pub use ob_formats::{exe_tables, formats};
 
-/// The asset cache (`ob_core::cache`) and `--verify-cache`.
-pub mod cache {
-    pub use ob_core::cache::*;
-    mod verify;
-    pub use self::verify::*;
-}
+// The asset cache (`ob_core::cache`) and `--verify-cache`, crates/ob-render.
+pub use ob_render::cache;
 
-/// Diagnostics (`ob_core::diag`) and the support file.
-pub mod diag {
-    pub use ob_core::diag::*;
-    pub use ob_menus::diag::support;
-}
+// Diagnostics (`ob_core::diag`) and the support file, crates/ob-menus.
+pub use ob_menus::diag;
 
-/// Operating-system specifics (`ob_core::platform`) and the winit parts:
-/// the window icon and the monitors' modes.
-pub mod platform {
-    pub use ob_core::platform::*;
-    pub mod icon;
-    pub use ob_render::platform::monitor;
-}
+// Operating-system specifics (`ob_core::platform`) and the window icon and the monitors' modes (crates/ob-render).
+pub use ob_render::platform;
 
-/// Timings (`ob_core::prof`) and the GPU's (crates/ob-render).
-pub mod prof {
-    pub use ob_core::prof::*;
-    pub use ob_render::prof::gpu;
-}
+// Timings (`ob_core::prof`) and the GPU's, crates/ob-render.
+pub use ob_render::prof;

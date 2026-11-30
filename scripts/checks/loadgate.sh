@@ -50,7 +50,7 @@ run_one() {
   local src=${SRCS[$label]} root=$ROOT
   local -a env=(XDG_DATA_HOME="$out/xdg-$label" NFSU2_CACHE_DIR="$out/cache-$label" MESA_SHADER_CACHE_DIR="$out/mesa-$label"
     NFSU2_AUDIO_HOST=none NFSU2_ROOT="$root" NFSU2_TRACE="$base.trace.json" NFSU2_BENCH_SIZE=1920x1080)
-  # The asset layer's switch (src/asset_layer.rs): the base set by its folder, or off (never a set the caller's
+  # The asset layer's switch (crates/ob-assets/src/asset_layer.rs): the base set by its folder, or off (never a set the caller's
   # environment or the arm's data folder would choose).
   if [ "$src" = base ]; then env+=(NFSU2_BASE="$BASESET"); else env+=(NFSU2_BASE=off); fi
   if [ -n "${IGPU:-}" ]; then

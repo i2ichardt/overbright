@@ -1,4 +1,4 @@
-use crate::launcher::draw::{Rgb, THEME_A};
+use super::draw::{Rgb, THEME_A};
 
 #[test]
 fn icon_is_opaque_tile_with_clear_corners() {

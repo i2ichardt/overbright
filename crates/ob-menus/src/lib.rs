@@ -19,9 +19,32 @@ pub(crate) mod prof {
 }
 pub(crate) use ob_formats::{exe_tables, formats};
 pub(crate) use ob_settings::extras;
-pub(crate) use ob_assets::{car, game_assets, handling, hd_ui_pack, hud_layout, mod_packs, performance, qol, race, tuning, upscale_pack};
+pub(crate) use ob_assets::{car, handling, hd_ui_pack, hud_layout, mod_packs, obpack, performance, race, tuning, upscale, upscale_pack};
+#[cfg(test)]
+pub(crate) use ob_assets::{movie, world};
 pub(crate) use ob_sim::{ai, drift, dyno, latency, mark_spot, opponents, outrun, pad, standings};
 pub(crate) use ob_audio::audio;
+
+/// The game's data (`ob_assets::game_assets`); the tests that name the menus are here.
+pub(crate) mod game_assets {
+    pub use ob_assets::game_assets::*;
+    #[cfg(test)]
+    mod tests;
+}
+/// Quality-of-life options (`ob_assets::qol`, with the settings store `ob_settings::qol` under it); the tests that
+/// need the menus are here.
+pub(crate) mod qol {
+    pub use ob_assets::qol::*;
+    #[cfg(test)]
+    mod tests;
+    #[cfg(test)]
+    mod test_kit;
+    #[cfg(test)]
+    pub(crate) use test_kit::test_globals;
+}
+// The render layer's tests that name the menus' option table.
+#[cfg(test)]
+mod render_tests;
 pub(crate) use ob_render::render;
 
 /// This crate's build id (build_support/build_id.rs): the caches its code makes are named and checked by it.
@@ -45,5 +68,5 @@ pub mod diag {
     pub use ob_core::diag::*;
     pub mod support;
 }
-// What the map editor and Studio read of the career data (`tools::map::assets`; the library re-exports it at its old path).
+// The map and texture editor's glue (`tools`), the overlay drawn over the frame, and what the map editor and Studio read of the career data.
 pub mod tools;
