@@ -76,6 +76,8 @@ pub struct Page {
     /// The rows the last frame had room for.
     pub shown: usize,
     pub last: Drawn,
+    /// Which values more than one mod changes (the Stack chip), from the Changes page's data.
+    pub index: super::stack::Index,
 }
 
 impl Default for Page {
@@ -95,6 +97,7 @@ impl Default for Page {
             scroll: 0.0,
             shown: 10,
             last: Drawn::default(),
+            index: Default::default(),
         }
     }
 }
@@ -297,6 +300,14 @@ impl Page {
             self.release = true;
         }
         was
+    }
+
+    /// The focused cell's stack: (kind, key, field, mods), when several mods change that value.
+    pub fn focused_stack(&self) -> Option<(String, String, String, usize)> {
+        let g = self.grid.as_ref()?;
+        let (key, field) = (g.key(self.row?)?, g.columns.get(self.col)?.field);
+        let n = self.index.count(g.kind, key, field)?;
+        Some((g.kind.to_string(), key.to_string(), field.to_string(), n))
     }
 
     /// The focused row's Changes entry.
@@ -526,7 +537,17 @@ impl Page {
                     drawn.focus = Some(r);
                 }
                 let mut cc = clip.clone();
-                cc.set_clip_rect(clip.clip_rect().intersect(r.shrink2(vec2(2.0, 0.0))));
+                // The Stack chip at the cell's right edge (when the cell has room beside its value): the text stops
+                // before it.
+                let chip = grid
+                    .key(i)
+                    .and_then(|k| self.index.count(grid.kind, k, c.field).map(|n| (k, n)))
+                    .filter(|(_, n)| r.width() > super::stack::chip_width(ui, *n) + 70.0);
+                let text_r = match chip {
+                    Some((_, n)) => r.shrink2(vec2(2.0, 0.0)).with_max_x(r.right() - super::stack::chip_width(ui, n) - 8.0),
+                    None => r.shrink2(vec2(2.0, 0.0)),
+                };
+                cc.set_clip_rect(clip.clip_rect().intersect(text_r));
                 if here && self.editing.is_some() {
                     let mut text = self.editing.clone().unwrap_or_default();
                     let resp = ui
@@ -569,6 +590,15 @@ impl Page {
                         self.row = Some(i);
                         self.col = ci;
                         self.editing = None;
+                    }
+                    if let Some((k, n)) = chip {
+                        let w = super::stack::chip_width(ui, n);
+                        let cr = Rect::from_min_size(pos2(r.right() - w - 4.0, y + 2.0), vec2(w, ROW_H - 4.0));
+                        if cr.bottom() <= body.bottom() && super::stack::chip_in(ui, cr, n).clicked() {
+                            self.row = Some(i);
+                            self.col = ci;
+                            super::stack::open(ui.ctx(), grid.kind, k, c.field);
+                        }
                     }
                 }
                 cx += widths[ci];

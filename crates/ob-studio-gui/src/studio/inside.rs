@@ -230,7 +230,7 @@ impl Studio {
             let can = match k.command {
                 Command::LastPlace => self.places.can_back(),
                 Command::NextPlace => self.places.can_forward(),
-                Command::Test => self.editing(),
+                Command::Test => self.open_mod().is_some(),
                 _ => true,
             };
             if can && !seen.contains(&k.command) {

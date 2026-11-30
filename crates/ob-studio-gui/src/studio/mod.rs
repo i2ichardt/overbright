@@ -40,6 +40,7 @@ pub mod new_mod;
 pub mod runs;
 pub mod shell;
 pub mod shot;
+pub mod stack;
 pub mod words;
 pub mod workspace;
 pub mod world;
@@ -64,6 +65,8 @@ mod looks_tests;
 mod matrix;
 #[cfg(test)]
 mod runs_tests;
+#[cfg(test)]
+mod sticky_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

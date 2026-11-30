@@ -108,7 +108,10 @@ pub enum Command {
     ResetCamera,
     FrameSelection,
     NewRace,
+    /// Test race: the selected race is tested, and becomes the test target F5 repeats.
     TestRace,
+    /// F5: the test target again (what was last chosen to test: a race, a spot, with its car and clock).
+    TestAgain,
     DriveHere,
     /// Start the open test game's run over.
     RestartTest,
@@ -122,7 +125,7 @@ pub enum Command {
 
 impl Command {
     /// Every command, for the test that each one has a taker.
-    pub const ALL: [Command; 18] = [
+    pub const ALL: [Command; 19] = [
         Command::Duplicate,
         Command::Delete,
         Command::RemoveWall,
@@ -136,6 +139,7 @@ impl Command {
         Command::FrameSelection,
         Command::NewRace,
         Command::TestRace,
+        Command::TestAgain,
         Command::DriveHere,
         Command::RestartTest,
         Command::RecordDrive,
@@ -421,7 +425,7 @@ pub const KEYS: &[Binding] = &[
     b("File", "Ctrl+S", words::SAVE, &[Key::S]),
     b("File", "Ctrl+Q", words::QUIT, &[Key::Q]),
     b("File", "Enter", "Confirm a dialog", &[Key::Enter]),
-    b("Run", "F5 / Shift+F5", "Test race / Drive here", &[Key::F5]),
+    b("Run", "F5 / Shift+F5", "Test again (the last test target) / Drive here", &[Key::F5]),
     b("Run", "Ctrl+F5", "Restart race (the open test game)", &[Key::F5]),
     b("Run", "Space", "Play / pause the simulation (its timeline under the view)", &[Key::Space]),
     b(
@@ -537,7 +541,7 @@ pub fn shortcuts(app: &App, ctx: &egui::Context, out: &mut Vec<Action>) {
             post(ctx, Command::RestartTest);
         }
         if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::F5)) {
-            post(ctx, Command::TestRace);
+            post(ctx, Command::TestAgain);
         }
     }
 }
@@ -841,7 +845,8 @@ pub fn view_items(app: &App, ui: &mut egui::Ui, out: &mut Vec<Action>) {
 pub fn race_items(app: &App, ui: &mut egui::Ui, out: &mut Vec<Action>) {
     let s = app.state.as_ref();
     command(ui, s, "New race", "", Command::NewRace);
-    command(ui, s, "Test race", "F5", Command::TestRace);
+    command(ui, s, "Test race", "", Command::TestRace);
+    command(ui, s, "Test again", "F5", Command::TestAgain);
     command(ui, s, "Drive here", "Shift+F5", Command::DriveHere);
     command(ui, s, "Restart race", "Ctrl+F5", Command::RestartTest);
     command(ui, s, "Drive to record", "", Command::RecordDrive);
@@ -1045,7 +1050,7 @@ fn spacing(tier: usize) -> (f32, f32) {
 /// The right group's words: Drive here, Test race.
 fn right_words(tier: usize) -> (&'static str, &'static str) {
     match tier {
-        0 => ("Drive here", "Test race  F5"),
+        0 => ("Drive here", "Test race"),
         1 => ("Drive here", "Test race"),
         _ => ("Drive", "Test race"),
     }
@@ -1534,7 +1539,7 @@ mod tests {
                     });
                     s.point = Some(RacePoint { part: RacePart::Checkpoint, index: 0 });
                     s.maps = match c {
-                        Command::TestRace | Command::DriveHere | Command::RecordDrive | Command::TestWithout => not_a_folder.clone(),
+                        Command::TestRace | Command::TestAgain | Command::DriveHere | Command::RecordDrive | Command::TestWithout => not_a_folder.clone(),
                         _ => dir.path().join("maps"),
                     };
                     if c.unavailable(s).is_some() {
@@ -1545,7 +1550,7 @@ mod tests {
                     let _ = app.frame(raw());
                     assert!(app.untaken.is_empty(), "{c:?} not taken in {mode:?} / {view:?}");
                     let s = app.state.as_ref().unwrap();
-                    if matches!(c, Command::TestRace | Command::DriveHere | Command::RecordDrive | Command::TestWithout) {
+                    if matches!(c, Command::TestRace | Command::TestAgain | Command::DriveHere | Command::RecordDrive | Command::TestWithout) {
                         assert!(
                             s.status.starts_with("The run copy was not written")
                                 || s.status.starts_with("Cannot test")

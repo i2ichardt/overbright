@@ -1017,6 +1017,24 @@ fn heading(ui: &mut Ui, text: &str) {
     ui.label(RichText::new(text).strong().italics().color(colour(THEME_A.lime)));
 }
 
+/// A section heading with the Stack chip beside it when several enabled mods change the value (`stack`: this
+/// placement's key and the published stack): a click shows the value's rows on Studio's Changes page.
+fn heading_stacked(ui: &mut Ui, text: &str, stack: Option<(&crate::studio::stack::Index, &str, &str)>) {
+    let n = stack.and_then(|(i, key, field)| i.count(ob_studio::changes::map::PLACEMENT, key, field).map(|n| (n, key, field)));
+    match n {
+        None => heading(ui, text),
+        Some((n, key, field)) => {
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(text).strong().italics().color(colour(THEME_A.lime)));
+                if crate::studio::stack::chip(ui, n).clicked() {
+                    crate::studio::stack::open(ui.ctx(), ob_studio::changes::map::PLACEMENT, key, field);
+                }
+            });
+        }
+    }
+}
+
 /// A small outlined tag.
 pub fn tag(ui: &mut Ui, text: &str, col: Color32) {
     egui::Frame::new()
@@ -1149,7 +1167,19 @@ impl Panel for Props {
                     PropState::OtherMod => colour(THEME_A.warn),
                     _ => colour(THEME_A.lime),
                 };
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| tag(ui, state.name(), col));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    tag(ui, state.name(), col);
+                    // A hidden prop: the mods that hide it (the same value, "hidden").
+                    if state == PropState::Deleted
+                        && let Some(stack) = crate::studio::stack::published(ui.ctx())
+                        && let Some(r) = s.session.world.placement_ref(&s.session.region, first)
+                        && let key = ob_studio::changes::map::placement_key(&r)
+                        && let Some(n) = stack.count(ob_studio::changes::map::PLACEMENT, &key, "disabled")
+                        && crate::studio::stack::chip(ui, n).clicked()
+                    {
+                        crate::studio::stack::open(ui.ctx(), ob_studio::changes::map::PLACEMENT, &key, "disabled");
+                    }
+                });
             }
         });
         let origin = match state {
@@ -1193,7 +1223,11 @@ impl Panel for Props {
             }
         };
 
-        heading(ui, "Position (m)");
+        // The Stack chips: this prop's values that other enabled mods change too (Studio publishes the stack).
+        let stack = crate::studio::stack::published(ui.ctx());
+        let pkey = s.session.world.placement_ref(&s.session.region, first).map(|r| ob_studio::changes::map::placement_key(&r));
+        let stacked = |field| stack.as_deref().zip(pkey.as_deref()).map(|(i, k)| (i, k, field));
+        heading_stacked(ui, "Position (m)", stacked("position"));
         let pivot = pivot(s).unwrap_or_default();
         let shown = self.staged.as_ref().and_then(|st| st.position).unwrap_or(pivot);
         let mut p = shown;
@@ -1216,7 +1250,7 @@ impl Panel for Props {
             self.staged.get_or_insert(Staged { of: sel.clone(), position: None, heading: None }).position = Some(p);
         }
 
-        heading(ui, "Rotation");
+        heading_stacked(ui, "Rotation", stacked("heading"));
         let (_, rot) = edit::placement_parts(&s.session.world, first).unwrap_or((Vec3::ZERO, Mat3::IDENTITY));
         let h0 = edit::heading_of(rot);
         let h_shown = self.staged.as_ref().and_then(|st| st.heading).unwrap_or(h0);
@@ -1364,6 +1398,66 @@ pub(crate) mod tests {
         let world = world();
         let camera = Camera::looking_at(Vec3::new(0.0, -20.0, 10.0), Vec3::new(10.0, 0.0, 0.0));
         EditorState::new("root".into(), "L4RA", "maps".into(), "my-map", MapMod::default(), world, camera)
+    }
+
+    /// The Stack chip beside Position when 3 enabled mods change it, and a click on it asks Studio for that value.
+    #[test]
+    fn the_stack_chip_sits_beside_a_stacked_value_and_a_click_asks_for_it() {
+        use crate::studio::stack::{self, Index, Key, Open};
+        use ob_studio::changes::{Clash, From};
+        let mut s = state();
+        s.selection = vec![0];
+        let key = ob_studio::changes::map::placement_key(&s.session.world.placement_ref("L4RA", 0).unwrap());
+        let v = |x: f64| Some(toml::Value::Float(x));
+        let clash = Clash {
+            kind: ob_studio::changes::map::PLACEMENT,
+            key: key.clone(),
+            field: "position".into(),
+            stack: vec![("".into(), v(0.0)), ("a".into(), v(1.0)), ("b".into(), v(2.0)), ("c".into(), v(3.0))],
+            winner: From::Other("c".into()),
+        };
+        let ctx = egui::Context::default();
+        let mut p = Props::default();
+        let texts = |out: &egui::FullOutput, w: &str| {
+            fn walk(s: &egui::Shape, w: &str, v: &mut Vec<egui::Pos2>) {
+                match s {
+                    egui::Shape::Text(t) if t.galley.text() == w => v.push(t.pos + t.galley.size() / 2.0),
+                    egui::Shape::Vec(l) => l.iter().for_each(|s| walk(s, w, v)),
+                    _ => {}
+                }
+            }
+            let mut v = vec![];
+            out.shapes.iter().for_each(|c| walk(&c.shape, w, &mut v));
+            v
+        };
+        let input = |events: Vec<egui::Event>| egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(320.0, 600.0))),
+            events,
+            ..Default::default()
+        };
+        let mut run = |p: &mut Props, s: &mut EditorState, events| {
+            crate::editor::run_headless(&ctx, input(events), |ui| p.ui(s, ui))
+        };
+        // No stack published (the editor's own window), or the value is not stacked: no chip.
+        let out = run(&mut p, &mut s, vec![]);
+        assert!(texts(&out, "3 mods").is_empty());
+        stack::publish(&ctx, std::sync::Arc::new(Index::default()));
+        let out = run(&mut p, &mut s, vec![]);
+        assert!(texts(&out, "3 mods").is_empty());
+        stack::publish(&ctx, std::sync::Arc::new(Index::from_clashes(&[clash])));
+        let out = run(&mut p, &mut s, vec![]);
+        let at = texts(&out, "3 mods");
+        assert_eq!(at.len(), 1, "one chip, beside Position only");
+        let ev = |pressed| egui::Event::PointerButton {
+            pos: at[0],
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        run(&mut p, &mut s, vec![egui::Event::PointerMoved(at[0])]);
+        run(&mut p, &mut s, vec![ev(true)]);
+        run(&mut p, &mut s, vec![ev(false)]);
+        assert_eq!(stack::take_open(&ctx), Some(Open(Key::new("placement", &key, "position"))));
     }
 
     #[test]

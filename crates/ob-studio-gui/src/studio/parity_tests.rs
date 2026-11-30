@@ -82,6 +82,7 @@ fn menu_command(c: Command) -> Cli {
         Command::SelectStreet => WindowOnly("a selection in the window; a script names the props it means (`props solids` lists where each is placed)"),
         Command::ResetCamera | Command::FrameSelection => WindowOnly(VIEWING),
         Command::TestRace
+        | Command::TestAgain
         | Command::DriveHere
         | Command::RestartTest
         | Command::RecordDrive

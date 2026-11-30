@@ -592,7 +592,8 @@ fn the_focus_menu_shows_each_row_where_it_has_a_place() {
     assert_eq!(t[r + 1], "Take theirs", "{t:?}");
     assert_eq!(t[r + 2], "Keep yours", "{t:?}");
     assert_eq!(t[r + 3], "Show in Races", "{t:?}");
-    assert_eq!(t[r + 4], "Copy address", "{t:?}");
+    assert_eq!(t[r + 4], "Show the stack", "{t:?}");
+    assert_eq!(t[r + 5], "Copy address", "{t:?}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

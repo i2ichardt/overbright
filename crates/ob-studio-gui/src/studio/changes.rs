@@ -90,6 +90,8 @@ pub struct Data {
     pub stack: Vec<(String, String)>,
     pub rows: Vec<Row>,
     pub clashes: Vec<Clash>,
+    /// Which values more than one mod changes (the Stack chip's counts), from `clashes`.
+    pub index: super::stack::Index,
     pub steps: Vec<StepInfo>,
     pub versions: Vec<(String, Vec<Row>)>,
     /// The textures the rows name (by texture id): their names and where their pixels started.
@@ -238,6 +240,7 @@ pub fn load(maps: &Path, folder: &str) -> Result<Data> {
         in_game,
         stack: names,
         rows: order(rows),
+        index: super::stack::Index::from_clashes(&clashes),
         clashes,
         steps,
         versions,
@@ -778,7 +781,10 @@ impl Page {
                 a.push(Action::TakeTheirs);
                 a.push(Action::KeepYours);
             }
-            if self.mode != Mode::Clashes {
+            // The Stack chip is where a value several mods change is shown in Clashes; the button stays for a value
+            // the chip does not count.
+            let chipped = self.data().is_some_and(|d| d.index.count(r.kind, &r.key, &v.field).is_some());
+            if self.mode != Mode::Clashes && !chipped {
                 a.push(Action::ShowInClashes);
             }
         }
@@ -1097,6 +1103,34 @@ impl Page {
         let (g, _) = *self.lines().get(self.focus)?;
         let a = self.focused_address()?;
         Some((jump_word(&rows[g]), a))
+    }
+
+    /// Show the rows of one value that several mods change: the Clashes mode, the value's row focused (the item's
+    /// first value row when it has no row of its own); false when the item is not on the page.
+    pub fn focus_value(&mut self, kind: &str, key: &str, field: &str) -> bool {
+        self.show = Show::Mine;
+        self.set_mode(Mode::Clashes);
+        let rows = self.rows();
+        let at = self.lines().iter().position(|(g, v)| {
+            rows[*g].kind == kind && rows[*g].key == key && rows[*g].values[*v].field == field
+        });
+        match at {
+            Some(i) => {
+                self.focus = i;
+                self.picked.clear();
+                true
+            }
+            None => self.focus_item(kind, key),
+        }
+    }
+
+    /// The focused value row's stack: (kind, key, field, mods), when several mods change it.
+    pub fn focused_stack(&self) -> Option<(String, String, String, usize)> {
+        let rows = self.rows();
+        let (g, v) = *self.lines().get(self.focus)?;
+        let (r, val) = (&rows[g], &rows[g].values[v]);
+        let n = self.data()?.index.count(r.kind, &r.key, &val.field)?;
+        Some((r.kind.to_string(), r.key.clone(), val.field.clone(), n))
     }
 
     /// Focus the first value row of item `key` (an item address that leads to Changes); false when it has none.
@@ -1517,11 +1551,12 @@ impl Page {
                         let shown = v.game.as_ref().or(v.yours.as_ref());
                         let main = shown.map_or("-".to_string(), |x| value_text(&v.field, x));
                         let acts = self.actions(r, v);
+                        let chip_n = d.index.count(r.kind, &r.key, &v.field).filter(|_| self.mode != Mode::Clashes);
                         let act_w = if acts.is_empty() {
                             0.0
                         } else {
                             acts.iter().map(|a| a.word().chars().count() as f32 * 7.5 + 34.0).sum::<f32>().max(124.0)
-                        };
+                        } + chip_n.map_or(0.0, |n| super::stack::chip_width(ui, n) + 6.0);
                         let mut vclip = clip.clone();
                         vclip.set_clip_rect(clip.clip_rect().intersect(Rect::from_min_max(
                             pos2(value_x, line.top()),
@@ -1570,6 +1605,7 @@ impl Page {
                                 draw_thumb(&vclip, tr, th, Source::Original);
                             }
                         }
+                        let mut chip: Option<(Rect, usize)> = None;
                         let mut bx = line.right() - 4.0;
                         for a in acts.iter().rev() {
                             let word = a.word();
@@ -1602,6 +1638,16 @@ impl Page {
                             }
                             bx = br.left() - 6.0;
                         }
+                        // The Stack chip: how many mods change this value; it opens it in Clashes.
+                        if self.mode != Mode::Clashes
+                            && let Some(n) = d.index.count(r.kind, &r.key, &v.field)
+                        {
+                            let w = super::stack::chip_width(ui, n);
+                            let br = Rect::from_min_size(pos2(bx - w, line.top() + 3.0), vec2(w, 24.0));
+                            if br.top() >= body.top() && br.bottom() <= body.bottom() {
+                                chip = Some((br, n));
+                            }
+                        }
                         if v.loses() {
                             let yours = v.yours.as_ref().map_or(String::new(), |x| value_text(&v.field, x));
                             let other = who_text(&v.from, &d.stack);
@@ -1632,6 +1678,13 @@ impl Page {
                                 self.picked.insert(li);
                             }
                             self.focus = li;
+                        }
+                        // The chip after the row's own click, so a click on it is the chip's.
+                        if let Some((br, n)) = chip
+                            && super::stack::chip_in(ui, br, n).clicked()
+                        {
+                            self.focus = li;
+                            super::stack::open(ui.ctx(), r.kind, &r.key, &v.field);
                         }
                         if body.expand(1.0).contains_rect(line) {
                             drawn.rows.push(line);

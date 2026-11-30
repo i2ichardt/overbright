@@ -301,7 +301,7 @@ pub const TEXT: &str = "← →";
 pub const CHANGE: &str = "Change";
 pub const CHANGE_A_VALUE_BY_ITS_NUDGE: &str = "Change a value by its nudge step (Shift: ten steps)";
 pub const TEST: &str = "Test";
-pub const TEST_WHAT_THE_TEST_BUTTON_NAMES: &str = "Test what the Test button names";
+pub const TEST_WHAT_THE_TEST_BUTTON_NAMES: &str = "Test again what you last chose to test (the status bar names it)";
 pub const ALT: &str = "Alt+←";
 pub const LAST_PLACE: &str = "Last place";
 pub const BACK_TO_THE_LAST_PLACE_FORWARD: &str = "Back to the last place (forward: Alt+→)";
@@ -374,6 +374,32 @@ pub const CONTROLS: &str = "Controls";
 pub const MAP_EDITOR: &str = "Map editor";
 pub const NONE_YET: &str = "None yet";
 pub const TEST_F5: &str = "Test  F5";
+/// Test ▸ Test again (F5): the test target that stays, and what the status bar names it with.
+/// The Stack chip ("2 mods": that many enabled mods change this value) and what it opens.
+pub fn stack_chip(n: usize) -> String {
+    format!("{n} mods")
+}
+pub fn stack_tip(n: usize) -> String {
+    format!("{n} of your enabled mods change this value. Click to see them on the Changes page: the original, yours, each other mod's, and which one wins.")
+}
+pub const SHOW_THE_STACK: &str = "Show the stack";
+pub const NO_STACK_HERE: &str = "No other enabled mod changes this value";
+pub const TEST_AGAIN: &str = "Test again";
+pub const NOTHING_TO_TEST_YET: &str = "Nothing to test yet: choose Test race in Races or Drive here in World, then F5 tests it again";
+pub const OPEN_A_MOD_TO_TEST: &str = "Open a mod to test it";
+/// The status bar's target: "F5: Test race 'Docks sprint'", "F5: Drive here (120, -40)", then the car and clock.
+pub fn f5_race(name: &str) -> String {
+    format!("F5: {TEST_RACE} '{name}'")
+}
+pub fn f5_here(x: f32, y: f32) -> String {
+    format!("F5: {DRIVE_HERE} ({x:.0}, {y:.0})")
+}
+pub fn f5_car(car: &str) -> String {
+    format!(" · {car}")
+}
+pub fn f5_clock(seconds: f32) -> String {
+    format!(" · clock {seconds:.0}")
+}
 pub const JOBS: &str = "Jobs";
 pub const LOG: &str = "Log";
 pub const HISTORY: &str = "History";
@@ -862,6 +888,11 @@ pub const ALL: &[&str] = &[
     MAP_EDITOR,
     NONE_YET,
     TEST_F5,
+    SHOW_THE_STACK,
+    NO_STACK_HERE,
+    TEST_AGAIN,
+    NOTHING_TO_TEST_YET,
+    OPEN_A_MOD_TO_TEST,
     JOBS,
     LOG,
     HISTORY,

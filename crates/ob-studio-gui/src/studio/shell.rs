@@ -114,6 +114,13 @@ pub struct Studio {
     pub mod_page: mod_page::Page,
     /// The Browser workspace.
     pub browser: browser::Page,
+    /// The open mod's kept test target as the status bar says it (full, short), read from its view file once per
+    /// mod while the editor does not have the mod open ([`Studio::target_words`]).
+    pub(super) kept_target: Option<(String, (Option<String>, Option<String>))>,
+    /// Which values of the open mod other enabled mods change too (the Stack chip on the Properties dock), and what
+    /// it was made from ([`Studio::refresh_stack`]).
+    pub(super) stack: std::sync::Arc<super::stack::Index>,
+    pub(super) stack_from: Option<super::world::StackFrom>,
     /// The Looks workspace.
     pub looks: looks::Page,
     /// The game folder the Browser's sounds and language files are read from, looked up on first use.
@@ -205,6 +212,9 @@ impl Studio {
             data: data::Page::default(),
             mod_page: mod_page::Page::new(maps.clone()),
             browser: browser::Page::new(),
+            kept_target: None,
+            stack: Default::default(),
+            stack_from: None,
             looks: looks::Page::new(),
             game: None,
             player: None,
@@ -460,9 +470,15 @@ impl Studio {
                     match c {
                         Command::Undo => app.post_action(crate::editor::menu::Action::Undo),
                         Command::Redo => app.post_action(crate::editor::menu::Action::Redo),
-                        _ => crate::editor::menu::post(&self.ctx, crate::editor::menu::Command::TestRace),
+                        _ => crate::editor::menu::post(&self.ctx, crate::editor::menu::Command::TestAgain),
                     }
                 }
+                return;
+            }
+            // Anywhere else: the same test target, tested again (the editor's part takes it out of sight).
+            Command::Test => {
+                self.nav.run(c, pad, &l);
+                self.test_again();
                 return;
             }
             _ => {}
@@ -1234,6 +1250,7 @@ impl Studio {
     /// The Changes page's rows, as the Data page's table has them.
     pub fn data_reload(&mut self) {
         let rows = self.changes.data().map(|d| d.rows.clone()).unwrap_or_default();
+        self.data.index = self.changes.data().map(|d| d.index.clone()).unwrap_or_default();
         self.data.load(&rows);
     }
 
@@ -1790,8 +1807,12 @@ impl Studio {
         self.take_keys(&mut raw);
         let ctx = self.ctx.clone();
         self.spots.begin();
+        self.refresh_stack();
         let mut full = ctx.run_ui(raw, |ui| self.ui(ui));
         self.spots.end();
+        if let Some(o) = super::stack::take_open(&ctx) {
+            self.show_stack(&o.0);
+        }
         self.take_pick();
         self.textures.0.append(std::mem::take(&mut full.textures_delta));
         full
@@ -1850,6 +1871,9 @@ impl Studio {
                 }
             }
             Kind::Tool => self.tool(ui, &l),
+        }
+        if !editing {
+            self.background_editor(ui);
         }
         self.guide_rect = None;
         if self.nav.workspace != Workspace::Home && self.new_mod.is_none() {
@@ -1963,8 +1987,14 @@ impl Studio {
                         ui.separator();
                         if let Some(app) = self.editor_app() {
                             app.menu_items(ui, menu::race_items);
-                        } else {
-                            let _ = ui.add_enabled(false, egui::Button::new(words::t(words::TEST)).shortcut_text("F5"));
+                        } else if ui
+                            .add_enabled(
+                                self.open_mod().is_some(),
+                                egui::Button::new(words::t(words::TEST_AGAIN)).shortcut_text("F5"),
+                            )
+                            .clicked()
+                        {
+                            self.command(Command::Test, None);
                         }
                     }
                 });
@@ -1972,8 +2002,14 @@ impl Studio {
                     ui.menu_button(words::t(words::TEST), |ui| {
                         if let Some(app) = self.editor_app() {
                             app.menu_items(ui, menu::race_items);
-                        } else {
-                            let _ = ui.add_enabled(false, egui::Button::new(words::t(words::TEST)).shortcut_text("F5"));
+                        } else if ui
+                            .add_enabled(
+                                self.open_mod().is_some(),
+                                egui::Button::new(words::t(words::TEST_AGAIN)).shortcut_text("F5"),
+                            )
+                            .clicked()
+                        {
+                            self.command(Command::Test, None);
                         }
                     });
                     ui.menu_button(words::t(words::MOD), |ui| self.mod_menu(ui));
@@ -2805,7 +2841,9 @@ impl Studio {
         } else if let Some(tb) = l.toolbar {
             let pill_r = Rect::from_min_size(pos2(tb.right() - 160.0, tb.top() + 6.0), vec2(150.0, 28.0));
             self.spot(&p, Area::Toolbar, Spot::Test, pill_r.expand(3.0), false);
-            ui.put(pill_r, theme::main_action(words::t(words::TEST_F5)));
+            if ui.put(pill_r, theme::main_action(words::t(words::TEST_F5))).clicked() {
+                self.command(Command::Test, None);
+            }
             p.text(
                 pos2(tb.left() + 12.0, tb.center().y),
                 Align2::LEFT_CENTER,
@@ -3197,6 +3235,7 @@ impl Studio {
         p.line_segment([r.left_top(), r.right_top()], Stroke::new(1.0, draw::rule()));
         let cy = r.center().y;
         let f = font("body", 13.0);
+        let (target_full, target_short) = (self.target_words(false), self.target_words(true));
         let editor =
             self.editor.as_ref().filter(|_| self.editing()).and_then(|h| h.app.state.as_ref().map(|s| (&h.app, s)));
         // In World and Races: the open editor's own save state.
@@ -3258,6 +3297,14 @@ impl Studio {
                 right = p.text(pos2(right, cy), Align2::RIGHT_CENTER, b, f.clone(), rgb(t.lime)).left();
             }
             right = p.text(pos2(right, cy), Align2::RIGHT_CENTER, a, f.clone(), rgb(t.ink)).left();
+        }
+        // What F5 tests (the test target that stays), in full, then without the car and clock, else not at all.
+        for line in [target_full, target_short].into_iter().flatten() {
+            let w = p.layout_no_wrap(line.clone(), f.clone(), Color32::WHITE).size().x + 18.0;
+            if right - 24.0 - w > x + 24.0 {
+                right = p.text(pos2(right - 24.0, cy), Align2::RIGHT_CENTER, line, f.clone(), rgb(t.ink)).left();
+                break;
+            }
         }
         // The busy job line (the oldest job; the Jobs tab lists them all), then what the checks found. Both are
         // optional: they drop when the bar has no room (narrow windows first).
@@ -3476,6 +3523,7 @@ impl Studio {
         let mut pick_changes = None;
         let mut take: Option<(bool, (usize, usize))> = None;
         let mut pick_runs = None;
+        let mut pick_stack: Option<super::stack::Key> = None;
         egui::Area::new(egui::Id::unique("focus-menu"))
             .fixed_pos(at)
             .fade_in(false)
@@ -3524,6 +3572,16 @@ impl Studio {
                             }
                         }
                     }
+                    // The value's stack on the Changes page: where the Stack chip leads (it is only offered where
+                    // other enabled mods change the focused value).
+                    if matches!(self.nav.workspace, Workspace::Changes | Workspace::Data) || self.editing() {
+                        let stack = self.focused_stack();
+                        let r = ui.add_enabled(stack.is_some(), egui::Button::new(words::t(words::SHOW_THE_STACK)));
+                        let r = if stack.is_none() { r.on_disabled_hover_text(words::t(words::NO_STACK_HERE)) } else { r };
+                        if r.clicked() {
+                            pick_stack = stack;
+                        }
+                    }
                     if ui.add(egui::Button::new(words::t(words::COPY_ADDRESS)).shortcut_text(words::CTRL_SHIFT_C)).clicked() {
                         pick = Some(Command::CopyAddress);
                     }
@@ -3537,6 +3595,10 @@ impl Studio {
         if pick_runs.is_some() {
             self.runs.key = pick_runs;
             self.nav.level = Level::Row;
+        }
+        if let Some(k) = pick_stack {
+            self.nav.level = Level::Row;
+            self.show_stack(&k);
         }
         if let Some((theirs, (g, v))) = take {
             if theirs {

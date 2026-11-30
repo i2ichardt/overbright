@@ -45,8 +45,8 @@ impl RunMode {
 pub const TEST_RACE: RunMode = RunMode {
     name: "Test race",
     who: "You drive",
-    what: "Race the selected race yourself in the game window. Finishing it marks the race tested.",
-    key: "F5",
+    what: "Race the selected race yourself in the game window. Finishing it marks the race tested. F5 tests it again.",
+    key: "",
 };
 
 pub const DRIVE_HERE: RunMode = RunMode {
@@ -161,7 +161,8 @@ mod tests {
         assert_eq!(TEST_RACE.lead(), "Test race: you drive.");
         assert_eq!(DRIVE_HERE.lead(), "Drive here: you roam.");
         assert_eq!(SIMULATE.lead(), "Simulate: the AI drives.");
-        assert!(TEST_RACE.tooltip().ends_with("(F5)"));
+        assert!(TEST_RACE.tooltip().ends_with("F5 tests it again."));
+        assert!(DRIVE_HERE.tooltip().ends_with("(Shift+F5)"));
         assert!(!SIMULATE.tooltip().contains("()"));
         let h = help();
         assert_eq!(h.len(), 5);
