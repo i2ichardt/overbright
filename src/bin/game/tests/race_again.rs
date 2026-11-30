@@ -50,7 +50,7 @@ fn act(game: &mut Game, action: Action, kind: MenuKind, what: &str) {
 
 /// A Quick Race of `mode` in `car` set up from the front end, as its car
 /// select leaves it (the drive dropped), from a career at stage 3.
-fn quick_race(mode: screens::QrMode, car: &str) -> (Game, usize) {
+fn quick_race(mode: screens::QrMode, car: &str) -> (Box<Game>, usize) {
     let mut game = career_at(3, 2);
     game.drop_drive();
     game.mode = game.icon_menu(MenuKind::Main);
@@ -62,8 +62,8 @@ fn quick_race(mode: screens::QrMode, car: &str) -> (Game, usize) {
 
 /// The races checked: every kind of career event of stages 1 and 3 (the
 /// URL and tournament events among them) and the Quick Race modes.
-fn races() -> Vec<(String, Box<dyn Fn() -> Game>)> {
-    let mut out: Vec<(String, Box<dyn Fn() -> Game>)> = Vec::new();
+fn races() -> Vec<(String, Box<dyn Fn() -> Box<Game>>)> {
+    let mut out: Vec<(String, Box<dyn Fn() -> Box<Game>>)> = Vec::new();
     for stage in [1u8, 3] {
         let probe = career_at(stage, 0);
         for (index, what) in kinds(&probe, stage) {
