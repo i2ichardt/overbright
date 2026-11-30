@@ -1,5 +1,4 @@
 use super::*;
-#[cfg(any(test, feature = "dev-harness"))]
 use std::sync::{Arc, Mutex};
 
 impl Mix {
