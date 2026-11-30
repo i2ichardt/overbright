@@ -566,7 +566,7 @@ impl Races {
         {
             *r = before;
         }
-        s.status = crate::studio::words::DRAG_CANCELLED.into();
+        s.status = crate::studio::words::t(crate::studio::words::DRAG_CANCELLED).into();
     }
 
     /// The drag ended: one undo step.
@@ -1048,7 +1048,7 @@ impl Races {
                     let _ = undo::run(s, Op::Group { label, ops: vec![mv] });
                 }
             }
-            if ui.button(words::DELETE).clicked() {
+            if ui.button(words::t(words::DELETE)).clicked() {
                 self.delete_selected(s);
             }
         });
@@ -1072,12 +1072,12 @@ impl Races {
         ui.horizontal(|ui| {
             if running {
                 ui.add(egui::ProgressBar::new(r.done as f32 / r.total.max(1) as f32).desired_width(160.0));
-                ui.label(format!("{} {} / {}", crate::studio::words::CHECKING_PLACEMENT, r.done, r.total));
-                if ui.button(crate::studio::words::CANCEL).clicked() {
+                ui.label(format!("{} {} / {}", crate::studio::words::t(crate::studio::words::CHECKING_PLACEMENT), r.done, r.total));
+                if ui.button(crate::studio::words::t(crate::studio::words::CANCEL)).clicked() {
                     self.cancel_placement(s);
                 }
                 ui.ctx().request_repaint();
-            } else if !r.complete && ui.button(crate::studio::words::CHECK_AGAIN).clicked() {
+            } else if !r.complete && ui.button(crate::studio::words::t(crate::studio::words::CHECK_AGAIN)).clicked() {
                 self.recheck_placement(s);
             }
         });

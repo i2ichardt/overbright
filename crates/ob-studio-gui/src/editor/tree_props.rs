@@ -119,7 +119,7 @@ fn row(s: &mut EditorState, ui: &mut Ui, r: &Row, added: bool) -> Option<Event> 
             reset_selection(s);
             ui.close();
         }
-        if ui.button(words::DELETE).clicked() {
+        if ui.button(words::t(words::DELETE)).clicked() {
             s.selection = vec![i];
             delete_selection(s);
             ui.close();

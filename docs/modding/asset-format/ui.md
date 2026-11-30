@@ -375,8 +375,8 @@ get exactly what it gets from the original files today:
 | The minimap's calibration per track | career data ([career.md](career.md)) | The HUD mod changes these (§4). |
 | Placement on screens wider than 4:3 | engine code: `crates/ob-menus/src/frontend/enh/widescreen.rs:38` | An Overbright rule; nothing moves at 4:3. |
 
-A pack changes the HUD through `ob.hud-layout/1.0` (§3.6); the native placement stays the default. Anchors (left,
-centre, right × top, middle, bottom) are an extension point (§9), not part of 1.0.
+A pack changes the HUD through `ob.hud-layout/1.0` (§3.6); the native placement stays the default. An object may also name an
+`anchor` (§3.6): the side of a wide screen its element sticks to.
 
 ### 3.5 Garage platforms and environment maps
 
@@ -414,6 +414,7 @@ dx = 12.0          # canvas pixels added to the object's position
 dy = -8.0
 scale = 1.25       # multiplies the object's size, so its children's too
 hidden = false     # true: the object and its children are not drawn
+anchor = "left"    # top-level objects: the side of a wide screen the element sticks to
 ```
 
 | Field | Type | Unit | Req. | Default | Meaning |
@@ -423,6 +424,7 @@ hidden = false     # true: the object and its children are not drawn
 | `dx`, `dy` | number | canvas pixel | no | 0 | Within ±4096. The canvas is the package's own 640 × 480; on wider screens the element's place strip moves with it as without a layout. |
 | `scale` | number | factor | no | 1 | From 0.05 to 20. |
 | `hidden` | bool | – | no | false | |
+| `anchor` | string | – | no | native rule | `left`, `right`, `top`, `bottom`, `centre` (`center`, `middle`), or a vertical and a horizontal word joined by `-` (`top-left`, `bottom-centre`). Counts on a top-level object, for the whole element; elsewhere ignored. Nothing moves at 4:3. |
 
 Rules, as the engine applies them:
 
@@ -555,9 +557,9 @@ each); it is reported for the base set and not an error.
 
 - Minor versions add optional fields: names for the open words when they are traced (`Sb`, `PkHd` word 3, `Targ`,
   the font header words), and the layering of §4's extension point (`ob.fe-package/1.1`).
-- **HUD layout**: `ob.hud-layout/1.0` (§3.6) gives offsets, sizes and visibility; a base set never contains it, so
-  native placement is unchanged. A later minor version may add an anchor (left, centre, right × top, middle,
-  bottom) so a layout holds on every screen shape. Package overrides stay refused (`MRG.3`, §4).
+- **HUD layout**: `ob.hud-layout/1.0` (§3.6) gives offsets, sizes, visibility and an anchor (left, centre, right × top, middle,
+  bottom) per object, so a layout holds on every screen shape; a base set never contains it, so
+  native placement is unchanged. Package overrides stay refused (`MRG.3`, §4).
 - New screens (packages a pack adds) need engine code and are not planned.
 
 ## 10. Open points

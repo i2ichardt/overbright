@@ -22,7 +22,7 @@ const SHOW_W: f32 = 112.0;
 
 /// The kind's name on its tab.
 pub fn kind_name(kind: &str) -> &'static str {
-    if kind == PLACEMENT { words::PROPS } else { words::RACES }
+    if kind == PLACEMENT { words::t(words::PROPS) } else { words::t(words::RACES) }
 }
 
 /// What the page asks the shell to do.
@@ -204,20 +204,20 @@ impl Page {
     /// Pad View: the directions extend the selection, or stop doing so.
     pub fn toggle_extend(&mut self) {
         self.extend = !self.extend;
-        self.note = Some((if self.extend { words::SELECT_MODE_ON } else { words::SELECT_MODE_OFF }).into());
+        self.note = Some((if self.extend { words::t(words::SELECT_MODE_ON) } else { words::t(words::SELECT_MODE_OFF) }).into());
         if !self.extend {
             self.anchor = None;
         }
     }
 
     fn cells_word(n: usize) -> String {
-        format!("{n} {}", words::CELLS.to_lowercase())
+        format!("{n} {}", words::t(words::CELLS).to_lowercase())
     }
 
     /// Ctrl+C: the selection as text for the clipboard.
     pub fn copy(&mut self) -> Option<Ask> {
         let (g, s) = (self.grid.as_ref()?, self.span()?);
-        self.note = Some(format!("{} {}", words::COPIED, Self::cells_word(s.cells())));
+        self.note = Some(format!("{} {}", words::t(words::COPIED), Self::cells_word(s.cells())));
         Some(Ask::Copy(g.copy_text(s)))
     }
 
@@ -225,7 +225,7 @@ impl Page {
     pub fn paste(&mut self, text: &str) -> Option<Ask> {
         let (g, s) = (self.grid.as_ref()?, self.span()?);
         let done = g.paste(s, text);
-        self.cells(done, words::PASTE, words::NOT_PASTED)
+        self.cells(done, words::t(words::PASTE), words::t(words::NOT_PASTED))
     }
 
     /// Edits as an ask, or the refusal's words as the note.
@@ -238,7 +238,7 @@ impl Page {
         let kind = self.grid.as_ref()?.kind;
         match done {
             Ok(edits) if edits.is_empty() => {
-                self.note = Some(words::NOTHING_TO_CHANGE.into());
+                self.note = Some(words::t(words::NOTHING_TO_CHANGE).into());
                 None
             }
             Ok(edits) => {
@@ -255,7 +255,7 @@ impl Page {
     /// The table's file, read, as edits (every cell that differs).
     pub fn import(&mut self, text: &str) -> Option<Ask> {
         let done = self.grid.as_ref()?.import(text);
-        self.cells(done, words::IMPORT_TABLE, words::NOT_IMPORTED)
+        self.cells(done, words::t(words::IMPORT_TABLE), words::t(words::NOT_IMPORTED))
     }
 
     /// Enter / pad A: sort on the header, start editing a cell, keep what is typed.
@@ -264,7 +264,7 @@ impl Page {
         if let Some(text) = self.editing.take() {
             if let Some(span) = self.span().filter(|s| s.cells() > 1) {
                 let done = g.fill(span, &text);
-                return self.cells(done, words::FILL, words::NOT_CHANGED);
+                return self.cells(done, words::t(words::FILL), words::t(words::NOT_CHANGED));
             }
             let (key, c) = (g.key(self.row?)?.to_string(), g.columns[self.col]);
             return Some(Ask::Edit { kind: g.kind, key, field: c.field, text });
@@ -318,7 +318,7 @@ impl Page {
         let mut ask = None;
         let mut drawn = Drawn::default();
         let y0 = inner.top();
-        let tg = p.layout_no_wrap(words::DATA.into(), font(TITLE, 24.0), rgb(t.lime));
+        let tg = p.layout_no_wrap(words::t(words::DATA).into(), font(TITLE, 24.0), rgb(t.lime));
         let tw = tg.size().x;
         p.galley(pos2(inner.left(), y0 + 14.0 - tg.size().y / 2.0), tg, rgb(t.lime));
         let mut x = inner.left() + tw + 18.0;
@@ -350,7 +350,7 @@ impl Page {
             let mut text = self.grid.as_ref().map_or(String::new(), |g| g.search.clone());
             let before = text.clone();
             let resp =
-                ui.put(search, egui::TextEdit::singleline(&mut text).hint_text(words::SEARCH).font(font("body", 15.0)));
+                ui.put(search, egui::TextEdit::singleline(&mut text).hint_text(words::t(words::SEARCH)).font(font("body", 15.0)));
             if std::mem::take(&mut self.release) {
                 resp.surrender_focus();
             }
@@ -372,7 +372,7 @@ impl Page {
             p.text(
                 pos2(inner.left(), y0 + 60.0),
                 Align2::LEFT_TOP,
-                words::NO_MOD_OPEN_OPEN_ONE_ON_3,
+                words::t(words::NO_MOD_OPEN_OPEN_ONE_ON_3),
                 font("body", 15.0),
                 rgb(t.dim),
             );
@@ -381,7 +381,7 @@ impl Page {
         let mut top = y0 + 40.0;
         // The line under the title: the note, and the table's file buttons.
         let mut bx = inner.right();
-        for (label, what) in [(words::IMPORT_TABLE, Ask::Import), (words::EXPORT_TABLE, Ask::Export)] {
+        for (label, what) in [(words::t(words::IMPORT_TABLE), Ask::Import), (words::t(words::EXPORT_TABLE), Ask::Export)] {
             let w = p.layout_no_wrap(label.into(), font(LABEL, 14.0), rgb(t.ink)).size().x + 20.0;
             let br = Rect::from_min_size(pos2(bx - w, top), vec2(w, 22.0));
             if ui.put(br, super::changes::small_button(label, false)).clicked() {
@@ -490,9 +490,9 @@ impl Page {
                 pos2(body.left() + 6.0, body.top() + 10.0),
                 Align2::LEFT_TOP,
                 if grid.counts().0 == 0 {
-                    words::THIS_MOD_GIVES_NO_VALUES_OF
+                    words::t(words::THIS_MOD_GIVES_NO_VALUES_OF)
                 } else {
-                    words::NO_ROW_MATCHES_THE_SEARCH
+                    words::t(words::NO_ROW_MATCHES_THE_SEARCH)
                 },
                 font("body", 15.0),
                 rgb(t.dim),
@@ -576,7 +576,7 @@ impl Page {
             if on_row {
                 let br = Rect::from_min_size(pos2(line.right() - SHOW_W, y + 2.0), vec2(SHOW_W, ROW_H - 4.0));
                 if br.bottom() <= body.bottom()
-                    && ui.put(br, super::changes::small_button(words::IN_CHANGES, false)).clicked()
+                    && ui.put(br, super::changes::small_button(words::t(words::IN_CHANGES), false)).clicked()
                 {
                     ask = grid.key(i).map(|k| Ask::Changes { kind: grid.kind, key: k.to_string() });
                 }

@@ -84,7 +84,7 @@ impl Studio {
         crate::editor::menu::set_hosted(&app.ctx);
         let mut app = app;
         let sim = app.panels.sim.clone();
-        app.panels.tabs.push(("telemetry", words::TELEMETRY, Box::new(crate::editor::sim::graphs::TelemetryTab(sim))));
+        app.panels.tabs.push(("telemetry", words::t(words::TELEMETRY), Box::new(crate::editor::sim::graphs::TelemetryTab(sim))));
         self.editor = Some(Hosted { app, asked: None, tools_for: None, seen_tab, kept: Vec::new() });
     }
 
@@ -259,19 +259,19 @@ impl Studio {
         let Target::Item { kind, key, .. } = &a.target else { return Ok(()) };
         self.sync_editor();
         let Some(h) = self.editor.as_mut() else { return Ok(()) };
-        let Some(s) = h.app.state.as_mut() else { return Err(words::THE_MOD_IS_NOT_OPEN_IN.into()) };
+        let Some(s) = h.app.state.as_mut() else { return Err(words::t(words::THE_MOD_IS_NOT_OPEN_IN).into()) };
         match kind.as_str() {
             "placement" | "prop" => {
                 let [region, sec, n] = key.as_slice() else {
-                    return Err(words::A_PROP_S_ADDRESS_IS_REGION.into());
+                    return Err(words::t(words::A_PROP_S_ADDRESS_IS_REGION).into());
                 };
                 if *region != s.session.region {
                     return Err(format!("This mod is open on {}, not {region}", s.session.region));
                 }
                 let (Ok(sec), Ok(n)) = (sec.parse::<u32>(), n.parse::<u32>()) else {
-                    return Err(words::A_PROP_S_ADDRESS_IS_REGION.into());
+                    return Err(words::t(words::A_PROP_S_ADDRESS_IS_REGION).into());
                 };
-                let i = s.session.world.original_placement(sec, n).ok_or(words::NO_SUCH_PROP_IN_THIS_REGION)?;
+                let i = s.session.world.original_placement(sec, n).ok_or(words::t(words::NO_SUCH_PROP_IN_THIS_REGION))?;
                 s.selection = vec![i];
                 s.mode = Mode::Props;
                 menu::post(&self.ctx, menu::Command::FrameSelection);
@@ -279,7 +279,7 @@ impl Studio {
             }
             "race" => {
                 let id = key.first().and_then(|k| k.split_once(':')).map(|(_, id)| id).unwrap_or_default();
-                let i = s.session.map.races.iter().position(|r| r.id == id).ok_or(words::NO_SUCH_RACE_IN_THIS_MOD)?;
+                let i = s.session.map.races.iter().position(|r| r.id == id).ok_or(words::t(words::NO_SUCH_RACE_IN_THIS_MOD))?;
                 s.race = Some(i);
                 s.point = None;
                 s.mode = Mode::Races;
@@ -440,7 +440,7 @@ impl Studio {
                     p.text(
                         pos2(r.left() + 24.0, y),
                         Align2::LEFT_CENTER,
-                        super::words::NO_PROBLEMS,
+                        super::words::t(words::NO_PROBLEMS),
                         font("body", 15.0),
                         rgb(t.ink),
                     );
@@ -481,7 +481,7 @@ impl Studio {
                                         pos2(row.right() - button_w / 2.0 - 4.0, y),
                                         vec2(button_w, 26.0),
                                     );
-                                    if ui.put(b, egui::Button::new(super::words::SHOW)).clicked() {
+                                    if ui.put(b, egui::Button::new(super::words::t(words::SHOW))).clicked() {
                                         shown = Some(n);
                                     }
                                 }

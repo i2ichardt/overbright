@@ -579,3 +579,33 @@ fn a_mod_layout_moves_hides_and_scales_an_element() {
     assert!(fewer, "hiding takes the object's quads out");
     assert!(bigger, "scaling changes its quads");
 }
+
+/// An anchor in a layout moves the whole element's place (the quads' `place`), nothing else about it.
+#[test]
+#[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
+fn a_mod_anchor_sets_the_elements_place_only() {
+    let _lock = crate::mod_packs::test_lock();
+    let assets = Assets::load(&crate::testkit::game_root()).unwrap();
+    hud_layout::set(Default::default());
+    let native = layout_run(&assets);
+    let package = assets.package("HUD_SingleRace").unwrap();
+    let mut l = hud_layout::HudLayout::default();
+    let entries = l.objects.entry("HUD_SingleRace".into()).or_default();
+    for o in &package.objects {
+        entries.insert(o.guid, hud_layout::Adjust { anchor: Some((1, 1)), ..Default::default() });
+    }
+    hud_layout::set(l);
+    let anchored = layout_run(&assets);
+    hud_layout::set(Default::default());
+    let mut moved = 0;
+    for (a, b) in anchored.iter().zip(&native).take(12) {
+        assert_eq!(a.len(), b.len());
+        for (x, y) in a.iter().zip(b) {
+            assert_eq!(bits(x), bits(y), "the geometry stays");
+            assert!(x.place.hud);
+            moved += usize::from(x.place != y.place);
+            assert_eq!((x.place.x, x.place.y), (1, 1));
+        }
+    }
+    assert!(moved > 0, "some element was not already bottom right");
+}

@@ -35,11 +35,14 @@ pub struct Adjust {
     pub scale: f32,
     /// The object is not drawn, nor its children.
     pub hidden: bool,
+    /// Where on a screen wider than 4:3 the element sticks: (x, y), each -1 (left / top), 0 or 1 (right / bottom).
+    /// Only a top-level object's anchor counts, for the whole element; None leaves the native rule.
+    pub anchor: Option<(i8, i8)>,
 }
 
 impl Default for Adjust {
     fn default() -> Self {
-        Adjust { dx: 0.0, dy: 0.0, scale: 1.0, hidden: false }
+        Adjust { dx: 0.0, dy: 0.0, scale: 1.0, hidden: false, anchor: None }
     }
 }
 
@@ -94,9 +97,29 @@ fn number(t: &toml::Table, name: &str, default: f32) -> Result<f32, String> {
     }
 }
 
+/// An anchor word: `left`, `right`, `top`, `bottom`, `centre` (or `center`, `middle`), or a pair joined by `-` such as
+/// `top-left` or `bottom-centre`. An axis not named stays at the middle.
+pub fn parse_anchor(word: &str) -> Result<(i8, i8), String> {
+    let bad = || format!("anchor {word:?} is not left, right, top, bottom, centre or a pair such as top-left");
+    let (mut x, mut y) = (None, None);
+    let mut set = |slot: &mut Option<i8>, v: i8| if slot.replace(v).is_some() { Err(()) } else { Ok(()) };
+    for part in word.split('-') {
+        let r = match part {
+            "left" => set(&mut x, -1),
+            "right" => set(&mut x, 1),
+            "top" => set(&mut y, -1),
+            "bottom" => set(&mut y, 1),
+            "centre" | "center" | "middle" => Ok(()),
+            _ => Err(()),
+        };
+        r.map_err(|_| bad())?;
+    }
+    Ok((x.unwrap_or(0), y.unwrap_or(0)))
+}
+
 fn entry(t: &toml::Table) -> Result<Adjust, String> {
     for k in t.keys() {
-        if !["dx", "dy", "scale", "hidden"].contains(&k.as_str()) {
+        if !["dx", "dy", "scale", "hidden", "anchor"].contains(&k.as_str()) {
             return Err(format!("unknown field {k}"));
         }
     }
@@ -108,6 +131,11 @@ fn entry(t: &toml::Table) -> Result<Adjust, String> {
             None => false,
             Some(toml::Value::Boolean(b)) => *b,
             Some(_) => return Err("hidden is not true or false".into()),
+        },
+        anchor: match t.get("anchor") {
+            None => None,
+            Some(toml::Value::String(w)) => Some(parse_anchor(w)?),
+            Some(_) => return Err("anchor is not a word".into()),
         },
     };
     if !a.dx.is_finite() || !a.dy.is_finite() || a.dx.abs() > MAX_OFFSET || a.dy.abs() > MAX_OFFSET {
@@ -182,6 +210,44 @@ pub fn read_pack(pack: &str, root: &Path) -> Option<HudLayout> {
             None
         }
     }
+}
+
+/// The HUD packages a layout can change (the in-game HUD of each race mode).
+pub const HUD_PACKAGES: [&str; 4] = ["HUD_SingleRace", "HUD_Drag", "HUD_Drift", "HUD_Short_Track"];
+
+/// The native HUD as a starting layout file: every object of every HUD package in `packages` with the values that
+/// change nothing, and a comment line with what it is (kind, picture, place and size on the 640 × 480 canvas, and
+/// whether it is top-level, where `anchor` counts). A modder deletes what they leave alone. Read back, it draws the
+/// native HUD exactly.
+pub fn native_template<'a>(packages: impl IntoIterator<Item = &'a crate::frontend::feng::model::Package>) -> String {
+    let mut out = format!(
+        "# The native HUD as a starting layout (docs/modding/hud-layout.md): every object with values that change nothing.\n\
+         # Keep the objects you change, delete the rest. dx, dy: canvas pixels (640 x 480); scale: factor;\n\
+         # hidden: true leaves it out; anchor (top-level objects only): left, right, top, bottom, centre or a pair\n\
+         # such as top-left, for screens wider than 4:3.\n\
+         schema = \"{SCHEMA}\"\n"
+    );
+    for package in packages {
+        let name = package.name.trim_end_matches(".fng");
+        let guids: std::collections::HashSet<u32> = package.objects.iter().map(|o| o.guid).collect();
+        out.push_str(&format!("\n# ---- {name} ----\n"));
+        for o in &package.objects {
+            let top = o.parent.is_none_or(|p| p == o.guid || !guids.contains(&p));
+            let (at, size) = (o.attributes.position(), o.attributes.size());
+            let picture = package.resources.get(o.resource as usize).map(|r| r.name.as_str()).unwrap_or("");
+            out.push_str(&format!(
+                "\n# {:?} {picture} at ({}, {}) size ({}, {}){}\n[object.\"{name}/0x{:08X}\"]\ndx = 0\ndy = 0\nscale = 1\nhidden = false\n",
+                o.kind,
+                at.x,
+                at.y,
+                size.x,
+                size.y,
+                if top { ", top-level" } else { "" },
+                o.guid
+            ));
+        }
+    }
+    out
 }
 
 static ON: AtomicBool = AtomicBool::new(false);

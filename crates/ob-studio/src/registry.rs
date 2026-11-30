@@ -439,6 +439,12 @@ pub const COMMANDS: &[Command] = &[
         ],
     },
     Command {
+        name: "hud.export",
+        kind: CommandKind::Read,
+        summary: "The native HUD as a starting layout file for a mod pack (every object, nothing changed)",
+        args: &[f("to", TEXT, Req::No, "Write to this file (default: print it); never over an existing file")],
+    },
+    Command {
         name: "pack.repair",
         kind: CommandKind::Edit,
         summary: "Repair a map file that no longer reads, where a safe repair exists (as one undo step)",

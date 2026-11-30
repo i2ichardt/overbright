@@ -713,6 +713,20 @@
       "words": "modpack report"
     },
     {
+      "command": "hud.export",
+      "flags": [
+        {
+          "flag": "--to",
+          "label": "Write to this file (default: print it); never over an existing file",
+          "needed": false,
+          "type": "text"
+        }
+      ],
+      "kind": "read",
+      "summary": "The native HUD as a starting layout file for a mod pack (every object, nothing changed)",
+      "words": "hud export"
+    },
+    {
       "command": "pack.repair",
       "flags": [],
       "kind": "edit",

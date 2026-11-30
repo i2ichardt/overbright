@@ -67,13 +67,13 @@ impl Page {
             self.telemetry.1 = TELEMETRY_PORT.to_string();
         }
         ui.horizontal(|ui| {
-            ui.checkbox(&mut self.telemetry.0, words::SEND_TELEMETRY).on_hover_text(words::SEND_TELEMETRY_HOVER);
-            ui.label(egui::RichText::new(words::TELEMETRY_PORT).color(theme::dim()));
+            ui.checkbox(&mut self.telemetry.0, words::t(words::SEND_TELEMETRY)).on_hover_text(words::SEND_TELEMETRY_HOVER);
+            ui.label(egui::RichText::new(words::t(words::TELEMETRY_PORT)).color(theme::dim()));
             ui.add(egui::TextEdit::singleline(&mut self.telemetry.1).desired_width(52.0).font(font("body", 14.0)));
         });
         let port = self.telemetry_port();
         if self.telemetry.0 && port.is_none() {
-            ui.label(egui::RichText::new(words::TELEMETRY_PORT_BAD).font(font("body", 13.0)).color(rgb(tokens().warn)));
+            ui.label(egui::RichText::new(words::t(words::TELEMETRY_PORT_BAD)).font(font("body", 13.0)).color(rgb(tokens().warn)));
         }
         crate::editor::run_race::set_telemetry(ctx, port.filter(|_| self.telemetry.0));
     }
@@ -148,7 +148,7 @@ impl Page {
             s.clear_ghost();
             self.note = None;
         } else if s.shown == name {
-            self.note = Some(words::THAT_RUN_IS_THE_ONE_SHOWN.into());
+            self.note = Some(words::t(words::THAT_RUN_IS_THE_ONE_SHOWN).into());
         } else {
             self.note = s.set_ghost(&library::path(dir, name)).err();
         }
@@ -165,7 +165,7 @@ impl Page {
                 crate::editor::testplay::ask_ghost(ctx, crate::editor::testplay::GhostAsk { path, race });
                 self.note = None;
             }
-            Err(e) => self.note = Some(format!("{} {name}: {e}", words::CANNOT_RACE_AGAINST)),
+            Err(e) => self.note = Some(format!("{} {name}: {e}", words::t(words::CANNOT_RACE_AGAINST))),
         }
     }
 
@@ -178,7 +178,7 @@ impl Page {
                 crate::editor::run_race::ask(ctx, crate::editor::run_race::RaceAsk { path, name: name.to_string() });
                 self.note = None;
             }
-            Err(e) => self.note = Some(format!("{} {name}: {e}", words::CANNOT_MAKE_A_RACE)),
+            Err(e) => self.note = Some(format!("{} {name}: {e}", words::t(words::CANNOT_MAKE_A_RACE))),
         }
     }
 
@@ -242,7 +242,7 @@ impl Page {
                 ui.set_width(r.width());
                 ui.horizontal(|ui| {
                     ui.label(
-                        egui::RichText::new(format!("{} · {}", crate::studio::words::RUNS, count))
+                        egui::RichText::new(format!("{} · {}", crate::studio::words::t(crate::studio::words::RUNS), count))
                             .font(font(LABEL, 14.0))
                             .color(theme::dim()),
                     );
@@ -251,9 +251,9 @@ impl Page {
                     }
                 });
                 if ui
-                    .add(small_button(words::DRIVE_TO_RECORD, false))
+                    .add(small_button(words::t(words::DRIVE_TO_RECORD), false))
                     .on_hover_text(
-                        words::START_THE_GAME_ON_THE_CHOSEN,
+                        words::t(words::START_THE_GAME_ON_THE_CHOSEN),
                     )
                     .clicked()
                 {
@@ -262,9 +262,9 @@ impl Page {
                 self.telemetry_ui(ui, &ctx);
                 if count == 0 {
                     ui.add_space(6.0);
-                    ui.label(egui::RichText::new(crate::studio::words::NO_RUNS).color(rgb(t.ink)));
+                    ui.label(egui::RichText::new(crate::studio::words::t(crate::studio::words::NO_RUNS)).color(rgb(t.ink)));
                     ui.add_space(4.0);
-                    ui.label(egui::RichText::new(crate::studio::words::NO_RUNS_HOW).color(theme::dim()));
+                    ui.label(egui::RichText::new(crate::studio::words::t(crate::studio::words::NO_RUNS_HOW)).color(theme::dim()));
                 }
                 for e in self.entries.clone().iter() {
                     let id = egui::Id::new(("runs.row", &e.name));
@@ -405,11 +405,11 @@ impl Page {
                 }
                 let enter = r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
                 let esc = ui.input(|i| i.key_pressed(Key::Escape));
-                let ok = ui.add(small_button(words::RENAME, false)).clicked() || enter;
+                let ok = ui.add(small_button(words::t(words::RENAME), false)).clicked() || enter;
                 if ok {
                     *act = Some(("do-rename", format!("{from}\n{text}")));
                 }
-                if esc || ui.add(small_button(words::CANCEL, false)).clicked() {
+                if esc || ui.add(small_button(words::t(words::CANCEL), false)).clicked() {
                     *act = Some(("cancel", String::new()));
                 }
             });
@@ -418,34 +418,34 @@ impl Page {
         if self.confirm.as_deref() == Some(name) {
             ui.horizontal_wrapped(|ui| {
                 ui.label(egui::RichText::new(format!("Delete {name}?")).color(rgb(t.warn)));
-                let del = ui.add(small_button(words::DELETE, false));
+                let del = ui.add(small_button(words::t(words::DELETE), false));
                 if del.clicked() || ui.input(|i| i.key_pressed(Key::Enter)) && !del.has_focus() {
                     *act = Some(("do-delete", name.to_string()));
                 }
-                if ui.add(small_button(words::KEEP, false)).clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
+                if ui.add(small_button(words::t(words::KEEP), false)).clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
                     *act = Some(("cancel", String::new()));
                 }
             });
             return;
         }
         ui.horizontal_wrapped(|ui| {
-            if ui.add(small_button(words::OPEN, shown)).on_hover_text(words::SHOW_IT_IN_THE_VIEW_ENTER).clicked() {
+            if ui.add(small_button(words::t(words::OPEN), shown)).on_hover_text(words::SHOW_IT_IN_THE_VIEW_ENTER).clicked() {
                 *act = Some(("open", name.to_string()));
             }
-            let cmp = if ghost { words::STOP_COMPARING } else { words::COMPARE };
+            let cmp = if ghost { words::t(words::STOP_COMPARING) } else { words::t(words::COMPARE) };
             if ui.add(small_button(cmp, ghost)).on_hover_text(words::DRAW_IT_AS_GHOSTS_OVER_THE).clicked() {
                 *act = Some(("compare", name.to_string()));
             }
-            if ui.add(small_button(words::RACE_AGAINST_IT, false)).on_hover_text(words::START_A_TEST_RACE_WITH_THIS_RUN).clicked() {
+            if ui.add(small_button(words::t(words::RACE_AGAINST_IT), false)).on_hover_text(words::START_A_TEST_RACE_WITH_THIS_RUN).clicked() {
                 *act = Some(("race", name.to_string()));
             }
-            if ui.add(small_button(words::MAKE_A_RACE, false)).on_hover_text(words::MAKE_A_RACE_FROM_THIS_RUN).clicked() {
+            if ui.add(small_button(words::t(words::MAKE_A_RACE), false)).on_hover_text(words::MAKE_A_RACE_FROM_THIS_RUN).clicked() {
                 *act = Some(("make-race", name.to_string()));
             }
-            if ui.add(small_button(words::RENAME, false)).on_hover_text("F2").clicked() {
+            if ui.add(small_button(words::t(words::RENAME), false)).on_hover_text("F2").clicked() {
                 *act = Some(("rename", name.to_string()));
             }
-            if ui.add(small_button(words::DELETE, false)).on_hover_text(words::DELETE).clicked() {
+            if ui.add(small_button(words::t(words::DELETE), false)).on_hover_text(words::DELETE).clicked() {
                 *act = Some(("delete", name.to_string()));
             }
         });

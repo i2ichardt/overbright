@@ -81,7 +81,7 @@ pub fn along(s: &EditorState, net: &RoadNet, from: Vec2) -> Vec<usize> {
 pub fn select_street(s: &mut EditorState) {
     use crate::studio::words;
     let Some(&first) = s.selection.first() else {
-        s.status = words::NO_STREET_HERE.into();
+        s.status = words::t(words::NO_STREET_HERE).into();
         return;
     };
     let Some((p, _)) = crate::tools::map::edit::placement_parts(&s.session.world, first) else { return };
@@ -100,10 +100,10 @@ pub fn select_street(s: &mut EditorState) {
         },
     };
     if found.is_empty() {
-        s.status = words::NO_STREET_HERE.into();
+        s.status = words::t(words::NO_STREET_HERE).into();
     } else {
         s.selection = found;
-        s.status = words::STREET_SELECTED.into();
+        s.status = words::t(words::STREET_SELECTED).into();
     }
 }
 
@@ -170,7 +170,7 @@ mod tests {
         got.sort();
         assert!(got.contains(&0) && got.contains(&1) && got.contains(&2), "{got:?}");
         assert!(!got.contains(&past_junction) && !got.contains(&off_road), "{got:?}");
-        assert_eq!(s.status, crate::studio::words::STREET_SELECTED);
+        assert_eq!(s.status, crate::studio::words::t(crate::studio::words::STREET_SELECTED));
         // Copying it copies exactly those.
         crate::editor::props::duplicate_selection(&mut s, None);
         assert_eq!(s.selection.len(), got.len(), "the copies are the street's props");
@@ -179,7 +179,7 @@ mod tests {
         s.selection.clear();
         select_street(&mut s);
         assert!(s.selection.is_empty());
-        assert_eq!(s.status, crate::studio::words::NO_STREET_HERE);
+        assert_eq!(s.status, crate::studio::words::t(crate::studio::words::NO_STREET_HERE));
     }
 }
 

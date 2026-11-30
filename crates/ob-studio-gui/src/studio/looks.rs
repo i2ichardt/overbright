@@ -64,9 +64,9 @@ impl Button {
 
     pub fn name(self) -> &'static str {
         match self {
-            Button::Open => words::OPEN_IN_PAINT_PROGRAM,
-            Button::Blank => words::REPAINT_FROM_BLANK,
-            Button::Pick => words::PICK_IN_THE_3D_VIEW,
+            Button::Open => words::t(words::OPEN_IN_PAINT_PROGRAM),
+            Button::Blank => words::t(words::REPAINT_FROM_BLANK),
+            Button::Pick => words::t(words::PICK_IN_THE_3D_VIEW),
         }
     }
 }
@@ -297,7 +297,7 @@ impl Page {
 
     fn try_open(&mut self, src: &Source, id: TextureId, blank: bool) -> Result<String, String> {
         if id.domain != Domain::World {
-            return Err(words::ONLY_WORLD_TEXTURES.into());
+            return Err(words::t(words::ONLY_WORLD_TEXTURES).into());
         }
         let looks = Looks::parse(src.looks_text.unwrap_or_default())?;
         if self.bench.as_ref().is_none_or(|b| b.dir() != src.dir) {
@@ -373,7 +373,7 @@ impl Page {
             (Some(_), Some(i)) => words::looks_sub(self.looks.entries.len(), i.textures.len(), &i.region),
             _ => String::new(),
         };
-        let tg = clip.layout_no_wrap(words::LOOKS.into(), font(TITLE, 24.0), rgb(t.lime));
+        let tg = clip.layout_no_wrap(words::t(words::LOOKS).into(), font(TITLE, 24.0), rgb(t.lime));
         let tw = tg.size().x;
         clip.galley(pos2(inner.left(), inner.top() + 14.0 - tg.size().y / 2.0), tg, rgb(t.lime));
         clip.text(pos2(inner.left() + tw + 16.0, inner.top() + 14.0), Align2::LEFT_CENTER, sub, font("body", 14.0), rgb(t.dim));
@@ -381,7 +381,7 @@ impl Page {
             clip.text(
                 pos2(inner.left(), inner.top() + 60.0),
                 Align2::LEFT_TOP,
-                words::NO_MOD_OPEN_OPEN_ONE_FOR_LOOKS,
+                words::t(words::NO_MOD_OPEN_OPEN_ONE_FOR_LOOKS),
                 font("body", 15.0),
                 rgb(t.dim),
             );
@@ -434,7 +434,7 @@ impl Page {
         let mut clip = p.clone();
         clip.set_clip_rect(*list);
         if self.rows.is_empty() {
-            let line = if self.query.trim().is_empty() { words::NOTHING_PAINTED_YET } else { words::NO_TEXTURE_MATCHES };
+            let line = if self.query.trim().is_empty() { words::t(words::NOTHING_PAINTED_YET) } else { words::t(words::NO_TEXTURE_MATCHES) };
             clip.text(pos2(list.left() + 4.0, list.top() + 8.0), Align2::LEFT_TOP, line, font("body", 15.0), rgb(t.dim));
             return;
         }
@@ -483,8 +483,8 @@ impl Page {
             .or_else(|| self.original(ui.ctx(), src, row.id.hash, TEX_THUMB_PX, &mut budget));
             frame_picture(&clip, pic, tid, false);
             let tag = match row.painted {
-                Some(o) if o.derived() => words::DERIVED,
-                Some(_) => words::YOUR_OWN,
+                Some(o) if o.derived() => words::t(words::DERIVED),
+                Some(_) => words::t(words::YOUR_OWN),
                 None => "",
             };
             let used_w = clip.layout_no_wrap(row.used.clone(), font("body", 13.0), rgb(t.dim)).size().x;
@@ -554,7 +554,7 @@ impl Page {
             clip.text(
                 pos2(r.left() + pad, r.top() + pad),
                 Align2::LEFT_TOP,
-                words::CHOOSE_A_TEXTURE_TO_SEE_IT,
+                words::t(words::CHOOSE_A_TEXTURE_TO_SEE_IT),
                 font("body", 15.0),
                 rgb(t.dim),
             );
@@ -578,12 +578,12 @@ impl Page {
         };
         let o_rect = Rect::from_min_size(pos2(r.left() + pad, r.top() + pad + 20.0), vec2(side, side));
         let m_rect = Rect::from_min_size(o_rect.right_top() + vec2(8.0, 0.0), vec2(side, side));
-        clip.text(o_rect.left_top() - vec2(0.0, 4.0), Align2::LEFT_BOTTOM, words::ORIGINAL, font(LABEL, 13.0), rgb(t.dim));
-        clip.text(m_rect.left_top() - vec2(0.0, 4.0), Align2::LEFT_BOTTOM, words::THIS_MOD, font(LABEL, 13.0), rgb(t.dim));
+        clip.text(o_rect.left_top() - vec2(0.0, 4.0), Align2::LEFT_BOTTOM, words::t(words::ORIGINAL), font(LABEL, 13.0), rgb(t.dim));
+        clip.text(m_rect.left_top() - vec2(0.0, 4.0), Align2::LEFT_BOTTOM, words::t(words::THIS_MOD), font(LABEL, 13.0), rgb(t.dim));
         frame_picture(&clip, o_rect, orig, false);
         frame_picture(&clip, m_rect, mine, false);
         if row.painted.is_none() {
-            clip.text(m_rect.center(), Align2::CENTER_CENTER, words::NOT_PAINTED_YET, font("body", 13.0), rgb(t.dim));
+            clip.text(m_rect.center(), Align2::CENTER_CENTER, words::t(words::NOT_PAINTED_YET), font("body", 13.0), rgb(t.dim));
         } else if mine.is_none() {
             super::browser::no_picture_mark(&clip, m_rect, rgb(t.dim));
         }
@@ -634,12 +634,12 @@ impl Page {
                     line(&clip, &words::seen_in(secs.iter().map(|s| s.0.to_string()).collect::<Vec<_>>(), secs.len()), 14.0, rgb(t.ink), &mut y);
                 }
             }
-            None => line(&clip, words::NOT_IN_THIS_REGION, 14.0, rgb(t.dim), &mut y),
+            None => line(&clip, words::t(words::NOT_IN_THIS_REGION), 14.0, rgb(t.dim), &mut y),
         }
         // Where the pixels came from, and the warning before sharing.
         match row.painted {
-            Some(Origin::Game) => line(&clip, words::MADE_FROM_THE_GAME_S_PIXELS, 14.0, rgb(t.warn), &mut y),
-            Some(Origin::Blank) => line(&clip, words::YOUR_OWN_PIXELS, 14.0, rgb(t.ink), &mut y),
+            Some(Origin::Game) => line(&clip, words::t(words::MADE_FROM_THE_GAME_S_PIXELS), 14.0, rgb(t.warn), &mut y),
+            Some(Origin::Blank) => line(&clip, words::t(words::YOUR_OWN_PIXELS), 14.0, rgb(t.ink), &mut y),
             None => {}
         }
         if let Some(f) = self.bench.as_ref().and_then(|b| b.work_file(row.id)) {
@@ -663,9 +663,9 @@ impl Page {
                 let last = s.last.as_ref().map(|l| format!("{} {}", l.id, l.words));
                 (Mark::Ok, words::watching_line(last.as_deref()))
             }
-            (Some(_), _) => (Mark::Warn, words::NOT_WATCHING.to_string()),
+            (Some(_), _) => (Mark::Warn, words::t(words::NOT_WATCHING).to_string()),
             (None, Some(n)) => (Mark::Info, n.clone()),
-            (None, None) => (Mark::Info, words::OPEN_A_TEXTURE_TO_WATCH.to_string()),
+            (None, None) => (Mark::Info, words::t(words::OPEN_A_TEXTURE_TO_WATCH).to_string()),
         };
         draw::lamp(&p, pos2(strip.left() + 10.0, strip.center().y), 10.0, mark, 0.0);
         clip.text(pos2(strip.left() + 26.0, strip.center().y), Align2::LEFT_CENTER, text, font("body", 13.0), rgb(t.ink));

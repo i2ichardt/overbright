@@ -42,6 +42,8 @@ fn literal(line: &str) -> Option<&str> {
 /// A drawn item's name: its first string literal, or the shared word it
 /// names (`words::SAVE`, crates/ob-look) when that comes first.
 fn item_name(line: &str) -> Option<String> {
+    // A shared word is shown through the language table: `words::t(words::SAVE)` names `words::SAVE`.
+    let line = &line.replace("words::t(", "");
     let lit = line.find('"');
     if let Some(i) = line.find("words::")
         && lit.is_none_or(|l| i < l)

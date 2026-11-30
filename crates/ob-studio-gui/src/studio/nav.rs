@@ -30,13 +30,13 @@ impl Area {
 
     pub fn name(self) -> &'static str {
         match self {
-            Area::Rail => words::RAIL,
-            Area::Address => words::ADDRESS,
-            Area::Toolbar => words::TOOLBAR,
-            Area::Left => words::LEFT_PANEL,
-            Area::View => words::VIEW,
-            Area::Right => words::RIGHT_DOCK,
-            Area::Bottom => words::BOTTOM_DOCK,
+            Area::Rail => words::t(words::RAIL),
+            Area::Address => words::t(words::ADDRESS),
+            Area::Toolbar => words::t(words::TOOLBAR),
+            Area::Left => words::t(words::LEFT_PANEL),
+            Area::View => words::t(words::VIEW),
+            Area::Right => words::t(words::RIGHT_DOCK),
+            Area::Bottom => words::t(words::BOTTOM_DOCK),
         }
     }
 }
@@ -491,18 +491,18 @@ impl Nav {
 
     /// The legend row's roles on the focused area (five or six), with their words.
     pub fn legend_roles(&self) -> Vec<(Btn, &'static str)> {
-        let mut v = vec![(Btn::Confirm, words::SELECT), (Btn::Back, words::BACK)];
+        let mut v = vec![(Btn::Confirm, words::t(words::SELECT)), (Btn::Back, words::t(words::BACK))];
         if self.input.is_pad() {
-            v.push((Btn::X, words::MENU));
+            v.push((Btn::X, words::t(words::MENU)));
         }
-        v.push((Btn::Y, words::FIND));
-        v.push((Btn::Pages, words::WORKSPACE));
-        v.push((Btn::Area, words::AREA));
+        v.push((Btn::Y, words::t(words::FIND)));
+        v.push((Btn::Pages, words::t(words::WORKSPACE)));
+        v.push((Btn::Area, words::t(words::AREA)));
         if self.input.is_pad() && self.workspace.kind() == super::workspace::Kind::Tool {
-            v.push((Btn::Start, words::TEST));
+            v.push((Btn::Start, words::t(words::TEST)));
         }
         if self.input.is_pad() {
-            v.push((Btn::LastPlace, words::LAST_PLACE));
+            v.push((Btn::LastPlace, words::t(words::LAST_PLACE)));
         }
         v
     }

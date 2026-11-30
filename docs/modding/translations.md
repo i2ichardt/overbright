@@ -25,5 +25,8 @@ the string tables of the same page and are not changed by this file.
 
 ## State of the tools
 
-The lookup and the file are in place (`ob_look::words::tr`, `ob_assets::words_table`); the tools' buttons and
-lines move over to it one screen at a time, so a word shows translated once its screen has been moved.
+The lookup and the file are in place (`ob_look::words::tr`, `ob_assets::words_table`). Studio reads the table at its
+start and shows its own words (menus, rail, pages, legends, dialogs) through it; the launcher and the map editor's
+standalone program move over one screen at a time, so a word shows translated once its screen has been moved. A few
+words stay English by design: lines with a number or name in them, the key names, and the names of the two tutorial
+mods, which the tutorials type for you.
