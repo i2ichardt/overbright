@@ -310,6 +310,12 @@ impl AiTuning {
         self.row(skill, 0x538)
     }
 
+    /// The route speed factor in a Street X race (+0x540: 0x41C7BA,
+    /// Race_IsStreetX 0x401930, takes it in place of +0x538).
+    pub fn street_x_speed_factor(&self, skill: usize) -> f32 {
+        self.row(skill, 0x540)
+    }
+
     /// The fewest seconds of nitrous an AI racer starts a shot with
     /// (+0x570; 0.5, 0.5, 1, 1, 1, 1.5, 1.5, 2, 2, 0.5 by row).
     pub fn nitrous_seconds(&self, skill: usize) -> f32 {
@@ -1075,6 +1081,24 @@ mod tests {
         assert_eq!(world.0, before);
         a.update(&tuning, &route, &mut world, 1.0003, None, 0.016);
         assert_ne!(world.0, before);
+    }
+
+    /// 0x41C5E0 in a Street X race (Race_IsStreetX, 0x41C7BA..0x41C7E2):
+    /// the route speed at the car's own distance without the jitter (still
+    /// drawn from the world's generator), times the row's +0x540, not
+    /// +0x538. Observed under Wine: with the original's skill rows the
+    /// rivals' target speed at the green matches within 0.02 m/s.
+    #[test]
+    fn street_x_speed_skips_the_jitter_and_takes_its_own_factor() {
+        let (mut tuning, route) = outrun_speed_fixture();
+        tuning.data[0x540 + 2 * 0x68..0x540 + 2 * 0x68 + 4].copy_from_slice(&0.75f32.to_le_bytes());
+        let mut world = GameRng(923_776_375);
+        let mut expected = world.clone();
+        let mut speed = SpeedTarget::new(2);
+        let target = speed.update_street_x(&tuning, &route, &mut world, 0.0, None);
+        assert_eq!(speed.jitter, expected.unit(40.0) - 20.0, "the jitter is still drawn");
+        assert_ne!(speed.jitter, 0.0);
+        assert!((target - 30.0 * 0.75).abs() < 1e-5, "{target}: the route's 30 m/s at the distance itself × +0x540");
     }
 
     #[test]

@@ -155,31 +155,38 @@ pub(super) const STANDING_REACH: f32 = 20.0;
 /// No time (0x47C34F80).
 pub(super) const NEVER: f32 = 99_999.0;
 
-/// 0x402CC0 (object, car): the object in the car's frame (0x591FD0 on
-/// 0x591DF0's matrix: the velocity's direction over 1 m/s, reversed while
-// prov: inferred ai.traffic.box_ahead
-/// the car backs up (**inferred** for its +0x3EC test), else the heading):
-/// ahead (≥ 0) and within cos²Δ·half y + sin²Δ·half x of the object plus
-/// the car's half width across, its distance is the forward less the
-/// object's and the car's half lengths (≥ 0), else none (99999); the car's
+/// 0x402CC0 (object, car): the object's position through 0x591FD0 on the
+/// car's frame of travel (0x591DF0: the velocity's direction over 1 m/s,
+/// reversed while the forward speed +0x42C is negative, else the heading
+/// +0x40C). Its two outputs are taken literally
+/// ([`crate::ai::driver::travel_outputs`]): 0x591FD0 transposes the frame
+/// twice, so they are not the distance across and ahead but a·sin 2θ +
+/// l·cos 2θ and l·sin 2θ − a·cos 2θ for a point a ahead and l left at
+/// travel angle θ (**verified**, 0x402D85..0x402DF4 reads the first as
+/// `x`, the second as `y`). With `y` ≥ 0 and |`x`| within cos²Δ·half y +
+/// sin²Δ·half x of the object plus the car's half width (Δ = 0x43E6D0 of
+/// the object's forward less +0x40C, 0x43C370 = cos), its distance is `y`
+/// less the object's and the car's half lengths (≥ 0), else none (99999);
 // prov: inferred ai.traffic.box_ahead-2
-/// box (its body +0xE0 / +0xF0) is taken as its hull's (**inferred**).
-/// Over 0.1 m/s with the relative velocity's part along the car's velocity
-/// pointing back (and over 0.001 m/s) the time is the distance over it.
+/// the car's box (its body +0xE0 / +0xF0) is taken as its hull's (**inferred**).
+/// Over 0.1 m/s (+0x430) with the relative velocity's part along the car's
+/// velocity pointing back (and over 0.001 m/s) the time is the distance
+/// over it (99999 over it when the box missed).
 pub(super) fn box_ahead(own: &Other, speed: f32, e: &Entry) -> (f32, f32) {
     let o = &e.other;
     let v = own.velocity;
-    let mut u = if v.length_squared() > 1.0 { v.normalize() } else { own.forward.normalize_or_zero() };
-    if v.length_squared() > 1.0 && v.dot(own.forward) < 0.0 {
-        u = -u;
-    }
-    let d = o.position - own.position;
-    let (fwd, lat) = (d.dot(u), d.dot(Vec2::new(u.y, -u.x)));
+    let u = if v.length_squared() > 1.0 {
+        let d = v.normalize();
+        if v.dot(own.forward) < 0.0 { -d } else { d }
+    } else {
+        own.forward.normalize_or_zero()
+    };
+    let (x, y) = crate::ai::driver::travel_outputs(u, o.position - own.position);
     let c = o.forward.normalize_or_zero().dot(own.forward.normalize_or_zero());
     let k = c * c;
     let mut dist = NEVER;
-    if fwd >= 0.0 && lat.abs() <= k * o.half.y + (1.0 - k) * o.half.x + own.half.y {
-        dist = (fwd - o.half.x - own.half.x).max(0.0);
+    if y >= 0.0 && x.abs() <= k * o.half.y + (1.0 - k) * o.half.x + own.half.y {
+        dist = (y - o.half.x - own.half.x).max(0.0);
     }
     let mut time = NEVER;
     if speed > 0.1 && v.length_squared() > 0.0 {

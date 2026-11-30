@@ -25,7 +25,11 @@ other; the clone steered them apart. With the literal port the first minute of a
 4.5 [2–18] car contacts against the original's 2.5 [0–19] (before 11.5 [4–20]); over the
 whole 200 s 10 [4–18] against 3 [2–7] (before 16), so a gap later in the race is still **open**.
 The launch divergence (rivals that leave the rev limiter at the green in another phase) is
-**open** too.
+traced to the countdown's first frame and **open** (see "The launch: where it starts"). The
+target speed's difference was the harness's unequal skill rows plus a real one, fixed: in Street X
+the original takes the route speed without the jitter and the row's +0x540 ("The target speed").
+The traffic's look-ahead (0x402CC0) reads 0x591FD0's outputs as literally as the pinned
+steering; observed per call under Wine and ported ("The traffic look-ahead").
 
 ## Method
 
@@ -198,26 +202,117 @@ original's ramp, direction and spin-out frame for frame, 3–4 frames late
 rival table as before to the last digit (16 seeds); the traffic statistics move by at most 0.002
 (a traffic driver's contacts take the same frame).
 
+## The traffic look-ahead
+
+AI_BoxAhead (0x402CC0, called by 0x402ED0 at 0x402FF7 for every object in a traffic car's side
+window) puts the object through the same 0x591FD0 on the car's travel frame (0x591DF0 on car
++0x40, 0x402D85) and reads its two outputs as they come: the first (`x`) against the boxes'
+width, the second (`y`) as the distance (0x402D8A..0x402DF4: `y` ≥ 0, |`x`| ≤ (1 − cos²Δ)·half x +
+cos²Δ·half y of the object + the car's half width, then `y` less both half lengths). With the
+frame transposed twice that is not across and ahead: a car driving along ±x sees nothing ahead
+of it through this test, one along ±y sees the true distance, one on a diagonal reads the
+lateral offset as the distance. The clone computed the true distances.
+
+**Observed** under Wine: a log of every call (`lookaheadlog.py`, the two call sites hooked,
+`PARITY_LOOKAHEAD_LOG=1`; free roam from the stage-1 save, the player standing, 120 s): 2133
+calls, the outputs equal the literal reading in all 2133 (largest error 0.0006 m) and the old
+reading (distance right, ahead) in none; the logged distance equals the literal port's in 2133,
+the old reading's in 1457; the original found a box hit in 199 calls where the old reading
+finds 646. cos²Δ from the two forward vectors equals the logged 0x43E6D0 / Cos16 one (largest
+error 0.0002) and the closing time (relative velocity along the car's, 0x402DF6..) equals the
+logged time in all 692 calls that have one (`lookahead-check.txt`). Ported:
+`traffic::avoid::box_ahead` now takes `driver::travel_outputs` (the same function 0x421030 and
+0x402A40 read); the car's backing-up test is the forward speed's sign (0x591DF0 at +0x3EC of
+car +0x40 = car +0x42C: verified, no longer inferred). Test:
+`ai::traffic::tests::look_ahead_reads_the_travel_frame_literally` (three logged calls,
+one where the old reading would see a car 15 m ahead that the original does not).
+
+A frame-for-frame comparison of the traffic itself is not possible: each game places and
+picks its traffic from its own generator (traffic-harness.md), so the traffic counts below are
+compared as statistics. The parity cave's per-frame record faulted the original at 0x782C53
+(reading a float as a pointer) in every boot with the full field set here, as in the
+traffic-in-race parity; the log run records only position, velocity and forward vector.
+
+## The target speed
+
+The +0.2…+0.6 m/s from the first frame had two causes (`streetx_qr` boot, the new fields
+compared frame by frame, `streetx_qr-target.txt`):
+
+* **The skill rows** (racer info +0x901, read through the controller's vtable +0x78 = 0x402580 →
+  0x610520): a Quick Race draws them per boot in each game, and the parity harness forced the
+  original's cars but not its rows (boot 1: the original's rows 2 / 0 / 1, the clone's 0 / 1 / 2).
+  A harness difference, not the game's. New field `ai_row` (car +0x14 → +0x901); `parity.py`
+  hands the original's rows to the clone (`NFSU2_BENCH_RIVAL_ROWS`). With them the jitter draws
+  (controller +0x704) are equal to the last digit (−22.392 / 5.268 / −5.094), so the world
+  generator and the draw order agree.
+* **Street X** (verified, the disassembly of 0x41C5E0): with Race_IsStreetX (0x401930) true the
+  speed is 0x411DD0's route speed at the car's own distance **without** the jitter (0x41C7BA
+  jumps past 0x41C83D, the only place that adds +0x704; the jitter is still drawn at
+  0x41C6E0..0x41C731), times the row's **+0x540** (0x41C7DB), not +0x538. The clone added the
+  jitter and took +0x538 in every race. Here the original uses 0x419BC0's distance (the
+  planner's entry count +0x04 reads 0 at the target speed, `ai_plan_has`, `ai_ent_k` −1).
+  Ported (`SpeedTarget::update_street_x`). With the original's rows the rivals' target speed then
+  matches from frame 1: 23.970 / 23.982, 22.719 / 22.716, 23.258 / 23.254 (original / clone), and
+  within 0.04 m/s through 2 s. With the same rows the old reading (+0x538, the jitter) gives
+  the COROLLA 0.78 × 33.0 = 25.7 (the route speed at the jittered distance) against 23.97.
+  Test: `ai::route::tests::street_x_speed_skips_the_jitter_and_takes_its_own_factor`.
+
+## The launch: where it starts
+
+A new scenario `streetx_qr_cd` records from the countdown's first frame (race status 3; the
+same boot's rows and cars handed over). The engines differ there already, before any target
+speed, path or contact (`streetx_qr-countdown.txt`):
+
+* At frame 0 the clone's engines are about one integration step ahead: 9.18 / 8.64 / 9.95 rad/s
+  above the original's (CORSA / PEUGOT106 / FOCUS) against the clone's next steps of 9.18 / 8.59 /
+  9.73; the pedal (engine +0x78) and the shift power (+0x80) read 1 in both from frame 0. So
+  the original's engines start revving about a frame later in the countdown, **inferred** (its
+  frames before the countdown were not recorded: not traced to an address).
+* The steps themselves are larger in the clone by a constant factor per car through the
+  countdown's first frames: CORSA × 1.033, PEUGOT106 × 1.026, FOCUS × 1.009, with the same pedal
+  and shift power frame by frame and the same three-frame pattern of steps. A factor on the
+  rivals' engine torque or inertia (the torque curve × engine +0x90, the catch-up; the upgrade
+  state) is the suspect; **open**. New field `eng_cu` (engine +0x90) for the next comparison.
+* From these the limiter phase at the green differs (frame 0 of `streetx_qr`: limiter cut 1
+  against 0) and the first contact comes some frames late.
+
+The original's start-scene frames (where the pedal is set) are needed to pin the first point; a
+Quick Race held at the start scene (race status 2) was refused by the harness's input check
+(the throttle handler is not yet the player car's input in the scene), so that capture is
+left for the next round.
+
+## Measured again (the look-ahead and the Street X target speed)
+
+This game before (the master with the pinned steering) and after, the same seeds; the original's
+columns are the earlier boots (its code did not change).
+
+| per race | before | after | original |
+|---|---|---|---|
+| Street X, car contact episodes, 200 s (16 seeds) | 10 [4–18] | **6 [2–15]** | 3 [2–7] (10 boots) |
+| Street X, car contact seconds | 13.1 [5.2–23.0] | 10.0 [3.5–16.5] | 7.3 [2.5–17.0] |
+| Street X, wall contact episodes | 14 [4–28] | 14 [6–21] | 12.5 [4–25] |
+| Street X, AvoidAvoidable per rival-minute | 2.49 [0.61–4.37] | **1.88 [0.41–3.86]** | 1.17 [0.30–2.44] |
+| Street X, lap time median (p25–p75) | 24.4 s (23.8–25.2) | 24.2 s (23.3–24.8) | 23.8 s (23.0–24.3) |
+| Quick Race circuit 4001, rival–traffic touches, 120 s (32 seeds, mean) | 5.38 [0–20] | 4.88 [0–10] | 2.90 [0–8] (9 boots, #252) |
+| … same-way / oncoming | 4.06 / 1.31 | 3.88 / 1.00 | – |
+| … traffic speed p50 (m/s) / standing share | 17.3 / 0.044 | 17.1 / 0.051 | 15.3 / 0.062 |
+| drag with traffic, the rivals' table (16 seeds) | | the same to the last digit | |
+
+(`racerstats-lookahead.txt`, `circuit4001-trafh-stats.txt`, `drag-trafh-stats-lookahead.txt`.)
+The Street X contacts and avoid episodes move most of the way to the original's (the rivals'
+target speeds now differ by their rows' +0x540 only, and no jitter spreads them), the launch
+speeds at 1–3 s are unchanged (the launch is open, above). The circuit's touches with traffic
+fall a little and the traffic drives a little slower and stands a little more, towards the
+original's, but stay above it within a wide spread: the look-ahead was not the main cause.
+In the drag the traffic statistics move by at most 0.04 (traffic speed p10, standing braking),
+the rivals' not at all.
+
 ## What is open
 
-* Street X over a whole race: 10 car contacts against the original's 3 (the first minute now
-  agrees within the spread). Not traced further.
-* The rivals' launch: in both parity boots of this round the rivals leave the rev limiter at
-  the green in another phase (frame 0: limiter cut `eng_cut` 1 in the original, 0 here; engine
-  speed 724.8 against 720.8 rad/s for a PEUGOT106), seen for the upgraded COROLLA before and now
-  for a stock PEUGOT106 too, whose rear wheels then spin down faster from frame 24 (speed 1.07
-  against 1.12 m/s) once the driver lifts. The first contact comes 4 frames late from this.
-  Not traced (the revving in the countdown).
-* The target speed differs from the first frame (+0.2…+0.6 m/s, e.g. 23.56 against 23.33 at a
-  standstill, the world generator equal): 0x41C5E0 reads the route speed (0x411DD0, lane 0 the
-  point's +0x40, interpolated to the next control point) at the car's own road entry's
-  distance (planner +0x08 + 0x30·k + 0x10) plus the jitter (controller +0x704) times the row's
-  +0x538; the clone reads it at `RacerRoute::distance` plus its jitter. Which input differs is
-  open (new parity fields `ai_jit`, `ai_jit_t`, `ai_ent_k`, `ai_ent0_s`, `ai_ent1_s`,
-  `ai_plan_has`, `speed_plain` read them in the original; not yet compared).
-* AI_BoxAhead (0x402CC0, a traffic car's look ahead) also calls 0x591FD0 and reads its outputs as
-  across and ahead; the clone's `traffic::avoid::box_ahead` computes the true distances.
-  Traced, not observed, not changed.
+* The launch: the countdown's first frame (above). Not fixed.
+* Street X over a whole race: 6 car contacts against the original's 3 (was 10); the launch is
+  the first divergence left.
+* The Quick Race circuit's rival–traffic touches: 4.9 against the original's 2.9 (#252).
 * The drag lane path (`RacerRoute::lane_path`) still takes the points past the car's distance;
   whether 0x41D530's start rule reaches it there is not traced (the drag numbers are unchanged
   by this fix and match the original's).
@@ -236,3 +331,9 @@ rival table as before to the last digit (16 seeds); the traffic statistics move 
 * `trafh_native.py` writes the racer numbers (car +0x0A) and the track's start kind (`# hold`).
 * Parity fields `ai_jit`, `ai_jit_t`, `ai_ent_k`, `ai_ent0_s`, `ai_ent1_s`, `ai_plan_has` and
   `speed_plain` (the target speed's inputs, 0x41C5E0).
+* `lookaheadlog.py` / `lookaheadlog.s`: the original's 0x402CC0 calls logged in the game
+  (`PARITY_LOOKAHEAD_LOG=1`, OUT/native-lookahead.tsv: the car, its frame, the object, the box
+  halves, 0x591FD0's outputs, distance and time).
+* Parity fields `ai_row` (the skill row; `parity.py` hands the original's to the clone in a
+  Quick Race) and `eng_cu` (engine +0x90); the clone side of `ai_jit` and of `ai_ent0_s` (its
+  route distance); the scenario `streetx_qr_cd`.

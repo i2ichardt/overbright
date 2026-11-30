@@ -1,0 +1,4 @@
+calls 2133; outputs = literal 0x591FD0 (|err|<0.02 m): 2133, = (right, ahead): 0; max err 0.0006
+distance as logged: literal port 2133, old reading 1457; boxes hit: original 199, old reading would 646
+cos² from the forwards against the logged: max err 0.0002
+time: rows with a time 692, max rel err 0.00056

@@ -238,6 +238,12 @@ struct CarView<'a> {
     goal: Option<i32>,
     look: Option<Vec2>,
     path_n: Option<usize>,
+    /// The target speed's jitter (controller +0x704) and the route
+    /// distance it is added to (0x41C5E0: the car's own road entry's s).
+    jit: Option<f32>,
+    /// The skill row (racer info +0x901).
+    row: Option<usize>,
+    rdist: Option<f32>,
     /// A drag race (the AI's lane action).
     drag: bool,
     laps: Option<&'a nfsu2::standings::Laps>,
@@ -339,6 +345,9 @@ fn car_value(c: &CarView, accessor: &str) -> Vec<f64> {
             }
         })],
         "ai_target" => vec![c.target.map_or(f64::NAN, f64::from)],
+        "ai_jit" => vec![c.jit.map_or(f64::NAN, f64::from)],
+        "ai_row" => vec![c.row.map_or(f64::NAN, |r| r as f64)],
+        "ai_rdist" => vec![c.rdist.map_or(f64::NAN, f64::from)],
         "ai_look" => c.look.map_or(vec![f64::NAN; 3], |p| vec![p.x as f64, p.y as f64, f64::NAN]),
         "ai_catch" => vec![c.catch.map_or(f64::NAN, f64::from)],
         "ai_path_n" => vec![c.path_n.map_or(f64::NAN, |n| n as f64)],
@@ -375,12 +384,13 @@ fn car_value(c: &CarView, accessor: &str) -> Vec<f64> {
         // Drivetrain and wheels (mover +0x48 engine, +0x4C drivetrain,
         // +0x38.. wheels FL FR RR RL, the table's order, as the clone's
         // `wheels`; docs/notes/parity/tuning-physics-parity.md).
-        "eng_w" | "eng_pedal" | "eng_power" | "eng_cut" | "clutch" | "shift" | "in_w" => {
+        "eng_w" | "eng_pedal" | "eng_power" | "eng_cut" | "eng_cu" | "clutch" | "shift" | "in_w" => {
             vec![s.drivetrain.as_ref().map_or(f64::NAN, |d| match accessor {
                 "eng_w" => d.engine_w as f64,
                 "eng_pedal" => d.throttle as f64,
                 "eng_power" => d.power as f64,
                 "eng_cut" => d.limiter as u8 as f64,
+                "eng_cu" => d.catch_up as f64,
                 "clutch" => d.clutch as f64,
                 "shift" => d.shift as u8 as f64,
                 _ => d.input_w as f64,
@@ -626,6 +636,9 @@ fn cars(game: &Game) -> Vec<CarView<'_>> {
         goal: None,
         look: None,
         path_n: None,
+        jit: None,
+        row: None,
+        rdist: None,
         drag: false,
         laps: race.and_then(|r| r.racers.me.laps.as_ref()),
         coord: race.map(|r| r.racers.me.along),
@@ -654,6 +667,9 @@ fn cars(game: &Game) -> Vec<CarView<'_>> {
                 goal: None,
                 look: Some(x.driver.target),
                 path_n: Some(x.driver.path_len),
+                jit: Some(x.speed.jitter()),
+                row: Some(x.speed.skill()),
+                rdist: x.route.as_ref().map(|r| r.distance()),
                 drag: r.drag,
                 laps: x.progress.laps.as_ref(),
                 coord: Some(x.progress.along),
@@ -687,6 +703,9 @@ fn cars(game: &Game) -> Vec<CarView<'_>> {
                 goal: None,
                 look: None,
                 path_n: None,
+                jit: None,
+                row: None,
+                rdist: None,
                 drag: false,
                 laps: None,
                 coord: None,
@@ -718,6 +737,9 @@ fn cars(game: &Game) -> Vec<CarView<'_>> {
                 goal: x.controller.goal.map(|g| g.type_id()),
                 look: None,
                 path_n: None,
+                jit: None,
+                row: None,
+                rdist: None,
                 drag: false,
                 laps: None,
                 coord: None,
@@ -1549,7 +1571,7 @@ mod tests {
             let acc = line.split("clone = \"").nth(1).and_then(|r| r.split('"').next()).unwrap();
             let car = line.contains("scope = \"car\"");
             let known = if car {
-                const CAR: [&str; 152] = [
+                const CAR: [&str; 156] = [
                     "lock_fl",
                     "lock_fr",
                     "lock_rr",
@@ -1679,6 +1701,10 @@ mod tests {
                     "ai_pt5",
                     "ai_pfirst",
                     "ai_target",
+                    "ai_jit",
+                    "ai_row",
+                    "eng_cu",
+                    "ai_rdist",
                     "wheels",
                     "context",
                     "pos",

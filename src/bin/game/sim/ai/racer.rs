@@ -294,7 +294,11 @@ fn racer_route_step(
         // write it, from the mode record's +0x05.
         // Its offset draw (0x41C71E: 0x5EA510 with ECX = [0x890080]) is
         // the world's generator too, not the racer's own.
-        target = r.speed.update(&ai.tuning, route, field_rng, f64::from(clock), catch_up, dt);
+        target = if race_type.street_x() {
+            r.speed.update_street_x(&ai.tuning, route, field_rng, f64::from(clock), catch_up)
+        } else {
+            r.speed.update(&ai.tuning, route, field_rng, f64::from(clock), catch_up, dt)
+        };
         let r = ActionsParts {
             speed: &*r.speed,
             unstuck: &mut *r.unstuck,
