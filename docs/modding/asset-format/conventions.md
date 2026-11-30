@@ -229,7 +229,7 @@ Every kind page chooses how original data is stored by these rules, in order:
 
 New content a pack or a community set adds is given in an open form (FLAC, PNG, KTX 2.0, glTF, TOML). A kind page
 MAY also accept a passthrough form from packs where the community's existing tools produce it (engine recordings in
-the GIN format, [audio.md](audio.md)) or where no open alternative is decided yet (a movie as VP6 video in IVF with its sound in the original's stream
+the GIN format, [audio.md](audio.md)) or where no open alternative is decided (a movie as VP6 video in IVF with its sound in the original's stream
 format, until an open video codec is chosen, [movies.md](movies.md)).
 
 ## 5. Space, units and colours

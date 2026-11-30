@@ -165,7 +165,7 @@ that expanded form (the compressed form is identified by `original_digest`, as f
 - **`patched`**: the encoder gives back the node's bytes except at a few positions (bytes no reader uses: old
   name tails, unused fill); those bytes are kept as patches. The node keeps only the patches, not a full shadow.
 - **`values`**: the import proved that the decoded items equal what the original's parser gives
-  ([parity.md](parity.md) §2), but no encoder exists yet. The node's bytes are kept too (**shadow copy**), so the
+  ([parity.md](parity.md) §2), but no encoder exists. The node's bytes are kept too (**shadow copy**), so the
   rebuild invariant holds. When a later importer version adds the encoder and proves it on the kept bytes, a
   migration drops the shadow ([import.md](import.md) §7).
 

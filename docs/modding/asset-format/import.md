@@ -328,7 +328,7 @@ It prints the progress lines of §9 and ends with `ok=1`, or `error=<one line>` 
   version; each finished bundle (written to a temporary name, flushed, renamed) appends `unit <name> <size>
   <digest>`. A rerun keeps the units whose bundles are still there at their size and writes the rest; a staging
   folder of another identity or version is discarded (`IMP.6`).
-- **Checks.** Before writing: free space for the units still to do (`IMP.2`). After: every bundle re-read, its size
+- **Checks.** Before writing: free space for the units left to write (`IMP.2`). After: every bundle re-read, its size
   and digest against the journal, every CRC, every kept file's SHA-256 against the original's (the stage-0
   rebuild check, `IMP.4`). `pack.toml` is checked by the manifest reader; `import.toml` is written last, then the
   staging folder is renamed into place and `active.txt` written if there is none.

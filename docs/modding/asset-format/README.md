@@ -1,7 +1,7 @@
 # The Overbright asset format
 
 Status: **draft 1 — design; the core library exists (`crates/ob-asset-format`) and Studio and the run files
-use it; no program reads game data through it yet.**
+use it; no program reads game data through it.**
 
 > **This is mostly a design.** The game still reads the original game folder directly, and its caches and mod
 > files are the ones described in the other docs ([asset-cache.md](../../developing/asset-cache.md),

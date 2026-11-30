@@ -41,7 +41,7 @@ Scenarios (`--scen`):
 |---|---|---|
 | `stand` | career free roam (stage 1), the player standing at `TRAFH_AT` (default 462.4, −46.2, heading −20.2°, the garage exit) | the stage-1 save's free roam (the same spot), the player standing |
 | `bot` | free roam, the scripted player on the route from that spot (`OUT/route.tsv`) | the same route, the same player rules |
-| `outrun` | (not yet) | an encounter car's challenge taken from free roam, the throttle held (see below) |
+| `outrun` | (not yet, #419) | an encounter car's challenge taken from free roam, the throttle held (see below) |
 | `qr:circuit`, `qr:sprint`, `qr:drag` | Quick Race of that mode, its first track, traffic level 3, from the green; the player holds the throttle (`TRAFH_DRIVER=auto` the autopilot), in a drag the drag bot | the same through the menus (the mode list position is assumed for sprint and drag; check `OUT/*.nav/menu-*.png`, `--menu` overrides) |
 | `qr:streetx` | Quick Race Street X, no traffic; `TRAFH_TRACK_ID=4602` takes the track the original's harness save opens on (Industrial Park Track 2; this game's fresh profile has it locked) | the same through the menus (Street X is the fifth mode; the run is refused unless race type 0x89E7B0 reads 1, as observed for Street X) |
 
@@ -252,7 +252,7 @@ at Minimum, one with Difficulty set to Easy instead): `trafh_native.py` reads th
   offers the challenge, takes it, chases the rival (throttle held, steering at it) and logs the table with the race type in the player's note
   (`race_type7` while the outrun runs). The parity cave's outrun start (outrun_traffic_p12) died in
   every recording here (three tries, with and without the table poll beside it), so this start
-  uses no cave. This game's side has no outrun session yet; `tools/parity/par2trafh.py OUT
+  uses no cave. This game's side has no outrun session; `tools/parity/par2trafh.py OUT
   [native]` turns any parity record with traffic fields into a table (e.g. `parity.py clone`).
 - Older native walk logs (trafwalk.py's native-walk.tsv): `tools/parity/walk2trafh.py LOG [scenario]`.
 

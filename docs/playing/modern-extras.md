@@ -59,7 +59,7 @@ laps, times, leader board).
 
 **Reduced Flashing** holds bright full-screen flashes to a quarter of their strength. The original's
 full-screen flash is the scenes' SCREEN_FLASH; the weather has no visual flash (thunder is sound only). It
-does not yet cover Take Picture's flash.
+does not yet cover Take Picture's flash (#419).
 
 **In the Background.** Native: like the original (observed: docs/evidence/focus-loss/, docs/original/focus-loss.md), the game pauses while its window is not the focused one or
 is minimised. The race, the drawing and the sound stop, and keys you held are let go. When you come back it goes
@@ -309,7 +309,7 @@ order and labels, the game test `replay_extended_cameras_follow_the_native_six`.
 ## Open
 
 - VRR detection on Windows and macOS (no API probed). The present time is inferred from the frame's end. The
-  pacer was measured on a display model, not a real panel; a check on a real FIFO or VRR panel is still to do.
+  pacer was measured on a display model, not a real panel; a check on a real FIFO or VRR panel has not been run.
 - FSR 1's cost on an integrated GPU was not measured.
 - The extra cameras have nothing in the original to compare with; the wheel camera's offset is the same for
   every car.

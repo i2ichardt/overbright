@@ -17,8 +17,8 @@ every id is a row of `docs/provenance.tsv`: `id <TAB> kind <TAB> doc[,doc]
 id is not registered, a registered id without a tag in `src/`, a kind that
 differs from the row, duplicate rows, malformed tags or rows, a row's doc
 that does not exist. `--list` prints every tag and its site,
-`--untagged` the `**inferred**` / `**open**` comment lines that have no tag
-yet. It runs in `scripts/checks/checks.sh` (fast and full: step
+`--untagged` the `**inferred**` / `**open**` comment lines that have no tag.
+It runs in `scripts/checks/checks.sh` (fast and full: step
 `provenance`).
 
 When a value gets traced: delete its tag and its row (the check then
