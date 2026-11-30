@@ -37,6 +37,18 @@ pub const LOCAL: &[Local] = &[
     Local { on: &[W::Data], key: ctrl(K::A), what: "Select every cell", over_editor: false },
     Local { on: &[W::Data], key: ctrl(K::E), what: "Export the records", over_editor: false },
     Local { on: &[W::Data], key: ctrl(K::I), what: "Import records", over_editor: false },
+    Local {
+        on: &[W::Data],
+        key: Key { key: K::L, ctrl: true, shift: true, alt: false },
+        what: "Strings: add a language",
+        over_editor: false,
+    },
+    Local {
+        on: &[W::Data],
+        key: Key { key: K::N, ctrl: true, shift: true, alt: false },
+        what: "Strings: add a string",
+        over_editor: false,
+    },
     Local { on: &[W::Data], key: plain(K::PageUp), what: "Dyno: the previous car", over_editor: false },
     Local { on: &[W::Data], key: plain(K::PageDown), what: "Dyno: the next car", over_editor: false },
     Local { on: BROWSER, key: ctrl(K::E), what: "Export the shown item", over_editor: false },

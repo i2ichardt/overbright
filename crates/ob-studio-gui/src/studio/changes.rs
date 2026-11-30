@@ -1061,25 +1061,74 @@ impl Page {
         edits: &[ob_studio::data::CellEdit],
         label: &str,
     ) -> std::result::Result<String, String> {
+        let sets = [(language.to_string(), originals.to_vec(), edits.to_vec())];
+        self.edit_strings_in(session, folder, &sets, label)
+    }
+
+    /// Strings of several languages (each: its name, the game's strings of it, the edits) as one step, all or none.
+    pub fn edit_strings_in(
+        &mut self,
+        session: Option<&mut MapSession>,
+        folder: &str,
+        sets: &[(String, Vec<ob_studio::strings::Original>, Vec<ob_studio::data::CellEdit>)],
+        label: &str,
+    ) -> std::result::Result<String, String> {
         let apply = |h: &mut History| -> std::result::Result<String, String> {
-            let file_name = ob_studio::strings::file_of(language);
-            let mine = ob_studio::strings::read(h.doc(&file_name).unwrap_or_default())?;
-            let table = ob_studio::strings::plan(&mine, originals, edits).map_err(|r| ob_studio::data::refusals_sentence(&r))?;
-            let docs = BTreeMap::from([(file_name, Some(ob_studio::strings::write(&table)))]);
-            match h.transact(history::STUDIO, label, None, &docs, None) {
-                Ok(Outcome::Made(_) | Outcome::Unchanged) => {}
-                Ok(Outcome::Refused(why)) => return Err(why),
-                Ok(o) => return Err(format!("{o:?}")),
-                Err(e) => return Err(e.to_string()),
+            let mut docs = BTreeMap::new();
+            for (language, originals, edits) in sets {
+                let file_name = ob_studio::strings::file_of(language);
+                let mine = ob_studio::strings::read(h.doc(&file_name).unwrap_or_default())?;
+                let table = ob_studio::strings::plan(&mine, originals, edits)
+                    .map_err(|r| format!("{language}: {}", ob_studio::data::refusals_sentence(&r)))?;
+                docs.insert(file_name, Some(ob_studio::strings::write(&table)));
             }
-            h.save().map_err(|e| e.to_string())?;
-            Ok(label.to_string())
+            Self::commit_docs_step(h, &docs, label)
         };
+        self.with_history(session, folder, apply)
+    }
+
+    /// A language the mod adds (its manifest, as `strings addlanguage` writes it) as one step.
+    pub fn add_language(
+        &mut self,
+        session: Option<&mut MapSession>,
+        folder: &str,
+        added: &ob_studio::strings::NewLanguage,
+        label: &str,
+    ) -> std::result::Result<String, String> {
+        // The history knows a language's documents when its folder has them (the command line does the same).
+        std::fs::create_dir_all(self.maps.join(folder).join("text").join(&added.key)).map_err(|e| e.to_string())?;
+        let docs = BTreeMap::from([(added.file.clone(), Some(added.text.clone()))]);
+        self.with_history(session, folder, |h| Self::commit_docs_step(h, &docs, label))
+    }
+
+    fn with_history(
+        &mut self,
+        session: Option<&mut MapSession>,
+        folder: &str,
+        apply: impl FnOnce(&mut History) -> std::result::Result<String, String>,
+    ) -> std::result::Result<String, String> {
         if let Some(h) = writer(session, folder).and_then(|s| s.history.as_mut()) {
             return apply(h);
         }
         let mut h = open_write(&self.maps, folder).map_err(|e| format!("{e:#}"))?;
         apply(&mut h)
+    }
+
+    fn commit_docs_step(
+        h: &mut History,
+        docs: &BTreeMap<String, Option<String>>,
+        label: &str,
+    ) -> std::result::Result<String, String> {
+        // A session's history opened before this language existed: it keeps its documents too.
+        docs.keys().for_each(|d| h.add_doc(d));
+        match h.transact(history::STUDIO, label, None, docs, None) {
+            Ok(Outcome::Made(_) | Outcome::Unchanged) => {}
+            Ok(Outcome::Refused(why)) => return Err(why),
+            Ok(o) => return Err(format!("{o:?}")),
+            Err(e) => return Err(e.to_string()),
+        }
+        h.save().map_err(|e| e.to_string())?;
+        Ok(label.to_string())
     }
 
     fn commit_records(

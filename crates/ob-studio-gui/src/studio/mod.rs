@@ -17,6 +17,7 @@
 //! * [`changes`]: the Changes page (what the open mod changes, value by value, and who wins).
 //! * [`mod_page`]: the Mod page (details, files, clashes, ready to share, export).
 //! * [`new_mod`]: the New mod dialog.
+//! * [`strings_form`]: the Strings tab's Add language and Add string dialogs.
 //! * [`guide`]: the tutorials, "Your first mod" and "Make your first race".
 //! * [`home`]: the mods as Home and the status bar show them (read through the mod's history).
 //! * [`memory`]: the panels' sizes and folds kept per workspace.
@@ -56,6 +57,7 @@ pub mod settings;
 pub mod shell;
 pub mod shot;
 pub mod stack;
+pub mod strings_form;
 pub mod windows;
 pub mod words;
 pub mod workspace;

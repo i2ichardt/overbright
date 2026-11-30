@@ -594,3 +594,218 @@ fn the_strings_kind_draws_at_the_review_sizes() {
     assert!(drawn >= 12, "{drawn}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+fn chord(s: &mut Studio, size: (u32, u32), k: egui::Key) {
+    let m = egui::Modifiers { ctrl: true, command: true, shift: true, ..Default::default() };
+    s.frame(raw_input(
+        size,
+        1.0,
+        0,
+        vec![egui::Event::Key { key: k, physical_key: None, pressed: true, repeat: false, modifiers: m }],
+    ));
+}
+
+fn type_in(s: &mut Studio, size: (u32, u32), text: &str) {
+    s.frame(raw_input(size, 1.0, 0, vec![egui::Event::Text(text.into())]));
+}
+
+fn undo(s: &mut Studio, size: (u32, u32)) {
+    s.frame(raw_input(size, 1.0, 0, vec![key(egui::Key::Z, true)]));
+}
+
+fn language_file(dir: &Path, key: &str) -> String {
+    std::fs::read_to_string(dir.join(format!("harbour-edits/text/{key}/language.toml"))).unwrap_or_default()
+}
+
+/// Add language by keyboard: Ctrl+Shift+L, the name typed, Enter; one history step with the manifest the command line
+/// writes, Ctrl+Z takes it back; a bad name and a language the mod has are refused with the reason.
+#[test]
+fn a_language_is_added_by_keyboard_as_one_undo_step() {
+    use super::super::strings_form::Part;
+    let size = (1280, 800);
+    let (dir, mut s) = strings_open("add-language", size);
+    let before = History::open_read(
+        &dir.join("harbour-edits"),
+        &store::editor_dir(&dir, "harbour-edits"),
+        &ob_studio::mod_docs(&dir.join("harbour-edits")),
+        Arc::new(history::disk::Real),
+    )
+    .unwrap()
+    .seq();
+    chord(&mut s, size, egui::Key::L);
+    assert_eq!(s.strings_form.as_ref().map(|d| d.part()), Some(Part::Name), "{:?}", s.data.note);
+    frames(&mut s, size, 1.0, 2);
+    // A name that is none: refused, the dialog stays and says why.
+    type_in(&mut s, size, "9 lives");
+    press(&mut s, size, egui::Key::Enter);
+    let d = s.strings_form.as_ref().expect("refused: the dialog stays");
+    assert!(d.tried && d.check().unwrap_err().contains("letters, digits"), "{:?}", d.check());
+    s.strings_form.as_mut().unwrap().name = "Klingon".into();
+    press(&mut s, size, egui::Key::Enter);
+    assert!(s.strings_form.is_none(), "{:?}", s.strings_form.as_ref().map(|d| d.failed.clone()));
+    // The manifest the command line writes, and the step is named for it.
+    let want = ob_asset_format::strings::render_language("Klingon");
+    assert_eq!(language_file(&dir, "klingon"), want);
+    assert!(s.data.note.as_deref().unwrap().starts_with("Add language Klingon"), "{:?}", s.data.note);
+    // Again: the mod has it.
+    chord(&mut s, size, egui::Key::L);
+    s.strings_form.as_mut().unwrap().name = "klingon".into();
+    assert!(s.strings_form.as_ref().unwrap().check().unwrap_err().contains("exists already"));
+    press(&mut s, size, egui::Key::Escape);
+    assert!(s.strings_form.is_none());
+    // Ctrl+Z takes the language back.
+    undo(&mut s, size);
+    assert_eq!(language_file(&dir, "klingon"), "", "{:?}", s.verdict);
+    let _ = before;
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Add string by keyboard: the label and the text in the language, Enter; one step, Ctrl+Z takes it back; a name that
+/// is no label is refused. Two languages are one step too.
+#[test]
+fn a_string_is_added_by_keyboard_as_one_undo_step() {
+    let size = (1280, 800);
+    let (dir, mut s) = strings_open("add-string", size);
+    chord(&mut s, size, egui::Key::N);
+    assert!(s.strings_form.is_some(), "{:?}", s.data.note);
+    frames(&mut s, size, 1.0, 2);
+    s.strings_form.as_mut().unwrap().name = "not a label".into();
+    s.strings_form.as_mut().unwrap().texts[0] = "Hello".into();
+    press(&mut s, size, egui::Key::Enter);
+    assert!(s.strings_form.as_ref().unwrap().tried);
+    assert!(s.strings_form.as_ref().unwrap().check().unwrap_err().contains("Not a label"));
+    s.strings_form.as_mut().unwrap().name = "MY_NEW_LABEL".into();
+    s.strings_form.as_mut().unwrap().texts[0] = String::new();
+    // No text yet.
+    assert!(s.strings_form.as_ref().unwrap().check().unwrap_err().contains("at least one language"));
+    s.strings_form.as_mut().unwrap().texts[0] = "Hello there".into();
+    press(&mut s, size, egui::Key::Enter);
+    assert!(s.strings_form.is_none(), "{:?}", s.strings_form.as_ref().map(|d| d.failed.clone()));
+    let file = strings_file(&dir);
+    assert!(file.contains("MY_NEW_LABEL") && file.contains("Hello there"), "{file}");
+    let grid = s.data.grid.as_ref().unwrap();
+    assert_eq!(grid.counts().1, 4, "the new string is a row");
+    undo(&mut s, size);
+    assert!(!strings_file(&dir).contains("MY_NEW_LABEL"), "{}", strings_file(&dir));
+    // Several languages as one step (the history's step, not the window's: the game's strings are given).
+    let originals = originals();
+    let sets: Vec<_> = ["English", "French"]
+        .iter()
+        .map(|l| {
+            let e = ob_studio::data::CellEdit {
+                key: "strings:ANOTHER_LABEL".into(),
+                field: "text",
+                text: format!("Text {l}"),
+            };
+            (l.to_string(), originals.clone(), vec![e])
+        })
+        .collect();
+    let session = None;
+    s.changes.edit_strings_in(session, "harbour-edits", &sets, "Add string ANOTHER_LABEL").unwrap();
+    assert!(strings_file(&dir).contains("Text English"));
+    assert!(
+        std::fs::read_to_string(dir.join("harbour-edits/text/french/strings.toml")).unwrap().contains("Text French")
+    );
+    undo(&mut s, size);
+    assert!(!strings_file(&dir).contains("Text English"));
+    assert!(
+        !std::fs::read_to_string(dir.join("harbour-edits/text/french/strings.toml"))
+            .unwrap_or_default()
+            .contains("Text French")
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The pad: X's menu offers both (here asked as the menu does), D-pad and A and B walk the dialog, ◀ ▶ pick the
+/// language; the page's buttons ask the same.
+#[test]
+fn the_pad_adds_a_language_and_a_string() {
+    use super::super::strings_form::{Mode, Part};
+    let size = (1280, 800);
+    let (dir, mut s) = strings_open("add-pad", size);
+    s.strings_form_open(Mode::Language);
+    s.strings_form.as_mut().unwrap().name = "Elvish".into();
+    s.pad(Pad::A, InputKind::Xbox);
+    assert!(s.strings_form.is_none());
+    assert!(language_file(&dir, "elvish").contains("Elvish"));
+    // The page's Add string button asks as the key does; Down, Down: the text; ◀ ▶ on the language.
+    s.data_ask(Some(super::Ask::AddString));
+    let d = s.strings_form.as_mut().unwrap();
+    d.name = "PAD_LABEL".into();
+    s.pad(Pad::Down, InputKind::Xbox);
+    assert_eq!(s.strings_form.as_ref().unwrap().part(), Part::Language);
+    let n = s.strings_form.as_ref().unwrap().languages.len();
+    let first = s.strings_form.as_ref().unwrap().lang;
+    s.pad(Pad::Right, InputKind::Xbox);
+    assert_eq!(s.strings_form.as_ref().unwrap().lang, (first + 1) % n);
+    s.pad(Pad::Left, InputKind::Xbox);
+    assert_eq!(s.strings_form.as_ref().unwrap().lang, first);
+    s.strings_form.as_mut().unwrap().texts[first] = "Pad text".into();
+    s.pad(Pad::B, InputKind::Xbox);
+    assert!(s.strings_form.is_none());
+    assert!(!strings_file(&dir).contains("PAD_LABEL"));
+    // A on Add writes it.
+    s.strings_form_open(Mode::String);
+    s.strings_form.as_mut().unwrap().name = "PAD_LABEL".into();
+    s.strings_form.as_mut().unwrap().texts[first] = "Pad text".into();
+    for _ in 0..3 {
+        s.pad(Pad::Down, InputKind::Xbox);
+    }
+    assert_eq!(s.strings_form.as_ref().unwrap().part(), Part::Add);
+    s.pad(Pad::A, InputKind::Xbox);
+    assert!(s.strings_form.is_none());
+    assert!(strings_file(&dir).contains("Pad text"), "{:?}", s.data.note);
+    // Off the Strings tab the keys say so and open nothing.
+    s.data.kind = ob_studio::data::KINDS[0];
+    s.strings_form_open(Mode::String);
+    assert!(s.strings_form.is_none());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Both dialogs and the Strings tab with its four buttons at the review sizes, for the mouse, keys and pad: every
+/// part inside the window.
+#[test]
+fn the_strings_dialogs_draw_at_the_review_sizes() {
+    use super::super::strings_form::Mode;
+    let dir = maps("draw-strings-form");
+    for mode in [Mode::Language, Mode::String] {
+        let name = if mode == Mode::Language { "strings add language" } else { "strings add string" };
+        let drawn = matrix::page(
+            name,
+            2,
+            |_, _| {
+                let mut s = Studio::new(dir.clone(), Some("harbour-edits"));
+                s.go(&Address::parse("ob://harbour-edits/@data").unwrap()).unwrap();
+                let root = PathBuf::from("no-such-game-folder");
+                s.game = Some(Some(root.clone()));
+                s.text_originals = Some((root, "English".into(), Arc::new(originals())));
+                let rows = ob_studio::strings::rows(&originals(), &Default::default(), &[]);
+                s.data.set_kind(ob_studio::strings::KIND, &rows);
+                s.strings_form_open(mode);
+                let d = s.strings_form.as_mut().unwrap();
+                d.name = "A_rather_long_label_to_see_it_fit_in_the_box".into();
+                if mode == Mode::String {
+                    d.languages =
+                        ["English", "French", "German", "Italian", "Spanish", "Dutch", "Swedish", "Danish", "Klingon"]
+                            .map(String::from)
+                            .to_vec();
+                    d.texts = vec!["A text".into(); 9];
+                }
+                s
+            },
+            |s, l, size, _| {
+                let mut p = vec![];
+                if s.strings_form.is_none() {
+                    p.push(format!("{}: the dialog is gone", size.label()));
+                }
+                let h = if mode == Mode::String { 398.0 } else { 258.0 };
+                if l.size.y < h {
+                    p.push(format!("{}: the card does not fit", size.label()));
+                }
+                p
+            },
+        );
+        assert!(drawn >= 12, "{drawn}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

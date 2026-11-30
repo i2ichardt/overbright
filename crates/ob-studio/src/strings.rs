@@ -44,6 +44,73 @@ pub fn language_of_file(doc: &str) -> Option<&str> {
     fmt::valid_language_key(k).then_some(k)
 }
 
+/// The languages the strings can be written in for the mod in `dir`: the game's and the packs' (as the game lists
+/// them), and those this mod adds, enabled or not.
+pub fn known_languages(root: &Path, dir: &Path) -> Vec<String> {
+    let mut known = ob_assets::qol::setup::installed_languages(root);
+    if known.is_empty() {
+        known.push(ob_assets::game_assets::DEFAULT_LANGUAGE.to_string());
+    }
+    if let Ok(rd) = std::fs::read_dir(dir.join("text")) {
+        for e in rd.flatten() {
+            let k = e.file_name().to_string_lossy().into_owned();
+            let file = dir.join("text").join(&k).join("language.toml");
+            if std::fs::read_to_string(&file)
+                .ok()
+                .is_some_and(|t| fmt::parse_language(&t).is_ok_and(|l| l.role == "player"))
+                && !known.iter().any(|g| g.eq_ignore_ascii_case(&k))
+            {
+                known.push(k);
+            }
+        }
+    }
+    known
+}
+
+/// A language a mod adds: its name, its key and the manifest document (`text/<key>/language.toml`) with its text.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NewLanguage {
+    pub name: String,
+    pub key: String,
+    pub file: String,
+    pub text: String,
+}
+
+/// Why a language cannot be added: the name is not one (`usage`), or the mod has it already.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LanguageRefusal {
+    pub usage: bool,
+    pub why: String,
+}
+
+/// The manifest of the language `name` the mod in `dir` would add (its strings come from English until the mod
+/// translates them), or why it cannot: a name is letters, digits and `_` starting with a letter, the game must not
+/// have the language already (`game_languages`: its files'), and the mod must not have added it before. Both the
+/// command line (`strings addlanguage`) and Studio's Add language make the language this way.
+pub fn new_language(name: &str, game_languages: &[String], dir: &Path) -> Result<NewLanguage, LanguageRefusal> {
+    let name = name.trim().to_string();
+    let key = name.to_ascii_lowercase();
+    let refuse = |usage: bool, why: String| LanguageRefusal { usage, why };
+    if !fmt::valid_language_key(&key)
+        || name.len() > 32
+        || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+    {
+        return Err(refuse(true, "a language name is letters, digits and _, starting with a letter (Klingon)".into()));
+    }
+    if game_languages.iter().any(|g| g.eq_ignore_ascii_case(&name)) {
+        return Err(refuse(
+            true,
+            format!("the game already has {name}; change its strings with `data set --kind strings`"),
+        ));
+    }
+    let file = format!("text/{key}/language.toml");
+    if dir.join(&file).is_file() {
+        return Err(refuse(false, format!("{file} exists already; the mod has this language")));
+    }
+    let text = fmt::render_language(&name);
+    Ok(NewLanguage { name, key, file, text })
+}
+
 /// The languages whose strings file a mod folder has or may have: the game's own and those a pack of the folder adds.
 pub fn docs_of(dir: &Path) -> Vec<String> {
     let mut keys: Vec<String> = ["english", "french", "german", "italian", "spanish", "dutch", "swedish", "danish"]

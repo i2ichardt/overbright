@@ -38,24 +38,7 @@ fn bad_language(language: &str, known: &[String]) -> Done {
 /// The language `--language` names (any case), else the one the game is set to: the name as the game's file or the
 /// pack that adds it spells it, and its key.
 fn language(line: &args::Line, root: &Path, dir: &Path) -> Result<(String, String), Done> {
-    let mut known = ob_assets::qol::setup::installed_languages(root);
-    if known.is_empty() {
-        known.push(ob_assets::game_assets::DEFAULT_LANGUAGE.to_string());
-    }
-    // A language this mod adds counts, enabled or not.
-    if let Ok(rd) = std::fs::read_dir(dir.join("text")) {
-        for e in rd.flatten() {
-            let k = e.file_name().to_string_lossy().into_owned();
-            let file = dir.join("text").join(&k).join("language.toml");
-            if std::fs::read_to_string(&file)
-                .ok()
-                .is_some_and(|t| fmt::parse_language(&t).is_ok_and(|l| l.role == "player"))
-                && !known.iter().any(|g| g.eq_ignore_ascii_case(&k))
-            {
-                known.push(k);
-            }
-        }
-    }
+    let known = st::known_languages(root, dir);
     let asked = line.args.get("language").and_then(Value::as_str).filter(|l| !l.trim().is_empty());
     let name = match asked {
         Some(a) => {
@@ -260,26 +243,19 @@ pub(super) fn languages(line: &args::Line, env: &Env, m: &Mod) -> Done {
 
 /// `strings addlanguage`: a language the mod adds, as one step (its manifest and an empty strings file).
 pub(super) fn add_language(line: &args::Line, env: &Env, m: &Mod) -> Done {
-    let name = line.args.get("name").and_then(Value::as_str).unwrap_or_default().trim().to_string();
-    let key = name.to_ascii_lowercase();
-    if !fmt::valid_language_key(&key)
-        || name.len() > 32
-        || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
-    {
-        return fail(USAGE, "--name: a language name is letters, digits and _, starting with a letter (Klingon)");
-    }
-    if let Some(root) = env.game.as_ref().or(line.flag("game").map(PathBuf::from).as_ref())
-        && ob_assets::qol::setup::game_languages(root).iter().any(|g| g.eq_ignore_ascii_case(&name))
-    {
-        return fail(
-            USAGE,
-            format!("--name: the game already has {name}; change its strings with `data set --kind strings`"),
-        );
-    }
-    let manifest = format!("text/{key}/language.toml");
-    if m.dir.join(&manifest).is_file() {
-        return fail(FAILED, format!("{manifest} exists already; the mod has this language"));
-    }
+    let name = line.args.get("name").and_then(Value::as_str).unwrap_or_default();
+    let game_languages = env
+        .game
+        .as_ref()
+        .or(line.flag("game").map(PathBuf::from).as_ref())
+        .map(|root| ob_assets::qol::setup::game_languages(root))
+        .unwrap_or_default();
+    let added = match st::new_language(name, &game_languages, &m.dir) {
+        Ok(a) => a,
+        Err(r) if r.usage => return fail(USAGE, format!("--name: {}", r.why)),
+        Err(r) => return fail(FAILED, r.why),
+    };
+    let (key, manifest) = (added.key.clone(), added.file.clone());
     let dry = line.switch("dry-run");
     if !dry && std::fs::create_dir_all(m.dir.join("text").join(&key)).is_err() {
         return fail(FAILED, format!("cannot make text/{key}"));
@@ -288,8 +264,8 @@ pub(super) fn add_language(line: &args::Line, env: &Env, m: &Mod) -> Done {
         Ok(h) => h,
         Err(d) => return d,
     };
-    let label = format!("Add language {name}");
-    match finish(&mut h, &manifest, String::new(), fmt::render_language(&name), label, dry) {
+    let label = format!("Add language {}", added.name);
+    match finish(&mut h, &manifest, String::new(), added.text, label, dry) {
         Ok(d) | Err(d) => d,
     }
 }
