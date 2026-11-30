@@ -85,6 +85,7 @@ fn env() -> Env {
             })
         }),
         poll: Duration::from_millis(5),
+        author: cli::AUTHOR.to_string(),
     }
 }
 

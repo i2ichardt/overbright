@@ -856,6 +856,13 @@
       "words": "looks find"
     },
     {
+      "command": "vcs.init",
+      "flags": [],
+      "kind": "run",
+      "summary": "Make the mod's folder ready for git: a .gitattributes (text with line feeds, images binary) and a .gitignore (Studio's own folder and the Looks work files stay local); runs no git",
+      "words": "vcs init"
+    },
+    {
       "command": "game.find",
       "flags": [],
       "kind": "read",
