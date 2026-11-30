@@ -171,7 +171,25 @@ pub fn install() {
 }
 
 fn write_report(info: &std::panic::PanicHookInfo) -> std::io::Result<PathBuf> {
-    let report = report(info);
+    write_file(&report(info))
+}
+
+/// A report of a failure that is not a panic (`what`, e.g. "out of
+/// memory"): the report's header, `body`, then the last log lines; written
+/// like a panic's.
+pub fn write_text_report(what: &str, body: &str) -> std::io::Result<PathBuf> {
+    let log: Vec<String> = LOG.try_lock().map(|l| l.iter().cloned().collect()).unwrap_or_default();
+    let mut s = header();
+    s += &format!("\n{what}:\n{body}\n");
+    s += &format!("\nlast {} log lines:\n", log.len());
+    for l in &log {
+        s += l;
+        s.push('\n');
+    }
+    write_file(&scrub(&s))
+}
+
+fn write_file(report: &str) -> std::io::Result<PathBuf> {
     let dir = dir();
     std::fs::create_dir_all(&dir)?;
     let path = dir.join(format!("crash-{}.txt", ob_core::log_file::timestamp(std::time::SystemTime::now())));
@@ -190,10 +208,23 @@ pub fn report(info: &std::panic::PanicHookInfo) -> String {
     let location = info.location().map_or_else(String::new, |l| format!("{}:{}:{}", l.file(), l.line(), l.column()));
     let thread = std::thread::current().name().unwrap_or("unnamed").to_string();
     let backtrace = symbol_names(&std::backtrace::Backtrace::force_capture().to_string());
+    let log: Vec<String> = LOG.lock().map(|l| l.iter().cloned().collect()).unwrap_or_default();
+    let mut s = header();
+    s += &format!("\npanic on thread '{thread}' at {location}:\n{message}\n\nbacktrace:\n{backtrace}\n");
+    s += &format!("\nlast {} log lines:\n", log.len());
+    for l in &log {
+        s += l;
+        s.push('\n');
+    }
+    scrub(&s)
+}
+
+/// The report's first lines: the version, the time, the system, the GPU,
+/// the game files and the deviations on.
+fn header() -> String {
     let os = std::fs::read_to_string("/proc/version")
         .map(|s| s.trim().to_string())
         .unwrap_or_else(|_| format!("{} {}", std::env::consts::OS, std::env::consts::ARCH));
-    let log: Vec<String> = LOG.lock().map(|l| l.iter().cloned().collect()).unwrap_or_default();
     let mut s = String::new();
     s += &format!("Overbright {} crash report\n", env!("CARGO_PKG_VERSION"));
     s += &format!("time (UTC): {}\n", ob_core::log_file::timestamp(std::time::SystemTime::now()));
@@ -205,15 +236,9 @@ pub fn report(info: &std::panic::PanicHookInfo) -> String {
     );
     s += &format!(
         "deviations on: {}\n",
-        DEVIATIONS.lock().map(|d| if d.is_empty() { "none".to_string() } else { d.clone() }).unwrap_or_default()
+        DEVIATIONS.try_lock().map(|d| if d.is_empty() { "none".to_string() } else { d.clone() }).unwrap_or_default()
     );
-    s += &format!("\npanic on thread '{thread}' at {location}:\n{message}\n\nbacktrace:\n{backtrace}\n");
-    s += &format!("\nlast {} log lines:\n", log.len());
-    for l in &log {
-        s += l;
-        s.push('\n');
-    }
-    scrub(&s)
+    s
 }
 
 /// A backtrace's text with the `.llvm.<word>` suffix dropped from its

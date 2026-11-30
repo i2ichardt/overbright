@@ -141,6 +141,13 @@ pub fn set_shown(focused: bool, occluded: bool) {
     record(Kind::Window, format!("focused {focused}, hidden {occluded}"));
 }
 
+/// The newest event of `kind` (its text), if the ring holds one and is
+/// not busy.
+pub fn last(kind: Kind) -> Option<String> {
+    let ring = RING.try_lock().ok()?;
+    ring.iter().rev().find(|e| e.kind == kind).map(|e| e.text.clone())
+}
+
 /// The ring as text, oldest first, one event a line.
 pub fn text() -> String {
     let events: Vec<Event> = match RING.try_lock() {
@@ -266,6 +273,7 @@ mod tests {
         let t = text();
         assert!(!t.contains("ring test 9\n") && t.contains("ring test 10\n"), "{t}");
         assert!(t.contains(&format!("ring test {} (and 1 more times)", CAP + 9)), "{t}");
+        assert_eq!(last(Kind::Load).as_deref(), Some(format!("ring test {}", CAP + 9).as_str()));
     }
 
     #[test]

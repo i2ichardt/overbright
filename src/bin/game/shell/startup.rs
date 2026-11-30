@@ -78,6 +78,10 @@ pub(crate) fn main() -> Result<()> {
     ob_settings::qol::crash::install();
     #[cfg(feature = "mimalloc")]
     log::info!("allocator: {}", nfsu2::allocator::describe());
+    // An allocation that fails leaves the memory figures and the screen
+    // in the error output, the log and the crash report (`shell::oom`).
+    #[cfg(feature = "mimalloc")]
+    nfsu2::allocator::on_allocation_failure(super::oom::allocation_failed);
     let args: Vec<String> = std::env::args().skip(1).collect();
     let command = Command::parse(&args);
     // The modding tools are reachable only with `--editor` (docs/modding/map-editor.md).
@@ -198,8 +202,23 @@ pub(crate) fn main() -> Result<()> {
     ob_assets::asset_layer::mount_from_env(&ob_core::game_root());
     // --crash-test: a deliberate panic with Crash Reports on (in the data
     // folder's overbright/crashes), to check the report.
+    // `--crash-test oom`: an allocation that fails instead (the
+    // out-of-memory line, log and report of `shell::oom`), then the end
+    // the standard library gives such a failure.
     if command == Command::CrashTest {
         ob_settings::qol::Enhancements { crash_reports: true, ..Default::default() }.apply();
+        #[cfg(feature = "mimalloc")]
+        if args.get(1).is_some_and(|a| a == "oom") {
+            log::warn!("crash test: a log line before the failed allocation");
+            ob_core::diag::events::record(ob_core::diag::events::Kind::Screen, "crash test".to_string());
+            let layout = std::alloc::Layout::from_size_align(1 << 62, 4096).expect("the test's layout");
+            // SAFETY: a non-zero layout; the block is never used (it cannot
+            // be had: 4 EiB).
+            let p = unsafe { std::alloc::alloc(layout) };
+            if p.is_null() {
+                std::alloc::handle_alloc_error(layout);
+            }
+        }
         log::warn!("crash test: a log line before the panic");
         panic!("crash test");
     }

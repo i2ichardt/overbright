@@ -339,6 +339,12 @@ if [ "$SET" = full ]; then
   say "explore 1080p rc=$RC panic/validation $(ck_bad "$O/explore_1080.log")"; [ $RC = 0 ] || fail explore_1080; bad_log explore_1080
   NFSU2_BENCH_CAR=COROLLA run bench_drive 600 "$BIN" --bench drive
   say "bench drive rc=$RC: $(grep -E '^bench drive|stopped' "$O/bench_drive.log" | head -2 | tr '\n' ' ' | cut -c1-160)"; [ $RC = 0 ] || fail bench_drive; bad_log bench_drive
+  # The memory soak (memsoak.sh, "Memory soak"): shops, car changes and races cycled; the memory the game holds
+  # and the GPU's must not grow cycle by cycle. MEMSOAK=0 leaves it out.
+  if [ "${MEMSOAK:-1}" != 0 ]; then
+    run memsoak 1800 "$HERE/memsoak.sh" "$BIN" "$O/memsoak"
+    say "memsoak rc=$RC: $(grep '^MEMSOAK' "$O/memsoak.log" | tail -1 | cut -c1-220)"; [ $RC = 0 ] || fail memsoak
+  fi
   # The combination matrix (every tier x every other enhancement x four scenes, docs/developing/settings-model.md).
   run matrix 3600 "$HERE/matrix.sh" "$BIN" "$O/matrix"
   say "matrix rc=$RC: $(grep -E '^matrix |^MATRIX' "$O/matrix.log" | tr '\n' ';' | cut -c1-400)"; [ $RC = 0 ] || fail matrix

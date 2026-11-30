@@ -431,6 +431,13 @@ mat() { local c=$1; shift; stub "$O/$c/b" "$@"; SCENES=explore PAIR_SCENES= "$HE
 expect pass matrix-good mat matrix-good
 expect fail matrix-panic mat matrix-panic matrixpanic
 
+# ---- memsoak.sh -----------------------------------------------------------------------
+msoak() { local c=$1; shift; stub "$O/$c/b" "$@"; CYCLES=8 "$HERE/memsoak.sh" "$O/$c/b/game" "$O/$c/out"; }
+expect pass memsoak-good msoak memsoak-good
+expect fail memsoak-grows msoak memsoak-grows soakgrow
+expect fail memsoak-no-line msoak memsoak-no-line nosoak
+expect fail memsoak-panic msoak memsoak-panic panic:soak
+
 # ---- wine_smoke.sh: the runs' environment (--env-check, a stand-in for wine) ----------------------------------
 # Good: the windowed steps drop the inherited NFSU2_HEADLESS_ONLY (exported above, as checks.sh does), every run
 # stays on the script's own display, the headless runs set the guard themselves, the windowed runs name no sound

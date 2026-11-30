@@ -128,6 +128,19 @@ fn screen_name(game: &Game) -> String {
     }
 }
 
+/// A drive's line with the process's memory after it ("; memory resident
+/// 1200 MB (peak 1350 MB), private 1100 MB"): a long session's log shows
+/// how the memory went, drive by drive. Other lines as they are.
+fn with_memory(line: String) -> String {
+    #[cfg(feature = "mimalloc")]
+    if line.starts_with("drive: ")
+        && let Some(m) = nfsu2::allocator::process_memory()
+    {
+        return format!("{line}; memory {}", m.describe());
+    }
+    line
+}
+
 impl Game {
     fn wait_screen(&self) -> Screen {
         let (menu, kind, boot) = match &self.mode {
@@ -174,7 +187,7 @@ impl Game {
         tracker.frame(&f, || screen_name(self), counters, &mut |l| lines.push(l));
         self.loads.waits.tracker = tracker;
         for l in lines {
-            self.loads.waits.emit(l);
+            self.loads.waits.emit(with_memory(l));
         }
         if !self.loads.waits.started_logged {
             self.loads.waits.started_logged = true;
@@ -207,7 +220,7 @@ impl Game {
             return;
         }
         let mut lines = Vec::new();
-        self.loads.waits.tracker.end(&mut |l| lines.push(l));
+        self.loads.waits.tracker.end(&mut |l| lines.push(with_memory(l)));
         lines.push(format!("wait: the game ran {:.0} s", waits::since_start_ms() / 1000.0));
         for l in lines {
             self.loads.waits.emit(l);
