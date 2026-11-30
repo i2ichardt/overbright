@@ -187,20 +187,18 @@ original, with its switch, is in [docs/playing/native-deviations.md](docs/playin
 
 **Studio (preview, open work in #66, #69, #82)**
 
-- **Not there yet:** the Mod page with export and sharing, and the tutorial for a first mod (#98 for sharing). Until then, export
-  a map mod as a `.zip` on the launcher's **Mods** page.
-- **Looks works only on the command line** (`overbright-studio-cli`,
-  [docs/modding/studio-looks.md](docs/modding/studio-looks.md)). Picking a texture in the 3D view, the
-  before/after slider, where a texture is used and the warning before sharing textures made from the game's own
-  come to Studio's window later (#69).
+- **Not there yet:** sharing a mod through a shared mod index (#98). Export is on the Mod page
+  ([Studio](docs/modding/studio.md#the-mod-page)).
+- **Looks** is in Studio's window (Ctrl+6) and on the command line (`overbright-studio-cli`,
+  [docs/modding/studio-looks.md](docs/modding/studio-looks.md)). The rest of its work is in #69.
 - Tested on Linux; on Windows only under Wine.
 
-**Map editor (preview, open work in #138, #247)**
+**Map editor** (in preview)
 
 - A custom race can only use the roads of its base track's area (one of the game's races in the region), not
   the whole city; the editor's validation names the checkpoints and legs that leave it.
-- Moved or deleted buildings and street furniture keep their original collision, and copied props have none;
-  knock-over props behave normally.
+- Moved or deleted scenery takes its collision and floors with it; an added solid gets the collision the original
+  gives the same solid; knock-over props behave normally.
 - Copy and paste in the editor's text fields work only inside the editor; screen readers are not supported yet.
 - Tested on Linux; on Windows only under Wine.
 
