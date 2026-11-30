@@ -49,6 +49,8 @@
 #               loaded.txt) and a stop ends the run, no panic line
 #   l_play      the launcher with "Start the game directly" set starts game.exe beside it: the game's own log
 #               (in the launcher's data folder) reaches the title screen, no panic line in either log
+# A program the checks' scoped build left out (WINE_UNBUILT from checks.sh: a crate outside the affected test set) is not
+# built in this run: a step that needs it is SKIP ("not built in this scope"), never FAIL; a full run names none.
 # The map editor (overbright-editor.exe beside the build's game: $WINE_EDITOR, else dist/windows/overbright-editor.exe;
 # when the build is made here it must be there, with WINE_EXE given and none found it is skipped; LINUX_EDITOR,
 # default $CARGO_TARGET_DIR/<profile>/overbright-editor, draws the references with the same arguments):
@@ -142,7 +144,7 @@ wp() {
   [ ${#w} -ge 250 ] && w=$z
   printf '%s\n' "$w"
 }
-FAIL=() XFAIL=() REAPED=()
+FAIL=() XFAIL=() REAPED=() SKIPPED=()
 # Wine's end of a finished program: once a Windows program has closed its wineserver connection on its way out,
 # the server sends its Unix process SIGKILL if it is still there about 0.5 s later (server/process.c,
 # process_sigkill); on a busy machine the C library's exit handlers (the Vulkan driver's) can take that long, so a
@@ -244,6 +246,14 @@ result() {
     FAIL+=("$1_leftover"); say "$1_leftover: FAIL the step ended with a window still on :$DNUM (a launcher or game it started was not ended)"
   fi
 }
+# not_built PROG: the scoped build left PROG out (checks.sh WINE_UNBUILT: the programs of the crates outside the
+# scope's test set). A step that needs it is SKIP. A full run (CHECKS_SCOPE=all, a nightly, the release) names none,
+# so a program missing there is a FAIL as before.
+not_built() { case " ${WINE_UNBUILT:-} " in *" $1 "*) return 0 ;; esac; return 1; }
+# skip_step NAME PROG: a step that needs PROG, which this run's scope did not build: reported, not failed.
+skip_step() { say "$1: SKIP (not built in this scope: $2)"; SKIPPED+=("$1"); }
+# missing_step NAME PROG DETAIL: a step whose program is missing: SKIP when the scope left PROG out, else FAIL.
+missing_step() { if not_built "$2"; then skip_step "$1" "$2"; else result "$1" no "$3"; fi; }
 
 # l_update: the launcher's updater on Windows against a FAKE newer release served from 127.0.0.1 only (a local HTTP
 # server of this run, scripts/checks/update_fake_release.py, stopped by its PID; never the internet, never GitHub).
@@ -338,7 +348,8 @@ finish() {
   say "step_seconds: ${DURS[*]}"
   [ ${#REAPED[@]} = 0 ] || say "wine_exit_kills: ${REAPED[*]} (rc 137 from Wine after the program's own exit: its status counted)"
   X=""; [ ${#XFAIL[@]} -gt 0 ] && X=" xfail: ${XFAIL[*]};"
-  if [ ${#FAIL[@]} = 0 ]; then say "WINE_SMOKE: PASS (${X# } $SECS s)"; exit 0; fi
+  Y=""; [ ${#SKIPPED[@]} -gt 0 ] && Y=" skip (not built in this scope): ${SKIPPED[*]};"
+  if [ ${#FAIL[@]} = 0 ]; then say "WINE_SMOKE: PASS (${X# }$Y $SECS s)"; exit 0; fi
   E=""; [ ${#EVID[@]} -gt 0 ] && E=" evidence: ${EVID[*]};"
   say "WINE_SMOKE: FAIL (${FAIL[*]};$X$E $SECS s)"
   exit 1
@@ -679,6 +690,8 @@ EOF
     ok=ok; [ "$(exit_note "$O/tmp/note-probe" bash)" = 3 ] || ok=no
     result env_exit_note $ok "exit 3 under the preload: note $(cat "$O/tmp/note-probe"/* 2> /dev/null | head -1)"
   fi
+  # Self-test of the missing-program rule (selfcheck.sh): a step that needs the editor, missing; SKIP when the scope left it out.
+  if [ -n "${WINE_SKIP_FAKE:-}" ]; then missing_step fake_missing overbright-editor "faked missing editor"; fi
   # Self-test of the evidence copy (selfcheck.sh): a faked failed step with a log and a work folder.
   if [ -n "${WINE_EVIDENCE_FAKE:-}" ]; then
     mkdir -p "$O/fake_step"; echo "fake log" > "$O/fake_step.log"; echo "fake screen" > "$O/fake_step/screen.txt"; : > "$O/fake_step/a.png"
@@ -839,7 +852,8 @@ fi
 
 # ---- the map editor ---------------------------------------------------------------------------------------------
 if [ "$SELFCHECK" = 0 ]; then
-  if [ -f "$EEXE" ] && [ -x "$LED" ]; then
+  if not_built overbright-editor; then skip_step editor overbright-editor
+  elif [ -f "$EEXE" ] && [ -x "$LED" ]; then
     cp -f "$EEXE" "$O/exe/overbright-editor.exe"
     say "editor $EEXE md5 $(md5sum < "$EEXE" | cut -c1-12)"
     for e in e_start e_props e_races; do check_editor "$e" "$O/exe/overbright-editor.exe" "$(editor_reference "$e")"; done
@@ -848,7 +862,8 @@ if [ "$SELFCHECK" = 0 ]; then
   else
     say "editor: SKIP (no $EEXE or no Linux editor $LED)"
   fi
-  if [ -f "$SEXE" ] && [ -x "$LST" ]; then
+  if not_built overbright-studio; then skip_step studio overbright-studio
+  elif [ -f "$SEXE" ] && [ -x "$LST" ]; then
     cp -f "$SEXE" "$O/exe/overbright-studio.exe"
     say "studio $SEXE md5 $(md5sum < "$SEXE" | cut -c1-12)"
     check_editor s_start "$O/exe/overbright-studio.exe" "$(REF_BIN=$LST editor_reference s_start)"
@@ -860,7 +875,7 @@ fi
 # ---- the launcher ---------------------------------------------------------------------------------------------
 LEXE=${WINE_LAUNCHER:-$(dirname "$EXE")/../windows/overbright.exe}
 LOB=${LINUX_LAUNCHER:-$TGT/$CK_PDIR/overbright}
-if [ "$SELFCHECK" = 0 ] && [ -f "$LEXE" ] && [ -x "$LOB" ]; then
+if [ "$SELFCHECK" = 0 ] && ! not_built overbright && [ -f "$LEXE" ] && [ -x "$LOB" ]; then
   cp -f "$LEXE" "$O/exe/overbright.exe"
   say "launcher $LEXE md5 $(md5sum < "$LEXE" | cut -c1-12)"
   LDATA="$TMPD/launcher-data"; mkdir -p "$LDATA"
@@ -916,7 +931,8 @@ PY
   result l_mouse $ok "rc=$RC $(grep -E '^(FAIL|MOUSE)' "$O/l_mouse.log" | head -2 | tr '\n' ' ' | cut -c1-140)"
   check_play "$O/exe/overbright.exe"
 else
-  [ "$SELFCHECK" = 0 ] && say "launcher: SKIP (no $LEXE or no Linux launcher $LOB)"
+  if [ "$SELFCHECK" = 0 ] && not_built overbright; then skip_step launcher overbright
+  else [ "$SELFCHECK" = 0 ] && say "launcher: SKIP (no $LEXE or no Linux launcher $LOB)"; fi
 fi
 if [ "$SELFCHECK" = 0 ]; then
   if [ -f "$LDEV" ]; then check_update "$LDEV"; else say "l_update: SKIP (no developer-harness launcher $LDEV)"; fi

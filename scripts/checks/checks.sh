@@ -130,6 +130,14 @@ if [ "$SET" = fast ] && [ -n "${CHECKS_BASE:-}" ] && [ "${CHECKS_SCOPE:-}" != al
 elif [ "$SET" != fast ]; then SCOPE_LINE="scope: all ($SET set)"
 elif [ "${CHECKS_SCOPE:-}" = all ]; then SCOPE_LINE="scope: all (CHECKS_SCOPE=all)"; fi
 say "$SCOPE_LINE"
+# The programs the scoped build leaves out (its -p list is SCOPE_TEST): wine_smoke.sh reports a step that needs one as SKIP.
+WINE_UNBUILT=""
+if [ "$SCOPE_MODE" = scoped ] && [ -n "$SCOPE_TEST" ]; then
+  for pc in overbright-editor:ob-studio-gui overbright-studio:ob-studio-gui overbright:ob-launcher; do
+    case " $SCOPE_TEST " in *" ${pc#*:} "*) ;; *) WINE_UNBUILT="$WINE_UNBUILT ${pc%%:*}" ;; esac
+  done
+fi
+export WINE_UNBUILT
 part_on() { [ "$SCOPE_MODE" = all ] && return 0; case " $SCOPE_RUN " in *" $1 "*) return 0 ;; esac; return 1; }
 BIN_ON=0; part_on bin && BIN_ON=1
 NSHOTS=0; NBAD=0; NDIFF=0; NEWNONDET=""; NPREV=""

@@ -34,7 +34,7 @@ export TMPDIR="$O/tmp" NFSU2_HEADLESS_ONLY=1
 unset CK_LOCAL_ENV SHOTS GATES FLOWS ENH_PRESETS RATE RATES RATE_FLOWS CONFIGS SET REPS FRAMES IGPU 2> /dev/null
 # The caller's switches for its own run (a full check started with FRESH=1 WINE_SMOKE=1 RELEASE=1 PREV=...)
 # must not reach the cases: each case names the switches it needs.
-unset FRESH WINE_SMOKE WINE_SMOKE_SH RELEASE PREV NPREV LAVAPIPE SOAK FUZZ DEVPROBES SELFCHECK DET TESTS \
+unset FRESH WINE_SMOKE WINE_SMOKE_SH WINE_UNBUILT RELEASE PREV NPREV LAVAPIPE SOAK FUZZ DEVPROBES SELFCHECK DET TESTS \
   SKIP_BUILD SKIP_TESTS FAST_SHOTS_FILE GATE_EXCLUDE GATE_ENH_PRESETS KNOWN NEWNONDET RES_SET CHECKS \
   EDITOR_SHOTS EDITOR_SET EDITOR_SIZES EDITOR_SCREENS EDITOR_SCALES EDITOR_MIN_STD 2> /dev/null
 
@@ -475,6 +475,23 @@ wsevid() {
     && [ "$(ls -1d "$e"/*/ | wc -l)" = 20 ] && [ ! -d "$e/20200101-000001-old-x" ] && [ -d "$e/20200101-000022-old-x" ]
 }
 expect pass wineenv-evidence-kept wsevid wineenv-evidence-kept
+
+# A step whose program the scoped build did not make (WINE_UNBUILT) is SKIP, not FAIL; the same miss in a full run
+# (WINE_UNBUILT empty) is FAIL, and a scope that left out another program does not excuse it. The env-check
+# runs one such step (fake_missing) with the editor missing.
+wsskip() { # wsskip CASE UNBUILT WANT: the env-check's line for fake_missing; 0 when it reads WANT (SKIP or FAIL)
+  local c=$1 u=$2 want=$3
+  WINE_SKIP_FAKE=1 WINE_UNBUILT="$u" wsenv "$c" "" > "$O/$c.out" 2>&1
+  local f="$O/$c/out/wine_smoke.txt"
+  if [ "$want" = SKIP ]; then grep -qx 'fake_missing: SKIP (not built in this scope: overbright-editor)' "$f" 2> /dev/null
+  else grep -qx 'fake_missing: FAIL faked missing editor' "$f" 2> /dev/null; fi
+}
+wsskip_scoped() { wsskip wineskip-scoped "overbright-editor overbright" SKIP; }
+wsskip_full() { wsskip wineskip-full "" FAIL; }
+wsskip_other() { wsskip wineskip-other "overbright-studio overbright" FAIL; }
+expect pass wineskip-scoped-skips wsskip_scoped
+expect pass wineskip-full-fails wsskip_full
+expect pass wineskip-other-scope-fails wsskip_other
 
 # ---- a check whose default input is a private fixture (halo.sh: the finished-career save) ----------------------
 # In a tree without the private set (a copy of the script, lib/ linked) and no OB_PRIVATE: exit 3 with the SKIP line
