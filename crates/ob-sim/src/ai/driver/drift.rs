@@ -70,10 +70,12 @@ pub(super) fn clamp_lo_hi(x: f32, lo: f32, hi: f32) -> f32 {
 }
 
 /// 0x591DA0 on the car's body: the heading (+0x40C) less the direction of
-/// the velocity (+0x70, +0x74), 16-bit, as radians in (−π, π].
+/// the velocity (+0x70, +0x74) by the table arctangent 0x43C570, 16-bit,
+/// as radians in (−π, π]. A drift race's cars are on full physics, whose
+/// +0x40C is 0x43C570 of the forward axis ([`heading16`]).
 pub fn slip16(car: &CarState) -> f32 {
-    let f = car.forward();
-    let a = angle16(f.x, f.y).wrapping_sub(angle16(car.velocity.x, car.velocity.y)) as f32 * 9.58738e-05;
+    let travel = crate::drive::atan16(car.velocity.x, car.velocity.y);
+    let a = heading16(car, 1).wrapping_sub(travel) as f32 * 9.58738e-05;
     if a > std::f32::consts::PI { a - 2.0 * std::f32::consts::PI } else { a }
 }
 

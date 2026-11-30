@@ -335,15 +335,23 @@ impl RacerRoute {
             if i0 < n && i1 < n && i1 - i0 > 1 {
                 let (a, b) = (&self.points[i0], &self.points[i1]);
                 let (s0, span) = (a.s, b.s - a.s);
+                // At the list's first point the start tangent is the point's
+                // vt+0x20 (0x41A4DF, lanes 0x41A567), the way back against its
+                // travel: forward 0x40D090 → 0x401AA0 (the previous control
+                // point's direction reversed, its own for the first),
+                // backward 0x40D2C0 (its own direction); the end's is vt+0x1C (0x41A6D4),
+                // the travel direction. The clone took the travel direction at
+                // both ends, which bent the line beside the start grid by up
+                // to 0.1 m (docs/notes/parity/racer-traffic-217.md).
                 let (dir_a, dir_b) =
-                    (f.direction(a.record, a.cp, a.backward), f.direction(b.record, b.cp, b.backward));
+                    (f.direction(a.record, a.cp, !a.backward), f.direction(b.record, b.cp, b.backward));
                 let len = span * 0.75;
                 let p0 = self.racing_point(f, a).truncate();
                 let p1 = self.racing_point(f, b).truncate();
                 let t0 = if i0 > 0 {
                     scaled(p0 - self.racing_point(f, &self.points[i0 - 1]).truncate(), len)
                 } else {
-                    scaled(f.direction(a.record, a.cp, a.backward), len)
+                    scaled(dir_a, len)
                 };
                 let next = (i1 + 1..n).find(|&k| self.points[k].inserted.is_none());
                 let t1 = match next {

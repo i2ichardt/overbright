@@ -283,9 +283,9 @@ impl AiDriver {
             delta = if (now - since) as f32 <= 0.3 {
                 radians16(self.steer)
             } else if self.mover == 3 {
-                (-slip_angle(car)).clamp(-0.087_266_46, 0.087_266_46)
+                (-slip_angle(car, self.mover)).clamp(-0.087_266_46, 0.087_266_46)
             } else {
-                -slip_angle(car)
+                -slip_angle(car, self.mover)
             };
             let (kp, kd) = if suv && self.mover == 1 { (0.4, 0.1) } else { (0.15, 0.05) };
             let g = &mut self.steer_pid.gains;
@@ -494,8 +494,20 @@ impl AiDriver {
         let path = input.path;
         if path.is_empty() {
             let ahead = look.max(5.0);
+            // Under 5 m/s forward (car +0x42C) 0x403AF0 aims along the
+            // car's 16-bit heading (+0x40C through the sine and cosine
+            // 0x43C390), else 0x403BA0 along the velocity. On full physics
+            // that heading is the table arctangent's ([`heading16`]): aimed
+            // along the forward axis instead, a standing racer on the grid
+            // read a heading error of up to 32 units and steered in the
+            // countdown, where the original's wheels stay straight (observed).
+            // The sine and cosine are taken exactly (0x43C390's polynomial is
+            // not ported; the angle read back by 0x43E6D0 is the same here).
             let dir = if forward >= 5.0 {
                 scaled(car.velocity, ahead)
+            } else if self.mover == 1 {
+                let h = heading16(car, 1) as f32 * 9.58738e-05;
+                Vec3::new(h.cos(), h.sin(), 0.0) * ahead
             } else {
                 car.forward().truncate().normalize_or_zero().extend(0.0) * ahead
             };
@@ -563,8 +575,9 @@ impl AiDriver {
     /// of mass `pos` (car +0x60, 0x4054E1 / 0x4054F2).
     pub(super) fn angle_errors(&self, car: &CarState, pos: Vec3, path: &[Vec3]) -> (f32, f32, f32) {
         let to_target = angle16(self.target.x - pos.x, self.target.y - pos.y);
-        let f = car.forward();
-        let heading = angle16(f.x, f.y);
+        // The car's 16-bit heading (+0x40C, 0x405508), not its forward axis'
+        // fine angle.
+        let heading = heading16(car, self.mover);
         let e1 = radians16(heading.wrapping_sub(to_target));
         let w = pairs(&TRAVEL_WEIGHT, car.velocity.length());
         let e2 = if w <= 0.0 {
@@ -691,7 +704,7 @@ impl AiDriver {
     /// Whether the slip caps the pedal (0x410040): a racer still racing,
     /// past the first 4 s of the race unless sliding over 5°.
     pub(super) fn traction_capped(&self, car: &CarState, input: &DriverInputs) -> bool {
-        let slip = slip_angle(car);
+        let slip = slip_angle(car, self.mover);
         let early = input.since_green < 0.0 || input.since_green <= 4.0;
         let sliding = slip.abs() > 5.0f32.to_radians();
         !self.finished && (!early || sliding)
@@ -718,11 +731,35 @@ pub(super) fn driven(h: &Handling, i: usize) -> bool {
 
 /// The body's slip angle (0x59FA20): heading less direction of travel,
 /// none under 1 m/s forward.
-pub(super) fn slip_angle(car: &CarState) -> f32 {
+pub(super) fn slip_angle(car: &CarState, mover: u32) -> f32 {
     if car.speed() < 1.0 {
         return 0.0;
     }
-    car.slip_degrees().to_radians()
+    if mover != 1 {
+        return car.slip_degrees().to_radians();
+    }
+    // 0x59FA20 → 0x591DA0 on car +0x40: the 16-bit heading (+0x40C) less
+    // the table arctangent (0x43C570) of the velocity (+0x70, +0x74), × 2π
+    // / 65536 (0x784240), above π less 2π. Both angles step by 32 units
+    // (0.18°), so the traction cap's 5° test (0x410040) turns on and off
+    // on the original's frames at the launch.
+    let travel = crate::drive::atan16(car.velocity.x, car.velocity.y);
+    let a = heading16(car, mover).wrapping_sub(travel) as f32 * 9.58738e-05;
+    if a > std::f32::consts::PI { a - 2.0 * std::f32::consts::PI } else { a }
+}
+
+/// The car's 16-bit heading as the driver reads it (car +0x40C). On full
+/// physics (mover 1) the mover's export writes it every frame (0x5A562F..
+/// 0x5A5645) as the table arctangent 0x43C570 of the forward axis (car
+/// +0x90, +0x94): 32-unit steps, a ratio under 1/256 of the axis reading
+/// 0 (observed under Wine on the Street X grid: 32768 / 32544 / 32736
+/// where the axis' fine angle gives 32800 / 32559 / 32720). The other
+/// movers write it their own ways (the MeloMvr 0x5A2D43, the TrafficMover
+/// 0x408B24, the NIS mover 0x5F88EC through 0x43E6D0; not compared): the
+/// forward axis' 0x43E6D0 angle is kept for them.
+pub(super) fn heading16(car: &CarState, mover: u32) -> u16 {
+    let f = car.forward();
+    if mover == 1 { crate::drive::atan16(f.x, f.y) } else { angle16(f.x, f.y) }
 }
 
 /// A vector scaled to `length` (0x43CF90; (length, 0, 0) for a zero one).
@@ -770,6 +807,35 @@ mod native_tests {
 
     fn input(path: &[Vec3], target: f32) -> DriverInputs<'_> {
         DriverInputs { path, target_speed: target, enabled: true, green: true, countdown: false, since_green: 10.0, clock: 10.0 }
+    }
+
+    /// The car's 16-bit heading on full physics (+0x40C, written by the
+    /// mover's export with the table arctangent 0x43C570 of the forward
+    /// axis): read under Wine on the Street X grid (one boot, three rivals,
+    /// their forward axes from the same record) as 32768 / 32544 / 32736,
+    /// where the axis' fine angle (0x43E6D0) gives 32800 / 32559 / 32720.
+    /// The body slip angle (0x591DA0) and the steering's heading error
+    /// (0x4054D0) read it, so a standing racer's error and the launch's 5°
+    /// traction test step with it.
+    #[test]
+    fn the_driver_reads_the_cars_table_heading() {
+        for ((x, y), want) in
+            [((-0.999995f32, -0.00306f32), 32768u16), ((-0.999801, 0.0199648), 32544), ((-0.999565, 0.0045543), 32736)]
+        {
+            let car = CarState::new(Vec3::ZERO, y.atan2(x));
+            assert_eq!(heading16(&car, 1), want, "({x}, {y})");
+            assert_ne!(heading16(&car, 2), want, "the other movers keep the axis' angle");
+        }
+        // The slip angle: 0 under 1 m/s forward, then the two table angles'
+        // difference: heading 32768 against the velocity (−1.2, −0.02),
+        // whose ratio × 256 truncates to 4 (table 5 → 160 units, 0x8000 +
+        // 160), reads −160 units; the fine angles give 32800 − 32942 = −142.
+        let mut car = CarState::new(Vec3::ZERO, (-0.00306f32).atan2(-0.999995));
+        car.velocity = Vec3::new(-0.9, -0.02, 0.0);
+        assert_eq!(slip_angle(&car, 1), 0.0, "under 1 m/s forward");
+        car.velocity = Vec3::new(-1.2, -0.02, 0.0);
+        let units = (slip_angle(&car, 1) / 9.58738e-05).round() as i32;
+        assert_eq!(units, -160);
     }
 
     /// 0x4057C0 sums the car's exported slip pair (car +0x3B4 / +0x3B8 +

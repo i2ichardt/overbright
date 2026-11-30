@@ -74,8 +74,27 @@ for the steering rate).
   Street X start, docs/notes/parity/racer-traffic-217.md), distances summed with each corner's
   excess × k (k = 7 within 5 s of the green light, 1 after), the point at
   L by linear interpolation, past the end along the last segment. No path:
-  ahead along the velocity (forward speed ≥ 5) or the heading, at least 5
-  m, and the target speed dropped.
+  ahead along the velocity (forward speed car +0x42C ≥ 5, 0x403BA0) or the
+  car's 16-bit heading +0x40C (0x403AF0 through the sine and cosine
+  0x43C390), at least 5 m, and the target speed dropped.
+* **The car's heading +0x40C** (u16, 65536 = 360°): on full physics the
+  mover's export writes it every frame as the table arctangent 0x43C570
+  (`drive::atan16`: the smaller component over the larger × 256
+  truncated, table 0x7EACB0 × 32, so 32-unit steps) of the forward axis
+  car +0x90 / +0x94 (0x5A562F..0x5A5645; the export's base is car
+  +0x40). The MeloMvr (0x5A2D43, 0x43C570), the TrafficMover (0x408B24)
+  and the NIS mover (0x5F88EC, 0x43E6D0) write it their own ways (**not
+  compared**). **Observed** under Wine on the Street X grid: 32768 /
+  32544 / 32736 where the forward axis' 0x43E6D0 angle is 32800 / 32559
+  / 32720. The driver reads it for e1 (0x4054D0 at 0x405508), the
+  straight-ahead aim above and the body slip angle (0x59FA20: 0 while
+  car +0x42C < 1, else 0x591DA0 on car +0x40: (u16)(+0x40C − 0x43C570 of
+  the velocity +0x70 / +0x74) × 2π/65536, above π less 2π). The clone
+  takes it so for racers on full physics (`driver::heading16`,
+  `slip_angle`, `drift::slip16`) and the forward axis' 0x43E6D0 angle for
+  the other movers; it took the fine angle for all until #217's round 4,
+  which turned the Street X rivals' wheels 5–10 units off at the green
+  and moved the launch's traction cut (below) by frames.
 * **Steering** (front wheel down): errors e1 = heading − direction to the
   point, e2 = e1 blended with the direction of travel (weight 0 at 5 m/s,
   1 at 10), e3 = atan2(offset right of the path, 5 m); trackers (5, 5,
@@ -325,9 +344,16 @@ Everything above the low-level driver; verified except where noted.
   Hermite curve (0x574840: a = t0 + t1 − 2Δ, b = 3Δ − t1 − 2t0) from P0 /
   P1, the lane points at s0 / s1 (0x4122C0), t = (s − s0)/(s1 − s0). The
   tangents (0x43CEB0) are scaled to 0.75·(s1 − s0) ((1, 0) when zero):
-  the start P0 minus the line at i0 − 1 (i0's control-point direction,
-  vt+0x20, with none before), the end the line at the next unflagged point
-  after i1 minus P1 (i1's direction, vt+0x1C, with none). Only the lateral
+  the start P0 minus the line at i0 − 1 (with none before, i0's vt+0x20,
+  0x41A4DF / lanes 0x41A567: the way back against its travel — forward
+  0x40D090 → 0x401AA0, the previous control point's direction reversed or
+  its own for the record's first; backward 0x40D2C0, its own direction),
+  the end the line at the next unflagged point after i1 minus P1 (with
+  none, i1's vt+0x1C, 0x41A6D4: the travel direction — forward 0x40D2C0,
+  backward 0x40D090). The racers' `RacerRoute::smooth` took the travel
+  direction at the start too until #217's round 4 (the traffic walk's
+  port had the way back): the Street X grid's line sat up to 0.107 m off
+  beside the cars; **observed** to 0.002 m since. Only the lateral
   moves: 0x4123C0 gives the curve point's lateral off the control point
   less (lane offset + adjust), added to +0x04; lanes 2–5 (+0x08…) bend the
   same way, each on its own lane's places (ported since for racers as well:

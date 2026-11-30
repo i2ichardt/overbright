@@ -1075,6 +1075,60 @@ mod tests {
         assert!((first.y - 1.0).abs() < 1e-3, "{path:?}");
     }
 
+    /// 0x41A180 at the list's first point takes the start tangent from the
+    /// point's vt+0x20 (0x41A4DF): forward 0x40D090 → 0x401AA0, the previous
+    /// control point's direction reversed, not the travel direction the end
+    /// takes (vt+0x1C). The list here starts on control point 1 of a road
+    /// whose point 0 heads 45° off; the points between 1 and 2 are bent by
+    /// a Hermite whose start tangent is −(point 0's direction). Under Wine
+    /// the Street X grid's racing line sat that way: the clone's, with the
+    /// travel direction, was up to 0.107 m off beside the grid.
+    #[test]
+    fn the_first_smoothing_run_starts_against_the_way_back() {
+        let mut routes = straight_road();
+        let rec = &mut routes.file.records[0];
+        rec.points[0].tangent = Vec2::new(1.0, 1.0).normalize();
+        rec.points[2].tangent = Vec2::new(1.0, 0.2).normalize();
+        let plain = |cp: usize, s: f32| FuturePoint {
+            record: 0,
+            cp,
+            backward: false,
+            s,
+            offset: 0.0,
+            adjust: 0.0,
+            lane_adjust: [0.0; 4],
+            speed: [30.0; 5],
+            inserted: None,
+        };
+        let f = &routes.file;
+        let gap = |d: f32| {
+            let mut p = plain(1, 10.0 + d);
+            p.offset = d;
+            p.inserted = Some(f.point(0, 1, false, d, 0.0));
+            p
+        };
+        let (_, mut route) = outrun_speed_fixture();
+        route.points = vec![plain(1, 10.0), gap(2.5), gap(5.0), gap(7.5), plain(2, 20.0), plain(3, 30.0)];
+        route.smooth(f, 0);
+        // The curve, written out: p(u) = h00 p0 + h10 t0 + h01 p1 + h11 t1.
+        let p = |cp: usize| f.records[0].points[cp].position.truncate();
+        let len = 10.0 * 0.75;
+        let t0 = -f.records[0].points[0].tangent * len;
+        let t1 = (p(3) - p(2)).normalize() * len;
+        for (k, u) in [(1, 0.25f32), (2, 0.5), (3, 0.75)] {
+            let h = (2.0 * u * u * u - 3.0 * u * u + 1.0) * p(1)
+                + (u * u * u - 2.0 * u * u + u) * t0
+                + (-2.0 * u * u * u + 3.0 * u * u) * p(2)
+                + (u * u * u - u * u) * t1;
+            let want = f.lateral(0, 1, false, h);
+            let got = route.points[k].adjust;
+            assert!((got - want).abs() < 1e-4, "point {k}: adjust {got} against the original's curve {want}");
+            // The travel direction at the start would bend it the other way.
+            let travel = h - (u * u * u - 2.0 * u * u + u) * (t0 + f.records[0].points[1].tangent * len);
+            assert!((f.lateral(0, 1, false, travel) - want).abs() > 0.05, "point {k} does not tell the tangents apart");
+        }
+    }
+
     fn outrun_speed_fixture() -> (AiTuning, RacerRoute) {
         let mut tuning = AiTuning { data: vec![0; 0xAE0] };
         for skill in 0..10 {
