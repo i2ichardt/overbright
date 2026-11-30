@@ -255,6 +255,11 @@ fn info(id: gilrs::GamepadId, p: &gilrs::Gamepad<'_>) -> PadInfo {
 /// ([`super::xinput`]).
 pub fn platform() -> Option<Box<dyn Backend>> {
     let g = Gilrs::new().map(|g| Box::new(g) as Box<dyn Backend>);
+    if g.is_none() {
+        // Windows Server has no Windows.Gaming.Input: the XInput slots
+        // below still run.
+        log::warn!("pads: Windows.Gaming.Input is not available");
+    }
     #[cfg(windows)]
     {
         match super::xinput::dll::Dll::load() {

@@ -488,6 +488,23 @@ pub struct Host {
     /// [`Host::both_sticks`]: both sticks were seen released on the
     /// current screen.
     sticks_armed: bool,
+    /// The pad the driving reads ([`Host::analog`]): the one the player is
+    /// using ([`Host::pick_driver`]).
+    driver: Option<Source>,
+    /// Each pad's last real input (game clock) and its last z-axis reading.
+    activity: Vec<(Source, f32, [f32; 2])>,
+}
+
+/// A stick or trigger counts as input beyond this (a resting virtual pad
+/// or a worn stick stays under it).
+const LIVE: f32 = 0.3;
+/// The driving pad is replaced only after it was idle this long (seconds).
+const IDLE: f32 = 1.5;
+
+fn live(i: &PadInputs, z: [f32; 2]) -> bool {
+    i.buttons.iter().any(|b| *b)
+        || i.sticks.iter().chain(i.triggers.iter()).any(|v| v.abs() > LIVE)
+        || (0..2).any(|k| (i.z[k] - z[k]).abs() > LIVE)
 }
 
 impl Host {
@@ -537,6 +554,8 @@ impl Host {
             script_ff: Vec::new(),
             saved: Vec::new(),
             sticks_armed: false,
+            driver: None,
+            activity: Vec::new(),
         }
     }
 
@@ -736,6 +755,7 @@ impl Host {
             d.last = d.report;
             d.report = d.map.poll(&d.caps, &d.state);
         }
+        self.pick_driver(now);
         if ch.attached || ch.detached {
             self.publish();
         }
@@ -967,12 +987,50 @@ impl Host {
         }
     }
 
-    /// The analog report the driving reads: the first device's
+    /// Chooses the driving pad from the pads' real input (a press, or a
+    /// stick, trigger or axis moved past [`LIVE`]). With one pad, or none
+    /// having sent anything, it is the first device. A pad that has sent
+    /// something is preferred to one that never did; another pad takes
+    /// over only when it shows input while the driving one has been idle
+    /// for [`IDLE`], so two pads held together do not trade places.
+    fn pick_driver(&mut self, now: f32) {
+        let srcs: Vec<Source> = self.devices.iter().map(|d| d.source).collect();
+        self.activity.retain(|a| srcs.contains(&a.0));
+        let mut live_now = Vec::new();
+        for d in &self.devices {
+            let i = self.activity.iter().position(|a| a.0 == d.source).unwrap_or_else(|| {
+                self.activity.push((d.source, f32::NEG_INFINITY, d.inputs.z));
+                self.activity.len() - 1
+            });
+            if live(&d.inputs, self.activity[i].2) {
+                self.activity[i].1 = now;
+                live_now.push(d.source);
+            }
+            self.activity[i].2 = d.inputs.z;
+        }
+        let last = |s: Source| self.activity.iter().find(|a| a.0 == s).map_or(f32::NEG_INFINITY, |a| a.1);
+        let cur = self.driver.filter(|s| srcs.contains(s));
+        let best = || srcs.iter().copied().filter(|s| last(*s).is_finite()).max_by(|a, b| last(*a).total_cmp(&last(*b)).then(std::cmp::Ordering::Greater));
+        let pick = match cur {
+            Some(c) if last(c).is_finite() => live_now.iter().copied().find(|s| *s != c && !live_now.contains(&c) && now - last(c) > IDLE).or(Some(c)),
+            _ => best().or_else(|| srcs.first().copied()),
+        };
+        if pick != cur {
+            if let Some(d) = pick.and_then(|p| self.devices.iter().find(|d| d.source == p)) {
+                log::warn!("pads: driving with {:?} ({:04x}:{:04x})", d.name, d.caps.vid, d.caps.pid);
+            }
+        }
+        self.driver = pick;
+    }
+
+    /// The analog report the driving reads: the driving pad's
+    /// ([`Host::pick_driver`]; the first device with one pad).
     // prov: inferred pad.host.analog
     /// (**inferred**: the original's per-player device assignment,
     /// 0x571FC0, is not traced).
     pub fn analog(&self) -> Option<&Report> {
-        self.devices.first().map(|d| &d.report)
+        let d = self.driver.and_then(|s| self.devices.iter().find(|d| d.source == s));
+        d.or(self.devices.first()).map(|d| &d.report)
     }
 
     /// Controller extra (Quit with Both Sticks): true once when both stick
@@ -1384,6 +1442,61 @@ mod tests {
         assert!(h.poll(2.0).detached && h.devices.is_empty());
         assert!(h.poll(3.0).attached);
         assert_eq!(h.devices[0].layout, Layout::Xbox);
+    }
+
+    fn live_pads(h: &mut Host, t: f32, lx: [f32; 2]) {
+        for (n, v) in [(1, lx[0]), (2, lx[1])] {
+            h.script_line(&["axis".into(), n.to_string(), "lx".into(), v.to_string()], &mut Changes::default());
+        }
+        h.poll(t);
+    }
+
+    fn driver_n(h: &Host) -> u32 {
+        match h.driver { Some(Source::Script(n)) => n, _ => 0 }
+    }
+
+    #[test]
+    fn a_silent_first_pad_does_not_drive() {
+        let mut h = Host::scripted("0 connect 1 1234 bead legacy\n0 connect 2 054c 09cc\n");
+        h.set_options(PadOptions { layout: 0, ..Default::default() });
+        h.poll(0.0);
+        assert_eq!(driver_n(&h), 1, "nothing sent yet: the first");
+        live_pads(&mut h, 1.0, [0.0, -1.0]);
+        assert_eq!(driver_n(&h), 2);
+        assert_eq!(driving(h.held(), h.analog(), false).steer, 0.9765625);
+    }
+
+    #[test]
+    fn two_active_pads_do_not_flap() {
+        let mut h = Host::scripted("0 connect 1 054c 09cc\n0 connect 2 045e 028e\n");
+        h.set_options(PadOptions { layout: 0, ..Default::default() });
+        live_pads(&mut h, 1.0, [1.0, 0.0]);
+        assert_eq!(driver_n(&h), 1);
+        for k in 0..40 {
+            live_pads(&mut h, 1.1 + k as f32 * 0.1, [1.0, 1.0]);
+            assert_eq!(driver_n(&h), 1);
+        }
+        // The first lets go and idles; the second stays in use.
+        live_pads(&mut h, 6.0, [0.0, 1.0]);
+        live_pads(&mut h, 6.1, [0.0, 1.0]);
+        assert_eq!(driver_n(&h), 1, "idle only just began");
+        live_pads(&mut h, 8.0, [0.0, 1.0]);
+        assert_eq!(driver_n(&h), 2);
+        live_pads(&mut h, 8.1, [1.0, 1.0]);
+        assert_eq!(driver_n(&h), 2);
+    }
+
+    #[test]
+    fn each_pad_keeps_its_own_map() {
+        let mut h = Host::scripted("0 connect 1 054c 09cc\n0 connect 2 045e 028e\n");
+        h.set_options(PadOptions { layout: 0, ..Default::default() });
+        h.poll(0.0);
+        let before = (h.devices[0].map.clone(), h.devices[1].map.clone());
+        live_pads(&mut h, 1.0, [0.0, 1.0]);
+        live_pads(&mut h, 5.0, [1.0, 1.0]);
+        assert_eq!(driver_n(&h), 2);
+        assert!(h.devices[0].map == before.0 && h.devices[1].map == before.1);
+        assert_ne!(h.devices[0].layout, h.devices[1].layout);
     }
 
     /// A fake reader backend: one pad (a Steam Input virtual Xbox 360
