@@ -595,6 +595,26 @@ are mostly those builds and the parity's dumps. Both full runs found the base bi
 without that hit adds about 4.5 minutes for the base build (the same change's first full run, stopped for a release
 gate, missed the cache: 260 s). The first affected run built the Studio crates (73 s); the second found them built.
 
+**What the scope saves for a simulation change (measured 2026-11-28).** A comment line in `ob-sim`'s `lib.rs` (no
+behaviour change), same method as above: `gate.sh OUT BASE extreme`, `CHECKS=fast`, through the gate queue, once with
+its own scope (`nfsu2, ob-audio, ob-launcher, ob-menus, ob-render, ob-sim, ob-studio, ob-studio-gui (affected)`) and
+once with `CHECKS_SCOPE=all`; wall time from the process start (the queue wait was under a minute), bytes from the
+process tree's `/proc/PID/io` `write_bytes`, the disk delta from `/proc/diskstats` for the whole disk (other work
+included: an upper bound).
+
+| run | scope | wall | checks | build | tests (binaries) | the gate wrote | read | whole disk | load at the end |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | affected | 2522 s | 1035 s | 127 s | 2806 (89), 693 s | 12.26 GB | 7.05 GB | 92.1 GB | 9 |
+| 1 | all | 2145 s | 745 s | 77 s | 3494 (106), 614 s | 10.13 GB | 4.56 GB | 67.9 GB | 14 |
+
+A simulation change saves nothing worth the name: the affected set is every crate above `ob-sim`, which is the game
+library and with it all seven parity gates, the parity's two release builds and its dumps (the bulk of the time and
+of the writes), so only about 20 % of the tests (2806 of 3494) and the shots of the other crates are left out. The
+affected run was the slower one here: it missed the base cache (a 244 s base build; the full run hit it) and its
+checks step ran 290 s longer, the machine being busier at that time. One pair of runs, so read it as "about the same
+as a full run", not as a measured difference. The scope pays for changes that stay in the top crates (the Studio
+case above); a change in a crate the game depends on costs the full gate.
+
 ## Self-test of the gates (`selfcheck.sh`)
 
 `scripts/checks/selfcheck.sh OUTDIR [case]` (part of `checks.sh full`, or
