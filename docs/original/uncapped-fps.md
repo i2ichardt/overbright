@@ -835,7 +835,10 @@ Library half `crates/ob-render/src/render/enh/tick_views.rs`, game half
     simulated basins (the steps' impulses) are decided at the newest tick's
     eye and view and kept between ticks (`Water::tick_pick`); its steps were
     already keyed on the world clock (one per 1/60 s of it).
-  - Light probes: at most one new bake a tick.
+  - Light probes: one bake step a tick (the next probe planned round
+    the tick's car, `TickView::car`, drawn with the tick's sections and
+    clock; the probe before it stored), so a 30 Hz frame bakes two;
+    docs/notes/graphics/lighting2.md.
 * **Clocks:** the rain ripples' (Wet Roads), the wet cars' and the
   Next-Gen atmosphere's noise clock is the world clock less the frame's lag
   (`tick_views::drawn_clock`), as the water's already was: exactly the

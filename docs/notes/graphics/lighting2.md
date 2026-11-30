@@ -76,8 +76,8 @@ chosen while the row is on (`SceneMode::lamps`).
   cull of the cube; same textures, baked vertex colours, emissive signs and neon), 16² per face,
   world-axis faces, read back and averaged per face into an **ambient cube**. Probes within 180 m
   of the player's car (the camera before: a camera flying away from the car — replays,
-  photo mode, the fountain orbit — kept baking), nearest first, one per frame (the read-back a
-  frame later); arriving where probes are within 40 m but none of them is baked (a load, a reset)
+  photo mode, the fountain orbit — kept baking), nearest first, one per world tick (the read-back
+  stored on the next tick; see "Open" for the timing); arriving where probes are within 40 m but none of them is baked (a load, a reset)
   bakes the nearest 48 unbaked within 70 m at once (a hitch of the order of a section load).
   Kept for the world's life; a baked probe is never baked again unless a drive's set-up switches scenery it
   sees (`WorldRenderer::new_drive_probes`, docs/notes/graphics/ambient-detail.md "Kept-world caches": the probes whose
@@ -237,3 +237,15 @@ module only appends to car.wgsl and keeps the native colour/alpha as base); `qol
   every probe after it moved too: the cars' light at a tick differed by one level in a few pixels run to run
   and across display rates (the rate gate's Extreme image classes). The field at a tick is now a function of
   the ticks alone; game test `the_probe_field_does_not_depend_on_the_gpus_pace`.
+* Each world tick is one bake step with that tick's inputs: the next probe is planned round the tick's car
+  (`TickView::car`, the player's car as the tick left it), drawn with the tick's sections and game clock, and the
+  tick's step stores the probe before it. A 30 Hz frame steps both its ticks (two probes, the first one's
+  read-back waited for at the second), a 200 Hz frame between ticks steps none. Before, the plan was made round the
+  drawn frame's interpolated car (the field at 200 Hz differed from 60 Hz from tick 2) and a frame baked at most one
+  probe (30 Hz baked half as many a tick when no light-trail frame was drawn between its ticks). At 60 Hz the bakes
+  per second and their cost are as before. A frame without a tick (a drive's first frame before its first tick)
+  bakes only an arrival burst, round the car as the drive holds it now, so it is drawn with its nearest probes;
+  that burst is given up when the next tick steps, which plans its own round the tick's car (the field at each
+  tick is the same whether or not such a frame was drawn; the burst is then baked twice, once per load at most).
+  Game test `the_probe_field_is_the_same_at_every_rate` (30 / 120 / 200 Hz against 60 Hz, with and without light
+  trails, bit for bit at every tick).

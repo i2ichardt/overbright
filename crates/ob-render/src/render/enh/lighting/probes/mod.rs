@@ -14,7 +14,7 @@
 //!   textures and baked vertex colours, emissive signs and neon included),
 //!   at [`SIZE`]² a face from the probe, read back and averaged per face
 //!   into an ambient cube (six colours). Probes are baked as the car
-//!   comes near (nearest first, one at a time, read back a frame later), or
+//!   comes near (nearest first, one a world tick round the tick's car, read back on the next tick), or
 //!   all at once within [`BURST_RADIUS`] when the car arrives where none
 //!   is baked yet (a load, a jump): a hitch like a section load, then none.
 //! * **Use**: [`CarLighting::in_world`](super::lighting::CarLighting) blends

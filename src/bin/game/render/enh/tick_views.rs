@@ -9,7 +9,7 @@ use ob_render::render::enh::tick_views::{MAX_VIEWS, TickFrame, TickRecord, TickV
 
 impl Game {
     /// The end of a tick: its index, the game clock's seconds, the world
-    /// clock and the drive's camera kept (the last [`MAX_VIEWS`], the ring
+    /// clock, the drive's camera and its car's position kept (the last [`MAX_VIEWS`], the ring
     /// reused).
     pub(crate) fn record_tick_view(&mut self) {
         let r = TickRecord {
@@ -17,6 +17,7 @@ impl Game {
             time: self.seconds(),
             clock: self.sim.drive.as_ref().map_or(0.0, |d| d.clock),
             camera: self.sim.drive.as_ref().map(|d| d.camera),
+            car: self.sim.drive.as_ref().map(|d| d.state.position),
             opts: self.pacing.tick_settings.tick_options(),
         };
         let recent = &mut self.interp.recent;
@@ -49,27 +50,36 @@ impl Game {
                 d.world.drawn_sections_at(camera.position, r.opts.keep_loaded).map(|(_, l)| l.as_ref().into());
             let far =
                 sections.as_ref().and_then(|l| d.world.far_sections_at(camera.position, l, r.opts.far_draw)).map(Into::into);
-            TickView { tick: r.tick, time: r.time, clock: r.clock, camera, sections, far, opts: r.opts }
+            TickView { tick: r.tick, time: r.time, clock: r.clock, camera, car: r.car, sections, far, opts: r.opts }
         };
+        let newest_record = || {
+            self.interp.recent.back().filter(|r| r.tick == newest).copied().unwrap_or(TickRecord {
+                tick: newest,
+                time: self.seconds(),
+                clock: d.clock,
+                camera: None,
+                car: Some(d.state.position),
+                opts: self.pacing.tick_settings.tick_options(),
+            })
+        };
+        let mut live = None;
         if newest > through {
             for r in self.interp.recent.iter().filter(|r| r.tick > through && r.tick < newest) {
                 if let Some(c) = r.camera {
                     views.push(view(r, c));
                 }
             }
-            let last = self.interp.recent.back().filter(|r| r.tick == newest).copied().unwrap_or(TickRecord {
-                tick: newest,
-                time: self.seconds(),
-                clock: d.clock,
-                camera: None,
-                opts: self.pacing.tick_settings.tick_options(),
-            });
-            views.push(view(&last, d.camera));
+            views.push(view(&newest_record(), d.camera));
             if views.len() > MAX_VIEWS {
                 views.drain(..views.len() - MAX_VIEWS);
             }
+        } else if ob_render::render::RenderOptions::in_force().light_probes {
+            // No tick this frame: the drive as it is now, for the light
+            // probes' arrival burst (a load or a reset since the newest tick).
+            let r = TickRecord { car: Some(d.state.position), ..newest_record() };
+            live = Some(view(&r, d.camera));
         }
         let at = newest as f64 - f64::from(1.0 - alpha.clamp(0.0, 1.0));
-        tick_views::publish(Some(TickFrame { views, at, lag }));
+        tick_views::publish(Some(TickFrame { views, at, lag, live }));
     }
 }

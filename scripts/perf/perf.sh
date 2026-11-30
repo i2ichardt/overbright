@@ -509,9 +509,10 @@ sim_gates() {
 # Flows: firstrace firstdrag postrace menus garage scenes outrun (--flow X) and racing explore replay (--bench X for
 # RATE_SECS (default 10) s of ticks, NFSU2_RATE_TICKS, at every schedule; replay after NFSU2_REPLAY_AFTER=600 race frames). ratediff.py compares each
 # schedule's table with RATE_REF's column by column (first differing tick per column), ratetable.py prints the
-# flows × rates × columns table (the "number to move"). Images (RATE_IMG, default "orig step hist taa"; the racing
+# flows × rates × columns table (the "number to move"). Images (RATE_IMG, default "orig step hist trail0 taa"; the racing
 # bench at the numeric rates, NFSU2_RATE_DUMP: α = 0 frames at ticks ≡ 0 mod 6): rateimg.py against RATE_REF (orig =
-# the racing runs above; step = Extreme with Anti-Aliasing 5 and no volumetric fog; hist = Extreme; taa = Extreme
+# the racing runs above; step = Extreme with Anti-Aliasing 5 and no volumetric fog; hist = Extreme; trail0 = step with
+# Light Trails off (a 30 Hz frame steps both its ticks itself); taa = Extreme
 # with TAA, bounded, not exact: rateimg.py). WAVs: ratewav.py against RATE_REF.
 # Self-test (RATE_SELFTEST, default 300; empty: off): firstrace at RATE_REF and 120 Hz with NFSU2_RATE_SELFTEST=<tick>
 # (one RNG draw per drawn frame from that tick): the comparison must report a difference at or after that tick and
@@ -589,12 +590,15 @@ rate_gates() {
   # Images: the racing bench's α = 0 frames per preset class.
   case " ${RATE_FLOWS:-racing} " in *" racing "*)
     local cls
-    for cls in ${RATE_IMG-orig step hist taa}; do
+    for cls in ${RATE_IMG-orig step hist trail0 taa}; do
       local enh="" dirs=()
       case $cls in
         orig) ;;
         step) enh="$EXTREME;enh.post_aa 5;enh.volumetric_fog 0" ;;
         hist) enh="$EXTREME" ;;
+        # Light Trails off (custom 8): no 60 Hz frame drawn between the ticks of a 30 Hz frame (render::streak), so
+        # the tick-stepped effects step both ticks in one frame (the light probes' bakes catch up).
+        trail0) enh="$EXTREME;enh.post_aa 5;enh.volumetric_fog 0;custom.8 0" ;;
         taa) enh="$EXTREME;enh.post_aa 11" ;;
         *) die "rate: unknown image class $cls" ;;
       esac

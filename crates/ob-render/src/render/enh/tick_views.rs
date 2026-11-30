@@ -65,6 +65,9 @@ pub struct TickView {
     /// The drive's camera as the tick left it (the frame's jitter copied
     /// on, so a tick drawn at α = 1 has the frame's camera bit for bit).
     pub camera: Camera,
+    /// The player's car as the tick left it (its position; None: no car).
+    /// The light probes bake round it.
+    pub car: Option<glam::Vec3>,
     /// The sections drawn from the tick's eye (`World::drawn_sections_at`;
     /// None: all) and World Detail Extreme's far ones.
     pub sections: Option<std::sync::Arc<[u32]>>,
@@ -98,6 +101,12 @@ pub struct TickFrame {
     /// How far the frame lies behind the newest tick on the world clock
     /// (s): (1 − α) · the tick's dt, 0 on a tick's own frame.
     pub lag: f32,
+    /// A frame without a tick: the newest tick as the drive holds it now
+    /// (the car and camera a load or a reset since the tick placed; None
+    /// when the frame has ticks, or no effect asked for it). The light
+    /// probes' arrival burst reads it, so a drive's first frame has its
+    /// nearest probes even before its first tick.
+    pub live: Option<TickView>,
 }
 
 static FRAME: Mutex<Option<std::sync::Arc<TickFrame>>> = Mutex::new(None);
@@ -173,6 +182,8 @@ pub struct TickRecord {
     pub time: f32,
     pub clock: f32,
     pub camera: Option<Camera>,
+    /// The player's car position at the tick.
+    pub car: Option<glam::Vec3>,
     /// The settings the tick stepped with.
     pub opts: TickOptions,
 }
@@ -320,6 +331,7 @@ mod tests {
             time: tick as f32 / 60.0,
             clock: tick as f32 / 60.0,
             camera: Camera::new(Vec3::ZERO, 0.0, 0.0),
+            car: None,
             sections: None,
             far: None,
             opts: Default::default(),
@@ -353,7 +365,7 @@ mod tests {
             let mut g = TickGate::default();
             let mut seen = Vec::new();
             for (taken, _) in schedule(hz, 120) {
-                let f = TickFrame { views: taken.iter().map(|&t| view(t)).collect(), at: 0.0, lag: 0.0 };
+                let f = TickFrame { views: taken.iter().map(|&t| view(t)).collect(), at: 0.0, lag: 0.0, live: None };
                 match g.due(Some(&f)) {
                     Due::Ticks(v) => seen.extend(v.iter().map(|v| v.tick)),
                     Due::Draw => unreachable!(),

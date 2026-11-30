@@ -28,8 +28,9 @@ fn garage_game() -> Game {
 fn drive_tick(tick: u64, time: f32) -> TickFrame {
     let camera = ob_render::render::Camera::new(glam::Vec3::new(1500.0, -800.0, 20.0), 0.3, 0.0);
     let opts = TickOptions { lod_fade: true, ..Default::default() };
-    let view = TickView { tick, time, clock: time, camera, sections: Some(Vec::new().into()), far: None, opts };
-    TickFrame { views: vec![view], at: tick as f64, lag: 0.0 }
+    let view =
+        TickView { tick, time, clock: time, camera, car: None, sections: Some(Vec::new().into()), far: None, opts };
+    TickFrame { views: vec![view], at: tick as f64, lag: 0.0, live: None }
 }
 
 #[test]
