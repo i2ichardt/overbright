@@ -13,16 +13,43 @@ use super::*;
 /// 0x11 / 0x12 below D when esp+0xD8 is set (not traced). The rear plate
 /// (slot 0x21, the REAR_LICENSE_PLATE block 0x624CBD…) is skipped past LOD
 /// C (0x624CAB: LOD > 2 and the draw's argument +0x2C clear, which the
-/// world pass 0x6316E0 always passes as 0).
+/// world pass 0x6316E0 always passes as 0). The spoiler (slot 0xC, render
+/// info +0x1928, 0x625ACB) and the mirrors (slot 0x20, +0x1BA8, 0x6264A1 /
+/// 0x626F9B) are drawn only in the block 0x625A91…0x62701E, which 0x625A86
+/// skips at LOD D (Wine, debug LOD 0x802728 = 3: the 350Z without its
+/// wing and mirrors). The front-end draw (0x6162F0: traffic, the garages)
+/// gates none of these in its slot loop (it leaves out only 0x1D, 0x1E and
+/// 0x21, drawn apart); the clone uses this table for both, which matters
+/// only past LOD A outside a race (traffic has none of the gated slots).
 pub fn lod_gate(slot: usize, group: usize) -> u8 {
     match slot {
-        0x21 => 0b0111,
+        0x21 | 0xC | 0x20 => 0b0111,
         9 if group == 1 => 0b0001,
         1 | 2 | 9 | 10 | 11 => 0b0111,
         0x13..=0x16 | 0x1A => 0b0001,
         0x1D | 0x1E => 0b0111,
         _ => 0b1111,
     }
+}
+
+/// The model of each listed LOD of a part, from its LOD A model `a` and
+/// its LOD names' hashes (`lods`, A first; `find` the loaded solid of a
+/// hash). **Verified** (the car model builder 0x634810, 0x634A65…0x634ACD):
+/// each listed name makes a model (0x440D40, 0x493600); when its solid is
+/// not loaded (model +0xC = 0) the model is freed and the slot takes the
+/// LOD before it (render info +0x17A8 + 4·(LOD − 1)), LOD A none. So a
+/// traffic car whose geometry has `_BODY_A`…`_C` but lists `_BODY_D` draws
+/// its C body at LOD D (Wine, debug LOD 0x802728 = 3: the traffic bodies
+/// drawn, wheels off). A LOD the list does not name (0xFFFFFFFF ends it)
+/// stays empty and draws nothing.
+pub fn lod_solids(a: usize, lods: &[u32], find: impl Fn(u32) -> Option<usize>) -> Vec<usize> {
+    let mut out: Vec<usize> = Vec::with_capacity(4);
+    for (lod, &hash) in lods.iter().enumerate().take(4) {
+        let solid = if lod == 0 { Some(a) } else { find(hash) };
+        let solid = solid.unwrap_or_else(|| out[lod - 1]);
+        out.push(solid);
+    }
+    out
 }
 
 /// Slot 8 (TOP, ride +0x5B0) in the generic part draw (0x6230D5; slot

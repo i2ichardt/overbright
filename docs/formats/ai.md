@@ -1773,9 +1773,19 @@ Explore mode's and races' traffic. Verified except where noted.
   alike from 0x8A1C14. In game a showcase (0x499DB0) forces 0. The model
   drawn per slot and group is render info +0x17A8 + 0x20·slot + 0x10·group
   + 4·LOD (a null model draws nothing, 0x6230C6), the LODs the part
-  database lists as `<name>_A`…`_D`; slot gates (switch 0x630DA8 /
+  database lists as `<name>_A`…`_D`. The model builder 0x634810 makes a
+  model for each listed name (0x634A65…0x634ACD): when its solid is not
+  loaded (model +0xC = 0) the slot takes the LOD before it, LOD A none;
+  a name the list does not give (0xFFFFFFFF) leaves the slot null
+  (`car::lod_solids`). The traffic models list `_BODY_D` but ship only
+  `_BODY_A`…`_C`, so far traffic (LOD D, past ~110 m) draws its C body
+  without wheels; under Wine with the debug LOD 0x802728 = 3 the traffic
+  bodies are drawn and the 350Z shows its D body without wing or
+  mirrors (docs/evidence/far-traffic-lod/). Slot gates (switch 0x630DA8 /
   0x630D68 on the slot): 1, 2, 9, 10, 11 below 3, slot 9's group 1 only
-  at 0, 0x13–0x16 and 0x1A only at 0; the wheels only at LOD ≤ 2
+  at 0, 0x13–0x16 and 0x1A only at 0; the spoiler (slot 0xC, +0x1928)
+  and the mirrors (slot 0x20, +0x1BA8) only in the block
+  0x625A91…0x62701E, which 0x625A86 skips at LOD 3; the wheels only at LOD ≤ 2
   (0x62751A in game, 0x61776B front end), their model's LOD clamped to 2
   (0x627650). The clone loads every LOD's solids (also from the shared
   part files) and adds each LOD's model as its own part (`CarPart::lods`);
@@ -1795,7 +1805,7 @@ Explore mode's and races' traffic. Verified except where noted.
   screen (g_ScreenLayout 3 and not the front end: size × 0.7, start 1),
   the debug overrides 0x802728 / 0x80272C, slots 0x11 / 0x12's gate on
   esp+0xD8, the LOD checks of the other draw blocks (0x621925 ≤ 2,
-  0x6244E5 > 1, 0x625A86 < 3, 0x627096 > 1 — not traced
+  0x6244E5 > 1, 0x627096 > 1 — not traced
   which features they gate; 0x624CAB ≤ 2 gates the rear plate block
   0x624CBD…0x625A79 unless the draw's argument +0x2C is set, which the
   world pass 0x6316E0 passes as 0: `lod_gate` slot 0x21); brakes, spoiler (+0x1928), mirrors

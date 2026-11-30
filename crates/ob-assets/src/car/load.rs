@@ -1256,10 +1256,11 @@ impl<'a> CarBuild<'a> {
                 let Some((slot, group, lods)) = table.get(&solids[part.solid].hash) else { continue };
                 let allowed = lod_gate(*slot, *group);
                 part.lods = Some(allowed & 1);
-                for (lod, hash) in lods.iter().enumerate().skip(1).take(3) {
-                    if allowed >> lod & 1 != 0
-                        && let Some(&solid) = index.get(hash)
-                    {
+                // A LOD whose solid is not loaded draws the LOD before it
+                // ([`lod_solids`]).
+                let models = lod_solids(part.solid, lods, |h| index.get(&h).copied());
+                for (lod, solid) in models.into_iter().enumerate().skip(1) {
+                    if allowed >> lod & 1 != 0 {
                         variants.push(CarPart { solid, lods: Some(1 << lod), ..part.clone() });
                     }
                 }

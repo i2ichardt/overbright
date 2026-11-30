@@ -1078,9 +1078,12 @@ pub(super) fn traffic_close(game: &mut Game, cx: &ShotCtx) -> Result<Mode> {
         let fwd = Vec3::new(heading.cos(), heading.sin(), 0.0);
         let right = Vec3::new(heading.sin(), -heading.cos(), 0.0);
         let a = 25f32.to_radians();
+        // `TRAFFIC_HEIGHT=<m>` (default 1.5): the camera's height, e.g.
+        // above the walls of a road for a far car's LOD.
+        let height = std::env::var("TRAFFIC_HEIGHT").ok().and_then(|v| v.parse::<f32>().ok()).unwrap_or(1.5);
         let fov = d.camera.game_fov;
         d.camera = ob_render::render::camera::Camera::look_at(
-            pos - (fwd * a.cos() + right * a.sin()) * dist + Vec3::Z * 1.5,
+            pos - (fwd * a.cos() + right * a.sin()) * dist + Vec3::Z * height,
             pos + Vec3::Z * 0.6,
             Vec3::Z,
             50f32.to_radians(),
