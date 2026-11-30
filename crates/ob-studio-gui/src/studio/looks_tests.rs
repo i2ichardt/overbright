@@ -327,13 +327,16 @@ fn run(p: &mut Page, w: &World, d: &Path, e: &Path, text: &str, size: (f32, f32)
         last = ctx.run_ui(raw, |ui| {
             p.draw(ui, inner, true, false, Some(src(w, d, e, Some(text))));
         });
-        for (tid, deltas) in &last.textures_delta.set {
+        // Take the uploads (egui complains in debug builds about a dropped, unapplied delta).
+        let mut delta = std::mem::take(&mut last.textures_delta);
+        for (tid, deltas) in &delta.set {
             for delta in deltas {
                 if let egui::ImageData::Color(img) = &delta.image {
                     seen.insert(*tid, img.pixels[0].to_array());
                 }
             }
         }
+        delta.clear();
     }
     (last, seen)
 }
@@ -437,7 +440,9 @@ fn the_mouse_drags_the_divider_and_a_press_puts_it_there() {
         raw.events = events;
         ctx.run_ui(raw, |ui| {
             p.draw(ui, inner, true, false, Some(src(&w, &d, &e, Some(&text))));
-        });
+        })
+        .textures_delta
+        .clear();
     };
     for i in 0..3 {
         frame(i, vec![], &mut p);
