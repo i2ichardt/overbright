@@ -282,6 +282,35 @@ impl Workbench {
         Ok(result)
     }
 
+    /// One look at the work files: each save that settled is taken in as a step of `h` (`done(id, result)` after
+    /// each), and the pack data follows the list when a step came another way (undo, the inbox). `text` is the
+    /// list's text the pack data was last written from (None at the first look).
+    pub fn tick(
+        &mut self,
+        h: &mut History,
+        author: &str,
+        text: &mut Option<String>,
+        done: &mut dyn FnMut(TextureId, Result<Imported, String>),
+    ) -> Result<(), String> {
+        for s in self.poll() {
+            match s {
+                Ok(saved) => {
+                    let r = self.import(h, author, &saved);
+                    done(saved.id, r);
+                }
+                Err((id, e)) => done(id, Err(e)),
+            }
+        }
+        // Steps another way (undo, the inbox): the pack data follows the list.
+        h.tick(Instant::now()).map_err(|e| e.to_string())?;
+        let now = h.doc(FILE).map(str::to_string);
+        if now != *text {
+            materialize(&self.dir, &self.edir, &Looks::parse(now.as_deref().unwrap_or_default())?)?;
+            *text = now;
+        }
+        Ok(())
+    }
+
     /// Watch the work files until `until` (or `stop` says so), taking each save in as it settles; `every`: how
     /// often they are looked at. `done(id, result)` after each save.
     pub fn watch(
@@ -295,22 +324,7 @@ impl Workbench {
     ) -> Result<(), String> {
         let mut text = h.doc(FILE).map(str::to_string);
         loop {
-            for s in self.poll() {
-                match s {
-                    Ok(saved) => {
-                        let r = self.import(h, author, &saved);
-                        done(saved.id, r);
-                    }
-                    Err((id, e)) => done(id, Err(e)),
-                }
-            }
-            // Steps another way (undo, the inbox): the pack data follows the list.
-            h.tick(Instant::now()).map_err(|e| e.to_string())?;
-            let now = h.doc(FILE).map(str::to_string);
-            if now != text {
-                materialize(&self.dir, &self.edir, &Looks::parse(now.as_deref().unwrap_or_default())?)?;
-                text = now;
-            }
+            self.tick(h, author, &mut text, done)?;
             if stop() || until.is_some_and(|u| Instant::now() >= u) {
                 return Ok(());
             }

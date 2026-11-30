@@ -770,6 +770,12 @@ impl Viewport {
         if response.clicked_by(egui::PointerButton::Primary) {
             let Some(at) = response.interact_pointer_pos() else { return };
             let (eye, dir) = self.pick_ray(s, at);
+            // Armed for Looks: the click names the surface's texture and is not a selection.
+            if s.pick_texture.armed && !self.suppress_pick && !app::pointer_taken(ctx) {
+                s.pick_texture.armed = false;
+                s.pick_texture.picked = Some(pick_texture(&s.session.world, eye, dir, &|i| super::views::view_hides(s, i)));
+                return;
+            }
             let hit = (s.mode == Mode::Props)
                 .then(|| pick_where(&s.session.world, eye, dir, &|i| super::views::view_hides(s, i)))
                 .flatten();
@@ -1410,6 +1416,58 @@ pub fn pick_where(world: &World, eye: Vec3, dir: Vec3, left_out: &dyn Fn(usize) 
         // `eye + t·dir` to `o + t·d`).
         if local <= PICK_RANGE && best.is_none_or(|b| local < b.distance) {
             best = Some(Hit { placement: i, distance: local });
+        }
+    }
+    best
+}
+
+/// The texture of the surface a mouse ray meets first (Looks, "pick a texture by clicking it in the 3D view").
+#[derive(Clone, Debug, PartialEq)]
+pub struct PickedTexture {
+    /// The placement whose surface it is.
+    pub placement: usize,
+    /// The texture's hash and name.
+    pub hash: u32,
+    pub name: String,
+    /// The ray's distance to the surface (metres).
+    pub distance: f32,
+}
+
+/// The surface the ray from `eye` along `dir` meets first, tested triangle by triangle in each placed solid's own
+/// space: the texture its material draws. Unlike [`pick_where`] it also takes the big pieces (road, terrain,
+/// building shells), which are what a modder usually wants to repaint; `left_out` names the placements the view
+/// hides.
+pub fn pick_texture(world: &World, eye: Vec3, dir: Vec3, left_out: &dyn Fn(usize) -> bool) -> Option<PickedTexture> {
+    let dir = dir.normalize_or_zero();
+    let mut near: Vec<(f32, usize)> = Vec::new();
+    for (i, p) in world.placements.iter().enumerate() {
+        if p.flags & (HIDDEN_FLAG | NO_MATRIX_FLAG) != 0 || left_out(i) {
+            continue;
+        }
+        let Some(s) = world.solids.get(p.solid) else { continue };
+        let inv = p.transform.inverse();
+        let (o, d) = (inv.transform_point3(eye), inv.transform_vector3(dir));
+        // The eye inside a big piece's box (standing on the road) still tests its triangles.
+        let (lo, hi) = (Vec3::from_array(s.bbox_min), Vec3::from_array(s.bbox_max));
+        let inside = o.cmpge(lo).all() && o.cmple(hi).all();
+        let entry = if inside { Some(0.0) } else { ray_box(o, d, lo, hi) };
+        if let Some(t) = entry.filter(|t| *t <= PICK_RANGE) {
+            near.push((t, i));
+        }
+    }
+    near.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut best: Option<PickedTexture> = None;
+    for (entry, i) in near {
+        if best.as_ref().is_some_and(|b| entry > b.distance) {
+            break;
+        }
+        let p = &world.placements[i];
+        let Some((t, hash)) = ob_studio::looks::pick::triangle_hit(&world.solids[p.solid], &p.transform, eye, dir) else {
+            continue;
+        };
+        if t <= PICK_RANGE && best.as_ref().is_none_or(|b| t < b.distance) {
+            let name = world.textures.get(&hash).map(|t| t.name.clone()).unwrap_or_default();
+            best = Some(PickedTexture { placement: i, hash, name, distance: t });
         }
     }
     best

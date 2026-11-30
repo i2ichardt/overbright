@@ -8,6 +8,8 @@
 //! * [`nav`]: the areas, the key table, the pad's buttons, Esc / B and the legend row's rule.
 //! * [`address`]: `ob://` addresses of items and screens, back and forward.
 //! * [`browser`]: the Browser workspace (the game's models and textures by name, and where each is used).
+//! * [`looks`]: the Looks workspace (the mod's painted textures, a search over the region's, before and after, and the
+//!   paint program's hand-off).
 //! * [`runs`]: the Runs workspace's list (the editor's playback, Telemetry tab and compare are the editor's).
 //! * [`changes`]: the Changes page (what the open mod changes, value by value, and who wins).
 //! * [`mod_page`]: the Mod page (details, files, clashes, ready to share, export).
@@ -30,6 +32,7 @@ pub mod home;
 pub mod inside;
 pub mod jobs;
 pub mod layout;
+pub mod looks;
 pub mod memory;
 pub mod mod_page;
 pub mod nav;
@@ -53,6 +56,8 @@ mod guide_tests;
 mod inside_tests;
 #[cfg(test)]
 mod parity_tests;
+#[cfg(test)]
+mod looks_tests;
 #[cfg(test)]
 mod matrix;
 #[cfg(test)]

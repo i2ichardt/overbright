@@ -105,7 +105,7 @@ impl Studio {
     /// for the workspace, a part's tab request followed.
     pub(super) fn sync_editor(&mut self) {
         let ws = self.nav.workspace;
-        if ws.kind() != Kind::Tool && ws != Workspace::Browser {
+        if ws.kind() != Kind::Tool && !matches!(ws, Workspace::Browser | Workspace::Looks) {
             return;
         }
         let folder = self.open_mod().map(|m| m.folder.clone());
@@ -122,7 +122,7 @@ impl Studio {
             h.tools_for = None;
         }
         if let Some(s) = h.app.state.as_mut()
-            && ws != Workspace::Browser
+            && !matches!(ws, Workspace::Browser | Workspace::Looks)
             && h.tools_for != Some(ws)
         {
             // Leave the last workspace's selection, camera and layers with it; take this one's back.

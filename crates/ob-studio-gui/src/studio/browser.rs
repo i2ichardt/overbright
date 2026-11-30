@@ -1181,7 +1181,7 @@ pub(super) fn no_picture_mark(p: &egui::Painter, r: Rect, col: Color32) {
     }
 }
 
-fn frame_picture(p: &egui::Painter, r: Rect, t: Option<egui::TextureId>, model: bool) {
+pub(super) fn frame_picture(p: &egui::Painter, r: Rect, t: Option<egui::TextureId>, model: bool) {
     let tk = tokens();
     p.rect_filled(r, 4.0, draw::page_fill());
     if let Some(id) = t {

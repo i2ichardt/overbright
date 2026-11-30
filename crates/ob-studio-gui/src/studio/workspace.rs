@@ -12,6 +12,8 @@ pub enum Workspace {
     Home,
     World,
     Races,
+    /// The mod's textures, painted in the modder's own program: before and after, and where each is used.
+    Looks,
     /// The game's assets by name: models and textures, where each is used.
     Browser,
     /// The mod's recorded runs: play one back, its telemetry, compare two.
@@ -48,10 +50,11 @@ pub enum Kind {
 
 impl Workspace {
     /// Every workspace in rail order (top to bottom).
-    pub const ALL: [Workspace; 7] = [
+    pub const ALL: [Workspace; 8] = [
         Workspace::Home,
         Workspace::World,
         Workspace::Races,
+        Workspace::Looks,
         Workspace::Browser,
         Workspace::Runs,
         Workspace::Mod,
@@ -63,6 +66,7 @@ impl Workspace {
         match self {
             Workspace::Home => words::HOME,
             Workspace::World => words::WORLD_2,
+            Workspace::Looks => words::LOOKS,
             Workspace::Races => words::RACES,
             Workspace::Browser => words::BROWSER,
             Workspace::Runs => words::RUNS,
@@ -81,6 +85,7 @@ impl Workspace {
             Workspace::Races => "3",
             Workspace::Browser => "4",
             Workspace::Runs => "5",
+            Workspace::Looks => "6",
             Workspace::Mod => "0",
             Workspace::Settings => ",",
             Workspace::Changes => "D",
@@ -94,6 +99,7 @@ impl Workspace {
             Workspace::Home => words::YOUR_MODS_AND_WHERE_TO_START,
             Workspace::World => words::MOVE_ADD_AND_HIDE_PROPS_IN,
             Workspace::Races => words::MAKE_A_RACE_START_CHECKPOINTS_FINISH,
+            Workspace::Looks => words::PAINT_THE_GAME_S_TEXTURES_IN_YOUR,
             Workspace::Browser => words::FIND_THE_GAME_S_MODELS_AND,
             Workspace::Runs => words::PLAY_A_RECORDED_RUN_BACK_READ,
             Workspace::Changes => words::EVERYTHING_YOUR_MOD_CHANGES_AND_WHICH,
@@ -107,6 +113,7 @@ impl Workspace {
         match self {
             Workspace::Home => Section::Top,
             Workspace::World
+            | Workspace::Looks
             | Workspace::Races
             | Workspace::Browser
             | Workspace::Runs
@@ -132,6 +139,7 @@ impl Workspace {
             Workspace::Races => "@races",
             Workspace::Browser => "@browser",
             Workspace::Runs => "@runs",
+            Workspace::Looks => "@looks",
             Workspace::Mod => "@mod",
             Workspace::Settings => "@settings",
             Workspace::Changes => "@changes",
@@ -176,7 +184,16 @@ mod tests {
         let sections: Vec<_> = Workspace::ALL.iter().map(|w| w.section()).collect();
         assert_eq!(
             sections,
-            [Section::Top, Section::Make, Section::Make, Section::Make, Section::Make, Section::Share, Section::Bottom]
+            [
+                Section::Top,
+                Section::Make,
+                Section::Make,
+                Section::Make,
+                Section::Make,
+                Section::Make,
+                Section::Share,
+                Section::Bottom
+            ]
         );
         let keys: Vec<_> = Workspace::ALL.iter().map(|w| w.ctrl_key()).collect();
         for (i, k) in keys.iter().enumerate() {
@@ -188,11 +205,14 @@ mod tests {
         assert_eq!(Workspace::for_ctrl_key("0"), Some(Workspace::Mod));
         assert_eq!(Workspace::for_ctrl_key("4"), Some(Workspace::Browser));
         assert_eq!(Workspace::for_ctrl_key("5"), Some(Workspace::Runs));
+        assert_eq!(Workspace::for_ctrl_key("6"), Some(Workspace::Looks));
     }
 
     #[test]
     fn stepping_wraps() {
         assert_eq!(Workspace::Home.step(1), Workspace::World);
+        assert_eq!(Workspace::Races.step(1), Workspace::Looks);
+        assert_eq!(Workspace::Looks.step(1), Workspace::Browser);
         assert_eq!(Workspace::Home.step(-1), Workspace::Settings);
         assert_eq!(Workspace::Settings.step(1), Workspace::Home);
     }

@@ -78,6 +78,15 @@ impl SnapMode {
 pub use crate::tools::map::ops::RacePoint;
 pub use crate::tools::map::session::{Issue, Level, MapSession};
 
+/// The 3D view's texture pick (Studio's Looks): the window arms it, the viewport answers with the next click.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PickTexture {
+    /// The next click in the view names the texture of the surface under it (and selects nothing).
+    pub armed: bool,
+    /// The answer, until the window takes it: Some(None) is a click that met no surface.
+    pub picked: Option<Option<super::viewport::PickedTexture>>,
+}
+
 /// The whole editor state: the open mod (`session`: the mod, its world,
 /// the undo history) and what only the window has (camera, selection,
 /// tools, views).
@@ -132,6 +141,8 @@ pub struct EditorState {
     /// The simulation's cars drawn as models over the 3D view (Simulate
     /// tab, "Car models").
     pub replay: super::sim::cars::Replay,
+    /// Looks' "pick a texture in the 3D view": armed by Studio, answered by the viewport's next click.
+    pub pick_texture: PickTexture,
     /// The status bar's last message.
     pub status: String,
     /// The snap mode every placing and moving tool follows.
@@ -201,6 +212,7 @@ impl EditorState {
             draw: None,
             draw_settings: Default::default(),
             replay: Default::default(),
+            pick_texture: PickTexture::default(),
             status: String::new(),
             nets: HashMap::new(),
         }

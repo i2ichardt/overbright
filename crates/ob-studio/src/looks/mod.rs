@@ -19,6 +19,8 @@
 //! carries its uses, and [`Entry::origin`] says whether its pixels came from the game.
 
 pub mod guide;
+pub mod pick;
+pub mod window;
 pub mod work;
 
 use std::collections::BTreeMap;
