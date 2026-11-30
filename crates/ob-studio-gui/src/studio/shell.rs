@@ -121,6 +121,13 @@ pub struct Studio {
     /// it was made from ([`Studio::refresh_stack`]).
     pub(super) stack: std::sync::Arc<super::stack::Index>,
     pub(super) stack_from: Option<super::world::StackFrom>,
+    /// The item whose change World and Races draw against the original ([`super::preview`]): set by a Changes row's
+    /// Show, cleared by the strip's Hide.
+    pub ghost_pin: Option<(String, String)>,
+    /// The preview of a history step or a version compare, kept as it was shown (those do not follow the mod).
+    pub(super) ghost_fixed: Option<std::sync::Arc<super::preview::Preview>>,
+    /// The pinned item's preview and what it was made from (the pin, the stack's generation).
+    pub(super) ghost: Option<(Option<(String, String)>, u64, Option<std::sync::Arc<super::preview::Preview>>)>,
     /// The Looks workspace.
     pub looks: looks::Page,
     /// The game folder the Browser's sounds and language files are read from, looked up on first use.
@@ -209,6 +216,9 @@ impl Studio {
             editor: None,
             textures: Default::default(),
             changes: changes::Page::new(maps.clone()),
+            ghost_pin: None,
+            ghost_fixed: None,
+            ghost: None,
             data: data::Page::default(),
             mod_page: mod_page::Page::new(maps.clone()),
             browser: browser::Page::new(),
@@ -350,6 +360,8 @@ impl Studio {
     }
 
     pub(super) fn switch_mod(&mut self, i: usize) {
+        self.ghost_pin = None;
+        self.ghost_fixed = None;
         self.open = Some(i);
         self.repair_report = None;
         self.memories = Memories::load(&self.mods[i].dir);
@@ -1808,6 +1820,7 @@ impl Studio {
         let ctx = self.ctx.clone();
         self.spots.begin();
         self.refresh_stack();
+        self.refresh_preview();
         let mut full = ctx.run_ui(raw, |ui| self.ui(ui));
         self.spots.end();
         if let Some(o) = super::stack::take_open(&ctx) {
@@ -2313,7 +2326,7 @@ impl Studio {
                     Some(Ask::KeepYours(g, v)) => self.changes.keep_yours(g, v),
                     Some(Ask::Go(a)) if a == "back" => self.command(Command::LastPlace, None),
                     Some(Ask::Go(a)) => match Address::parse(&a) {
-                        Ok(a) => self.verdict = self.go(&a).err(),
+                        Ok(a) => self.verdict = self.show_change(&a).err(),
                         Err(e) => self.verdict = Some(e.to_string()),
                     },
                     Some(Ask::Moved) => {
@@ -3618,7 +3631,7 @@ impl Studio {
             Some(false) => {
                 self.nav.level = Level::Row;
                 if let Some(a) = self.changes.focused_address().and_then(|a| Address::parse(&a).ok()) {
-                    self.verdict = self.go(&a).err();
+                    self.verdict = self.show_change(&a).err();
                 }
             }
             None => {}

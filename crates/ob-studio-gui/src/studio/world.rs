@@ -23,6 +23,8 @@ use crate::editor::theme::{font, rgb, tokens};
 
 use super::Studio;
 use super::address::{Address, Target};
+use ob_studio::changes::map;
+use super::changes;
 use super::draw;
 use super::layout::Layout;
 use super::workspace::{Kind, Workspace};
@@ -51,6 +53,8 @@ pub(super) struct StackFrom {
     map: crate::tools::map::MapMod,
     enabled: Vec<String>,
     at: Instant,
+    /// Counts up each time the stack was made again (what a preview made from it is kept against).
+    stamp: u64,
 }
 
 /// A workspace's own view of the open mod, kept while another workspace shows.
@@ -264,23 +268,94 @@ impl Studio {
             let enabled = store::enabled(&self.maps);
             let same = self.stack_from.as_ref().is_some_and(|f| f.folder == folder && f.map == *map && f.enabled == enabled);
             if !same {
-                let mut mods: Vec<(String, crate::tools::map::MapMod)> = vec![];
-                for f in &enabled {
-                    if *f == folder {
-                        mods.push((f.clone(), map.clone()));
-                    } else if let Ok(m) = store::read_file(&self.maps.join(f).join(store::FILE)) {
-                        mods.push((f.clone(), m));
-                    }
-                }
-                if !enabled.contains(&folder) {
-                    mods.push((folder.clone(), map.clone()));
-                }
+                let mods = self.game_mods(&folder, map, &enabled);
                 let clashes = ob_studio::changes::map::Game::new(&mods).clashes(&folder);
                 self.stack = std::sync::Arc::new(super::stack::Index::from_clashes(&clashes));
             }
-            self.stack_from = Some(StackFrom { folder, map: map.clone(), enabled, at: Instant::now() });
+            let stamp = self.stack_from.as_ref().map_or(0, |f| f.stamp) + u64::from(!same);
+            self.stack_from = Some(StackFrom { folder, map: map.clone(), enabled, at: Instant::now(), stamp });
         }
         super::stack::publish(&self.ctx, self.stack.clone());
+    }
+
+    /// The enabled mods as the layering reads them, the open mod as the editor holds it now (on top when it is not
+    /// enabled, as turning it on puts it).
+    fn game_mods(
+        &self,
+        folder: &str,
+        map: &crate::tools::map::MapMod,
+        enabled: &[String],
+    ) -> Vec<(String, crate::tools::map::MapMod)> {
+        let mut mods: Vec<(String, crate::tools::map::MapMod)> = vec![];
+        for f in enabled {
+            if f == folder {
+                mods.push((f.clone(), map.clone()));
+            } else if let Ok(m) = store::read_file(&self.maps.join(f).join(store::FILE)) {
+                mods.push((f.clone(), m));
+            }
+        }
+        if !enabled.iter().any(|f| f == folder) {
+            mods.push((folder.to_string(), map.clone()));
+        }
+        mods
+    }
+
+    /// The change World and Races draw against the original: the pinned item's preview from the mod as the editor
+    /// holds it, so an undo (or any edit) in the view redraws it; none while another workspace shows or the item
+    /// no longer differs.
+    pub(super) fn refresh_preview(&mut self) {
+        let shown = self.editing() && self.ghost_pin.is_some();
+        let from = self.stack_from.as_ref().map(|f| (f.stamp, f.folder.clone()));
+        let Some((stamp, folder)) = from.filter(|_| shown) else {
+            super::preview::publish(&self.ctx, None);
+            return;
+        };
+        if let Some(p) = self.ghost_fixed.clone() {
+            super::preview::publish(&self.ctx, Some(p));
+            return;
+        }
+        if self.ghost.as_ref().is_none_or(|(pin, g, _)| *pin != self.ghost_pin || *g != stamp) {
+            let f = self.stack_from.as_ref().expect("checked above");
+            let mods = self.game_mods(&folder, &f.map, &f.enabled);
+            let rows = ob_studio::changes::map::Game::new(&mods).this_mod(&folder);
+            let made = self.ghost_pin.as_ref().and_then(|(k, key)| {
+                rows.iter().find(|r| r.kind == k.as_str() && r.key == *key).and_then(super::preview::of_row)
+            });
+            self.ghost = Some((self.ghost_pin.clone(), stamp, made.map(std::sync::Arc::new)));
+        }
+        super::preview::publish(&self.ctx, self.ghost.as_ref().and_then(|g| g.2.clone()));
+    }
+
+    /// `--preview N` of a screenshot: Changes' N-th row shown in World or Races with its change drawn.
+    pub fn preview_row(&mut self, i: usize) -> Result<(), String> {
+        let folder = self.open_mod().map(|m| m.folder.clone()).ok_or("--preview needs a mod open")?;
+        self.workspace(Workspace::Changes);
+        self.changes.focus = i.min(self.changes.lines().len().saturating_sub(1));
+        let a = self.changes.focused_address().ok_or(format!("{folder} has no row {i} to show"))?;
+        let a = Address::parse(&a).map_err(|e| e.to_string())?;
+        self.show_change(&a)
+    }
+
+    /// A Changes row's Show: the item's place in World or Races, with its change drawn against the original there
+    /// when it has one (the item is pinned; Hide in the view's strip lets go).
+    pub(super) fn show_change(&mut self, a: &Address) -> Result<(), String> {
+        let item = match &a.target {
+            Target::Item { kind, key, .. } if kind == map::PLACEMENT || kind == map::RACE => self
+                .changes
+                .focused_item()
+                .filter(|(k, i)| k == kind && *i == key.join("/") && self.changes.focused_preview().is_some()),
+            _ => None,
+        };
+        // A history step or a version compare is a fixed pair of states (the race's route before and after: a race
+        // has no original of its own otherwise): its preview is kept as it was shown.
+        let fixed = (!matches!(self.changes.mode, changes::Mode::ThisMod | changes::Mode::Clashes) && item.is_some())
+            .then(|| self.changes.focused_preview().map(std::sync::Arc::new))
+            .flatten();
+        let r = self.go(a);
+        self.ghost_pin = item;
+        self.ghost_fixed = fixed;
+        self.ghost = None;
+        r
     }
 
     /// The value whose stack the focus is on: the Changes row, the Data cell, or the selected prop's first value
@@ -395,16 +470,30 @@ impl Studio {
         let Some(s) = h.app.state.as_mut() else { return Err(words::t(words::THE_MOD_IS_NOT_OPEN_IN).into()) };
         match kind.as_str() {
             "placement" | "prop" => {
-                let [region, sec, n] = key.as_slice() else {
-                    return Err(words::t(words::A_PROP_S_ADDRESS_IS_REGION).into());
+                let (region, i) = match key.as_slice() {
+                    // Changes' own keys: an original placement as the mod names it (region, section, solid, place,
+                    // which of those), a prop the mod added (region, mod:id).
+                    [region, _, _, _, _] => {
+                        let at = super::preview::prop_ref(&key.join("/")).and_then(|r| s.session.world.find_placement(&r));
+                        (region, at)
+                    }
+                    [region, added] => {
+                        let id = added.split_once(':').map_or("", |(_, id)| id);
+                        (region, s.session.world.map_overlay.placement_of_add(&s.session.folder, id))
+                    }
+                    [region, sec, n] => {
+                        let at = match (sec.parse::<u32>(), n.parse::<u32>()) {
+                            (Ok(sec), Ok(n)) => s.session.world.original_placement(sec, n),
+                            _ => return Err(words::t(words::A_PROP_S_ADDRESS_IS_REGION).into()),
+                        };
+                        (region, at)
+                    }
+                    _ => return Err(words::t(words::A_PROP_S_ADDRESS_IS_REGION).into()),
                 };
-                if *region != s.session.region {
+                if !region.eq_ignore_ascii_case(&s.session.region) {
                     return Err(format!("This mod is open on {}, not {region}", s.session.region));
                 }
-                let (Ok(sec), Ok(n)) = (sec.parse::<u32>(), n.parse::<u32>()) else {
-                    return Err(words::t(words::A_PROP_S_ADDRESS_IS_REGION).into());
-                };
-                let i = s.session.world.original_placement(sec, n).ok_or(words::t(words::NO_SUCH_PROP_IN_THIS_REGION))?;
+                let i = i.ok_or(words::t(words::NO_SUCH_PROP_IN_THIS_REGION))?;
                 s.selection = vec![i];
                 s.mode = Mode::Props;
                 menu::post(&self.ctx, menu::Command::FrameSelection);
@@ -663,6 +752,19 @@ impl Studio {
             }
             view.min.y += STRIP_H;
         }
+        let mut hide = false;
+        if let Some(p) = super::preview::published(&ctx) {
+            let r = strip_r(view);
+            ui.painter().rect_filled(r, 0.0, fill);
+            let text = super::preview::strip_words(&p);
+            ui.scope_builder(UiBuilder::new().max_rect(r.shrink2(vec2(10.0, 0.0))), |ui| {
+                ui.horizontal_centered(|ui| {
+                    ui.colored_label(rgb(tokens().lime), egui::RichText::new(text).font(font(crate::editor::theme::SEMI, 13.0)));
+                    hide = ui.button(words::t(words::HIDE)).clicked();
+                });
+            });
+            view.min.y += STRIP_H;
+        }
         if app.layout.hint {
             let r = Rect::from_min_size(pos2(view.left(), view.bottom() - STRIP_H), vec2(view.width(), STRIP_H));
             ui.painter().rect_filled(r, 0.0, fill);
@@ -674,6 +776,10 @@ impl Studio {
             ui.set_clip_rect(view);
             app.view_ui(ui);
         });
+        if hide {
+            self.ghost_pin = None;
+            self.ghost_fixed = None;
+        }
     }
 }
 

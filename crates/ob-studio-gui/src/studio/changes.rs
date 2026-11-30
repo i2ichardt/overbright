@@ -1096,6 +1096,24 @@ impl Page {
         jump(self.data()?, &rows[g], Some(&rows[g].values[v].field))
     }
 
+    /// The focused row's item: (kind, key).
+    pub fn focused_item(&self) -> Option<(String, String)> {
+        let rows = self.rows();
+        let (g, _) = *self.lines().get(self.focus)?;
+        Some((rows[g].kind.to_string(), rows[g].key.clone()))
+    }
+
+    /// What the focused row shows in the 3D view: a moved, added or hidden prop's original beside it, a race's
+    /// route against the original's, another mod's version where it wins ([`super::preview`]). None for a row that
+    /// changes nothing against the original, and for a texture.
+    pub fn focused_preview(&self) -> Option<super::preview::Preview> {
+        let rows = self.rows();
+        let (g, _) = *self.lines().get(self.focus)?;
+        let row = &rows[g];
+        let whole = if matches!(self.mode, Mode::ThisMod | Mode::Clashes) { full(self.data()?, row) } else { row };
+        super::preview::of_row(whole)
+    }
+
     /// The focused row's Show action: its word ("Show in World", "Show in Races", "Show in History") and where it
     /// leads. None: the row has nowhere to go (a texture no kept step painted).
     pub fn focused_jump(&self) -> Option<(&'static str, String)> {

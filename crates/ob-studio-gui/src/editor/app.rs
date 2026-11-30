@@ -559,6 +559,7 @@ impl Panels {
             overlays: vec![
                 Box::new(parts::Follow(races.clone())),
                 // Under the props' and races' marks.
+                Box::new(crate::studio::preview::GhostOverlay),
                 Box::new(super::collision::CollisionOverlay::default()),
                 Box::new(super::testplay::SpawnMarker),
                 Box::new(parts::PropsOverlay { props: props.clone(), browser: browser.clone() }),
