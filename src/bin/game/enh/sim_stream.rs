@@ -1247,7 +1247,11 @@ mod tests {
         game.rng = ob_core::game_rng::GameRng::boot(5);
         game.boot_draws();
         game.start_map_test(&t).unwrap();
-        let path = std::env::temp_dir().join(format!("ob-replay-rec-{}.obrun", std::process::id()));
+        // One file per call: two tests record at once in the same process, and one's clean-up must not
+        // remove the other's file.
+        static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let n = CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let path = std::env::temp_dir().join(format!("ob-replay-rec-{}-{n}.obrun", std::process::id()));
         game.start_recording(&t, &path, 5).unwrap();
         // The window opens its sound after the recording starts: the tick's sounds draw on the game's random
         // numbers (a mixer with no device here, nothing heard).

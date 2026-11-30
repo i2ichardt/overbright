@@ -303,7 +303,20 @@ impl Table {
                         u8::from(r.state.streamed),
                         // The action's speed (+0x1F0; NaN: none, the line speed).
                         r.retained.as_ref().and_then(|s| s.cap).unwrap_or(f32::NAN)
-                    ),
+                    ) + &if std::env::var("TRAFH_PLAN").is_ok() {
+                        // `TRAFH_PLAN=1`: the driver's wheel angle, its look-ahead point
+                        // (+0x224) and the driven path's first points, as the original's
+                        // side writes them with TRAFH_NAT_PLAN=1.
+                        format!(
+                            ",st={:.1},la={:.1};{:.1},p={}",
+                            r.controls.steer_degrees,
+                            r.driver.target.x,
+                            r.driver.target.y,
+                            r.actions.last_path.iter().take(6).map(|q| format!("{:.1};{:.1}", q.x, q.y)).collect::<Vec<_>>().join("|")
+                        )
+                    } else {
+                        String::new()
+                    },
                 },
             );
         }

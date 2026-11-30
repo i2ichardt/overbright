@@ -212,7 +212,7 @@ point x,y> v*=<the plan's target speed> p=<the plan's first six points> w=<the w
 the driver's view after the car's frame. `TRAFH_NAT_PLAN=1` (the original) writes the same view from each
 traffic car's driver (car +0x30) as its last update left it: `st=<+0x1E0, degrees> la=<+0x224, +0x228>
 i=<the first point ahead, path +0x1B4> n=<the path's count> p=<its first six points>` (path = driver +0x10:
-count byte, points from +0x10, 0x10 bytes each; `tools/parity/trafh_native.py`). `TRAFH_NAT_WORLD=1` (the original) adds comment lines per sample: `# n` the player's place, facing and
+count byte, points from +0x10, 0x10 bytes each; `tools/parity/trafh_native.py`). In a race both flags also end each rival's note with `,st=<degrees>,la=<x>;<y>,p=<x>;<y>|…` (the wheel angle, the look-ahead point and the driven path's first six points; the same driver fields). `TRAFH_NAT_WORLD=1` (the original) adds comment lines per sample: `# n` the player's place, facing and
 road node (controller +0x0C: the point's place and race coordinate +0x08, as the placer 0x42E9F0 reads it),
 `# c` each traffic car's race coordinate (+0x8FC) and `# w` the world's tracked count (+0x14), coordinates
 (+0xE0 / +0xE4) and places (+0x80 / +0x90) that 0x5F12B0 / 0x5F0FC0 measure from, and the player's +0x8FC.

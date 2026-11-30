@@ -774,6 +774,20 @@ Everything above the low-level driver; verified except where noted.
   6 (0x414440: more than 2 s since car +0x9C0, facing the facing
   point below (cos ≥ 0.9, 0x7836E0) and no front contact held 0.4 s at
   under 5 m/s).
+  While it backs up, the driver's look-ahead (0x415630 → 0x404EF0 with the
+  car's +0x60 / +0x70, 0x4156D4..0x4156F2) finds no path point ahead along
+  the velocity, which points backwards, and starts from the last point: the
+  target lies the look-ahead distance from the car towards the path's far
+  end (**verified**: the disassembly; the clone's `path_point` does the
+  same; **observed** under Wine with `TRAFH_NAT_PLAN=1`, Quick Race 4014: a
+  rival backing up at (−484, 13) looked at (−461, 1.6), 14 m off its path
+  (y ≈ 16), with the wheel at 7–11°, as this game's rivals do), and the
+  mirrored steering turns the nose towards it. A car pressed
+  into the outside wall of a bend whose path and facing point (three route
+  points on) lie beyond that wall therefore backs about 1.3 s, ends on the
+  facing test and drives back in: seen in this game (an earlier build, Quick Race 4014, seed
+  5, (8, −605), six starts 6 s apart); no native rival reached that state
+  (5 boots), so the original's behaviour there is **open**.
   * 0x40DF50(car, check) (`driver::leaving_road`), from the car's route
     point (car +0x2C → +0xC, travelled forward when +0x10 is set) with
     half widths +0x14 left / +0x16 right: under 1 m/s (+0x430) the point

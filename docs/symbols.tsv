@@ -1174,7 +1174,7 @@ RenderInfo_t+0x2D44	struct-field	RenderInfo_t.part_anims	part animations	verifie
 0x591DA0	function	Body_SlipAngle16	heading16 - velocity16 as radians	verified	formats.md:6221
 0x405B60	function	DriftDriver_SetTargetSpeed	+0x22C, at most 31.29 m/s	verified	formats.md:6221
 0x403AF0	function	Car_PointAhead	point along the heading (5 m at least)	verified	formats.md:6221
-0x415630	function	CarDriver_PathPoint	point a distance along the driver's path	verified	formats.md:6221
+0x415630	function	CarDriver_PathPoint	point a distance along the driver's path, from the first point ahead along the car's velocity (+0x60 / +0x70 to 0x404EF0; backing up: from the last point)	verified	formats.md:6221
 0x484C50	label	SFXCTL_Physics_Update	player physics -> sound context +0x44/+0x48/+0x4C/+0x50/+0x54	verified	formats.md:11886
 0x78A008	vtable	vt_SfxCtlPhysics	SFXCTL_Physics vtable	verified	formats.md:11886
 0x45D370	function	SFXCTL_Physics_Bind	idle/redline/max rpm from tuning +0x1F0/+0x1F4/+0x1F8	verified	formats.md:11886
