@@ -250,6 +250,26 @@ bench path was found that could cause one (of the base: the render workers'
 in-order queue, the main thread's writes after the scene's hand-off, the
 bench's synchronous loads, the fixed clock, the post self-check verdict).
 
+Measured 2026-11-26 (a current master build, gate and release profile,
+race and racing 3840×2160, after a one-off 2-pixel ±1 difference in a 4K
+race set of a gate at load ~24; that gate's frames were gone, so the
+pixels could not be located):
+
+| binary | conditions | runs per scene | differ |
+|---|---|---|---|
+| gate profile | `PAR=2` | 20 | 0 of 19, 0 of 19 |
+| gate profile | `PAR=4 LOAD=12 IOLOAD=1` (load 40) | 40 | 0 of 39, 0 of 39 |
+| gate profile | `PAR=3 LOAD=6`, two Extreme 4K racing benches on the GPU beside it | 40 | 0 of 39, 0 of 39 |
+| release profile | `PAR=4 LOAD=12 IOLOAD=1` | 40 | 0 of 39, 0 of 39 |
+| gate profile | `EVERY=10` (61 frames a run), `PAR=4 LOAD=8`, the two GPU benches | 40 | 0 of 39, 0 of 39 |
+
+Run 1 of every soak equals run 1 of the others (gate and release builds
+alike). The bench steps a fixed 1/60 s per frame and dumps by frame
+number, so load cannot shift a dump to another tick. Still **open**; the
+images gates now keep a differing set's frames and pixel positions
+(`docs/developing/perf-gates.md`, "Evidence of a differing dump set") so
+the next occurrence can be located.
+
 Fixed with it (of the base): `assign_textures`
 (`crates/ob-render/src/render/native/world/build/textures.rs`) numbered the flip-books'
 frames (the world's first texture slots) in `World::texture_animations`'

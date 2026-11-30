@@ -250,6 +250,17 @@ the reference desktop.
   DCC); benches keep the driver default. Evidence:
   internal notes.
 * **First-frame race (fixed in the main-thread pass):** see `docs/notes/performance/main-thread.md` §1.
+* **Evidence of a differing dump set:** the images, window and enhanced
+  gates keep, for every set that fails pixdiff, a folder outside the gate's
+  own (which is deleted afterwards): `$IMAGE_EVIDENCE_DIR` (default
+  `overbright-image-evidence` in the system temp folder; set it in
+  `scripts/local.env`, as the gate's temp folder is its own)/`<date-time>-<set>/`
+  with pixdiff's lines, the load average, both runs' logs and both sides'
+  PNG of up to 3 frames with at most `IMG_EVID_PIXELS` (10000) differing
+  pixels; the 20 newest folders stay. pixdiff's line names where the pixels
+  differ: `bbox x A..B y C..D, at x,y R,G,B,A/R,G,B,A; …` (the first four,
+  both sides' values), so a one-off difference can be located after the
+  gate is gone.
 
 ## Open
 * Windowed swap-chain present cost (wgpu #9937): needs a present path on a
