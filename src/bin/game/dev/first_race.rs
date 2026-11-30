@@ -9,7 +9,9 @@
 //! [`WINDOW`] s while it drives the racing line (JustDrive; an avoidance
 //! or a hit ends its check, as the original takes those at the start too), or comes within [`MIN_GAP`] m of the player, fails the
 //! flow; so does a drawn frame whose motion of the player's car is off
-//! its speed × the frame's length by more than [`MAX_PACING`].
+//! its speed × the frame's length by more than [`MAX_PACING`] (frames
+//! within [`HIT_SETTLE`] s of a new contact of the player's car are not
+//! paced).
 use crate::*;
 
 /// Seconds after the green the rivals' lateral path is checked.
@@ -26,6 +28,9 @@ const MAX_YAW: f32 = 16.0;
 /// alone give ±3 %; the 60 Hz snap at high rates gave 24 % at 144 Hz and
 /// 180 % uncapped: a frame standing, then a jump).
 const MAX_PACING: f32 = 0.15;
+/// Drawn steps within this long of a new contact of the player's car are
+/// not paced (the contact moves the car within its steps).
+const HIT_SETTLE: f32 = 0.1;
 /// The closest a rival's centre may come to the player's in that window (m).
 const MIN_GAP: f32 = 2.2;
 
@@ -173,8 +178,13 @@ pub(super) fn drive_race(
             let drawn = drawn_position(game, alpha);
             if race.timing.clock > 1.0 {
                 let speed = d.state.speed();
+                // A contact made in the last 0.1 s moved the car within its
+                // steps (the push-out and the impulse), so its drawn step is
+                // not the speed's: not a pacing fault.
+                let hit = d.state.contacts.iter().any(|n| n.life < HIT_SETTLE);
                 if let Some(prev) = last_drawn
                     && speed > 5.0
+                    && !hit
                 {
                     let ratio = prev.distance(drawn) / (speed * dt);
                     if std::env::var_os("NFSU2_FIRSTRACE_PACING").is_some() {

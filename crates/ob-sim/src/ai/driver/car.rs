@@ -258,8 +258,11 @@ impl AiDriver {
             // made over 0.6 s ago and pushed in the last 0.1 s, against an
             // upright polygon (0x5A0170) or a car under 60 mph (0x592C70,
             // the other car's +0x430 < 26.82): steer by the lock curve at
-            // the signed speed, growing over a second, away from the
-            // contact's side of the way of travel (0x591FD0).
+            // the signed speed, growing over a second, left when the
+            // record's point gives 0x591FD0's first output above 0, else
+            // right (0x42187E..0x42188F). That output turns with the
+            // travel's angle (`travel_frame`), so two racers side by side
+            // steer into each other on some headings and apart on others.
             if let Some(n) = car.contacts.iter().find(|n| {
                 n.age < 0.1
                     && n.life > 0.6
@@ -268,9 +271,9 @@ impl AiDriver {
                         crate::drive::Touching::Track { upright } => upright,
                     }
             }) {
-                let (right, _) = travel_frame(car, n.point);
+                let (x, _) = travel_frame(car, n.point);
                 let angle = ((n.life - 0.6) / 1.0).min(1.0) * table(&*LOCK, 0.0, 160.0, v) * 0.017_453_292;
-                delta = if right <= 0.0 { -angle } else { angle };
+                delta = if x <= 0.0 { -angle } else { angle };
             }
         } else {
             let since = *self.takeoff.get_or_insert(now);

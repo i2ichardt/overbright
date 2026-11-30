@@ -16,9 +16,16 @@ the original's at the point after the one its own road entry is filed at (0x41D5
 + 1), so our grid rivals had a path point beside them and their first sweeps met the grid
 neighbour half a second early. The start now matches the original frame for frame (two parity
 boots), avoid episodes dropped from 3.15 to 2.39 per rival-minute, but the contacts did not
-change: they are short, light touches repeated every few seconds while the original's rivals
-lean on each other for seconds at a time (see "Street X: the contacts"). Their cause is
-**open**; the next observed divergence is a physics one (the upgraded COROLLA rivals' launch).
+change: they were short, light touches repeated every few seconds while the original's rivals
+lean on each other for seconds at a time. Their cause was then traced and fixed (see "Street X:
+the contacts"): the driver's pinned steering (0x421030) turns by the sign of 0x591FD0's first
+output, which is not the distance right of the way of travel but a heading-dependent mix of
+the point's offsets, so on this track's start straight two rivals in contact steer into each
+other; the clone steered them apart. With the literal port the first minute of a race has
+4.5 [2–18] car contacts against the original's 2.5 [0–19] (before 11.5 [4–20]); over the
+whole 200 s 10 [4–18] against 3 [2–7] (before 16), so a gap later in the race is still **open**.
+The launch divergence (rivals that leave the rev limiter at the green in another phase) is
+**open** too.
 
 ## Method
 
@@ -146,25 +153,71 @@ parity run (the original 7 %).
 
 ## Street X: the contacts
 
-The fix did not move the contact counts (15 → 16, contact seconds 12.6 → 15.1; the original 3
-and 7.3). What differs is their shape (`racerstats-after.txt`, all runs): ours are short and light
+The path fix did not move the contact counts (15 → 16, contact seconds 12.6 → 15.1; the original 3
+and 7.3). What differed was their shape (`racerstats-after.txt`, all runs): ours short and light
 — a median episode of 0.87 s with summed pushes (record +0x60) of 7.8, two thirds of them
 followed by another with the same pair within 3 s — the original's long and hard, 1.95 s and
 29.9, almost never repeated (2 of 10). Both start mostly while the rival runs AvoidAvoidable
-against the car it touches (ours 74 %, the original's 69 %), which in Street X against a racer
-neither offsets (0x428FD0 fails for a racer object) nor caps the speed, so both games' rivals
-converge on the racing line side by side; in the first parity boot the original's two COROLLAs
-then rode in contact 2.55 m apart for seconds. Ours part after each touch for more than the
-record's 0.3 s (0x7FBEE0) and close again. Whether that is the car-car contact response or the
-steering after a touch is **open**.
+against the car it touches (ours 74 %, the original's 69 %). In the first 12 s neither game
+reacts to a contact through the actions: the racers (numbers 100–102, car +0x0A, read under
+Wine) are in the start hold (0x5EF000) and the track's start kind is 2 (track record +0xF6,
+read under Wine), so IJustGotHit is not proposed (0x403320) and AvoidAvoidable makes no plan
+(0x42F330), in both games alike.
+
+**The divergence (observed, traced, fixed).** Two parity boots of `streetx_qr` with every car's
+contact records per frame (`streetx_qr-pinned-frames.txt`): the COROLLA and the 240SX meet side
+by side at frame 207 in the original, 211 in the clone (the COROLLA launch, below), 1.6 m apart,
+heading about −155°. 0.6 s later (frames 246 / 249) both games enter the driver's pinned branch
+(0x421778..0x4218AF: the first record made over 0.6 s ago and pushed in the last 0.1 s, a car
+under 60 mph): the steering ramps by the lock curve, mirrored between the two cars. The
+original's COROLLA steers left into the 240SX on its left and the 240SX right into the COROLLA,
+to full lock: the pair stays in contact (one record, 2.15 s) until the 240SX spins out across
+the COROLLA's nose. The clone steered both the other way, the pair parted after 0.95 s and closed
+again (three records in the same time): the repeated light touches. The branch turns left when
+0x591FD0's first output for the record's point is above 0. 0x591DF0 builds the travel matrix
+with the rows right (u.y, −u.x), u and up (orthonormalised by 0x5BB0E0); 0x591FD0 transposes it
+twice (0x43C9D0 into a copy, then in place) and multiplies the point as a row vector (0x441000),
+so it returns (r.x·u.y + r.y·u.x, r.y·u.y − r.x·u.x), i.e. a·sin 2θ + l·cos 2θ for a point a ahead
+and l left at travel angle θ (**verified**, disassembly and decompile of all five). The clone
+took the two outputs as right and ahead. Ported literally (`driver::travel_frame`, also read by
+`contact_side`, 0x402A40, which calls the same function): after the fix both boots show the
+original's ramp, direction and spin-out frame for frame, 3–4 frames late
+(`streetx_qr-pinned-frames.txt`).
+
+| per race | ours before (12) | ours after (16) | original |
+|---|---|---|---|
+| car contact episodes, first 60 s | 11.5 [4–20] | **4.5 [2–18]** | **2.5 [0–19]** (8 new boots) |
+| car contact seconds, first 60 s | 12.7 [3.5–23.0] | 8.0 [3.4–18.2] | 13.1 [0.0–25.1] |
+| wall contact episodes, first 60 s | 4.0 [0–9] | 6.5 [1–10] | 5.5 [2–8] |
+| car contact episodes, 200 s | 16 [5–26] | **10 [4–18]** | **3 [2–7]** (the 10 boots above) |
+| wall contact episodes, 200 s | 9.5 [6–18] | 14 [4–28] | 12.5 [4–25] |
+| AvoidAvoidable episodes per rival-minute, 200 s | 2.39 [1.12–4.67] | 2.49 [0.61–4.37] | 1.17 [0.30–2.44] |
+| episodes within 3 s of the rival's previous one, 200 s | 95 of 183 | 61 of 164 | – |
+
+(`racerstats-pinned.txt`; lap times unchanged, 24.4 s.) The drag with traffic gives the same
+rival table as before to the last digit (16 seeds); the traffic statistics move by at most 0.002
+(a traffic driver's contacts take the same frame).
 
 ## What is open
 
-* Street X rivals touch each other in many short, light contacts where the original's lean on
-  each other in few long ones (above): the car-car contact response and the steering while in
-  contact are the next things to compare, two rivals side by side under Wine per frame.
-* The upgraded COROLLA rivals' launch (above): the limiter phase at the green and the rear
-  loads at the clutch's bite.
+* Street X over a whole race: 10 car contacts against the original's 3 (the first minute now
+  agrees within the spread). Not traced further.
+* The rivals' launch: in both parity boots of this round the rivals leave the rev limiter at
+  the green in another phase (frame 0: limiter cut `eng_cut` 1 in the original, 0 here; engine
+  speed 724.8 against 720.8 rad/s for a PEUGOT106), seen for the upgraded COROLLA before and now
+  for a stock PEUGOT106 too, whose rear wheels then spin down faster from frame 24 (speed 1.07
+  against 1.12 m/s) once the driver lifts. The first contact comes 4 frames late from this.
+  Not traced (the revving in the countdown).
+* The target speed differs from the first frame (+0.2…+0.6 m/s, e.g. 23.56 against 23.33 at a
+  standstill, the world generator equal): 0x41C5E0 reads the route speed (0x411DD0, lane 0 the
+  point's +0x40, interpolated to the next control point) at the car's own road entry's
+  distance (planner +0x08 + 0x30·k + 0x10) plus the jitter (controller +0x704) times the row's
+  +0x538; the clone reads it at `RacerRoute::distance` plus its jitter. Which input differs is
+  open (new parity fields `ai_jit`, `ai_jit_t`, `ai_ent_k`, `ai_ent0_s`, `ai_ent1_s`,
+  `ai_plan_has`, `speed_plain` read them in the original; not yet compared).
+* AI_BoxAhead (0x402CC0, a traffic car's look ahead) also calls 0x591FD0 and reads its outputs as
+  across and ahead; the clone's `traffic::avoid::box_ahead` computes the true distances.
+  Traced, not observed, not changed.
 * The drag lane path (`RacerRoute::lane_path`) still takes the points past the car's distance;
   whether 0x41D530's start rule reaches it there is not traced (the drag numbers are unchanged
   by this fix and match the original's).
@@ -180,3 +233,6 @@ steering after a touch is **open**.
   parity fields `ai_refused`, `ai_refused_t` (controller +0x798 / +0x79C), `ai_pt0`…`ai_pt5`,
   `ai_pfirst`, `ai_pfirst_t` (the driver path's points and 0x404EF0's kept index and tick).
 * `trafh.py run` no longer stops when a boot is refused before its table (a lost menu key).
+* `trafh_native.py` writes the racer numbers (car +0x0A) and the track's start kind (`# hold`).
+* Parity fields `ai_jit`, `ai_jit_t`, `ai_ent_k`, `ai_ent0_s`, `ai_ent1_s`, `ai_plan_has` and
+  `speed_plain` (the target speed's inputs, 0x41C5E0).
