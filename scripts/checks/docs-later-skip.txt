@@ -1,0 +1,10 @@
+# Public docs that docs_later.py does not scan (path prefixes): lab records of the reverse engineering, the measurement
+# journals and the evidence folders, where "not yet traced", "planned" and "preview" describe the work done, not a
+# promise to the reader. The player and modder pages, README.md and the developing pages are scanned.
+docs/formats/
+docs/formats.md
+docs/notes/
+docs/evidence/
+docs/original/
+docs/benchmarks/
+docs/STYLE.md

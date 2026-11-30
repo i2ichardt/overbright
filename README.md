@@ -185,17 +185,17 @@ original, with its switch, is in [docs/playing/native-deviations.md](docs/playin
 - Integrated GPUs run the original look well; the heavier upgrades want a dedicated GPU (each option shows
   its cost on the settings page).
 
-**Studio (preview)**
+**Studio (preview, open work in #66, #69, #82)**
 
-- **Not there yet:** the Mod page with export and sharing, and the tutorial for a first mod. Until then, export
+- **Not there yet:** the Mod page with export and sharing, and the tutorial for a first mod (#98 for sharing). Until then, export
   a map mod as a `.zip` on the launcher's **Mods** page.
 - **Looks works only on the command line** (`overbright-studio-cli`,
   [docs/modding/studio-looks.md](docs/modding/studio-looks.md)). Picking a texture in the 3D view, the
   before/after slider, where a texture is used and the warning before sharing textures made from the game's own
-  come to Studio's window later.
+  come to Studio's window later (#69).
 - Tested on Linux; on Windows only under Wine.
 
-**Map editor (preview)**
+**Map editor (preview, open work in #138, #247)**
 
 - A custom race can only use the roads of its base track's area (one of the game's races in the region), not
   the whole city; the editor's validation names the checkpoints and legs that leave it.

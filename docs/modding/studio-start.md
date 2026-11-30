@@ -60,7 +60,7 @@ preview: `overbright-studio-cli looks open`, `looks import` and `looks watch`. S
 
 These come in a later update:
 
-- **Looks in the window**: a workspace for painting textures. Until then, use the command-line tool (above).
+- **Looks in the window**: a workspace for painting textures ([#69](https://github.com/j0braun/overbright/issues/69)). Until then, use the command-line tool (above).
 - **Settings**: the rail's Settings page is a placeholder for now.
 
 The map editor (`overbright-editor`, [Map editor](map-editor.md)) is still in the download and edits the same map
@@ -74,5 +74,5 @@ keyboard and by pad, and walks Home, Changes and the Mod page; the details are o
 ## Problems
 
 Started from a terminal, Studio prints what went wrong there. Please report anything that looks wrong
-([Troubleshooting](../troubleshooting.md) says what a report needs); it is a preview, and reports shape what comes
+([Troubleshooting](../troubleshooting.md) says what a report needs); it is a preview (the open work is tracked in #66, #69 and #82), and reports shape what comes
 next.

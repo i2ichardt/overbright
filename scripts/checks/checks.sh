@@ -382,6 +382,11 @@ if [ "$SET" != shots ]; then
   run stray_opens 60 "$HERE/stray_opens.sh" "$REPO"
   say "stray_opens rc=$RC: $(grep -E '^STRAY OPENS: ok' "$O/stray_opens.log" | cut -c14-160)"
   [ $RC = 0 ] || { grep -vE '^STRAY OPENS: ok' "$O/stray_opens.log" | head -20 | tee -a "$OUT"; fail stray_opens; }
+  # Deferrals in the public docs ("comes later", "not yet", "planned", ...) each name an open issue (docs_later.py,
+  # docs-later-phrases.txt, docs-later-allow.txt).
+  run docs_later 60 "$HERE/docs_later.sh" "$REPO"
+  say "docs_later rc=$RC: $(grep -E '^DOCS LATER: ok' "$O/docs_later.log" | cut -c13-160)"
+  [ $RC = 0 ] || { grep -vE '^DOCS LATER: ok' "$O/docs_later.log" | cut -c1-240 | head -20 | tee -a "$OUT"; fail docs_later; }
   # The Studio preview's checks (studio_checks.py, studio-checks.txt): dependency budget, lint, every registry command
   # documented and tested.
   run studio_checks 240 "$HERE/studio_checks.sh" "$REPO"

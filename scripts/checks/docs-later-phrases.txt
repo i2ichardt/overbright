@@ -1,0 +1,12 @@
+# Phrases that defer work (docs_later.py): case-insensitive regular expressions, one per line. A sentence, list item,
+# table row or paragraph holding one must also name an open issue (#123 or an issues URL), so a promised feature
+# cannot be forgotten. Allowed historical wording goes in docs-later-allow.txt.
+comes? later
+later release
+\bnot yet\b
+\bplanned\b
+\(preview\)|\ba \*{0,2}preview\*{0,2}[,.)]|\bpreviews?\*{0,2} (of|in) (the )?(next|later|0\.)
+to come\b
+in a later\b
+next version
+will be added
