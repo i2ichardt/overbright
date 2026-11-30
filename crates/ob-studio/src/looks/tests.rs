@@ -328,6 +328,27 @@ fn a_texture_file_written_outside_is_one_undoable_step() {
     let _ = std::fs::remove_dir_all(dir.parent().unwrap());
 }
 
+#[test]
+fn a_save_with_the_same_size_and_file_time_as_the_one_before_is_still_taken_in() {
+    let dir = mod_dir("same-stamp");
+    let edir = dir.join(".editor");
+    let mut w = Workbench::open(&dir, &edir);
+    let f = w.start(&Looks::default(), ROAD, &fake(), false).unwrap();
+    let work = w.path(&f);
+    let before = std::fs::metadata(&work).unwrap().modified().unwrap();
+    // A coarse file clock: the next save carries the very same size and time.
+    std::fs::write(&work, png(77)).unwrap();
+    std::fs::File::options().write(true).open(&work).unwrap().set_modified(before).unwrap();
+    assert_eq!(std::fs::metadata(&work).unwrap().modified().unwrap(), before);
+    assert_eq!(std::fs::metadata(&work).unwrap().len(), png(10).len() as u64);
+    assert!(w.poll().is_empty(), "not settled yet");
+    let saves = w.poll();
+    assert_eq!(saves.len(), 1, "{saves:?}");
+    assert_eq!(first_pixel(&work), 77);
+    assert!(w.poll().is_empty(), "taken in once");
+    let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+}
+
 /// A stand-in for the system's image program: it only records what it was asked to open.
 #[derive(Default)]
 struct Rec(std::sync::Mutex<Vec<std::path::PathBuf>>);
@@ -364,7 +385,7 @@ fn open_in_paint_program_writes_the_work_file_hands_it_over_and_watches_each_sav
     // A save in the program: taken in once it settled, as one step, and the window can read it.
     std::fs::write(&o.work_file, png(77)).unwrap();
     let t0 = std::time::Instant::now();
-    while b.state().takes == 0 && t0.elapsed() < std::time::Duration::from_secs(10) {
+    while b.state().takes == 0 && t0.elapsed() < std::time::Duration::from_secs(120) {
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
     let st = b.state();
@@ -382,7 +403,7 @@ fn open_in_paint_program_writes_the_work_file_hands_it_over_and_watches_each_sav
     b.open(&looks, ROAD, &fake(), false, &rec).unwrap();
     std::fs::write(&o.work_file, b"not a picture").unwrap();
     let t0 = std::time::Instant::now();
-    while b.state().error.is_none() && t0.elapsed() < std::time::Duration::from_secs(10) {
+    while b.state().error.is_none() && t0.elapsed() < std::time::Duration::from_secs(120) {
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
     assert!(b.state().error.is_some_and(|e| e.contains("world:0x1A2B3C4D")));

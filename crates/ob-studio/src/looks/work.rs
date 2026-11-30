@@ -80,6 +80,15 @@ pub struct Workbench {
     list: WorkList,
     /// Per work file: its stamp at the last look, and the stamp last handled.
     seen: HashMap<TextureId, (Stamp, Stamp)>,
+    /// Per work file: the image of the last file handled, and the image of a racy look that waits for a second.
+    content: HashMap<TextureId, (Option<String>, Option<String>)>,
+}
+
+/// A file time too close to now to tell two saves apart: file systems stamp with a coarse clock (a few
+/// milliseconds, whole seconds on some), so a save of the same size right after another can carry the same stamp.
+fn racy(s: Stamp) -> bool {
+    let Some((_, Some(t))) = s else { return false };
+    SystemTime::now().duration_since(t).map_or(true, |d| d < Duration::from_secs(3))
 }
 
 /// A file name for a texture's name (`ROAD_MAIN`), else its hash.
@@ -98,7 +107,7 @@ impl Workbench {
             .ok()
             .and_then(|t| toml::from_str(&t).ok())
             .unwrap_or_default();
-        let mut w = Workbench { dir: dir.to_path_buf(), edir: edir.to_path_buf(), list, seen: HashMap::new() };
+        let mut w = Workbench { dir: dir.to_path_buf(), edir: edir.to_path_buf(), list, seen: HashMap::new(), content: HashMap::new() };
         // What is on disk now counts as handled: only a later save is taken in.
         for f in &w.list.files {
             let s = stamp(&w.dir.join(&f.file));
@@ -197,6 +206,7 @@ impl Workbench {
         let before = self.list.files.len();
         self.list.files.retain(|f| f.id != id);
         self.seen.remove(&id);
+        self.content.remove(&id);
         self.keep()?;
         Ok(self.list.files.len() != before)
     }
@@ -210,8 +220,27 @@ impl Workbench {
             let now = stamp(&path);
             let (last, handled) = self.seen.get(&f.id).copied().unwrap_or((None, None));
             self.seen.insert(f.id, (now, handled));
-            if now.is_none() || now != last || now == handled {
+            if now.is_none() || now != last {
                 continue;
+            }
+            if now == handled {
+                // The same stamp as the save handled: a save of the same size within the clock's grain looks
+                // like this, so a recent file is told apart by its content (over two looks, as a save is).
+                if !racy(now) {
+                    continue;
+                }
+                let Ok(png) = std::fs::read(&path) else { continue };
+                let hash = image_hash(&png);
+                let (known, waiting) = self.content.get(&f.id).cloned().unwrap_or((None, None));
+                if hash == known.unwrap_or_else(|| f.image.clone()) {
+                    self.content.insert(f.id, (Some(hash), None));
+                    continue;
+                }
+                if waiting.as_deref() != Some(hash.as_str()) {
+                    let known = self.content.get(&f.id).and_then(|c| c.0.clone());
+                    self.content.insert(f.id, (known, Some(hash)));
+                    continue;
+                }
             }
             self.seen.insert(f.id, (now, now));
             let png = match std::fs::read(&path) {
@@ -221,6 +250,7 @@ impl Workbench {
                     continue;
                 }
             };
+            self.content.insert(f.id, (Some(image_hash(&png)), None));
             if image_hash(&png) == f.image {
                 continue;
             }
@@ -240,6 +270,7 @@ impl Workbench {
         check(&png)?;
         let s = stamp(&path);
         self.seen.insert(id, (s, s));
+        self.content.insert(id, (Some(image_hash(&png)), None));
         Ok(Saved { id, png })
     }
 
