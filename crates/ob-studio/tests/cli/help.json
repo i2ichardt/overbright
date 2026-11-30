@@ -1055,7 +1055,7 @@
         }
       ],
       "kind": "read",
-      "summary": "Open a run: its race, seed, how it ended, the results and the problems it found",
+      "summary": "Open a run: its race, seed, how it ended, the results, the problems it found, its replay check and its problem marks (\"is here\" with what should be there)",
       "words": "runs show"
     },
     {
@@ -1137,6 +1137,46 @@
       "kind": "read",
       "summary": "Whether a run file is complete (header, end, every tick, every channel it says it has) and can be raced against as a ghost in a race of the mod, with every reason when it is not",
       "words": "runs check"
+    },
+    {
+      "command": "runs.replay",
+      "flags": [
+        {
+          "flag": "--run",
+          "label": "The run's name (`runs list`)",
+          "needed": true,
+          "type": "text"
+        }
+      ],
+      "kind": "run",
+      "summary": "The cross-rate replay check: the game replays a run recorded with its inputs at 30, 60, 120 and 200 frames a second and compares the state hashes tick for tick; it says that the run passes or the rate and tick where it first differs, and keeps the verdict with the run (only a run that passes is offered as a ghost)",
+      "words": "runs replay"
+    },
+    {
+      "command": "runs.note",
+      "flags": [
+        {
+          "flag": "--run",
+          "label": "The run's name (`runs list`)",
+          "needed": true,
+          "type": "text"
+        },
+        {
+          "flag": "--tick",
+          "label": "The mark's tick, as `runs show` lists it",
+          "needed": true,
+          "type": "u32"
+        },
+        {
+          "flag": "--text",
+          "label": "What should be there",
+          "needed": true,
+          "type": "text"
+        }
+      ],
+      "kind": "run",
+      "summary": "Write what should be at a run's problem mark (\"should be here\"), kept with the run; an empty text removes the note",
+      "words": "runs note"
     },
     {
       "command": "runs.race",

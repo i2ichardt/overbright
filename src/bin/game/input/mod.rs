@@ -54,7 +54,7 @@ impl Game {
     }
 
     /// The actions held on the keyboard and the controllers.
-    fn held_actions(&self) -> u64 {
+    pub(crate) fn held_actions(&self) -> u64 {
         let mut held = self.platform.pads.held();
         for (row, &(_, a)) in screens::CONTROL_ROWS.iter().enumerate() {
             if self.platform.keys.iter().any(|&k| self.is_action(k, row)) {

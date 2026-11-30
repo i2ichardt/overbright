@@ -14,12 +14,13 @@ pub(super) fn run(name: &str, line: &args::Line, m: &Mod) -> Done {
     let dir = m.edir.join("runs");
     match name {
         "runs.list" => list(&dir),
-        "runs.show" => with_run(line, &dir, "run", |n, rec| show(n, rec)),
+        "runs.show" => with_run(line, &dir, "run", |n, rec| show(&dir, n, rec)),
         "runs.telemetry" => with_run(line, &dir, "run", |n, rec| telemetry(line, m, n, rec)),
         "runs.findings" => findings(line, m, &dir),
         "runs.compare" => compare(line, &dir),
         "runs.check" => check(line, &dir),
         "runs.rename" => rename(line, &dir),
+        "runs.note" => note(line, &dir),
         _ => delete(line, &dir),
     }
 }
@@ -55,6 +56,80 @@ pub(super) fn race_request(line: &args::Line, env: &super::Env, m: &Mod, map: &o
         d
     })?;
     serde_json::to_value(ob_map::tools::map::sim::to_race::op(&made)).map_err(|e| fail(FAILED, e.to_string()))
+}
+
+/// `runs replay`: the run replayed by the game at every rate of [`replay::RATES`] and compared tick for tick
+/// ([`crate::runs::replay::check`]); the verdict kept with the run, as the window's Replay check keeps it.
+pub(super) fn replay_check(line: &args::Line, env: &super::Env, m: &Mod) -> Done {
+    use crate::runs::replay::{self, Notes, Verdict};
+    let dir = m.edir.join("runs");
+    let name = arg(line, "run");
+    if let Err(d) = read_text(&dir, name, "run") {
+        return d;
+    }
+    let root = match super::game_root(line, env) {
+        Ok(r) => r,
+        Err(d) => return d,
+    };
+    // The mod as it is now, as the window's test runs read it (the run copy).
+    let map = crate::history::History::open_read(&m.dir, &m.edir, crate::MOD_DOCS, std::sync::Arc::new(crate::history::disk::Real))
+        .ok()
+        .and_then(|h| ob_map::tools::map::format::MapMod::parse(h.doc(ob_map::tools::map::store::FILE)?).ok());
+    let Some(maps) = m.dir.parent() else { return fail(FAILED, "the mod's folder has no parent".to_string()) };
+    let file = match map.map(|map| ob_map::tools::map::store::write_run_copy(maps, &m.folder, &map)) {
+        Some(Ok(f)) => f,
+        Some(Err(e)) => return fail(FAILED, format!("the run copy was not written: {e:#}")),
+        None => return fail(FAILED, "the mod's map does not read".to_string()),
+    };
+    let run = library::path(&dir, name);
+    let work = m.edir.join("replay-check");
+    let exe = ob_core::platform::dirs::game_exe();
+    let v = replay::check(&exe, &root, &file, &run, &work, |_| {});
+    let _ = std::fs::remove_dir(&work);
+    let bytes = std::fs::metadata(&run).map_or(0, |m| m.len());
+    let mut notes = Notes::read(&dir, name);
+    notes.check = Some((v.clone(), bytes));
+    let kept = notes.write(&dir, name);
+    let mut doc = json!({ "run": name, "passes": v.passes(), "check": v.to_json(), "rates": replay::RATES });
+    if let Err(e) = kept {
+        doc["kept"] = json!(e);
+    }
+    let text = vec![format!("{name}: {}", v.text())];
+    match v {
+        Verdict::Cannot(_) => {
+            let mut d = fail(FAILED, text[0].clone());
+            d.doc["error"]["reason"] = json!("cannot_replay");
+            d.doc["check"] = doc["check"].clone();
+            d
+        }
+        _ => Done { code: OK, text, doc },
+    }
+}
+
+/// `runs note`: what should be at a problem mark.
+fn note(line: &args::Line, dir: &std::path::Path) -> Done {
+    let name = arg(line, "run");
+    let rec = match read(dir, name, "run") {
+        Ok(r) => r,
+        Err(d) => return d,
+    };
+    let tick = line.args.get("tick").and_then(Value::as_u64).unwrap_or(0);
+    if !rec.marks().iter().any(|k| k.tick == tick) {
+        let mut d = fail(FAILED, format!("run {name} has no problem mark at tick {tick} (see `runs show`)"));
+        d.doc["error"]["reason"] = json!("no_mark");
+        return d;
+    }
+    let text = arg(line, "text").trim().to_string();
+    let mut notes = crate::runs::replay::Notes::read(dir, name);
+    if text.is_empty() {
+        notes.marks.remove(&tick);
+    } else {
+        notes.marks.insert(tick, text.clone());
+    }
+    match notes.write(dir, name) {
+        Ok(()) => Done { code: OK, text: vec![format!("{name}: mark at tick {tick}: {}", if text.is_empty() { "note removed" } else { &text })], doc: json!({ "run": name, "tick": tick, "note": text }) },
+        Err(e) => fail(FAILED, e),
+    }
 }
 
 fn read_text(dir: &std::path::Path, name: &str, key: &str) -> Result<String, Done> {
@@ -130,7 +205,16 @@ fn read(dir: &std::path::Path, name: &str, key: &str) -> Result<Recording, Done>
     Ok(Recording::read(&text))
 }
 
-fn show(name: &str, rec: &Recording) -> Done {
+/// A mark's line: "Mark at 12.3 s (tick 740), before checkpoint 2: is here 10.0, 20.0 · should be here: …".
+pub fn mark_text(k: &crate::runs::record::Mark, note: Option<&str>) -> String {
+    let at = k.at.map_or("not in a tick".to_string(), |(p, _)| format!("{:.1}, {:.1}", p.x, p.y));
+    let cp = if k.checkpoint > 0 { format!(", before checkpoint {}", k.checkpoint) } else { String::new() };
+    let should = note.map_or("no note yet".to_string(), |n| format!("should be here: {n}"));
+    format!("Mark at {} (tick {}){cp}: is here {at} · {should}", secs(k.time), k.tick)
+}
+
+fn show(dir: &std::path::Path, name: &str, rec: &Recording) -> Done {
+    let bytes = std::fs::metadata(library::path(dir, name)).map_or(0, |m| m.len());
     let (what, seed) = rec.header.as_ref().map_or(("?".to_string(), None), |h| (h.race.clone(), Some(h.seed)));
     let span = rec.span();
     let end_time = span.map_or(0.0, |s| s.1);
@@ -153,6 +237,12 @@ fn show(name: &str, rec: &Recording) -> Done {
     for p in &problems {
         text.push(format!("  {}", p.text()));
     }
+    // The problem marks: "is here" (where the car was) paired with "should be here" (the note typed after).
+    let notes = crate::runs::replay::Notes::read(dir, name);
+    let marks = rec.marks();
+    for k in &marks {
+        text.push(format!("  {}", mark_text(k, notes.marks.get(&k.tick).map(String::as_str))));
+    }
     let doc = json!({
         "run": name, "what": what, "seed": seed, "end": rec.end,
         "span": span.map(|s| json!({ "from": s.0, "to": s.1 })),
@@ -165,6 +255,12 @@ fn show(name: &str, rec: &Recording) -> Done {
         "problems": problems.iter().map(|p| json!({
             "kind": kind_word(p.kind), "checkpoint": p.checkpoint, "cars": p.cars, "time": p.time, "text": p.text(),
         })).collect::<Vec<_>>(),
+        "marks": marks.iter().map(|k| json!({
+            "tick": k.tick, "time": k.time, "checkpoint": k.checkpoint,
+            "is_here": k.at.map(|(p, h)| json!({ "x": p.x, "y": p.y, "z": p.z, "heading": h.to_degrees() })),
+            "should_be_here": notes.marks.get(&k.tick),
+        })).collect::<Vec<_>>(),
+        "replay_check": notes.verdict(bytes).map(|v| v.to_json()),
     });
     Done { code: OK, text, doc }
 }
@@ -377,8 +473,14 @@ fn check(line: &args::Line, dir: &std::path::Path) -> Done {
         Some("-") => None,
         Some(r) => Some(r.to_string()),
     };
-    let ghost = GhostRun::read(&text).and_then(|g| g.fits(race.as_deref(), None).map(|_| g));
-    let channels = [("drive", info.drive), ("hash every tick", info.hash_every_tick)];
+    let ghost = GhostRun::read(&text).and_then(|g| g.fits(race.as_deref(), None).map(|_| g)).and_then(|g| {
+        if crate::runs::replay::passes(dir, name) {
+            Ok(g)
+        } else {
+            Err("it has not passed the replay check (`runs replay`)".to_string())
+        }
+    });
+    let channels = [("drive", info.drive), ("hash every tick", info.hash_every_tick), ("inputs", info.inputs)];
     let have: Vec<&str> = channels.iter().filter(|c| c.1).map(|c| c.0).collect();
     let mut out = vec![format!(
         "{name}: complete, {} ticks ({} to {}), {} cars, channels: {}, ended {}",
@@ -391,11 +493,11 @@ fn check(line: &args::Line, dir: &std::path::Path) -> Done {
     )];
     out.push(match &ghost {
         Ok(g) => format!("  ghost: ready ({})", g.name),
-        Err(e) => format!("  ghost: not for this race: {e}"),
+        Err(e) => format!("  ghost: not offered: {e}"),
     });
     let doc = json!({
         "run": name, "complete": true, "frames": info.frames, "first_tick": info.first_tick, "last_tick": info.last_tick,
-        "cars": info.cars, "drive": info.drive, "hash_every_tick": info.hash_every_tick, "end": info.end,
+        "cars": info.cars, "drive": info.drive, "hash_every_tick": info.hash_every_tick, "inputs": info.inputs, "end": info.end,
         "schema": info.header.schema,
         "ghost": { "ready": ghost.is_ok(), "reason": ghost.as_ref().err() },
     });

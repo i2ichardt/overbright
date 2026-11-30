@@ -9,7 +9,9 @@ pub(crate) fn run(command: &Command, args: &[String]) -> Result<()> {
     // A map editor's simulation (`--simulate`) is headless: no window, no
     // devices, no audio.
     let simulate = MAP_TEST.get().and_then(|t| t.simulate.clone().map(|r| (t.clone(), r)));
-    let window = matches!(command, Command::Window { .. }) && simulate.is_none();
+    // A headless replay (`--replay … --replay-fps`) likewise.
+    let replay = MAP_TEST.get().filter(|t| t.replay_fps.is_some()).cloned();
+    let window = matches!(command, Command::Window { .. }) && simulate.is_none() && replay.is_none();
     let (mut game, ahead, event_loop) = Game::new_beside(
         || window.then(super::start_ahead::StartAhead::start).flatten(),
         || {
@@ -147,6 +149,9 @@ pub(crate) fn run(command: &Command, args: &[String]) -> Result<()> {
     if let Some((t, run)) = &simulate {
         return crate::enh::sim_stream::run(&mut game, t, run);
     }
+    if let Some(t) = &replay {
+        return crate::enh::replay::run(&mut game, t);
+    }
     // 0x57ECC0: the random numbers seeded from the clock at boot, so each
     // run draws its own rivals, names and grid (headless runs keep the
     // static seed).
@@ -173,9 +178,31 @@ pub(crate) fn run(command: &Command, args: &[String]) -> Result<()> {
         log::info!("in the background: keep running (test or scripted run)");
     }
     if let Some(t) = &test {
+        // Take over here (`--replay … --take-over`): the run's seed in place of the clock's, so the replayed
+        // ticks are the run's.
+        let take_over = match (&t.replay, t.take_over) {
+            (Some(path), Some(tick)) => Some((path.clone(), tick)),
+            _ => None,
+        };
+        let mut boot_seed = boot_seed;
+        let mut run_header = None;
+        if let Some((path, tick)) = &take_over {
+            let h = game.start_feed(path, Some(*tick))?;
+            boot_seed = h.seed;
+            run_header = Some(h);
+            game.rng = ob_core::game_rng::GameRng::boot(boot_seed);
+            game.boot_draws();
+        }
         game.start_map_test(t)?;
         if let Some(path) = &t.record {
             game.start_recording(t, path, boot_seed)?;
+        }
+        if take_over.is_some() {
+            // The feed counts the run's ticks on a recording: one that writes nothing when none was asked for.
+            if game.recorder.is_none() {
+                game.start_quiet_recording(t)?;
+            }
+            game.feed_prefix(run_header.as_ref().expect("the run's header"))?;
         }
         game.start_telemetry(t)?;
         if let Some(path) = &t.ghost {
@@ -271,10 +298,28 @@ pub(crate) struct MapTest {
     /// `--telemetry <port>`: each tick's channels as a JSON line over UDP to this machine's port (a local address
     /// only; off unless asked, and the run is the same with it on).
     pub(crate) telemetry: Option<std::net::SocketAddr>,
+    /// `--replay <file>`: a recorded run's inputs drive the player's car (`enh::replay`); off unless asked.
+    pub(crate) replay: Option<std::path::PathBuf>,
+    /// `--replay-fps <n>`: the replay headless at `n` frames a second, its run file written to `--stream <file>`.
+    pub(crate) replay_fps: Option<f32>,
+    /// `--take-over <tick>`: the window's run from that tick of the replayed run, the player driving from there.
+    pub(crate) take_over: Option<u64>,
+    /// The headless replay's run file (`--stream`).
+    pub(crate) replay_stream: Option<String>,
+}
+
+impl MapTest {
+    /// The headless replay's run file.
+    pub(crate) fn stream_path(&self) -> Option<String> {
+        self.replay_stream.clone()
+    }
 }
 
 /// The test-run flags; each takes one value.
-pub(crate) const MAP_FLAGS: [&str; 17] = [
+pub(crate) const MAP_FLAGS: [&str; 20] = [
+    "--replay",
+    "--replay-fps",
+    "--take-over",
     "--telemetry",
     "--record",
     "--ghost",
@@ -441,6 +486,22 @@ impl MapTest {
                         }
                         t.ghost = Some(v.into());
                     }
+                    "--replay" => {
+                        twice(t.replay.is_some())?;
+                        if v.is_empty() {
+                            return Err("--replay needs a run file".into());
+                        }
+                        t.replay = Some(v.into());
+                    }
+                    "--replay-fps" => {
+                        twice(t.replay_fps.is_some())?;
+                        let n = v.parse::<f32>().ok().filter(|n| (1.0..=1000.0).contains(n));
+                        t.replay_fps = Some(n.ok_or_else(|| format!("--replay-fps: `{v}` is not 1..1000 frames a second"))?);
+                    }
+                    "--take-over" => {
+                        twice(t.take_over.is_some())?;
+                        t.take_over = Some(v.parse::<u64>().map_err(|_| format!("--take-over: `{v}` is not a tick"))?);
+                    }
                     "--run-channels" => {
                         twice(channels.is_some())?;
                         channels = Some(crate::enh::sim_stream::Channels::parse(&v)?);
@@ -496,6 +557,25 @@ impl MapTest {
             return Err("--ghost is for the window's run; a simulation has no ghost".into());
         }
         t.channels = channels.unwrap_or_default();
+        // A replay: headless at a rate (its file to --stream), or the window's run taken over at a tick.
+        match (&t.replay, t.replay_fps, t.take_over) {
+            (None, None, None) => {}
+            (None, ..) => return Err("--replay-fps and --take-over need --replay <run>".into()),
+            (Some(_), None, None) => return Err("--replay needs --replay-fps <n> (headless) or --take-over <tick>".into()),
+            (Some(_), Some(_), Some(_)) => return Err("--replay-fps and --take-over cannot be used together".into()),
+            _ if mode.is_some() => return Err("--replay is a run of its own; it cannot be simulated".into()),
+            (Some(_), Some(_), None) => {
+                if t.record.is_some() || t.ghost.is_some() {
+                    return Err("a headless replay writes its run to --stream; --record and --ghost are the window's".into());
+                }
+                t.replay_stream = Some(stream.ok_or("--replay-fps needs --stream <file>")?);
+                if seed.is_some() || seconds.is_some() {
+                    return Err("a replay takes its seed and length from the run".into());
+                }
+                return Ok(Some(t));
+            }
+            (Some(_), None, Some(_)) => {}
+        }
         match mode {
             None if stream.is_some() || seed.is_some() || seconds.is_some() => {
                 Err("--stream, --sim-seed and --sim-seconds need --simulate or --simulate-world".into())
@@ -715,6 +795,32 @@ mod map_test_tests {
     }
 
     #[test]
+    fn a_replay_is_headless_at_a_rate_or_the_window_taken_over_at_a_tick() {
+        let base = ["--map-mod", "m", "--map-race", "r", "--replay", "/d/run.obrun"];
+        let with = |extra: &[&str]| MapTest::parse(&args(&[&base[..], extra].concat()));
+        let t = with(&["--replay-fps", "120", "--stream", "/w/o.obrun"]).unwrap().unwrap();
+        assert_eq!((t.replay_fps, t.stream_path().as_deref(), t.take_over), (Some(120.0), Some("/w/o.obrun"), None));
+        let t = with(&["--take-over", "300", "--record", "/d/new.obrun"]).unwrap().unwrap();
+        assert_eq!((t.take_over, t.replay_fps), (Some(300), None));
+        for bad in [
+            &[][..],
+            &["--replay-fps", "120"],
+            &["--replay-fps", "0", "--stream", "o"],
+            &["--replay-fps", "60", "--take-over", "3", "--stream", "o"],
+            &["--take-over", "x"],
+            &["--replay-fps", "60", "--stream", "o", "--sim-seed", "3"],
+            &["--replay-fps", "60", "--stream", "o", "--record", "r"],
+            &["--simulate", "--take-over", "3"],
+        ] {
+            assert!(with(bad).is_err(), "{bad:?}");
+        }
+        assert!(MapTest::parse(&args(&["--map-mod", "m", "--map-race", "r", "--take-over", "3"])).is_err(), "no run");
+        let t = MapTest::parse(&args(&["--map-mod", "m", "--map-race", "r", "--record", "a", "--run-channels", "drive,hash,inputs"])).unwrap().unwrap();
+        assert!(t.channels.inputs);
+        assert_eq!(MapTest::strip(&args(&["--replay", "a", "--take-over", "3", "--no-boot"])), args(&["--no-boot"]));
+    }
+
+    #[test]
     fn a_window_run_is_recorded_with_record_and_the_channels_are_opt_in() {
         use crate::enh::sim_stream::Channels;
         let t = MapTest::parse(&args(&["--map-mod", "m", "--map-race", "r", "--record", "/d/run.obrun"])).unwrap().unwrap();
@@ -722,9 +828,9 @@ mod map_test_tests {
         let t = MapTest::parse(&args(&["--map-mod", "m", "--map-at", "1,2,3,4", "--record", "r.obrun", "--run-channels", "drive,hash"]))
             .unwrap()
             .unwrap();
-        assert_eq!(t.channels, Channels { drive: true, hash: true });
+        assert_eq!(t.channels, Channels { drive: true, hash: true, inputs: false });
         let t = MapTest::parse(&args(&["--map-mod", "m", "--map-race", "r", "--simulate", "--run-channels", "hash"])).unwrap().unwrap();
-        assert_eq!(t.channels, Channels { drive: false, hash: true });
+        assert_eq!(t.channels, Channels { drive: false, hash: true, inputs: false });
         assert_eq!(MapTest::parse(&args(&["--map-mod", "m", "--map-race", "r"])).unwrap().unwrap().record, None, "no flag, no file");
         for bad in [
             &["--map-mod", "m", "--map-race", "r", "--run-channels", "drive"][..],

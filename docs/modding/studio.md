@@ -346,7 +346,7 @@ leaves room for.
   the race (or "free roam"), the seed, how it ended and how big it is. A simulation that ends (Simulate in the
   toolbar) is kept there by itself as `sim-<race>-seed<n>`; a run file put in that folder shows up too. Enter (A)
   opens the row in the view, paused at the start: scrub, play, step, change the speed and ride with a car as for any
-  run, at any display rate. Under the row the cursor is on: Open, Compare, Race against it, Make a race, Rename and Delete (Enter, C, G, M, F2, Delete). Rename
+  run, at any display rate. Under the row the cursor is on: Open, Compare, Replay check, Take over here, Race against it, Make a race, Rename and Delete (Enter, C, R, T, G, M, F2, Delete). Rename
   never replaces another run; Delete asks first (Enter deletes, Esc keeps). The pad's D-pad moves over the rows, A
   opens, X's menu has the rest.
 - Telemetry. For the car chosen (the one followed, else the first racer): its speed over the run's time, and how
@@ -364,19 +364,43 @@ leaves room for.
 - Drive to record. The button above the list (also Test ▸ Drive to record) starts the game on the race chosen in
   Races, or from the camera's spot when none is, in its window as Test race does, and the run you drive is kept
   as a run (`drive-<race>`, `-2`, `-3` when taken). The game writes the run file as you drive (one frame per
-  update, whatever the display rate, with the drive channels and the state hash of every tick), so it can be
+  update, whatever the display rate, with the drive channels, the state hash of every tick and the inputs, so it
+  can be replayed), so it can be
   opened in the list while the game still runs; it ends when the race does, when the game window is closed, or
   when Studio starts the run over (an edit that reaches the game does that: the recording stops where it was and
   keeps what it has). Recording reads the game and never changes it: the run is the same with it on or off. A
   test that is already open stays as it is; close its window first. A command line has no game window, so there
   is no `runs` command for it (`game … --record <file>` is the game's own flag, docs/modding/asset-format/runs.md).
 
+- Problem marks. While you drive a recorded run (Drive to record, Take over here), F6 drops a problem mark into the
+  run at that tick ("PROBLEM MARKED" on the HUD line for 3 s); nothing outside a recorded test run. Under the
+  cursor row its marks are listed, each with where your car was ("is here": the time and the spot) and a "Should
+  be here" note you type afterwards (click or Enter on it, type, Enter keeps it, Esc leaves it; an empty note
+  removes it); Go to moves the shown run's timeline to the mark. The notes are kept beside the run
+  (`<run>.notes.json`, renamed and deleted with it). `runs show` lists the marks with their notes, and `runs note
+  --run <name> --tick <n> --text <what>` writes one.
+- Replay check. The button under the row (R; X's menu on the pad) replays the run from its own inputs in the game,
+  headless, at 30, 60, 120 and 200 frames a second, and compares each replay's state hash with the run's tick for
+  tick (docs/modding/asset-format/runs.md, 3.9). The row then says "passes the replay check", or at which rate and
+  from which tick (and time) it first differs, or that a replay stopped early; while it runs the row says which rate
+  it is at. The check takes the mod as it is now (its run copy, unsaved changes included): an edit since the run
+  was recorded can make it differ. A run recorded before runs carried their inputs (or a simulation) cannot be
+  replayed and says so. The verdict is kept beside the run for the run as it is. `runs replay --run <name>`
+  does the same on the command line.
+- Take over here. The button under the row (T; X's menu on the pad) starts the game at the point of the shown
+  run's timeline: the game replays the run's ticks up to there before its window opens, so the cars, the traffic
+  and the clock are exactly as they were at that tick, and from there you drive. The drive is recorded as a new
+  run (`takeover-<run>`), whose ticks before the point are the run's own. Open the run in the view and move its
+  timeline first; a run without inputs is refused. The game's own flags are `game … --replay <file> --take-over
+  <tick>`.
+
 - Race against it. The button under the row (G; X's menu on the pad) starts the game on the run's own race (a
   free-roam run from the spot Drive here takes) with the run as a ghost: its player's car, see-through, where it was
   at each tick of the race clock, at any display rate. The ghost has no contact with any car and changes nothing in
-  the race: the race's state hash is the same with it and without it. A run that is not complete (a file cut off, a
-  tick or a channel missing) or of a race the mod does not have is refused here with every reason, as `runs check`
-  gives them. A test that is already open stays as it is; close its window first. On the command line
+  the race: the race's state hash is the same with it and without it. The ghost is offered only for a run that
+  passes the replay check (the button is greyed until then, and says why); a run that is not complete (a file cut
+  off, a tick or a channel missing) or of a race the mod does not have is refused here with every reason, as `runs
+  check` gives them. A test that is already open stays as it is; close its window first. On the command line
   `runs check` says whether a run is complete and can be raced against; the game's own flag is
   `game … --ghost <file>` (docs/modding/map-editor.md).
 
@@ -400,9 +424,9 @@ leaves room for.
   `localhost` and refuses any other address. The game's own flag is `game … --telemetry <port>`; telemetry
   reads the run and changes nothing in it (the state hash is the same with and without it, at any display rate).
 
-Runs only reads the files (and keeps, renames or deletes them), and makes a race of a line.
+Runs only reads the files (and keeps, renames or deletes them, with their notes), and makes a race of a line.
 
-**How Runs' output is checked.** `studio::runs_tests` draws the page at the six matrix sizes for the mouse, keys and pad, opens and compares runs in the editor's playback, checks that a run that is cut off is refused as a ghost and a complete one starts the game with it, checks the telemetry against the run file, makes a race from a run's line in one undo step (its checkpoints and route follow the line, a run that is too short or off the road is refused), and keeps the list honest after a rename or delete; a run recorded in the game is the same with recording on or off (the frame-rate and parity checks).
+**How Runs' output is checked.** `studio::runs_tests` draws the page at the six matrix sizes for the mouse, keys and pad, opens and compares runs in the editor's playback, checks that a run that is cut off or has not passed the replay check is refused as a ghost and one that passes starts the game with it, that Replay check and Take over here ask the game for the run, that a problem mark's note is kept, checks the telemetry against the run file, makes a race from a run's line in one undo step (its checkpoints and route follow the line, a run that is too short or off the road is refused), and keeps the list honest after a rename or delete; a run recorded in the game is the same with recording on or off (the frame-rate and parity checks), a recorded drive replays from its inputs with every state hash at 30, 60, 120 and 200 fps, and taking over at a tick starts at that tick's state (`enh::sim_stream` tests).
 
 ## The game link
 

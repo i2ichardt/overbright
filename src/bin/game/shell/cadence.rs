@@ -66,6 +66,8 @@ impl Game {
     /// captured (`render::snapshot`: S_n, the values the tick's
     /// frame draws with; the one before kept as S_{n−1}).
     fn advance_tick(&mut self, dt: f32) -> Result<()> {
+        // A recorded run's inputs driving (`--replay`): the tick as long as it was recorded.
+        let dt = self.feed_dt(dt);
         let before = self.replay_at();
         let span = ob_core::prof::acc::span("tick: snapshot before");
         self.refresh_snapshot();
@@ -76,6 +78,7 @@ impl Game {
         drop(span);
         self.pacing.last_update_dt = dt;
         self.record_tick(dt);
+        self.feed_after_tick();
         self.ghost_tick();
         self.smooth_slow_update(before);
         Ok(())

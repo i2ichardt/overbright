@@ -406,6 +406,30 @@
               "type": "u32",
               "required": "no",
               "merge": false
+            },
+            {
+              "key": "car",
+              "type": "text",
+              "required": "no",
+              "merge": false
+            },
+            {
+              "key": "clock",
+              "type": "f32",
+              "required": "no",
+              "merge": false
+            },
+            {
+              "key": "at",
+              "type": "text",
+              "required": "no",
+              "merge": false
+            },
+            {
+              "key": "sound",
+              "type": "u8",
+              "required": "no",
+              "merge": false
             }
           ]
         },
@@ -462,6 +486,71 @@
             {
               "key": "parts",
               "type": "list of text",
+              "required": "yes",
+              "merge": false
+            }
+          ]
+        },
+        {
+          "tag": "I",
+          "fields": [
+            {
+              "key": "tick",
+              "type": "u32",
+              "required": "yes",
+              "merge": false
+            },
+            {
+              "key": "dt",
+              "type": "f32",
+              "required": "yes",
+              "merge": false
+            },
+            {
+              "key": "throttle",
+              "type": "f32",
+              "required": "yes",
+              "merge": false
+            },
+            {
+              "key": "brake",
+              "type": "f32",
+              "required": "yes",
+              "merge": false
+            },
+            {
+              "key": "handbrake",
+              "type": "f32",
+              "required": "yes",
+              "merge": false
+            },
+            {
+              "key": "steer",
+              "type": "f32",
+              "required": "yes",
+              "merge": false
+            },
+            {
+              "key": "wheel",
+              "type": "key",
+              "required": "yes",
+              "merge": false
+            },
+            {
+              "key": "nitrous",
+              "type": "u8",
+              "required": "yes",
+              "merge": false
+            },
+            {
+              "key": "held",
+              "type": "text",
+              "required": "yes",
+              "merge": false
+            },
+            {
+              "key": "acts",
+              "type": "u8",
               "required": "yes",
               "merge": false
             }
@@ -1891,7 +1980,7 @@
     {
       "name": "runs.show",
       "kind": "read",
-      "summary": "Open a run: its race, seed, how it ended, the results and the problems it found",
+      "summary": "Open a run: its race, seed, how it ended, the results, the problems it found, its replay check and its problem marks (\"is here\" with what should be there)",
       "args": [
         {
           "key": "run",
@@ -1983,6 +2072,48 @@
           "required": "no",
           "merge": false,
           "label": "The race of the test (default: the run's own; `-` for free roam)"
+        }
+      ]
+    },
+    {
+      "name": "runs.replay",
+      "kind": "run",
+      "summary": "The cross-rate replay check: the game replays a run recorded with its inputs at 30, 60, 120 and 200 frames a second and compares the state hashes tick for tick; it says that the run passes or the rate and tick where it first differs, and keeps the verdict with the run (only a run that passes is offered as a ghost)",
+      "args": [
+        {
+          "key": "run",
+          "type": "text",
+          "required": "yes",
+          "merge": false,
+          "label": "The run's name (`runs list`)"
+        }
+      ]
+    },
+    {
+      "name": "runs.note",
+      "kind": "run",
+      "summary": "Write what should be at a run's problem mark (\"should be here\"), kept with the run; an empty text removes the note",
+      "args": [
+        {
+          "key": "run",
+          "type": "text",
+          "required": "yes",
+          "merge": false,
+          "label": "The run's name (`runs list`)"
+        },
+        {
+          "key": "tick",
+          "type": "u32",
+          "required": "yes",
+          "merge": false,
+          "label": "The mark's tick, as `runs show` lists it"
+        },
+        {
+          "key": "text",
+          "type": "text",
+          "required": "yes",
+          "merge": false,
+          "label": "What should be there"
         }
       ]
     },

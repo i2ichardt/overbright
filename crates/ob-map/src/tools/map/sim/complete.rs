@@ -24,6 +24,8 @@ pub struct RunInfo {
     pub drive: bool,
     /// The state hash is written every tick.
     pub hash_every_tick: bool,
+    /// The player's inputs are in every tick (`I`, `ob.run/1.2`): the run can be replayed from them.
+    pub inputs: bool,
     /// How it ended: `finish`, `quit`, `limit` or `restart`.
     pub end: String,
 }
@@ -63,6 +65,9 @@ pub fn check_complete(text: &str) -> Result<RunInfo, Refused> {
     let mut hashes: Vec<u64> = Vec::new();
     let (mut with_drive, mut without_drive) = (0usize, 0usize);
     let mut player = false;
+    // The ticks an `I` line came for, and the tick of the last one (it stands before its tick's `F`).
+    let (mut inputs, mut input_at): (usize, Option<u64>) = (0, None);
+    let mut input_missing: Option<u64> = None;
     for (i, text_line) in text.lines().enumerate() {
         let n = i + 1;
         if text_line.trim().is_empty() {
@@ -106,6 +111,11 @@ pub fn check_complete(text: &str) -> Result<RunInfo, Refused> {
             }
             Line::Frame(f) => {
                 frames += 1;
+                if input_at.take() == Some(f.tick) {
+                    inputs += 1;
+                } else if input_missing.is_none() {
+                    input_missing = Some(f.tick);
+                }
                 match last {
                     None => first = Some(f.tick),
                     Some(l) if f.tick != l + 1 => {
@@ -136,6 +146,7 @@ pub fn check_complete(text: &str) -> Result<RunInfo, Refused> {
                 }
             }
             Line::Hash { tick, .. } => hashes.push(tick),
+            Line::Input(i) => input_at = Some(i.tick),
             Line::End(why) => end = Some(why),
             Line::Event(_) | Line::Result(_) => {}
         }
@@ -169,13 +180,22 @@ pub fn check_complete(text: &str) -> Result<RunInfo, Refused> {
         if let Some(t) = (first..=last).find(|t| (t + 1).is_multiple_of(every) && !have.contains(t)) {
             refuse(0, format!("the state hash after tick {t} is missing (it is written every {every} tick(s))"));
         }
-    } else if header.schema == super::format::SCHEMA_DRIVE {
-        refuse(0, "the header says ob.run/1.1 but the file carries no state hash".into());
+    } else if header.schema == super::format::SCHEMA_DRIVE || header.schema == super::format::SCHEMA_INPUTS {
+        refuse(0, format!("the header says {} but the file carries no state hash", header.schema));
+    }
+    // The inputs channel: an `I` line before every tick's `F`, when the file carries it.
+    if inputs > 0 || header.schema == super::format::SCHEMA_INPUTS {
+        if let Some(t) = input_missing {
+            refuse(0, format!("the player's inputs of tick {t} are missing (the run says it carries them)"));
+        } else if inputs == 0 {
+            refuse(0, "the header says ob.run/1.2 but the file carries no inputs".into());
+        }
     }
     if !bad.is_empty() {
         return Err(Refused(bad));
     }
     Ok(RunInfo {
+        inputs: inputs > 0 && input_missing.is_none(),
         frames,
         first_tick: first,
         last_tick: last,

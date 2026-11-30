@@ -1747,7 +1747,7 @@ impl Studio {
             egui::Event::Key { key, pressed: true, modifiers, .. }
                 if runs_rows
                     && modifiers.is_none()
-                    && matches!(key, egui::Key::Delete | egui::Key::F2 | egui::Key::C | egui::Key::G | egui::Key::M) =>
+                    && matches!(key, egui::Key::Delete | egui::Key::F2 | egui::Key::C | egui::Key::G | egui::Key::M | egui::Key::R | egui::Key::T) =>
             {
                 runs_key = Some(*key);
                 false
@@ -3872,6 +3872,8 @@ impl Studio {
                         for (word, key) in [
                             (words::t(words::OPEN), egui::Key::Enter),
                             (words::t(words::COMPARE_WITH_THE_RUN_SHOWN), egui::Key::C),
+                            (words::t(words::REPLAY_CHECK), egui::Key::R),
+                            (words::t(words::TAKE_OVER_HERE), egui::Key::T),
                             (words::t(words::RACE_AGAINST_IT), egui::Key::G),
                             (words::t(words::MAKE_A_RACE), egui::Key::M),
                             (words::t(words::RENAME), egui::Key::F2),

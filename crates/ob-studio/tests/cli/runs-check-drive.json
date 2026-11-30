@@ -11,10 +11,11 @@
   "format": 1,
   "frames": 120,
   "ghost": {
-    "ready": true,
-    "reason": null
+    "ready": false,
+    "reason": "it has not passed the replay check (`runs replay`)"
   },
   "hash_every_tick": true,
+  "inputs": false,
   "last_tick": 119,
   "ok": true,
   "run": "drive1",

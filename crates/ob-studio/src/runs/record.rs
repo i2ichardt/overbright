@@ -31,6 +31,8 @@ pub struct Recording {
     pub hashes: Vec<(u64, u64)>,
     /// The end line (`finish`, `quit`, `limit`, `error …`).
     pub end: Option<String>,
+    /// The player's inputs of each tick (`I`, the inputs channel; none in a run written without it).
+    pub inputs: Vec<super::format::Input>,
     /// Lines that did not read (kept for the log, at most a few).
     pub bad: Vec<String>,
 }
@@ -76,6 +78,7 @@ impl Recording {
             Line::Event(e) => self.events.push(e),
             Line::Result(r) => self.results.push(r),
             Line::Hash { tick, hash } => self.hashes.push((tick, hash.0)),
+            Line::Input(i) => self.inputs.push(i),
             Line::End(why) => self.end = Some(why),
         }
     }
@@ -249,6 +252,24 @@ impl Recording {
             .collect()
     }
 
+    /// The problem marks the player dropped while driving (the test game's mark key), in order: each with where the
+    /// player's car was at its tick.
+    pub fn marks(&self) -> Vec<Mark> {
+        self.events
+            .iter()
+            .filter(|e| e.kind == EventKind::Mark)
+            .map(|e| {
+                let at = self
+                    .frames
+                    .iter()
+                    .find(|f| f.tick >= e.tick)
+                    .and_then(|f| f.cars.iter().find(|c| c.id == e.car))
+                    .map(|c| (c.position, c.heading()));
+                Mark { tick: e.tick, time: e.time, checkpoint: e.checkpoint, at }
+            })
+            .collect()
+    }
+
     /// The problems (stuck, wrong way, crashes) for the race's validation,
     /// one per car and kind at its first checkpoint.
     pub fn problems(&self) -> Vec<Problem> {
@@ -270,6 +291,17 @@ impl Recording {
         }
         out
     }
+}
+
+/// A problem mark of a run ([`Recording::marks`]): "is here".
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Mark {
+    pub tick: u64,
+    pub time: f32,
+    /// The next checkpoint (1-based; 0 none).
+    pub checkpoint: u32,
+    /// The player's car there: position and heading (radians around +z from +x).
+    pub at: Option<(Vec3, f32)>,
 }
 
 /// One row of the results table.

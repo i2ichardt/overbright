@@ -15,6 +15,7 @@
     "reason": "the run is of race r, this test is race elsewhere"
   },
   "hash_every_tick": true,
+  "inputs": false,
   "last_tick": 119,
   "ok": true,
   "run": "drive1",

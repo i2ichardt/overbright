@@ -45,6 +45,10 @@ Generated from the code (crates/ob-asset-format/src/kinds/run.rs, `RUN`):
 |  | `laps=` | u32 | no | The race's laps. |
 |  | `checkpoints=` | u32 | no | The race's checkpoints. |
 |  | `hash=` | u32 | no | How often `H` is written, in ticks (60 when absent; 1: every tick). |
+|  | `car=` | name | no | The test car the run was asked with (`--map-car`); absent: the save's or the first Quick Race car. |
+|  | `clock=` | f32 s | no | The world clock the run was asked to start at (`--map-clock`). |
+|  | `at=` | x,y,z,heading | no | Free roam's start: the spot (world m) and heading (degrees around +z from +x). |
+|  | `sound=` | u8 | no | 1: the run had sound (the tick's sounds draw on the game's random numbers; a replay runs them too). |
 | `C`: A car's first appearance. | `id` | u32 | yes | The car. |
 |  | `kind` | enum | yes | Its role. |
 |  | `name` | text | no | Its name (the rest of the line). |
@@ -52,12 +56,22 @@ Generated from the code (crates/ob-asset-format/src/kinds/run.rs, `RUN`):
 |  | `model` | name | yes | The model's folder (`CARS/<model>`). |
 |  | `camber` | f32 rad | yes | The front wheels' x-turn. |
 |  | `parts` | list (`,`; `-` none) | yes | The fitted visual parts: slot and part hash in hex, in slot order. |
+| `I`: The player's inputs of the tick after it (the inputs channel, 1.2): before each `F`, every number exact (the shortest decimal that reads back to the same bits), so the run is replayed from them. | `tick` | u64 | yes | The tick its `F` has. |
+|  | `dt` | f32 s | yes | The tick's length as the tick clock gave it. |
+|  | `throttle` | f32 | yes | The driving controls the tick handed the car, 0..1. |
+|  | `brake` | f32 | yes |  |
+|  | `handbrake` | f32 | yes |  |
+|  | `steer` | f32 | yes | -1 (left) .. 1 (right). |
+|  | `wheel` | f32 or `-` | yes | A driving wheel's range (`-`: keys and pads). |
+|  | `nitrous` | u8 | yes | 1 while the nitrous key is held. |
+|  | `held` | hex u64 | yes | The actions held (the hydraulics read them). |
+|  | `acts` | u8 | yes | What the tick's presses did: 1 shift up, 2 shift down, 4 reset, 8 camera. |
 | `F`: One tick (the game's 60 Hz update) and every car in it. | `tick` | u64 | yes | The tick, from 0. |
 |  | `time` | f32 s | yes | The race clock (negative before the green), or since the start in free roam. |
 |  | `cars` | list (`|`) | no | Each car (the rest of the line), its fields as below. |
 | `E`: An event of the tick before it. | `tick` | u64 | yes | The tick. |
 |  | `time` | f32 s | yes | Its time. |
-|  | `kind` | word | yes | `start`, `checkpoint`, `lap`, `finish`, `crash`, `stuck`, `wrong-way`; a reader skips an event of a word it does not know. |
+|  | `kind` | word | yes | `start`, `checkpoint`, `lap`, `finish`, `crash`, `stuck`, `wrong-way`, `mark` (a problem mark the player dropped, 1.2); a reader skips an event of a word it does not know. |
 |  | `car` | u32 | yes | The car. |
 |  | `checkpoint` | u32 | yes | The checkpoint passed, or for a problem the next one (1-based; 0 none). |
 |  | `value` | f32 | yes | A lap's or the finish's time (s), the speed a crash lost (m/s), how long stuck (s). |
@@ -117,24 +131,32 @@ first shows it at the first `H` that differs.
 
 ### 3.3 Channels and recording
 
-Besides the poses, a run file has two opt-in channels, asked for with `--run-channels drive,hash` (a
-simulation's or a recording's; neither flag, and the file is as it was, `ob.run/1.0`, byte for byte):
+Besides the poses, a run file has three opt-in channels, asked for with `--run-channels drive,hash,inputs` (a
+simulation's or a recording's; no flag, and the file is as it was, `ob.run/1.0`, byte for byte):
 
 - `drive`: each car's gear (-1 reverse, 0 neutral, 1..), shown engine speed (rpm), throttle, brake, handbrake,
   steering input and nitrous key, as trailing fields of the car in `F` (after the lights). They are what the car
   took in its last update, so the player's own inputs in a recording and the AI's in a simulation.
 - `hash`: the state hash every tick instead of every 60 (the header says `hash=1`), so a second run's first
   difference is the tick it parted at.
+- `inputs`: before each tick's `F`, an `I` line with what the tick took from the player (3.9): the tick's length,
+  the driving controls handed to the car, a driving wheel's range, the nitrous key, the actions held and what the
+  tick's presses did (shift up or down, reset, camera), every number as the shortest decimal that reads back to the
+  same bits; and the header's `car=`, `clock=` and `at=` (the test's car, world clock and free-roam spot) and `sound=` (1
+  when the run had sound: the tick's sounds draw on the game's random numbers, so a replay runs them too, on a
+  mixer with no device), so a replay starts the same test. Such a header is written with the first frame. A file with it says `schema=ob.run/1.2`. In a simulation (the AI drives) the lines
+  hold the player's empty input.
 
-A file with either channel says `schema=ob.run/1.1`; a reader of 1.0 skips the trailing fields and reads the rest
+A file with `drive` or `hash` says `schema=ob.run/1.1`; one with `inputs`, `ob.run/1.2`. A reader of 1.0 skips the
+trailing fields, and a reader of 1.1 the `I` lines, the new header keys and the `mark` event, and reads the rest
 (§9). The channels are read from the car after each update and never written back: the run is the same with them
 on or off (the same seed gives the same poses and the same `H` lines at the ticks both write).
 
 `--record <file>` makes the window's test run (`--map-file … --map-race <id>` or `--map-at …`, docs/modding/map-editor.md)
 write the same file as the player drives: one `F` per update, whatever the frame rate, in a race and in free roam;
 a pause writes nothing; the file ends `finish` when the race does, `quit` when the window is closed and `restart`
-when Studio's link starts the run over. The header's `seed=` is the game's own boot seed, which the run
-does not depend on (the player's inputs decide it). Studio's Drive to record starts this and keeps the file as a run
+when Studio's link starts the run over. The header's `seed=` is the game's own boot seed (the rivals' and the traffic's draws follow
+it; a replay seeds the game with it). Studio's Drive to record starts this and keeps the file as a run
 (docs/modding/studio.md, "Runs").
 
 ### 3.4 A complete run
@@ -150,13 +172,17 @@ lost a line is refused with its reasons in words, not played half-way (`ob_map::
 - for each car in a tick its `C` name line and its `L` look line before its first tick, and a pose of finite
   numbers with a unit rotation;
 - every channel the file says it has: the state hash at the header's `hash=` interval (60 when absent; every tick
-  when 1) and after the last tick, when it carries hashes at all (`ob.run/1.1` must); the drive fields in every car
-  of every tick or in none.
+  when 1) and after the last tick, when it carries hashes at all (`ob.run/1.1` and `1.2` must); the drive fields in
+  every car of every tick or in none; the inputs (`I`) before every tick's `F`, when it carries them at all
+  (`ob.run/1.2` must).
 
 The refusal names each reason (up to eight), with the line when it concerns one. `studio runs check` (studio-cli.md)
 gives the same answer for a run of a mod and says what channels it has.
 
 ### 3.5 Ghosts
+
+Studio offers a run as a ghost only when it passes the cross-rate replay check (3.9); `runs check` says so too. The
+game's `--ghost` itself takes any complete run, as below.
 
 A ghost (`game … --ghost <file>`, docs/modding/map-editor.md) is a complete run's player car drawn in a test race.
 It follows the race clock: at each 60 Hz update the ghost is at the recorded tick whose time is that clock (the
@@ -200,11 +226,41 @@ exceeds 400 m; or every N m (50 to 2000). A sprint's last checkpoint is the fini
 must build on it (`race::check`) and every driven point must be within 25 m of the route; otherwise the race is
 refused. The race goes in as one group step: a new race, then the whole race put in place.
 
-### 3.8 Example
+### 3.8 Problem marks
+
+In a test run that is recorded with the inputs channel, the mark key (F6; no other key of a test run's) drops a
+problem mark: an `E` line of the tick, `mark`, car 0, the checkpoint the car heads for (0 in free roam) and value 0,
+after the tick's `F`, so "is here" is the car's pose at that tick. The HUD line says "PROBLEM MARKED (n)" for 3 s.
+Elsewhere (no recording, a menu) the key does nothing. What should be there is typed afterwards in Studio and kept
+beside the run (`<run>.notes.json`: the replay check's verdict and the marks' notes by tick; Studio's own file, not
+part of the run file).
+
+### 3.9 Replay and the cross-rate check
+
+A run with its inputs (3.3) is replayed from them: `game --map-file <mod> --map-race <id>` (or `--map-at` the
+header's spot, with its `--map-car` and `--map-clock`) `--replay <run> --replay-fps <n> --stream <file>` seeds the
+game with the header's seed, starts the test as the run started (the start-up's draws, the test, then the
+recording), and runs it headless at `n` frames a second: each frame is cut by the tick clock as a window of that
+rate cuts it, and at each tick the run's inputs take the place of the keys, pads and wheel: its presses first, then
+its controls and actions held, the tick as long as it was recorded. Nothing else of the run is read back. The
+replay writes its own run file with every channel, and ends with the run's end word after the run's last tick (or
+by itself, when the race ends first). Studio's Replay check and `studio runs replay` replay the run at 30, 60,
+120 and 200 frames a second and compare every tick's state hash (3.2) with the run's: the run passes when every
+replay has every tick with the same hashes; otherwise the first rate and tick where it differs is named. A run
+without inputs (older files, a simulation's) reads as before and is not replayed.
+
+`--replay <run> --take-over <tick>` is the window's test run taken over at a tick (Studio's Take over here): the
+game replays the run's first `tick` ticks before its window opens (as fast as they compute), then the player
+drives; with `--record` the new run holds the replayed ticks and the player's after them. Without `--replay` the
+game reads its devices as always: the game without a recording or a replay is unchanged.
+
+### 3.10 Example
 
 [`examples/runs/race.obrun`](examples/runs/race.obrun): a two-car race's first two ticks;
 [`examples/runs/drive.obrun`](examples/runs/drive.obrun): a recorded drive's first ticks with the drive channels
-and the hash of every tick (`ob.run/1.1`).
+and the hash of every tick (`ob.run/1.1`);
+[`examples/runs/replay.obrun`](examples/runs/replay.obrun): a recorded drive's first ticks with the inputs channel and
+a problem mark (`ob.run/1.2`).
 
 ## 4. Layering
 
@@ -243,20 +299,18 @@ minor version adds records, trailing fields and event words; a change in what a 
 
 ## 10. Open points
 
-- A cross-rate replay check (the run replayed at 30, 60, 120 and 200 frames a second from its own inputs, with the
-  hashes compared) is not made: a recording carries the pedals and the steering as the car took them, not yet a
-  way to put them back (#89). A ghost needs a complete run (3.4), not a replayed one.
+- A replay puts back the player's inputs at the car (the controls the tick handed it, the actions held, the
+  presses), not the raw devices (the key or the wheel): it replays what the run took, on this computer's settings
+  (a changed Transmission option, say, makes it differ).
 - A ghost is the player's car (0); another car of the run cannot be chosen yet, and a ghost is not drawn in the
   game's still pictures.
 
 - Telemetry lines carry the player's car only, and no pedal is sent when a car has none (null); there is no
   receiver in the game and no resend of a lost datagram.
 - The spinners' own turn is not in a run yet.
-- A recording does not carry the player's raw device (the key or the wheel): the pedals and steering are as the car
-  took them.
 - More events (a car's crash with another, the nitrous, the police in free roam) come as a minor version.
 
 ## 11. Sizes and timing
 
 A custom race of four racers with traffic, run to its finish, is about 3.3 MB (one `F` line per tick, most of
-the file).
+the file); the inputs channel adds one `I` line of about 60 bytes a tick.
