@@ -726,9 +726,38 @@ cadence) makes tick keying the default for the flows outside rate runs.
 
 ### Base binary cache
 
-`gate.sh` builds the base tree and the new tree and compares their output. With `GATE_BASE_CACHE=<dir>` (set it in
-`scripts/local.env`) the base binary is kept per base source tree (keyed by a hash of `src/`, `examples/`, the build
-files, the build script and the compiler version) and reused by later gates against the same base.
+`gate.sh` builds the base tree and the new tree with the shipped release profile and compares their output. Units
+gated against the same base commit would build the same base binaries again and again (thin LTO, codegen-units 1: the
+compile cache barely helps). With `GATE_BASE_CACHE=<dir>` (machine-local: set it in `scripts/local.env`) the base's
+`game` and `pixdiff` are built once per key and reused (`scripts/checks/base_cache.sh`):
+
+- **Key**: the sha256 of the base commit's git tree (every file the build can read, `Cargo.lock` included, also
+  listed on its own), `perf.sh`'s build step (`harness_features` and `cmd_build`: profile, binaries, features, the
+  variables it unsets), `rustc -vV` (version, commit, LLVM, host target), `cargo -V`, the C linker's version, the cargo
+  configuration outside the tree, and the build environment `perf.sh build` leaves (`CARGO_*`, `RUST*`, `CC`/`CXX`/`AR`,
+  `*FLAGS`, `PKG_CONFIG*`; not the target dir, job count, compiler wrapper, the fast-build overrides it unsets or
+  runtime-only variables). The inputs are kept in `OUTDIR/base-key.txt`. The binaries embed the folder they were built
+  in; that path is left out of the key on purpose: the gate names the private set itself (`OB_PRIVATE`), so a base
+  built in another gate's folder behaves the same.
+- **Hit**: the entry (`<dir>/<key>/`: the files, read only, and `MANIFEST`, their sha256s) is hard-linked (or copied)
+  into `OUTDIR/a` and every sha256 is checked there. A missing file, a missing manifest or a mismatch is reported, the
+  entry dropped and the base rebuilt: a broken entry is never used.
+- **Miss**: the base is built as without the cache, then stored through a temporary folder that is renamed into place
+  only when complete. One lock per key (`flock`): a second gate missing the same key waits for the first one's build
+  and then hits instead of building it too.
+- **Bound**: after a store only the `GATE_BASE_CACHE_KEEP` (default 10) most recently used entries stay; an entry in use
+  (its key locked) is never removed.
+- A base that is a folder, not a commit, never uses the cache (its content has no stable name).
+
+The gate log says which: `gate: base build: cache hit <key> (N s)`, `gate: base build: cache miss <key> (N s)` (with
+`(bad entry: …)` when an entry was dropped), or `gate: base build: miss, no cache (…)`; a hit that waited for another
+gate's build of the same key says `(waited N s for another gate's build of it)` (a hit alone takes well under a
+second). The self-test's
+`base-cache-*` case covers hit, miss, a corrupt entry, a missing file and manifest, a failed build, two gates missing
+one key at once, the bound and the key's inputs.
+
+The other builds in a gate are of the new tree (the checks' build, the new binary, the asset layer's import tool with
+`ASSET_LAYER=1`), which differ from gate to gate, so they are not cached here.
 
 ## Editor shots (`editor_shots.sh`)
 
