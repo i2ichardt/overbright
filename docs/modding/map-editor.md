@@ -766,12 +766,24 @@ names the placement a face came from. A map mod's scenery gets the collision the
   original's stored box), and a copy of a prop the mod deleted is a knock-over prop too. This holds in the game with
   the mod and in Studio's test drive, also for edits applied live.
 - **Static solids** (street lights, walls, …): a solid's collision is the walls standing inside the box of one
-  of its original placements, taken into the solid's own space. Walls of a barrier group (race barriers), walls
-  reaching ±2048 m (invisible walls) and floors are never taken. Where the solid's placements differ, the shape
-  most of them share is used. An added placement gets that shape at its place; a moved original takes its own
-  walls to its new place and leaves none behind; a deleted one leaves none.
-- New walls are written into every pack whose grid covers them (as the original lists a wall on a section edge
-  in each section's pack), after each cell's own faces, with cells and sub-cell masks by the rule the shipped
+  of its original placements, taken into the solid's own space. Walls of a barrier group (race barriers) and walls
+  reaching ±2048 m (invisible walls) are never taken. Where the solid's placements differ, the shape most of them
+  share is used. An added placement gets that shape at its place; a moved original takes its own walls to its new
+  place and leaves none behind; a deleted one leaves none.
+- **A solid's floors** (a wagon's deck, a patio) go with it by the same rules. A floor is the solid's own when it
+  stands inside the boxes of at least half of its original placements (two or more) at the same place in the
+  solid's space (each corner within 0.2 m); the ground under a placement is another from one copy to the next,
+  so it is never taken, and nothing of a solid placed once is (the road and the terrain are such solids: nothing
+  in the packs tells their floors from the ground). Each floor keeps its surface and flags. On L4RA 3,731 solids
+  have floors inside a placement's box (most of them ground under the panorama and terrain solids, placed
+  once); 118 of them are placed two or more times, five have a floor at the same place in two copies, and two
+  of those in half of them: the flatbed wagon's deck (3 faces) and the shop patio (44). The other three (a park lamp,
+  a fence, a grain wagon) are ground that a few copies happen to stand on alike, and are left out. A deleted
+  wagon leaves no deck (a car falls through where it was), a moved one carries it, an added one has it.
+- New walls and floors are written into every pack whose grid covers them (as the original lists a face on a
+  section edge in each section's pack): walls after each cell's own faces, floors before them (the height query
+  stops at a cell's first wall and takes the first plain floor under a wheel, so a floor listed after the
+  ground would never carry a car; the original lists floors first), with cells and sub-cell masks by the rule the shipped
   packs follow (L4RA: the same faces in 14,547 of 14,550 cells; the rest touch only a cell's edge).
 - Without a map mod, or with one that edits only knock-over props and solids without collision, the packs are
   the original's, unchanged.
@@ -781,17 +793,16 @@ names the placement a face came from. A map mod's scenery gets the collision the
   the edits back leaves the original's collision, bit for bit. Test race, Drive here and Simulate load the run
   copy and so get the same collision.
 
-Code: `src/world/prop_collision.rs` (the shape, the cells, the editor's re-apply), `TrackGround::edit_pack` in
+Code: `src/world/prop_collision.rs` (the shape, the floors, the cells, the editor's re-apply), `TrackGround::edit_pack` in
 `src/ground.rs`; tests in `crates/ob-sim/src/world/prop_collision/tests.rs` (a car at 70 m/s into an added, a moved and an
-editor-moved street light at 30, 60, 120 and 200 steps a second; the editor's world against a load, step by step)
+editor-moved street light at 30, 60, 120 and 200 steps a second; a car on a deleted, a moved and an added flatbed wagon's deck; the editor's world against a load, step by step)
 and `src/bin/game/enh/sim_stream.rs` (a simulated sprint whose racers stop at a row of moved street lights).
 Open: the original's own pack build is not traced (the cell rule is read from the shipped packs).
 
 ## Limits
 
-- Static scenery takes its collision with it (see "Collision of edited scenery"), but only its walls: a solid's
-  floors (a ramp, a raised platform) stay where the original has them, and a solid the original gives no
-  collision (benches, most signs) has none when added.
+- A solid the original gives no collision (benches, most signs) has none when added, and a solid placed only
+  once takes no floor with it (see "Collision of edited scenery").
 - Overlays (route, checkpoints, handles, collision) are drawn over the world without depth.
 - Drawn ground is flat between its corners.
 - A texture swap takes a texture of the region the mod is made for, with the edges of the one it replaces (the

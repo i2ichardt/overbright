@@ -252,11 +252,16 @@ fn the_editors_live_world_has_the_collision_a_load_gives() {
     let i = index_of_light_with_collision(&plain);
     let target = plain.placement_ref("L4RA", i).unwrap();
     let rotation = glam::Mat3::from_quat(glam::Quat::from_rotation_z(0.7));
+    let wagon = plain.placement_ref("L4RA", flatbed_with_floor(&plain)).unwrap();
     let steps: Vec<Vec<PropEdit>> = vec![
         vec![PropEdit::Move { target: target.clone(), position: SPOT, rotation }],
         vec![PropEdit::Move { target: target.clone(), position: SPOT + Vec3::X * 6.0, rotation }],
         vec![add(LIGHT, SPOT), PropEdit::Move { target: target.clone(), position: SPOT + Vec3::X * 6.0, rotation }],
         vec![add(LIGHT, SPOT), PropEdit::Delete { target: target.clone() }],
+        // A solid with a floor of its own: moved, added and deleted.
+        vec![PropEdit::Move { target: wagon.clone(), position: SPOT + Vec3::X * 20.0, rotation }],
+        vec![add(FLATBED, SPOT + Vec3::X * 40.0), PropEdit::Move { target: wagon.clone(), position: SPOT, rotation }],
+        vec![add(FLATBED, SPOT + Vec3::X * 40.0), PropEdit::Delete { target: wagon.clone() }],
         vec![add("XO_ROADBARRIERB_1A_00", SPOT)],
         vec![],
     ];
@@ -458,4 +463,261 @@ fn written_faces_are_marked_with_their_origin() {
     // Taking the edit back leaves none.
     assert!(w.reapply_map_mod("L4RA", "test", &MapMod::default()));
     assert!(w.map_overlay.collision.marks.is_empty());
+}
+
+/// Survey (prints): the floors standing inside the boxes of each solid's original placements, and how many of
+/// them lie on the solid's own model.
+#[test]
+#[ignore = "survey; prints"]
+fn survey_floors_in_solid_boxes() {
+    let w = l4ra();
+    let last = w.map_overlay.first_added.unwrap_or(w.placements.len());
+    let mut rows = Vec::new();
+    for s in 0..w.solids.len() {
+        let so = &w.solids[s];
+        let originals: Vec<usize> = (0..last)
+            .filter(|&i| w.placements[i].solid == s && !w.smackables.iter().any(|p| p.placement == i))
+            .collect();
+        if originals.is_empty() {
+            continue;
+        }
+        let tris: Vec<[Vec3; 3]> = so
+            .indices
+            .chunks_exact(3)
+            .filter_map(|t| {
+                let v = |k: u16| so.vertices.get(k as usize).map(|v| Vec3::from_array(v.position));
+                Some([v(t[0])?, v(t[1])?, v(t[2])?])
+            })
+            .collect();
+        let (mut cand, mut on, mut with) = (0usize, 0usize, 0usize);
+        let mut flags: HashMap<u8, usize> = HashMap::new();
+        for &i in originals.iter().take(64) {
+            let t = w.placements[i].transform;
+            let fl = w.floors_in_box(s, t);
+            if !fl.is_empty() {
+                with += 1;
+            }
+            for f in &fl {
+                cand += 1;
+                *flags.entry(f.flags).or_default() += 1;
+                let n = if f.quad { 4 } else { 3 };
+                let d = f.corners[..n].iter().map(|c| tris.iter().map(|tr| dist_to_tri(*c, tr)).fold(f32::MAX, f32::min)).fold(0.0, f32::max);
+                if d < 0.15 {
+                    on += 1;
+                }
+            }
+        }
+        if cand > 0 {
+            rows.push((so.name.clone(), originals.len(), with, cand, on, so.bbox_min, so.bbox_max, flags));
+        }
+    }
+    rows.sort_by_key(|r| std::cmp::Reverse(r.3));
+    let (tc, to) = rows.iter().fold((0, 0), |(a, b), r| (a + r.3, b + r.4));
+    println!("solids with floors in a box: {}, floors {tc}, on the model {to}", rows.len());
+    for r in &rows {
+        println!("{:28} placements {:4} with {:4} floors {:5} on-model {:5} box {:?}..{:?} flags {:?}", r.0, r.1, r.2, r.3, r.4, r.5, r.6, r.7);
+    }
+}
+
+fn dist_to_tri(p: Vec3, t: &[Vec3; 3]) -> f32 {
+    // Closest point on a triangle (Ericson).
+    let (a, b, c) = (t[0], t[1], t[2]);
+    let (ab, ac, ap) = (b - a, c - a, p - a);
+    let (d1, d2) = (ab.dot(ap), ac.dot(ap));
+    if d1 <= 0.0 && d2 <= 0.0 {
+        return p.distance(a);
+    }
+    let bp = p - b;
+    let (d3, d4) = (ab.dot(bp), ac.dot(bp));
+    if d3 >= 0.0 && d4 <= d3 {
+        return p.distance(b);
+    }
+    let vc = d1 * d4 - d3 * d2;
+    if vc <= 0.0 && d1 >= 0.0 && d3 <= 0.0 {
+        return p.distance(a + ab * (d1 / (d1 - d3)));
+    }
+    let cp = p - c;
+    let (d5, d6) = (ab.dot(cp), ac.dot(cp));
+    if d6 >= 0.0 && d5 <= d6 {
+        return p.distance(c);
+    }
+    let vb = d5 * d2 - d1 * d6;
+    if vb <= 0.0 && d2 >= 0.0 && d6 <= 0.0 {
+        return p.distance(a + ac * (d2 / (d2 - d6)));
+    }
+    let va = d3 * d6 - d5 * d4;
+    if va <= 0.0 && (d4 - d3) >= 0.0 && (d5 - d6) >= 0.0 {
+        return p.distance(b + (c - b) * ((d4 - d3) / ((d4 - d3) + (d5 - d6))));
+    }
+    let denom = 1.0 / (va + vb + vc);
+    p.distance(a + ab * (vb * denom) + ac * (vc * denom))
+}
+
+/// Survey (prints): per solid with two or more original placements, the floors in a placement's box that another
+/// placement's box also has, at the same place in the solid's space.
+#[test]
+#[ignore = "survey; prints"]
+fn survey_recurring_floors() {
+    let w = l4ra();
+    let last = w.map_overlay.first_added.unwrap_or(w.placements.len());
+    let (mut solids, mut with_rec, mut total) = (0, 0, 0);
+    for s in 0..w.solids.len() {
+        let originals: Vec<usize> = (0..last)
+            .filter(|&i| w.placements[i].solid == s && !w.smackables.iter().any(|p| p.placement == i))
+            .take(64)
+            .collect();
+        if originals.len() < 2 {
+            continue;
+        }
+        let per: Vec<Vec<LocalFace>> = originals.iter().map(|&i| w.floors_in_box(s, w.placements[i].transform)).collect();
+        if per.iter().all(|p| p.is_empty()) {
+            continue;
+        }
+        solids += 1;
+        let mut rec = Vec::new();
+        for (k, fl) in per.iter().enumerate() {
+            let n = fl
+                .iter()
+                .filter(|f| per.iter().enumerate().any(|(j, o)| j != k && o.iter().any(|g| same_floor(f, g))))
+                .count();
+            rec.push(n);
+        }
+        let any: usize = rec.iter().sum();
+        if any > 0 {
+            with_rec += 1;
+            total += any;
+            let flags: HashSet<u8> = per.iter().flatten().map(|f| f.flags).collect();
+            println!(
+                "{:32} placements {:3} in-box {:?} recurring {:?} flags {:?} box z {:.2}..{:.2}",
+                w.solids[s].name,
+                originals.len(),
+                per.iter().map(Vec::len).collect::<Vec<_>>(),
+                rec,
+                flags,
+                w.solids[s].bbox_min[2],
+                w.solids[s].bbox_max[2]
+            );
+        }
+    }
+    println!("solids with floors in a box (2+ placements): {solids}; with recurring floors: {with_rec}; faces {total}");
+}
+
+const FLATBED: &str = "XO_TRAINFLATBEDA_1A_BS_00";
+
+/// The floors a solid takes with it are its own (at the same place in the space of half its original
+/// placements), never the ground under it: on L4RA the flatbed wagon's deck and the shop patio, and no floor of a
+/// solid placed once (the road, the terrain) or of the three whose copies stand alike on the ground in a few
+/// places (a park lamp, a fence, a grain wagon).
+#[test]
+#[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
+fn only_a_solids_own_floors_go_with_it() {
+    let w = l4ra();
+    let mut placed: HashMap<usize, usize> = HashMap::new();
+    for p in &w.placements {
+        *placed.entry(p.solid).or_default() += 1;
+    }
+    let mut with: Vec<(String, usize)> = placed
+        .iter()
+        .filter(|&(_, &n)| n >= 2)
+        .filter_map(|(&s, _)| {
+            let f = w.solid_floor(s);
+            (!f.is_empty()).then(|| (w.solids[s].name.clone(), f.len()))
+        })
+        .collect();
+    with.sort();
+    eprintln!("solids with floors of their own: {with:?}");
+    let names: Vec<&str> = with.iter().map(|(n, _)| n.as_str()).collect();
+    assert_eq!(names, ["TRN_SHOPMODPATIOC", FLATBED]);
+    for name in ["XO_PARKLAMPA_1A_00", "XW_FENCEA_1B_00", "XO_TRAINGRAINB_1A_BS_00", "PAN_HILLRIDGE"] {
+        assert!(w.solid_floor(w.solid_named(name).unwrap()).is_empty(), "{name} takes the ground under it");
+    }
+    // The surface ids are the original's.
+    let s = w.solid_named(FLATBED).unwrap();
+    let floor = w.solid_floor(s);
+    let i = flatbed_with_floor(&w);
+    let t = w.placements[i].transform;
+    for f in &floor {
+        assert!(w.floors_in_box(s, t).iter().any(|g| same_floor(f, g) && g.surface == f.surface), "{f:?}");
+    }
+}
+
+/// An original flatbed wagon whose deck is in the packs.
+fn flatbed_with_floor(w: &World) -> usize {
+    let s = w.solid_named(FLATBED).unwrap();
+    let floor = w.solid_floor(s);
+    (0..w.placements.len())
+        .find(|&i| {
+            w.placements[i].solid == s
+                && w.floors_in_box(s, w.placements[i].transform).iter().filter(|f| floor.iter().any(|g| same_floor(f, g))).count()
+                    == floor.len()
+        })
+        .unwrap()
+}
+
+/// The middle of the flatbed's deck in its space, and the deck's height there.
+fn deck(w: &World) -> Vec3 {
+    let floor = w.solid_floor(w.solid_named(FLATBED).unwrap());
+    let (lo, hi) = floor.iter().flat_map(|f| f.corners).fold((Vec3::MAX, Vec3::MIN), |(l, h), c| (l.min(c), h.max(c)));
+    let mid = (lo + hi) * 0.5;
+    Vec3::new(mid.x, mid.y, hi.z)
+}
+
+/// Where a car (the 240SX) let down 1 m over `at` comes to rest after 3 s at `hz` steps a second: its height.
+fn rest_at(w: &World, car: &crate::car::Car, at: Vec3, heading: f32, hz: f32) -> f32 {
+    let mut s = crate::drive::CarState::new(at + Vec3::Z * 1.0, heading);
+    for _ in 0..(hz * 3.0) as usize {
+        s.step(car, w, crate::drive::Controls::default(), 1.0 / hz);
+    }
+    s.position.z
+}
+
+/// A deleted flatbed wagon leaves no deck behind (a car let down there falls to the ground under it), a moved
+/// one carries its deck to its new place (a car stands on it there, and falls through where it stood), an added
+/// one has a deck at its place; at 30, 60, 120 and 200 steps a second.
+#[test]
+#[cfg_attr(not(ob_game), ignore = "needs NFSU2_ROOT (the player's own game files)")]
+fn a_solids_floor_goes_where_it_goes() {
+    let root = crate::testkit::game_root();
+    let car = crate::car::Car::load(&root, "240SX").unwrap();
+    let plain = l4ra();
+    let s = plain.solid_named(FLATBED).unwrap();
+    let i = flatbed_with_floor(&plain);
+    let old = plain.placements[i].transform;
+    let d = deck(&plain);
+    let on_old = old.transform_point3(d);
+    let heading_of = |t: Mat4| {
+        let x = t.transform_vector3(Vec3::X);
+        x.y.atan2(x.x)
+    };
+    let target = plain.placement_ref("L4RA", i).unwrap();
+    let rotation = glam::Mat3::from_quat(glam::Quat::from_rotation_z(0.7));
+    let moved = with_mod(vec![PropEdit::Move { target: target.clone(), position: SPOT, rotation }]);
+    let deleted = with_mod(vec![PropEdit::Delete { target }]);
+    let added = with_mod(vec![add(FLATBED, SPOT)]);
+    let floor = plain.solid_floor(s).len();
+    assert!(moved.map_overlay.collision.cut >= floor, "{:?}", moved.map_overlay.collision);
+    let at_new = |w: &World| {
+        let t = w.placements.iter().rev().find(|p| p.solid == s && p.transform.w_axis.truncate().distance(SPOT) < 0.5).unwrap().transform;
+        (t.transform_point3(d), heading_of(t))
+    };
+    let ground = plain.collision().ground_at(SPOT + Vec3::Z).map_or(SPOT.z, |(z, _)| z);
+    for hz in [30.0, 60.0, 120.0, 200.0] {
+        let on = rest_at(&plain, &car, on_old, heading_of(old), hz);
+        let gone = rest_at(&deleted, &car, on_old, heading_of(old), hz);
+        let left = rest_at(&moved, &car, on_old, heading_of(old), hz);
+        let (p, h) = at_new(&moved);
+        let there = rest_at(&moved, &car, p, h, hz);
+        let (p, h) = at_new(&added);
+        let new = rest_at(&added, &car, p, h, hz);
+        let open = rest_at(&plain, &car, p, h, hz);
+        eprintln!(
+            "{hz} Hz: deck at {:.2}: on it {on:.2}, deleted {gone:.2}, moved away {left:.2}; moved deck at {:.2}: {there:.2}, added {new:.2}, plaza {open:.2} (ground {ground:.2})",
+            on_old.z, p.z
+        );
+        assert!(on > on_old.z - 0.5, "{hz} Hz: the original deck does not carry the car ({on})");
+        assert!(gone < on - 0.8, "{hz} Hz: a deleted wagon's deck still carries the car ({gone})");
+        assert!(left < on - 0.8, "{hz} Hz: a moved wagon's deck is left behind ({left})");
+        assert!(there > p.z - 0.5 && there > open + 0.8, "{hz} Hz: the moved deck does not carry the car ({there})");
+        assert!(new > p.z - 0.5 && new > open + 0.8, "{hz} Hz: the added deck does not carry the car ({new})");
+    }
 }

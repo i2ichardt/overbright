@@ -3,7 +3,10 @@
 //! static scenery into the stream sections' collision packs, with nothing
 //! tying a face to the placement it came from. A solid's own collision is
 //! found the way the packs hold it: the walls standing inside one of its
-//! original placements' boxes, taken into the solid's space. An added
+//! original placements' boxes, taken into the solid's space, and the floors
+//! there that stand at the same place in the space of at least half of its
+//! original placements (the ground under a placement differs from one to
+//! the next; a solid's own floor does not, see [`World::solid_floor`]). An added
 //! placement of a solid gets that shape at its place, a moved original
 //! carries its own faces to its new place, and a deleted or moved one
 //! leaves none behind. Knock-over props are not touched here: their
@@ -28,6 +31,9 @@ pub const MARGIN: f32 = 0.25;
 pub const FLAG_NOT_GROUND: u8 = 0x08;
 /// The most original placements looked at for a solid's shape.
 pub const SAMPLES: usize = 64;
+/// How far (metres, in the solid's space) the corners of two placements' floors may lie apart and still be the
+/// same floor of the solid.
+pub const SAME_FLOOR: f32 = 0.2;
 /// A grid cell, and its sub-cells, metres.
 pub const CELL: f64 = 32.0;
 pub const SUB: f64 = 8.0;
@@ -154,6 +160,8 @@ pub struct SavedCollision {
 pub struct ShapeCache {
     own: HashMap<usize, (Vec<(usize, usize)>, Vec<LocalFace>)>,
     solids: HashMap<usize, Vec<LocalFace>>,
+    /// A solid's own floors ([`World::solid_floor`]).
+    floors: HashMap<usize, Vec<LocalFace>>,
 }
 
 impl World {
@@ -163,6 +171,19 @@ impl World {
     /// solid's box (± [`MARGIN`]). A face held by several packs comes once
     /// per pack.
     pub fn collision_of_placement(&self, solid: usize, t: Mat4) -> Vec<(usize, usize)> {
+        self.faces_in_box(solid, t, |f| f.flags & (FLAG_WALL | FLAG_NOT_GROUND) != 0)
+    }
+
+    /// The floors (no flag 0x02 or 0x08) of the original collision with every corner inside placement `solid`
+    /// at `t`'s box (± [`MARGIN`]), in the solid's space, each once: what a solid's floor is chosen from.
+    pub fn floors_in_box(&self, solid: usize, t: Mat4) -> Vec<LocalFace> {
+        let found = self.faces_in_box(solid, t, |f| f.flags & (FLAG_WALL | FLAG_NOT_GROUND) == 0);
+        self.local_of(&found, t)
+    }
+
+    /// The faces `(pack, face)` in no barrier group and not reaching ±2048 m that `keep` takes, with every corner
+    /// inside placement `solid` at `t`'s box (± [`MARGIN`]).
+    fn faces_in_box(&self, solid: usize, t: Mat4, keep: impl Fn(&CollisionFace) -> bool) -> Vec<(usize, usize)> {
         let Some(so) = self.solids.get(solid) else { return Vec::new() };
         let (bmin, bmax) = (Vec3::from_array(so.bbox_min) - MARGIN, Vec3::from_array(so.bbox_max) + MARGIN);
         if !(bmin.cmple(bmax).all()) {
@@ -198,7 +219,7 @@ impl World {
                             continue;
                         }
                         let Some(f) = self.ground.face_at(pi, face as usize) else { continue };
-                        if f.group != 0 || f.flags & FLAG_TALL != 0 || f.flags & (FLAG_WALL | FLAG_NOT_GROUND) == 0 {
+                        if f.group != 0 || f.flags & FLAG_TALL != 0 || !keep(f) {
                             continue;
                         }
                         let inside = f.vertices[..f.corners].iter().all(|&v| {
@@ -218,10 +239,15 @@ impl World {
     /// The faces of placement `solid` at `t` in the solid's space, each once
     /// (a face several packs hold is one face).
     pub fn local_faces(&self, solid: usize, t: Mat4) -> Vec<LocalFace> {
+        self.local_of(&self.collision_of_placement(solid, t), t)
+    }
+
+    /// Faces `(pack, face)` in the space of a placement at `t`, each once.
+    fn local_of(&self, found: &[(usize, usize)], t: Mat4) -> Vec<LocalFace> {
         let inv = t.inverse();
         let mut seen = HashSet::new();
         let mut out = Vec::new();
-        for (pi, fi) in self.collision_of_placement(solid, t) {
+        for &(pi, fi) in found {
             let Some(f) = self.ground.face_at(pi, fi) else { continue };
             let key = (f.x, f.y, f.vertices.map(|v| v.z.to_bits()), f.flags, f.surface);
             if !seen.insert(key) {
@@ -242,12 +268,8 @@ impl World {
     /// larger count on a tie, then the first in the original's order).
     /// Empty for a solid no original placement has collision for.
     pub fn solid_collision(&self, solid: usize) -> Vec<LocalFace> {
-        let last = self.map_overlay.first_added.unwrap_or(self.placements.len());
         let mut by_count: HashMap<usize, (usize, Vec<LocalFace>)> = HashMap::new();
-        let originals = (0..last)
-            .filter(|&i| self.placements[i].solid == solid && !self.smackables.iter().any(|s| s.placement == i))
-            .take(SAMPLES);
-        for i in originals {
+        for i in self.shape_originals(solid) {
             let t = self.original_transform(i);
             let faces = self.local_faces(solid, t);
             if faces.is_empty() {
@@ -257,6 +279,70 @@ impl World {
             e.0 += 1;
         }
         by_count.into_iter().max_by(|a, b| (a.1.0, a.0).cmp(&(b.1.0, b.0))).map(|(_, (_, f))| f).unwrap_or_default()
+    }
+
+    /// The original placements of `solid` its shape is taken from (knock-over props left out), at most
+    /// [`SAMPLES`], in the original's order.
+    fn shape_originals(&self, solid: usize) -> Vec<usize> {
+        let last = self.map_overlay.first_added.unwrap_or(self.placements.len());
+        (0..last)
+            .filter(|&i| self.placements[i].solid == solid && !self.smackables.iter().any(|s| s.placement == i))
+            .take(SAMPLES)
+            .collect()
+    }
+
+    /// Solid `solid`'s own floors, in its space: the floors standing inside the box of at least half of its
+    /// original placements (and of two or more) at the same place in the solid's space ([`SAME_FLOOR`]), as the
+    /// first of them has it (its surface and flags). The ground under a placement is another from one
+    /// placement to the next, so it is never taken; nor is anything of a solid placed once (the road and the
+    /// terrain are such solids: nothing tells their floors from the ground). L4RA: 3,731 solids have floors
+    /// inside a placement's box, 118 of them with two or more placements; five have floors at the same place in
+    /// two of them, and two of those in half: the flatbed wagon's deck and the shop patio (the others are ground
+    /// two copies happen to stand on alike).
+    pub fn solid_floor(&self, solid: usize) -> Vec<LocalFace> {
+        let originals = self.shape_originals(solid);
+        if originals.len() < 2 {
+            return Vec::new();
+        }
+        let per: Vec<Vec<LocalFace>> =
+            originals.iter().map(|&i| self.floors_in_box(solid, self.original_transform(i))).collect();
+        let need = originals.len().div_ceil(2).max(2);
+        let mut out: Vec<LocalFace> = Vec::new();
+        for f in per.iter().flatten() {
+            if out.iter().any(|g| same_floor(f, g)) {
+                continue;
+            }
+            if per.iter().filter(|o| o.iter().any(|g| same_floor(f, g))).count() >= need {
+                out.push(f.clone());
+            }
+        }
+        out
+    }
+
+    /// The faces `(pack, face)` of original placement `solid` at `t` that are its own floors (those that stand
+    /// where a face of `floor`, the solid's floors, stands in its space), and them in its space.
+    fn own_floors(&self, solid: usize, t: Mat4, floor: &[LocalFace]) -> (Vec<(usize, usize)>, Vec<LocalFace>) {
+        if floor.is_empty() {
+            return (Vec::new(), Vec::new());
+        }
+        let inv = t.inverse();
+        let found: Vec<(usize, usize)> = self
+            .faces_in_box(solid, t, |f| f.flags & (FLAG_WALL | FLAG_NOT_GROUND) == 0)
+            .into_iter()
+            .filter(|&(pi, fi)| {
+                self.ground.face_at(pi, fi).is_some_and(|f| {
+                    let l = LocalFace {
+                        corners: f.vertices.map(|v| inv.transform_point3(v)),
+                        quad: f.corners == 4,
+                        surface: f.surface,
+                        flags: f.flags,
+                    };
+                    floor.iter().any(|g| same_floor(&l, g))
+                })
+            })
+            .collect();
+        let local = self.local_of(&found, t);
+        (found, local)
     }
 
     /// Where original placement `i` stood in the original data.
@@ -333,16 +419,29 @@ impl World {
             let solid = self.placements[e.placement].solid;
             let shape = match e.from {
                 Some(from) => {
-                    let (own, shape) = cache
-                        .own
-                        .entry(e.placement)
-                        .or_insert_with(|| (self.collision_of_placement(solid, from), self.local_faces(solid, from)));
+                    if !cache.own.contains_key(&e.placement) {
+                        let floor = cache.floors.entry(solid).or_insert_with(|| self.solid_floor(solid));
+                        let (mut own, mut shape) = (self.collision_of_placement(solid, from), self.local_faces(solid, from));
+                        let (floor_faces, floor_local) = self.own_floors(solid, from, floor);
+                        own.extend(floor_faces);
+                        shape.extend(floor_local);
+                        cache.own.insert(e.placement, (own, shape));
+                    }
+                    let (own, shape) = &cache.own[&e.placement];
                     for &(pi, fi) in own.iter() {
                         cut.entry(pi).or_default().insert(fi as u16);
                     }
                     &*shape
                 }
-                None => &*cache.solids.entry(solid).or_insert_with(|| self.solid_collision(solid)),
+                None => {
+                    if !cache.solids.contains_key(&solid) {
+                        let floor = cache.floors.entry(solid).or_insert_with(|| self.solid_floor(solid)).clone();
+                        let mut shape = self.solid_collision(solid);
+                        shape.extend(floor);
+                        cache.solids.insert(solid, shape);
+                    }
+                    &cache.solids[&solid]
+                }
             };
             if !shape.is_empty() {
                 done.solids_with_collision += 1;
@@ -448,6 +547,12 @@ impl World {
         self.collision = Default::default();
         done
     }
+}
+
+/// Whether floors `a` and `b` (in a solid's space) stand at the same place: as many corners, each within
+/// [`SAME_FLOOR`].
+pub fn same_floor(a: &LocalFace, b: &LocalFace) -> bool {
+    a.quad == b.quad && a.corners.iter().zip(&b.corners).all(|(p, q)| p.distance(*q) < SAME_FLOOR)
 }
 
 /// Every pack that holds face `f`, with the cells and masks it takes there
