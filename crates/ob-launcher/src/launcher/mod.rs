@@ -57,3 +57,5 @@ mod tests;
 mod update_tests;
 #[cfg(test)]
 mod texture_mod_tests;
+#[cfg(test)]
+mod icon_tests;

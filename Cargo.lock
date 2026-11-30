@@ -2084,6 +2084,7 @@ version = "0.7.1"
 dependencies = [
  "anyhow",
  "glam",
+ "image",
  "libc",
  "log",
  "ob-assets",

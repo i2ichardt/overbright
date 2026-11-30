@@ -332,7 +332,7 @@ def main(a):
     else:
         print(f'stub: unknown arguments {a}')
         return 2
-    # The asset layer's exit line (src/asset_layer.rs report): a set's folder named and not refused.
+    # The asset layer's exit line (crates/ob-assets/src/asset_layer.rs report): a set's folder named and not refused.
     base = os.environ.get('NFSU2_BASE', '')
     if 'layeralways' in F or ('nolayer' not in F and base not in ('', 'off', '0') and os.path.isdir(base)):
         print(f'asset layer: 12 reads (1 MB) from base set stub, 0 not in the install, 0 game files from the folder', file=sys.stderr)

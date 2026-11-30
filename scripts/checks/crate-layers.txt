@@ -20,7 +20,7 @@ crate nfsu2 src
 <root> ob-core
 build_info ob-core
 cache ob-core
-cache::verify nfsu2
+cache::verify ob-render
 console ob-core
 diag ob-core
 diag::support nfsu2
@@ -37,7 +37,6 @@ race_mode ob-core
 log_file ob-core
 platform ob-core
 platform::icon ob-render
-platform::icon::tests nfsu2
 prof ob-core
 region ob-core
 
@@ -57,16 +56,19 @@ tools::map::store ob-map
 # The middle layers' modules (everything not listed here and not below is the top layer).
 qol ob-settings
 qol::setup ob-assets
-qol::tests nfsu2
-qol::test_kit nfsu2
-render_tests nfsu2
-# Test modules that drive the menus or the simulation stay with the library when their module
-# moves into its crate: the crate's own tests stay in the crate, these join the library's tests.
-game_assets::tests nfsu2
-tools::map::tests nfsu2
-# The map editor's adapter over the career data (menus layer): the editor itself is an asset module.
+qol::tests ob-menus
+qol::test_kit ob-menus
+render_tests ob-menus
+# Test modules that drive the menus or the simulation sit in the crate of that layer when their module
+# moves into its crate (the lower crate cannot name the layer above).
+game_assets::tests ob-menus
+tools::map::tests ob-menus
+tools::overlay ob-menus
+tools::texed ob-menus
+# The map editor's adapter over the career data (menus layer): the editor itself is an asset module. The texture editor's
+# glue and its overlay panel name the menus' font and the renderer's pack reload, so they are menus modules too.
 tools::map::assets ob-menus
-world::prop_collision::tests nfsu2
+world::prop_collision::tests ob-sim
 pad::extras ob-settings
 world ob-assets
 car ob-assets
@@ -104,6 +106,7 @@ words_table ob-assets
 upscale ob-assets
 upscale_pack ob-assets
 obpack ob-assets
+asset_layer ob-assets
 launcher::studio_seen ob-assets
 tools::map ob-assets
 render::enh::assets::car_model ob-assets

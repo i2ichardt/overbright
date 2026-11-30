@@ -3,7 +3,7 @@
 //! ob-settings, ob-assets and ob-sim; the library (`nfsu2`) re-exports every module at its old path.
 
 // The lower layers' modules at the paths these files name (`crate::…`).
-pub(crate) use ob_core::{cache, diag, draw, env_parsed, env_set, env_value, frame_clock, fxhash, game_fs, persist};
+pub(crate) use ob_core::{diag, draw, env_parsed, env_set, env_value, frame_clock, fxhash, game_fs, persist};
 pub(crate) use ob_formats::{exe_tables, formats};
 pub(crate) use ob_assets::{car, character, fog, glow, horizon_fog, hd_ui_pack, motion_blur, neon_quality, part_anim, particles, shadow, surface_maps, upscale, upscale_pack, world};
 pub(crate) use ob_assets::frontend;
@@ -25,6 +25,13 @@ extern crate self as nfsu2;
 #[cfg(test)]
 mod testkit {
     ob_testkit::bind!();
+}
+
+/// The asset cache (`ob_core::cache`) and `--verify-cache`.
+pub mod cache {
+    pub use ob_core::cache::*;
+    pub mod verify;
+    pub use self::verify::*;
 }
 
 pub mod prof {

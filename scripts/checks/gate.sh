@@ -136,7 +136,7 @@ fi
 AL=$(python3 "$HERE/fixture_renames.py" alias "$PRIV") || { echo "gate: fixture_renames.py failed"; exit 2; }
 [ "$AL" = "aliased 0" ] || echo "gate: renamed private fixtures: $AL under their old names for the base"
 # ASSET_LAYER=1 (or a finished base set's folder): the parity with the new binary reading the game's files through the
-# asset layer (NFSU2_BASE, src/asset_layer.rs; the base binary ignores the variable): the same bytes from another
+# asset layer (NFSU2_BASE, crates/ob-assets/src/asset_layer.rs; the base binary ignores the variable): the same bytes from another
 # source, so every hash must still match. With 1, NFSU2_ROOT is imported once into OUTDIR/base (read only).
 if [ -n "${ASSET_LAYER:-}" ] && [ "$ASSET_LAYER" != 0 ]; then
   if [ "$ASSET_LAYER" = 1 ]; then

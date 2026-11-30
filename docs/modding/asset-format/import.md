@@ -342,7 +342,7 @@ It prints the progress lines of §9 and ends with `ok=1`, or `error=<one line>` 
 ### Reading through the asset layer
 
 - **On by default when an import exists.** At start the game mounts the active base set (`<app>/base/active.txt`,
-  else the only set there; `src/asset_layer.rs`, `crates/ob-asset-format/src/mount.rs`) and from then on takes the
+  else the only set there; `crates/ob-assets/src/asset_layer.rs`, `crates/ob-asset-format/src/mount.rs`) and from then on takes the
   game's files from it: one read path (`crates/ob-core/src/game_fs/layer.rs`) behind `game_fs::read`,
   `game_fs::read_file`, `game_fs::open_file` / `open_reader` and the cache's `SourceBytes`, answered with a slice
   of the mapped bundle (stored, aligned: no copy). A name in a content folder (§2) that the set does not hold,

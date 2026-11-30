@@ -758,7 +758,7 @@ names the placement a face came from. A map mod's scenery gets the collision the
   copy and so get the same collision.
 
 Code: `src/world/prop_collision.rs` (the shape, the cells, the editor's re-apply), `TrackGround::edit_pack` in
-`src/ground.rs`; tests in `src/world/prop_collision/tests.rs` (a car at 70 m/s into an added, a moved and an
+`src/ground.rs`; tests in `crates/ob-sim/src/world/prop_collision/tests.rs` (a car at 70 m/s into an added, a moved and an
 editor-moved street light at 30, 60, 120 and 200 steps a second; the editor's world against a load, step by step)
 and `src/bin/game/enh/sim_stream.rs` (a simulated sprint whose racers stop at a row of moved street lights).
 Open: the original's own pack build is not traced (the cell rule is read from the shipped packs).
@@ -882,7 +882,7 @@ picture. scripts/checks/editor_shots.sh runs it at every size of the resolution 
   updates around the time shown (`Recording::cars_at`), and `editor/sim/cars.rs` builds each look once with the
   game's car loader (on up to four threads; a shot waits for them), gives each car its own car renderer and
   draws them right after the world, through `ob_assets::car` and `ob_render::render::car`.
-- `src/tools/map/` (the game library): the game data the editor reads (`assets.rs`: `MapAssets`, the race tracks
+- `crates/ob-assets/src/tools/map/` (the asset crate; `assets.rs` is in `crates/ob-menus/src/tools/map/`): the game data the editor reads (`assets.rs`: `MapAssets`, the race tracks
   and their road networks), and the edits on a loaded world (`edit.rs`). `tools::map::set_only` makes one mod the only one
   for a run: `Only::Folder` (`--map-mod`) or `Only::File` (`--map-file`). `sim/` holds the stream format and the
   problem detection, which the game writes the stream with and the editor reads it with.
@@ -911,7 +911,7 @@ picture. scripts/checks/editor_shots.sh runs it at every size of the resolution 
   before reading a track's own route, and `enh/sim_stream.rs` (the simulation runs).
 - The launcher: the Mods page's Map mods section (`launcher/screens.rs`), `Env::start_editor` and
   `dirs::editor_exe` (docs/launcher.md).
-- Tests: `src/tools/map/tests.rs` (round trip, refusals, store, the run copy and `.editor/`, world and route with
+- Tests: `crates/ob-menus/src/tools/map/tests.rs` (round trip, refusals, store, the run copy and `.editor/`, world and route with
   the game's files), `crates/ob-studio/src/session_tests.rs` (every op through JSON, step names, all-or-nothing groups,
   replay), `crates/ob-studio/tests/map_overlay.rs` (the live re-apply after every op is a full apply), `crates/ob-studio-gui/src/editor/` (every menu command taken, every key in the key table, the toolbar at
   every width, the hand-off with a stand-in game: unsaved changes tested from the run copy, `map.obmap` untouched,
