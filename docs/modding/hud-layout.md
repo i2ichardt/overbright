@@ -53,6 +53,41 @@ ignored. A word names one side and leaves the other axis in the middle (`left` i
 whatever the anchor says. The HUD Layout setting (Centered or Full Width) still decides how far toward the screen's edge
 an anchored element goes.
 
+## UI art: textures and fonts
+
+A mod pack can also replace the front end's and the HUD's pictures and fonts, by the game's own names. The original is
+the base; the packs that are on are applied in the player's load order, the strongest pack first. A pack with none of
+these files changes nothing, and with no pack on the menus and the HUD are the original's, pixel for pixel. Overbright
+ships no art of its own: the images are yours, or the player's, made from the game's own textures (the texture editor
+and `tex_png`-style exports give the starting files).
+
+| Folder in the pack | Holds |
+|---|---|
+| `frontend/textures/images/` | Pictures of the front end (menus, icons, glyph pages): PNG or DDS |
+| `global/textures/images/ui/` | Pictures of the in-game screens (HUD, pause, post race, custom gauges): PNG or DDS |
+| `frontend/ui/fonts/` | Fonts for every language: `<FONT NAME>.bin` |
+| `text/<language>/fonts/` | Fonts for one language (read for the game's text language), over the shared ones |
+
+- **A texture** is named by the game's texture name (`MAIN_ICON_CAREER.png`) or its name hash (`0x1A2B3C4D.png`, as
+  the texture editor writes it). It takes the place of the texture of that name, at any size (the picture is drawn in
+  the same box; the sharper art is sampled as HD UI Art is). A name the game does not have is not used.
+- **A font** is a font file in the game's own format: the body of the font chunk (`0x30201`) as it is in
+  `LANGUAGES/<language>.bin` and `GLOBAL/GLOBALA.BUN`: the name at the start, the glyph page's texture name at +0x100
+  and the `FNTF` glyph table at +0x200 ([asset-format/ui.md](asset-format/ui.md) §3.2). `hud fonts --to <folder>` (Studio CLI)
+  writes the game's own fonts as such files to start from. The file's name (without `.bin`, any case) is the font's
+  name; a file of a name the game has replaces that font, one of another name adds a font a menu package can name. A
+  font's glyph page is a texture like any other: replace it by the texture route, under the page's name (the glyph
+  table's coordinates stay those of the original page, so a sharper page of the same layout needs no new table). Glyph
+  tables for another script are made the same way; the language's own `text/<language>/fonts/` holds them.
+
+Studio shows what a mod replaces: the HUD view and Looks name the number of UI textures and fonts in their sub-line, the
+HUD view lists each file with what the game does with it (replaces the original, overruled by a stronger pack, not a
+texture of the game, does not read), and `hud art` prints the same list.
+
+A file that does not read (not an image, a font with no glyphs, a line height out of range, larger than 1 MB) is left
+out and the original, or the weaker pack's file, stays: one line in the game's log with the pack, the file and the
+reason, the first time it is met.
+
 ## What happens when it is wrong
 
 The HUD never breaks on a bad layout. A file that cannot be read, or has the wrong `schema`, is left out whole; an

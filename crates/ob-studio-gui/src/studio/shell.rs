@@ -2857,7 +2857,8 @@ impl Studio {
                 let focused = self.nav.area == Area::View && self.nav.legend();
                 let text = self.hud_text();
                 let game = self.game.get_or_insert_with(ob_assets::qol::setup::game_root).clone();
-                let src = self.open_mod().is_some().then(|| hud::Source { game: game.as_deref(), text: text.as_deref() });
+                let mod_dir = self.open_mod().map(|m| m.dir.clone());
+                let src = mod_dir.as_deref().map(|d| hud::Source { game: game.as_deref(), dir: Some(d), text: text.as_deref() });
                 if let Some(a) = self.hud.draw(ui, inner, focused, src) {
                     self.hud_act(a);
                 }

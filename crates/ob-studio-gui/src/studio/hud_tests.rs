@@ -29,7 +29,7 @@ fn ready() -> (Page, PathBuf) {
 fn draw(p: &mut Page, ctx: &egui::Context, size: (u32, u32), sc: f32, inner: egui::Rect, root: &std::path::Path, text: Option<&str>) {
     for _ in 0..3 {
         let mut out = ctx.run_ui(raw_input(size, sc, 1, vec![]), |ui| {
-            p.draw(ui, inner, true, Some(Source { game: Some(root), text }));
+            p.draw(ui, inner, true, Some(Source { game: Some(root), dir: None, text }));
         });
         out.textures_delta.clear();
     }
@@ -44,7 +44,7 @@ fn without_the_game_it_says_so_and_without_a_mod_it_says_that() {
     draw(&mut p, &ctx, (1280, 800), 1.0, inner, std::path::Path::new("."), None);
     let mut out = ctx.run_ui(raw_input((1280, 800), 1.0, 2, vec![]), |ui| {
         assert!(p.draw(ui, inner, false, None).is_none());
-        assert!(p.draw(ui, inner, false, Some(Source { game: None, text: None })).is_none());
+        assert!(p.draw(ui, inner, false, Some(Source { game: None, dir: None, text: None })).is_none());
     });
     out.textures_delta.clear();
     assert!(p.last.rows.is_empty() && p.last.preview.is_none());
@@ -117,7 +117,7 @@ fn it_draws_inside_its_slab_at_each_size() {
         let keys = input != ob_look::legends::InputKind::Mouse;
         for _ in 0..3 {
             let mut out = ctx.run_ui(raw_input((size.w, size.h), sc, 1, vec![]), |ui| {
-                p.draw(ui, inner, keys, Some(Source { game: Some(&root), text: Some(&text) }));
+                p.draw(ui, inner, keys, Some(Source { game: Some(&root), dir: None, text: Some(&text) }));
             });
             out.textures_delta.clear();
         }

@@ -1,6 +1,6 @@
 # Asset format: menus (FEng packages), fonts, HUD and front-end scenes
 
-Status: **draft 1 — design, not implemented yet.** Part of the [Overbright asset format](README.md); rules from [conventions.md](conventions.md),
+Status: **draft 1 — design; the mod-pack reading of UI textures and fonts as the game's own files is implemented** (a font as the body of its `0x30201` chunk, a texture as an image by name; [HUD layout](../hud-layout.md), "UI art"), the TOML package and font forms below are not. Part of the [Overbright asset format](README.md); rules from [conventions.md](conventions.md),
 [layout.md](layout.md), [layering.md](layering.md) and [residual.md](residual.md) apply and are not repeated.
 Rule prefix: `UI`.
 

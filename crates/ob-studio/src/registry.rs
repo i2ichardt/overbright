@@ -445,9 +445,21 @@ pub const COMMANDS: &[Command] = &[
         args: &[f("to", TEXT, Req::No, "Write to this file (default: print it); never over an existing file")],
     },
     Command {
+        name: "hud.fonts",
+        kind: CommandKind::Read,
+        summary: "The game's own fonts as font files to start a mod's from (frontend/ui/fonts/<NAME>.bin); never over a file",
+        args: &[f("to", TEXT, Req::No, "Write the font files into this folder (default: list the names)")],
+    },
+    Command {
         name: "hud.show",
         kind: CommandKind::Read,
         summary: "The mod's HUD layout: each object it moves, resizes, hides or anchors",
+        args: &[],
+    },
+    Command {
+        name: "hud.art",
+        kind: CommandKind::Read,
+        summary: "The UI textures and fonts the mod replaces (frontend/textures/images, frontend/ui/fonts), each with what it does",
         args: &[],
     },
     Command {

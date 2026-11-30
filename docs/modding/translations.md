@@ -23,6 +23,12 @@ pack's word wins. A file that cannot be read is left out whole and the log names
 The format is in [asset-format/text.md](asset-format/text.md) §3.10. The game's own texts (menus, subtitles) are
 the string tables of the same page and are not changed by this file.
 
+## Fonts
+
+Studio's own words use Studio's fonts. The game's text (menus, subtitles) is drawn with the game's bitmap fonts, which a
+mod pack can replace or add to, for every language or for one (`text/<language>/fonts/`), for scripts the original's
+fonts do not cover: see "UI art" in [HUD layout](hud-layout.md).
+
 ## State of the tools
 
 The lookup and the file are in place (`ob_look::words::tr`, `ob_assets::words_table`). Studio reads the table at its

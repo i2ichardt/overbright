@@ -54,6 +54,8 @@ pub enum Act {
 /// What the window gives the page for a frame.
 pub struct Source<'a> {
     pub game: Option<&'a Path>,
+    /// The open mod's folder (its UI textures and fonts are listed from it).
+    pub dir: Option<&'a Path>,
     /// The mod's layout file as its history holds it now.
     pub text: Option<&'a str>,
 }
@@ -76,7 +78,29 @@ pub struct Drawn {
     pub boxes: Vec<(u32, Rect)>,
 }
 
+/// The mod's UI art counts, read again at most once a second (a plain folder listing, nothing decoded).
+#[derive(Default)]
+pub struct ArtCount {
+    at: Option<std::time::Instant>,
+    dir: PathBuf,
+    counts: (usize, usize),
+}
+
+impl ArtCount {
+    /// (UI textures, fonts) in `dir`.
+    pub fn get(&mut self, dir: &Path) -> (usize, usize) {
+        if self.dir != dir || self.at.is_none_or(|t| t.elapsed() > std::time::Duration::from_secs(1)) {
+            self.counts = ob_assets::mod_packs::ui_art::counts(dir, ob_assets::game_assets::text_language());
+            self.dir = dir.to_path_buf();
+            self.at = Some(std::time::Instant::now());
+        }
+        self.counts
+    }
+}
+
 pub struct Page {
+    art_count: ArtCount,
+    art_list: Option<(PathBuf, std::time::Instant, Vec<ob_assets::mod_packs::ui_art::Item>)>,
     load: Load,
     /// The race mode (index into [`MODES`]) and the screen (index into [`SIZES`]).
     pub mode: usize,
@@ -110,6 +134,8 @@ fn to_screen(frame: &UiFrame, lo: Vec2, hi: Vec2, place: Place) -> (Vec2, Vec2) 
 impl Page {
     pub fn new() -> Page {
         Page {
+            art_count: ArtCount::default(),
+            art_list: None,
             load: Load::Idle,
             mode: 0,
             size: 4,
@@ -342,7 +368,10 @@ impl Page {
         }
         self.refresh(src.text);
         let sub = words::hud_sub(self.layout.objects.values().flat_map(|m| m.values()).filter(|a| !a.is_identity()).count());
+        let (nt, nf) = src.dir.map_or((0, 0), |d| self.art_count.get(d));
+        let sub = if nt + nf > 0 { format!("{sub} · {}", words::ui_art_sub(nt, nf)) } else { sub };
         clip.text(pos2(inner.left() + tw + 16.0, inner.top() + 14.0), Align2::LEFT_CENTER, sub, font("body", 14.0), rgb(t.dim));
+        self.art_items(src.dir, nt + nf > 0);
 
         // Three columns: the rows, the pictures, the element's fields.
         let body = Rect::from_min_max(pos2(inner.left(), inner.top() + 40.0), inner.max);
@@ -447,6 +476,25 @@ impl Page {
         }
     }
 
+    /// The mod's UI art with what the game does with each file, read again at most every two seconds.
+    fn art_items(&mut self, dir: Option<&Path>, any: bool) {
+        let (Some(dir), true, Load::Ready(a)) = (dir, any, &self.load) else {
+            self.art_list = None;
+            return;
+        };
+        let stale = self.art_list.as_ref().is_none_or(|(d, at, _)| d != dir || at.elapsed() > std::time::Duration::from_secs(2));
+        if stale {
+            let items = ob_assets::mod_packs::ui_art::scan(
+                dir,
+                a,
+                ob_assets::game_assets::text_language(),
+                &mut Default::default(),
+                "this mod",
+            );
+            self.art_list = Some((dir.to_path_buf(), std::time::Instant::now(), items));
+        }
+    }
+
     fn fields(&mut self, ui: &mut egui::Ui, area: Rect, focused: bool, drawn: &mut Drawn, act: &mut Option<Act>) {
         let t = tokens();
         let p = ui.painter().clone();
@@ -493,7 +541,26 @@ impl Page {
             y += ROW_H;
         }
         let hint = clip.layout(words::t(words::HUD_FIELDS_HINT).into(), font("body", 12.0), rgb(t.dim), area.width());
+        let mut below = y + 8.0 + hint.size().y;
         clip.galley(pos2(area.left(), y + 8.0), hint, rgb(t.dim));
+        self.art_block(&clip, area, &mut below);
+    }
+
+    /// The UI art list under the fields: one line per file, with what the game does with it.
+    fn art_block(&self, clip: &egui::Painter, area: Rect, y: &mut f32) {
+        let t = tokens();
+        let Some((_, _, items)) = &self.art_list else { return };
+        *y += 10.0;
+        clip.text(pos2(area.left(), *y), Align2::LEFT_TOP, words::t(words::UI_ART), font(LABEL, 13.0), rgb(t.lime));
+        *y += 20.0;
+        for i in items {
+            if *y > area.bottom() - 12.0 {
+                break;
+            }
+            let bad = matches!(i.state, ob_assets::mod_packs::ui_art::State::Broken(_) | ob_assets::mod_packs::ui_art::State::Unknown);
+            clip.text(pos2(area.left(), *y), Align2::LEFT_TOP, i.line(), font("body", 11.0), rgb(if bad { t.dim } else { t.ink }));
+            *y += 15.0;
+        }
     }
 
     fn pictures(&mut self, ui: &mut egui::Ui, area: Rect, drawn: &mut Drawn) {
