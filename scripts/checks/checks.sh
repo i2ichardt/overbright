@@ -122,7 +122,7 @@ if [ "$SET" = fast ] && [ -n "${CHECKS_BASE:-}" ] && [ "${CHECKS_SCOPE:-}" != al
 elif [ "$SET" != fast ]; then SCOPE_LINE="scope: all ($SET set)"
 elif [ "${CHECKS_SCOPE:-}" = all ]; then SCOPE_LINE="scope: all (CHECKS_SCOPE=all)"; fi
 say "$SCOPE_LINE"
-part_on() { [ "$SCOPE_MODE" = all ] || case " $SCOPE_RUN " in *" $1 "*) return 0 ;; esac; return 1; }
+part_on() { [ "$SCOPE_MODE" = all ] && return 0; case " $SCOPE_RUN " in *" $1 "*) return 0 ;; esac; return 1; }
 BIN_ON=0; part_on bin && BIN_ON=1
 NSHOTS=0; NBAD=0; NDIFF=0; NEWNONDET=""; NPREV=""
 # bad_log NAME: fail the step when its log has a panic / validation-error line (render workers' panics do
