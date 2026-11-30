@@ -178,11 +178,14 @@ impl Table {
                     active: c.active,
                     brake: c.state.brake_lights(false),
                     note: if std::env::var("TRAFH_PLAN").is_ok() {
-                        // `TRAFH_PLAN=1`: the driver's steering, the plan's
-                        // target speed and first points, and the walk.
+                        // `TRAFH_PLAN=1`: the driver's steering, its
+                        // look-ahead point (+0x224), the plan's target speed
+                        // and first points, and the walk.
                         format!(
-                            "st={:.1} v*={:.1} p={} w={}",
+                            "st={:.1} la={:.1},{:.1} v*={:.1} p={} w={}",
                             c.controls.steer_degrees,
+                            c.driver.target.x,
+                            c.driver.target.y,
                             c.plan.as_ref().map_or(f32::NAN, |p| p.1),
                             c.plan.as_ref().map_or(String::new(), |p| p
                                 .0
