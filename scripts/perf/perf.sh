@@ -294,6 +294,30 @@ pix() { "$PIXDIFF" "$@" > "$OUT/pixdiff.tmp" 2>&1; local rc=$?; cat "$OUT/pixdif
 
 npng() { [ -d "$1" ] && find "$1" -maxdepth 1 -name '*.png' | wc -l || echo 0; }
 
+# img_evidence NAME BASEDIR NEWDIR PIXOUT: a dump set that differs keeps its evidence outside OUT (the gate folder is
+# deleted afterwards): $IMAGE_EVIDENCE_DIR (default `overbright-image-evidence` in the system temp folder)/<date-time>-
+# <set>/: pixdiff's lines (where the pixels differ), the load average, both runs' logs and, for each differing frame
+# with at most $IMG_EVID_PIXELS (default 10000) differing pixels (a run-to-run flake, not a real change), at most 3,
+# both sides' PNG. The 20 newest folders stay. Failing to keep evidence never changes the result.
+img_evidence() {
+  local n=$1 b=$2 w=$3 pixout=$4 root=${IMAGE_EVIDENCE_DIR:-${TMPDIR:-/tmp}/overbright-image-evidence} d f kept=0
+  d="$root/$(date +%Y%m%d-%H%M%S)-$n"
+  mkdir -p "$d" 2> /dev/null || return 0
+  { echo "set $n: base $BASE new $NEW; loadavg $(cut -d' ' -f1-3 /proc/loadavg); RADV_DEBUG=${RADV_DEBUG:-}"; echo "$pixout"; } > "$d/pixdiff.txt"
+  for f in "$OUT/base/$n.log" "$OUT/new/$n.log"; do [ -f "$f" ] && cp -- "$f" "$d/$(basename "$(dirname "$f")")-$n.log"; done
+  while IFS= read -r f; do
+    local frame=${f%%:*} px; px=$(echo "$f" | sed -nE 's/^[^:]*: ([0-9]+) of [0-9]+ pixels differ.*/\1/p')
+    [ -n "$px" ] && [ "$px" -le "${IMG_EVID_PIXELS:-10000}" ] && [ $kept -lt 3 ] || continue
+    cp -- "$b/$frame" "$d/base-$frame" 2> /dev/null; cp -- "$w/$frame" "$d/new-$frame" 2> /dev/null; kept=$((kept + 1))
+  done <<< "$pixout"
+  echo "  $n: evidence in $d" >> "$OUT/gates.txt"
+  local all=() i old
+  while IFS= read -r f; do all+=("$f"); done < <(ls -1d "$root"/[0-9]*-*/ 2> /dev/null | sed 's:/$::' | sort)
+  old=$(( ${#all[@]} - 20 ))
+  for (( i = 0; i < old; i++ )); do rm -rf -- "${all[$i]}"; done
+  return 0
+}
+
 # pix_dirs PREFIX [limits]: every dump set PREFIX-* that was run (RUN_NAMES) or exists on either side.
 # A set is bad when either side's run failed, either side has no PNG in it, or pixdiff fails (a frame
 # missing on one side, a size change, over the limits). Exit status 1 when any set is bad or none was compared.
@@ -311,6 +335,7 @@ pix_dirs() {
     fi
     local line; line=$(pix "$b" "$w" "$@"); local rc=$?
     if [ $rc != 0 ] || [ -n "$why" ]; then bad=$((bad + 1)); fi
+    [ $rc = 0 ] || img_evidence "$n" "$b" "$w" "$(cat "$OUT/pixdiff.tmp")"
     echo "  $n: $line${why:+; RUN FAILED: $why}" >> "$OUT/gates.txt"
   done
   echo "$total dump sets, $bad failed (missing, run failed or over the limits)"

@@ -90,6 +90,22 @@ expect fail parity-zero-sets parity parity-zero-sets "nodump:all" "nodump:all"
 expect fail parity-extra-set parity parity-extra-set "" "extradump"
 expect fail parity-image-differs parity parity-image-differs "" "imgdiff:img-explore-64x64"
 expect fail parity-window-differs parity parity-window-differs "" "imgdiff:win-racing"
+# A differing dump set keeps its evidence outside the gate folder (IMAGE_EVIDENCE_DIR): where the pixels differ
+# (pixdiff's box and first pixels with both sides' values), the load average and both sides' frames.
+img_evidence_case() {
+  local e="$O/img-evidence"; rm -rf "$e"
+  parity parity-image-evidence "" "imgdiff:img-race-64x64" IMAGE_EVIDENCE_DIR="$e" GATES=images && { echo "the gate passed"; return 1; }
+  local f; f=$(ls -d "$e"/*-img-race-64x64/ 2> /dev/null | head -1); [ -n "$f" ] || { echo "no evidence folder"; return 1; }
+  [ "$(ls -d "$e"/*/ | wc -l)" = 1 ] || { echo "evidence for a set that did not differ"; return 1; }
+  grep -q '^set img-race-64x64: .*loadavg ' "$f/pixdiff.txt" || { echo "no set line"; return 1; }
+  grep -q '^frame0001.png: 16 of 16 pixels differ .*, bbox x 0..3 y 0..3, at 0,0 40,50,60,255/40,50,61,255; ' "$f/pixdiff.txt" \
+    || { echo "no place in the pixdiff line"; cat "$f/pixdiff.txt"; return 1; }
+  for n in base-frame0000.png new-frame0000.png base-frame0002.png new-frame0002.png base-img-race-64x64.log new-img-race-64x64.log; do
+    [ -s "$f$n" ] || { echo "missing $n"; return 1; }
+  done
+  grep -q "img-race-64x64: evidence in ${f%/}" "$O/parity-image-evidence/out/gates.txt" || { echo "gates.txt does not name the folder"; return 1; }
+}
+expect pass parity-image-evidence img_evidence_case
 expect fail parity-side-run-fails parity parity-side-run-fails "" "rc:img-explore-64x64"
 expect fail parity-base-run-fails parity parity-base-run-fails "rc:win-explore" ""
 expect fail parity-shot-panic parity parity-shot-panic "" "panic:race"
