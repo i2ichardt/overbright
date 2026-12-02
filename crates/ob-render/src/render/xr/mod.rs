@@ -104,6 +104,9 @@ pub(crate) fn open() -> Result<(wgpu::Instance, Gpu)> {
         );
     }
     if let Ok(views) = instance.enumerate_view_configuration_views(system, xr::ViewConfigurationType::PRIMARY_STEREO) {
+        if let Some(v) = views.first() {
+            let _ = EYE_SIZE.set((v.recommended_image_rect_width, v.recommended_image_rect_height));
+        }
         for (i, v) in views.iter().enumerate() {
             log::info!(
                 "VR: eye {i}: recommended {}x{}, {} samples",
@@ -382,6 +385,243 @@ pub fn copy_frame(device: &wgpu::Device, queue: &wgpu::Queue, src: &wgpu::Textur
     Some(encoder.finish())
 }
 
+/// The recommended size of one eye's image (the runtime's), before `NFSU2_VR_SCALE`.
+static EYE_SIZE: OnceLock<(u32, u32)> = OnceLock::new();
+
+/// An eye pair older than this is not shown (the game left the drive): the screen again.
+const EYES_STALE: std::time::Duration = std::time::Duration::from_millis(300);
+
+/// The head's two views at the next predicted display time, numbered (the frame thread's `locate_views`).
+struct HeadViews {
+    seq: u64,
+    views: [xr::View; 2],
+}
+
+static HEAD: std::sync::Mutex<Option<HeadViews>> = std::sync::Mutex::new(None);
+
+/// The eyes' images the game draws into, three pairs: the game draws into a pair that is neither the newest
+/// finished one nor the one the frame thread is copying, then names it the newest with the views it was drawn
+/// for (`publish_eyes`); the frame thread copies the newest into the eyes' swapchains after the game's draw was
+/// submitted (queue order), so an image and its pose always match.
+struct Eyes {
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+    size: (u32, u32),
+    format: wgpu::TextureFormat,
+    slots: [[wgpu::Texture; 2]; 3],
+    depth: wgpu::Texture,
+    latest: Option<(usize, [xr::View; 2], std::time::Instant)>,
+    in_use: Option<usize>,
+    drawn_seq: u64,
+}
+
+static EYES: std::sync::Mutex<Option<Eyes>> = std::sync::Mutex::new(None);
+
+/// One eye's pose in the head's space (OpenXR's: x right, y up, -z ahead; metres) and its field of view (half
+/// angles, radians; left and down negative).
+#[derive(Clone, Copy, Debug)]
+pub struct EyePose {
+    pub position: glam::Vec3,
+    pub orientation: glam::Quat,
+    pub angle_left: f32,
+    pub angle_right: f32,
+    pub angle_up: f32,
+    pub angle_down: f32,
+}
+
+impl EyePose {
+    fn of(v: &xr::View) -> EyePose {
+        let (p, o) = (v.pose.position, v.pose.orientation);
+        EyePose {
+            position: glam::Vec3::new(p.x, p.y, p.z),
+            orientation: glam::Quat::from_xyzw(o.x, o.y, o.z, o.w).normalize(),
+            angle_left: v.fov.angle_left,
+            angle_right: v.fov.angle_right,
+            angle_up: v.fov.angle_up,
+            angle_down: v.fov.angle_down,
+        }
+    }
+}
+
+/// A pair of eye images for the game to draw into ([`begin_eyes`]), handed back with [`publish_eyes`].
+pub struct EyeSlot {
+    index: usize,
+    seq: u64,
+    views: [xr::View; 2],
+    pub poses: [EyePose; 2],
+    pub color: [wgpu::TextureView; 2],
+    pub depth: wgpu::TextureView,
+    pub size: (u32, u32),
+    textures: [wgpu::Texture; 2],
+}
+
+/// The size of one eye's image: the runtime's recommendation times `NFSU2_VR_SCALE` (0.25..2, default 1).
+fn eye_size() -> Option<(u32, u32)> {
+    let (w, h) = *EYE_SIZE.get()?;
+    let scale = std::env::var("NFSU2_VR_SCALE")
+        .ok()
+        .and_then(|v| v.trim().parse::<f32>().ok())
+        .filter(|s| (0.25..=2.0).contains(s))
+        .unwrap_or(1.0);
+    Some((((w as f32) * scale).round().max(16.0) as u32, ((h as f32) * scale).round().max(16.0) as u32))
+}
+
+/// Stereo: a pair of eye images (colour in `format`, which must be copyable to the eyes' swapchains, and a shared
+/// depth) with the head's newest views, when the headset has views the game has not drawn yet and a pair is free;
+/// None otherwise (also without a session). At most once per headset frame, whatever the game's frame rate.
+pub fn begin_eyes(device: &wgpu::Device, queue: &wgpu::Queue, format: wgpu::TextureFormat) -> Option<EyeSlot> {
+    if !active() || chain_format(format).is_none() {
+        return None;
+    }
+    let (seq, views) = {
+        let h = HEAD.lock().ok()?;
+        let h = h.as_ref()?;
+        (h.seq, h.views)
+    };
+    let size = eye_size()?;
+    let mut eyes = EYES.lock().ok()?;
+    if eyes.as_ref().is_none_or(|e| e.size != size || e.format != format) {
+        log::info!("VR: eye images {}x{} {format:?}", size.0, size.1);
+        let colour = |label| {
+            device.create_texture(&wgpu::TextureDescriptor {
+                label: Some(label),
+                size: wgpu::Extent3d { width: size.0, height: size.1, depth_or_array_layers: 1 },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                    | wgpu::TextureUsages::TEXTURE_BINDING
+                    | wgpu::TextureUsages::COPY_SRC,
+                view_formats: &[],
+            })
+        };
+        let pair = || [colour("vr eye left"), colour("vr eye right")];
+        let depth = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("vr eye depth"),
+            size: wgpu::Extent3d { width: size.0, height: size.1, depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: crate::render::DEPTH_FORMAT,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        });
+        *eyes = Some(Eyes {
+            device: device.clone(),
+            queue: queue.clone(),
+            size,
+            format,
+            slots: [pair(), pair(), pair()],
+            depth,
+            latest: None,
+            in_use: None,
+            drawn_seq: 0,
+        });
+    }
+    let e = eyes.as_mut()?;
+    if seq <= e.drawn_seq {
+        return None;
+    }
+    let busy = (e.latest.map(|l| l.0), e.in_use);
+    let index = (0..3).find(|i| busy.0 != Some(*i) && busy.1 != Some(*i))?;
+    e.drawn_seq = seq;
+    let view = |t: &wgpu::Texture| t.create_view(&Default::default());
+    Some(EyeSlot {
+        index,
+        seq,
+        views,
+        poses: [EyePose::of(&views[0]), EyePose::of(&views[1])],
+        color: [view(&e.slots[index][0]), view(&e.slots[index][1])],
+        depth: view(&e.depth),
+        size,
+        textures: e.slots[index].clone(),
+    })
+}
+
+/// `--vr-dump-frames <dir>`: eye pairs saved there as PNG (a check aid: flipped, mirrored or swapped eyes and
+/// the aspect show in files, without the headset).
+static DUMP_DIR: OnceLock<std::path::PathBuf> = OnceLock::new();
+
+/// `--vr-dump-frames <dir>` (made if missing).
+pub fn set_dump_dir(dir: std::path::PathBuf) {
+    if let Err(e) = std::fs::create_dir_all(&dir) {
+        log::warn!("--vr-dump-frames: {}: {e}", dir.display());
+        return;
+    }
+    log::info!("VR: eye pairs saved to {} (every 2 s, 8 pairs)", dir.display());
+    let _ = DUMP_DIR.set(dir);
+}
+
+/// One pair in `--vr-dump-frames`'s folder every 2 s, 8 at most (the GPU read back: the game waits for it).
+fn dump_eyes(gpu: &Gpu, slot: &EyeSlot) {
+    static DUMPED: std::sync::Mutex<(u32, Option<std::time::Instant>)> = std::sync::Mutex::new((0, None));
+    let Some(dir) = DUMP_DIR.get() else { return };
+    let Ok(mut d) = DUMPED.lock() else { return };
+    if d.0 >= 8 || d.1.is_some_and(|t| t.elapsed() < std::time::Duration::from_secs(2)) {
+        return;
+    }
+    *d = (d.0 + 1, Some(std::time::Instant::now()));
+    for (eye, texture) in ["left", "right"].iter().zip(&slot.textures) {
+        let path = dir.join(format!("eye-{:02}-{eye}.png", d.0));
+        let saved = crate::render::read_back_rgba8(gpu, texture).and_then(|rgba| {
+            image::save_buffer(&path, &rgba, texture.width(), texture.height(), image::ColorType::Rgba8).map_err(Into::into)
+        });
+        match saved {
+            Ok(()) => log::info!("VR: saved {}", path.display()),
+            Err(e) => log::warn!("VR: {}: {e:#}", path.display()),
+        }
+    }
+    let p = &slot.poses;
+    log::info!(
+        "VR: pair {:02}: left eye at {:?}, right eye at {:?} (head space, m); fov left eye {:.3} {:.3} {:.3} {:.3}",
+        d.0,
+        p[0].position,
+        p[1].position,
+        p[0].angle_left,
+        p[0].angle_right,
+        p[0].angle_up,
+        p[0].angle_down
+    );
+}
+
+/// The pair drawn (both eyes' work submitted to the queue): the newest for the headset.
+pub fn publish_eyes(gpu: &Gpu, slot: EyeSlot) {
+    dump_eyes(gpu, &slot);
+    if let Ok(mut eyes) = EYES.lock()
+        && let Some(e) = eyes.as_mut()
+    {
+        let _ = slot.seq;
+        e.latest = Some((slot.index, slot.views, std::time::Instant::now()));
+    }
+}
+
+/// An eye's camera: the game's camera `base` is the head's place at the start (the session's LOCAL space), the
+/// eye's pose is laid on it in the camera's frame (OpenXR's x right, y up, -z ahead), metres being the game's
+/// units. `steady_horizon` (the comfort default): the frame keeps the world's up, so the car's pitch and roll do
+/// not tilt the player's horizon; otherwise the camera's full frame (its lean included).
+pub fn eye_camera(base: &ob_core::draw::camera::Camera, pose: &EyePose, steady_horizon: bool) -> ob_core::draw::camera::Camera {
+    use glam::Vec3;
+    let f = base.forward();
+    let (fwd, right, up) = if steady_horizon {
+        let flat = Vec3::new(f.x, f.y, 0.0).normalize_or(Vec3::Y);
+        (flat, flat.cross(Vec3::Z).normalize_or(Vec3::X), Vec3::Z)
+    } else {
+        let r = f.cross(base.up).normalize_or(f.cross(Vec3::Z).normalize_or(Vec3::X));
+        (f, r, r.cross(f))
+    };
+    let to_world = |v: Vec3| right * v.x + up * v.y - fwd * v.z;
+    let eye = ob_core::draw::camera::EyeView {
+        forward: to_world(pose.orientation * Vec3::NEG_Z),
+        up: to_world(pose.orientation * Vec3::Y),
+        angle_left: pose.angle_left,
+        angle_right: pose.angle_right,
+        angle_up: pose.angle_up,
+        angle_down: pose.angle_down,
+    };
+    base.with_eye(base.position + to_world(pose.position), eye)
+}
+
 /// The headset's swapchain for the screen, its images wrapped as wgpu textures.
 struct ScreenChain {
     handle: xr::Swapchain<xr::Vulkan>,
@@ -403,9 +643,12 @@ fn chain_format(format: wgpu::TextureFormat) -> Option<(vk::Format, wgpu::Textur
 }
 
 impl ScreenChain {
-    fn new(session: &xr::Session<xr::Vulkan>, screen: &Screen) -> Result<ScreenChain> {
-        let size = screen.texture.size();
-        let source_format = screen.texture.format();
+    fn new(
+        session: &xr::Session<xr::Vulkan>,
+        device: &wgpu::Device,
+        size: wgpu::Extent3d,
+        source_format: wgpu::TextureFormat,
+    ) -> Result<ScreenChain> {
         let (vk_format, wgpu_format) =
             chain_format(source_format).with_context(|| format!("no headset format for the frame's {source_format:?}"))?;
         let offered = session.enumerate_swapchain_formats().context("OpenXR: swapchain formats")?;
@@ -426,7 +669,6 @@ impl ScreenChain {
             })
             .context("OpenXR: the screen's swapchain")?;
         let images = handle.enumerate_images().context("OpenXR: the swapchain's images")?;
-        let device = &screen.device;
         let wgpu_desc = wgpu::TextureDescriptor {
             label: Some("vr swapchain image"),
             size,
@@ -469,24 +711,24 @@ impl ScreenChain {
                 device.create_texture_from_hal::<Vulkan>(hal_texture, &wgpu_desc, wgpu::TextureUses::COLOR_TARGET)
             });
         }
-        log::info!("VR: screen swapchain {}x{} {vk_format:?}, {} images", size.width, size.height, textures.len());
+        log::info!("VR: swapchain {}x{} {vk_format:?}, {} images", size.width, size.height, textures.len());
         Ok(ScreenChain { textures, handle, size, source_format })
     }
 
-    fn fits(&self, screen: &Screen) -> bool {
-        self.size == screen.texture.size() && self.source_format == screen.texture.format()
+    fn fits(&self, texture: &wgpu::Texture) -> bool {
+        self.size == texture.size() && self.source_format == texture.format()
     }
 
     /// The latest frame into the next swapchain image, finished on the GPU before the image goes back to the
     /// runtime: the runtime syncs with its own queue only (queue 1), and the copy runs on wgpu's (queue 0).
-    fn present(&mut self, screen: &Screen) -> Result<()> {
+    fn present(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, source: &wgpu::Texture) -> Result<()> {
         let index = self.handle.acquire_image().context("OpenXR: acquire")? as usize;
         self.handle.wait_image(xr::Duration::INFINITE).context("OpenXR: wait image")?;
         let result = (|| -> Result<()> {
             let target = self.textures.get(index).context("OpenXR: image index out of range")?;
             let mut encoder =
-                screen.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("vr screen present") });
-            encoder.copy_texture_to_texture(screen.texture.as_image_copy(), target.as_image_copy(), self.size);
+                device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("vr swapchain present") });
+            encoder.copy_texture_to_texture(source.as_image_copy(), target.as_image_copy(), self.size);
             // An empty colour pass leaves the image in COLOR_ATTACHMENT_OPTIMAL, the layout the runtime takes it in.
             let view = target.create_view(&Default::default());
             drop(encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -499,9 +741,8 @@ impl ScreenChain {
                 })],
                 ..Default::default()
             }));
-            let submitted = screen.queue.submit([encoder.finish()]);
-            screen
-                .device
+            let submitted = queue.submit([encoder.finish()]);
+            device
                 .poll(wgpu::PollType::Wait { submission_index: Some(submitted), timeout: Some(std::time::Duration::from_secs(1)) })
                 .map_err(|e| anyhow!("wgpu: waiting for the screen copy: {e}"))?;
             Ok(())
@@ -527,6 +768,9 @@ fn frame_loop(
     let mut frames: u64 = 0;
     let mut chain: Option<ScreenChain> = None;
     let mut chain_failed = false;
+    let mut eye_chains: [Option<ScreenChain>; 2] = [None, None];
+    let mut eyes_failed = false;
+    let mut stereo_logged = false;
     let (distance, width) = screen_placement();
     log::info!("VR: screen {width} m wide, {distance} m ahead");
     loop {
@@ -579,20 +823,83 @@ fn frame_loop(
                 continue;
             }
         };
+        // The head's eyes at the predicted display time, for the game's next stereo frame (`begin_eyes`).
+        match session.locate_views(xr::ViewConfigurationType::PRIMARY_STEREO, state.predicted_display_time, &space) {
+            Ok((flags, views))
+                if views.len() == 2
+                    && flags.contains(xr::ViewStateFlags::ORIENTATION_VALID | xr::ViewStateFlags::POSITION_VALID) =>
+            {
+                if let Ok(mut h) = HEAD.lock() {
+                    let seq = h.as_ref().map_or(1, |h| h.seq + 1);
+                    *h = Some(HeadViews { seq, views: [views[0], views[1]] });
+                }
+            }
+            Ok(_) => {}
+            Err(e) => log::warn!("VR: locate_views: {e}"),
+        }
         if let Err(e) = stream.begin() {
             log::warn!("VR: begin_frame: {e}");
             continue;
         }
+        // Stereo: the game's newest eye pair, drawn for the poses it carries, into the eyes' swapchains.
+        let mut stereo: Option<[xr::View; 2]> = None;
+        if state.should_render && !eyes_failed {
+            let taken = EYES.lock().ok().and_then(|mut e| {
+                let e = e.as_mut()?;
+                let (index, views, at) = e.latest?;
+                if at.elapsed() > EYES_STALE {
+                    return None;
+                }
+                e.in_use = Some(index);
+                Some((e.device.clone(), e.queue.clone(), e.slots[index].clone(), views))
+            });
+            if let Some((device, queue, slot, views)) = taken {
+                let mut ok = true;
+                for (i, texture) in slot.iter().enumerate() {
+                    if eye_chains[i].as_ref().is_some_and(|c| !c.fits(texture)) {
+                        eye_chains[i] = None;
+                    }
+                    if eye_chains[i].is_none() {
+                        match ScreenChain::new(&session, &device, texture.size(), texture.format()) {
+                            Ok(c) => eye_chains[i] = Some(c),
+                            Err(e) => {
+                                log::warn!("VR: no eye swapchain ({e:#}); the screen instead");
+                                eyes_failed = true;
+                                ok = false;
+                                break;
+                            }
+                        }
+                    }
+                    if let Err(e) = eye_chains[i].as_mut().unwrap().present(&device, &queue, texture) {
+                        log::warn!("VR: eye frame skipped: {e:#}");
+                        ok = false;
+                        break;
+                    }
+                }
+                if let Ok(mut e) = EYES.lock()
+                    && let Some(e) = e.as_mut()
+                {
+                    e.in_use = None;
+                }
+                if ok {
+                    stereo = Some(views);
+                    if !stereo_logged {
+                        stereo_logged = true;
+                        log::info!("VR: stereo frames shown");
+                    }
+                }
+            }
+        }
         // The game's latest frame into the swapchain (made, or made again for a new size, on demand).
         let mut shown = false;
-        if state.should_render && !chain_failed {
+        if stereo.is_none() && state.should_render && !chain_failed {
             let guard = SCREEN.lock().ok();
             if let Some(screen) = guard.as_ref().and_then(|g| g.as_ref()) {
-                if chain.as_ref().is_some_and(|c| !c.fits(screen)) {
+                if chain.as_ref().is_some_and(|c| !c.fits(&screen.texture)) {
                     chain = None;
                 }
                 if chain.is_none() {
-                    match ScreenChain::new(&session, screen) {
+                    match ScreenChain::new(&session, &screen.device, screen.texture.size(), screen.texture.format()) {
                         Ok(c) => chain = Some(c),
                         Err(e) => {
                             log::warn!("VR: no screen ({e:#}); the headset stays empty");
@@ -601,14 +908,31 @@ fn frame_loop(
                     }
                 }
                 if let Some(c) = chain.as_mut() {
-                    match c.present(screen) {
+                    match c.present(&screen.device, &screen.queue, &screen.texture) {
                         Ok(()) => shown = true,
                         Err(e) => log::warn!("VR: screen frame skipped: {e:#}"),
                     }
                 }
             }
         }
-        let ended = match chain.as_ref().filter(|_| shown) {
+        let ended = if let (Some(views), Some(l), Some(r)) = (stereo, eye_chains[0].as_ref(), eye_chains[1].as_ref()) {
+            let rect = |c: &ScreenChain| xr::Rect2Di {
+                offset: xr::Offset2Di { x: 0, y: 0 },
+                extent: xr::Extent2Di { width: c.size.width as i32, height: c.size.height as i32 },
+            };
+            let projection_views = [
+                xr::CompositionLayerProjectionView::new().pose(views[0].pose).fov(views[0].fov).sub_image(
+                    xr::SwapchainSubImage::new().swapchain(&l.handle).image_array_index(0).image_rect(rect(l)),
+                ),
+                xr::CompositionLayerProjectionView::new().pose(views[1].pose).fov(views[1].fov).sub_image(
+                    xr::SwapchainSubImage::new().swapchain(&r.handle).image_array_index(0).image_rect(rect(r)),
+                ),
+            ];
+            let projection = xr::CompositionLayerProjection::new().space(&space).views(&projection_views);
+            shown = true;
+            stream.end(state.predicted_display_time, xr::EnvironmentBlendMode::OPAQUE, &[&projection])
+        } else {
+            match chain.as_ref().filter(|_| shown) {
             Some(c) => {
                 let (w, h) = (c.size.width as f32, c.size.height as f32);
                 let quad = xr::CompositionLayerQuad::new()
@@ -628,6 +952,7 @@ fn frame_loop(
                 stream.end(state.predicted_display_time, xr::EnvironmentBlendMode::OPAQUE, &[&quad])
             }
             None => stream.end(state.predicted_display_time, xr::EnvironmentBlendMode::OPAQUE, &[]),
+            }
         };
         if let Err(e) = ended {
             log::warn!("VR: end_frame: {e}");
@@ -638,7 +963,7 @@ fn frame_loop(
             log::info!(
                 "VR: {frames} frames submitted (every {:.2} ms), screen {}",
                 state.predicted_display_period.as_nanos() as f64 / 1e6,
-                if shown { "shown" } else { "empty" }
+                if stereo.is_some() { "stereo" } else if shown { "screen" } else { "empty" }
             );
         }
     }

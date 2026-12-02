@@ -261,10 +261,116 @@ impl FrameDraw<'_, '_, '_, '_> {
             return Ok(());
         }
         let Some(acquired) = self.acquire_targets(targets.out_size, &mut world.scene_submitted) else { return Ok(()) };
+        #[cfg(feature = "vr")]
+        let vr_inputs = (world.in_game, prep.aid_target, prep.rollers, prep.temporal_mover);
         let post = self.draw_post(prep, &targets, world, Some(&acquired.view));
         self.draw_ui_submit(targets.out_size, &targets.settings, acquired, post);
         self.out.presented = true;
+        // VR stereo (`--vr`): the world again for each eye, after the window's frame.
+        #[cfg(feature = "vr")]
+        if vr_inputs.0 {
+            self.draw_eyes(&targets, vr_inputs.1, vr_inputs.2, vr_inputs.3);
+        }
         Ok(())
+    }
+
+    /// VR stereo (VR phase 3): the world's scene drawn once per eye from the frame's camera with the head's
+    /// pose laid on it (`xr::eye_camera`), into the headset's eye images (`xr::begin_eyes`), when the headset
+    /// has new views. After the window's frame has gone to the GPU, and each eye's scene submitted before the
+    /// next is recorded: the renderers write their per-frame values with `queue.write_buffer`, which a later
+    /// recording would overwrite before an earlier one's submission. The Original preset's path only (no
+    /// multisampling, temporal pass, upscaling or staging): otherwise the headset keeps the screen.
+    #[cfg(feature = "vr")]
+    fn draw_eyes(&mut self, t: &FrameTargets, aid_target: Option<Vec3>, rollers: Option<[glam::Mat4; 4]>, mover: u32) {
+        use ob_render::render::xr;
+        static WARNED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+        static VR_POST: std::sync::Mutex<Option<PostFx>> = std::sync::Mutex::new(None);
+        if t.samples > 1 || t.temporal_on || t.upscaling || t.staged || t.blur_after_upscale {
+            if !WARNED.swap(true, std::sync::atomic::Ordering::Relaxed) {
+                log::warn!("VR: stereo needs Full Screen Anti-Aliasing, the temporal pass and upscaling off; the screen instead");
+            }
+            return;
+        }
+        let (Some(w), Some(d), Some(base)) = (self.r.window.as_mut(), self.r.writes.drive.as_deref_mut(), self.camera) else {
+            return;
+        };
+        let Some(slot) = xr::begin_eyes(&w.gpu.device, &w.gpu.queue, t.smoke_format) else { return };
+        let _span = ob_core::prof::acc::span("vr eyes");
+        // The window's frame on the GPU first (its uniforms written before the eyes').
+        w.settle();
+        let Ok(mut vr_post) = VR_POST.lock() else { return };
+        let format = w.config.format;
+        let post = vr_post.get_or_insert_with(|| PostFx::new(&w.gpu, format));
+        let steady = std::env::var("NFSU2_VR_HORIZON").map_or(true, |v| v != "car");
+        let aspect = slot.size.0 as f32 / slot.size.1.max(1) as f32;
+        for eye in 0..2 {
+            let mut camera = xr::eye_camera(&base, &slot.poses[eye], steady);
+            let inputs = FrameInputs {
+                aspect,
+                size: slot.size,
+                samples: 1,
+                ssao_texel_scale: 1.0,
+                out_size: slot.size,
+                clocks: self.v.poses.clocks,
+                settings: t.settings,
+                gate_glow: true,
+                paused_fallback: true,
+                pool_traffic: TrafficSet::ExploreOnly,
+                glow_traffic: TrafficSet::Live,
+                rear_view: false,
+                photo_open: false,
+                aid_target,
+                rollers,
+                mover,
+                still: None,
+                blur_after_upscale: false,
+                format,
+                stepped: self.v.poses.stepped.as_ref().map(Stepped::of_tick),
+            };
+            let ctx = SceneCtx {
+                gpu: &w.gpu,
+                post,
+                color: &slot.color[eye],
+                depth: &slot.depth,
+                d: &mut *d,
+                camera: &mut camera,
+                render: &mut *self.r.state,
+                game: SceneGame {
+                    poses: self.v.poses,
+                    mode: self.v.mode,
+                    paused_race: self.v.paused_race,
+                    traffic: self.v.traffic,
+                    encounters: self.v.encounters,
+                    shop_scene: self.v.shop_scene,
+                    scene_crowd: self.v.scene_crowd,
+                    ghost: self.v.ghost,
+                    settings: &self.v.settings,
+                },
+                encoder: new_frame_encoder(&w.gpu),
+                path: ScenePath::Window {
+                    cars: &mut w.cars,
+                    belt: &mut w.belt,
+                    encoded: Vec::new(),
+                    temporal_on: false,
+                    late_on: false,
+                    jitter: glam::Vec2::ZERO,
+                    smoke_format: t.smoke_format,
+                    late_format: t.late_format,
+                },
+            };
+            match draw_world_scene(ctx, &inputs) {
+                Ok(out) => {
+                    if let Some(s) = out.submitted {
+                        s.wait();
+                    }
+                }
+                Err(e) => {
+                    log::warn!("VR: eye {eye} not drawn: {e:#}");
+                    return;
+                }
+            }
+        }
+        xr::publish_eyes(&w.gpu, slot);
     }
 
     /// The window's frame settings (the swap chain, HDR, packs, filters),

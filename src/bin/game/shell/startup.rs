@@ -85,6 +85,18 @@ pub(crate) fn main() -> Result<()> {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     // `--vr` (VR_PLAN.md, opt-in): the device made through OpenXR for a headset (`ob_render::render::xr`); taken
     // out before the other flags are read. In a build without the `vr` feature: a line, and the flat game.
+    // `--vr-dump-frames <dir>`: the eye pairs saved as PNG (a check aid, with `--vr`).
+    if let Some(i) = args.iter().position(|a| a == "--vr-dump-frames") {
+        args.remove(i);
+        let dir = (i < args.len()).then(|| args.remove(i));
+        #[cfg(feature = "vr")]
+        match dir {
+            Some(d) => ob_render::render::xr::set_dump_dir(d.into()),
+            None => log::warn!("--vr-dump-frames needs a folder"),
+        }
+        #[cfg(not(feature = "vr"))]
+        let _ = dir;
+    }
     if let Some(i) = args.iter().position(|a| a == "--vr") {
         args.remove(i);
         #[cfg(feature = "vr")]
