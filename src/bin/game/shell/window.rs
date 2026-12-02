@@ -413,6 +413,13 @@ impl Game {
             None => pollster::block_on(Gpu::new(Some(&surface), instance))?,
         };
         drop(t);
+        // A headset session (`--vr`) takes the desktop's focus from the window: the game keeps running in the
+        // background, as for the map editor's test game, or it would pause while the player wears the headset.
+        #[cfg(feature = "vr")]
+        if ob_render::render::xr::active() {
+            ob_settings::extras::force_keep_running(true);
+            log::info!("in the background: keep running (VR)");
+        }
         let info = gpu.adapter.get_info();
         self.card = (info.vendor, info.device);
         self.platform.perf_overlay.pci = Some(self.card);

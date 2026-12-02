@@ -23,7 +23,10 @@ use wgpu::hal::api::Vulkan;
 
 use crate::render::core::gpu::Gpu;
 
-/// The Vulkan version asked for: wgpu-hal 30 uses up to 1.3, and the runtime may allow less.
+/// The Vulkan version the instance asks for: wgpu-hal 30's own (`Instance::init` always asks for 1.3, and its
+/// adapter then uses the GPU's 1.3 core features without their extensions). Asking for less caps what the device may
+/// use below what wgpu-hal uses, and the driver loses the device (seen with 1.2: "driver implementation is at
+/// fault" within seconds).
 const VK_TARGET: (u32, u32) = (1, 3);
 
 static REQUESTED: AtomicBool = AtomicBool::new(false);
@@ -115,13 +118,29 @@ pub(crate) fn open() -> Result<(wgpu::Instance, Gpu)> {
     if target < reqs.min_api_version_supported {
         bail!("the OpenXR runtime needs Vulkan {}.{} or newer", reqs.min_api_version_supported.major(), reqs.min_api_version_supported.minor());
     }
-    let target = target.min(reqs.max_api_version_supported);
+    // The runtime's maximum is the newest version it was tested with, not a limit (SteamVR 2.19 names 1.2):
+    // 1.3 is kept, as wgpu needs it, and the difference logged.
+    if target > reqs.max_api_version_supported {
+        log::info!(
+            "VR: the runtime names Vulkan {}.{} as its newest tested; asking for {}.{} (wgpu's)",
+            reqs.max_api_version_supported.major(),
+            reqs.max_api_version_supported.minor(),
+            target.major(),
+            target.minor()
+        );
+    }
     let vk_version = vk::make_api_version(0, target.major() as u32, target.minor() as u32, 0);
 
     // SAFETY: the Vulkan loader of the system, as wgpu-hal loads it.
     let vk_entry = unsafe { ash::Entry::load() }.context("Vulkan loader")?;
+    // The loader's own version, which wgpu-hal hands its instance (`Instance::init`), beside the asked-for one.
+    // SAFETY: a plain query.
+    let loader_version = unsafe { vk_entry.try_enumerate_instance_version() }
+        .ok()
+        .flatten()
+        .unwrap_or(vk::API_VERSION_1_0);
     let flags = wgpu::InstanceFlags::default().with_env();
-    let inst_exts = hal::vulkan::Instance::desired_extensions(&vk_entry, vk_version, flags)
+    let inst_exts = hal::vulkan::Instance::desired_extensions(&vk_entry, loader_version, flags)
         .map_err(|e| anyhow!("Vulkan instance extensions: {e}"))?;
     let inst_ext_ptrs: Vec<*const c_char> = inst_exts.iter().map(|e| e.as_ptr()).collect();
     let app_name = c"Overbright";
@@ -156,7 +175,7 @@ pub(crate) fn open() -> Result<(wgpu::Instance, Gpu)> {
         hal::vulkan::Instance::from_raw(
             vk_entry.clone(),
             ash_instance.clone(),
-            vk_version,
+            loader_version,
             0,
             None,
             inst_exts,
@@ -176,16 +195,28 @@ pub(crate) fn open() -> Result<(wgpu::Instance, Gpu)> {
 
     // The same features the flat game asks for (no Ray Traced tier in VR).
     let features = Gpu::device_features(&adapter);
-    let limits = adapter.limits();
+    let limits = indirect_validation_limits(adapter.limits(), flags);
     let memory_hints = crate::render::core::gpu::memory_hints();
-    let family_index = graphics_family(&ash_instance, phd).context("Vulkan: the GPU has no graphics queue")?;
+    let (family_index, family_queues) =
+        graphics_family(&ash_instance, phd).context("Vulkan: the GPU has no graphics queue")?;
+    // The session gets a queue of its own (index 1 of the same family) where the family has two: the runtime
+    // submits on its queue inside xrBeginFrame / xrEndFrame on the frame thread, while the game submits on wgpu's
+    // queue from its threads, and one VkQueue must never be used from two threads at once (Vulkan's external
+    // synchronization; sharing it lost the device as soon as the game drew). With one queue only: shared, and
+    // the risk named in the log.
+    let xr_queue_index = if family_queues >= 2 { 1 } else { 0 };
+    if xr_queue_index == 0 {
+        log::warn!("VR: the GPU's graphics family has one queue; the headset shares the game's (may lose the device)");
+    }
     // SAFETY: the adapter is a Vulkan one (made above).
     let hal_adapter = unsafe { adapter.as_hal::<Vulkan>() }.context("wgpu: not a Vulkan adapter")?;
     let dev_exts = hal_adapter.required_device_extensions(features);
     let dev_ext_ptrs: Vec<*const c_char> = dev_exts.iter().map(|e: &&CStr| e.as_ptr()).collect();
     let mut phd_features = hal_adapter.physical_device_features(&dev_exts, features);
-    let priorities = [1.0f32];
-    let queue_info = [vk::DeviceQueueCreateInfo::default().queue_family_index(family_index).queue_priorities(&priorities)];
+    let priorities = [1.0f32, 1.0];
+    let queue_info = [vk::DeviceQueueCreateInfo::default()
+        .queue_family_index(family_index)
+        .queue_priorities(&priorities[..xr_queue_index as usize + 1])];
     let dev_info = vk::DeviceCreateInfo::default().queue_create_infos(&queue_info).enabled_extension_names(&dev_ext_ptrs);
     let dev_info = phd_features.add_to_device_create(dev_info);
     // SAFETY: the create info and what it points at outlive the call.
@@ -235,6 +266,12 @@ pub(crate) fn open() -> Result<(wgpu::Instance, Gpu)> {
     }
     .context("wgpu: the VR device")?;
 
+    // Debug aid: NFSU2_XR_NO_SESSION=1 keeps the device made through OpenXR but makes no session (no frames), to
+    // tell a device problem from a session one.
+    if std::env::var_os("NFSU2_XR_NO_SESSION").is_some_and(|v| v != "0") {
+        log::warn!("VR: NFSU2_XR_NO_SESSION: device made through OpenXR, no session");
+        return Ok((wgpu_instance.clone(), Gpu::assemble(wgpu_instance, adapter, device, queue)));
+    }
     // SAFETY: the handles are the ones the runtime made above, alive for the process.
     let (session, waiter, stream) = unsafe {
         instance.create_session::<xr::Vulkan>(
@@ -244,7 +281,7 @@ pub(crate) fn open() -> Result<(wgpu::Instance, Gpu)> {
                 physical_device: phd.as_raw() as _,
                 device: raw_device.as_raw() as _,
                 queue_family_index: family_index,
-                queue_index: 0,
+                queue_index: xr_queue_index,
             },
         )
     }
@@ -252,7 +289,7 @@ pub(crate) fn open() -> Result<(wgpu::Instance, Gpu)> {
     let space = session
         .create_reference_space(xr::ReferenceSpaceType::LOCAL, xr::Posef::IDENTITY)
         .context("OpenXR: the reference space")?;
-    log::info!("VR: session made (Vulkan {}.{}, queue family {family_index}); waiting for the headset", target.major(), target.minor());
+    log::info!("VR: session made (Vulkan {}.{}, queue family {family_index}, the game's queue 0, the headset's {xr_queue_index}); waiting for the headset", target.major(), target.minor());
     let thread = {
         let (instance, session) = (instance.clone(), session.clone());
         std::thread::Builder::new()
@@ -264,11 +301,30 @@ pub(crate) fn open() -> Result<(wgpu::Instance, Gpu)> {
     Ok((wgpu_instance.clone(), Gpu::assemble(wgpu_instance, adapter, device, queue)))
 }
 
-/// The first queue family that draws (the game's one queue).
-fn graphics_family(instance: &ash::Instance, phd: vk::PhysicalDevice) -> Option<u32> {
+/// wgpu-core's own clamp (`Instance::adjust_limits_for_indirect_validation`, wgpu-core 30.0.1), which it applies
+/// only to the adapters it enumerates itself, not to one made with `create_adapter_from_hal`: with indirect-call
+/// validation on (wgpu's default flags), the buffer limits must fit in a u32, or the device's creation panics
+/// (`indirect_validation/draw.rs`: `limits.max_buffer_size <= u32::MAX`). The flat game's adapter gets the same.
+fn indirect_validation_limits(mut limits: wgpu::Limits, flags: wgpu::InstanceFlags) -> wgpu::Limits {
+    if flags.contains(wgpu::InstanceFlags::VALIDATION_INDIRECT_CALL) {
+        limits.max_buffer_size = limits.max_buffer_size.min(u32::MAX as u64);
+        limits.max_uniform_buffer_binding_size = limits.max_uniform_buffer_binding_size.min(u32::MAX as u64);
+        limits.max_storage_buffer_binding_size = limits
+            .max_storage_buffer_binding_size
+            .min(u32::MAX as u64 & !(STORAGE_BINDING_SIZE_ALIGNMENT - 1));
+    }
+    limits
+}
+
+/// wgpu-types 30's `STORAGE_BINDING_SIZE_ALIGNMENT` (not re-exported by wgpu).
+const STORAGE_BINDING_SIZE_ALIGNMENT: u64 = 4;
+
+/// The first queue family that draws, and how many queues it has.
+fn graphics_family(instance: &ash::Instance, phd: vk::PhysicalDevice) -> Option<(u32, u32)> {
     // SAFETY: `phd` is of `instance`.
     let families = unsafe { instance.get_physical_device_queue_family_properties(phd) };
-    families.iter().position(|f| f.queue_flags.contains(vk::QueueFlags::GRAPHICS)).map(|i| i as u32)
+    let i = families.iter().position(|f| f.queue_flags.contains(vk::QueueFlags::GRAPHICS))?;
+    Some((i as u32, families[i].queue_count))
 }
 
 /// The session's events and frames: begun when the runtime says ready, empty frames while it runs (no layers:
