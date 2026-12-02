@@ -82,7 +82,16 @@ pub(crate) fn main() -> Result<()> {
     // in the error output, the log and the crash report (`shell::oom`).
     #[cfg(feature = "mimalloc")]
     nfsu2::allocator::on_allocation_failure(super::oom::allocation_failed);
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    // `--vr` (VR_PLAN.md, opt-in): the device made through OpenXR for a headset (`ob_render::render::xr`); taken
+    // out before the other flags are read. In a build without the `vr` feature: a line, and the flat game.
+    if let Some(i) = args.iter().position(|a| a == "--vr") {
+        args.remove(i);
+        #[cfg(feature = "vr")]
+        ob_render::render::xr::request();
+        #[cfg(not(feature = "vr"))]
+        log::warn!("--vr: this build has no VR support (build with `--features vr`); the flat game");
+    }
     let command = Command::parse(&args);
     // The modding tools are reachable only with `--editor` (docs/modding/map-editor.md).
     ob_assets::tools::map::set_editor_enabled(args.iter().any(|a| a == "--editor"));

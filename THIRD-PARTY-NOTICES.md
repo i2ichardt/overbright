@@ -60,6 +60,16 @@ The Windows force-feedback output (`src/pad/ff_out/dinput.rs`) calls DirectInput
 `windows` crate 0.62 (https://github.com/microsoft/windows-rs), used as a Rust crate, unmodified:
 MIT OR Apache-2.0, by Microsoft. Its licence texts are in THIRD-PARTY-LICENSES.txt of a release.
 
+## openxr, openxr-sys and the OpenXR loader (VR, opt-in)
+
+Only in a build with the `vr` feature (`crates/ob-render/src/render/xr/`): the `openxr` crate 0.22 and
+`openxr-sys` 0.14 (https://github.com/Ralith/openxrs), used as Rust crates, unmodified: MIT OR Apache-2.0, by
+Benjamin Saunders and the openxrs contributors. With their `static` feature they compile the Khronos OpenXR
+loader from the OpenXR-SDK sources bundled in `openxr-sys` (https://github.com/KhronosGroup/OpenXR-SDK):
+Apache-2.0, Copyright The Khronos Group Inc. `ash` 0.38 (MIT OR Apache-2.0), already in the tree through
+wgpu, is named directly for the Vulkan handles. Their licence texts are in THIRD-PARTY-LICENSES.txt of a
+release.
+
 ## FFmpeg (VP6 and MPEG audio tables)
 
 Used in `src/exe_tables/third_party/ffmpeg_vp6.rs` and
