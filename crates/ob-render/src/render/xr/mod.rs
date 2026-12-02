@@ -398,6 +398,23 @@ struct HeadViews {
 }
 
 static HEAD: std::sync::Mutex<Option<HeadViews>> = std::sync::Mutex::new(None);
+/// Signalled with each new `HEAD` (`wait_new_head`).
+static HEAD_NEW: std::sync::Condvar = std::sync::Condvar::new();
+/// The newest head sequence number the game's frames have started on.
+static HEAD_TAKEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// While the headset runs: waits (at most two of its frames) for a head pose newer than the last frame's,
+/// so each game frame starts as the headset begins one and each headset frame gets a new eye pair. A
+/// timer at the headset's rate drifts against its clock: ~6 % of its frames showed the last pair again.
+pub fn wait_new_head() {
+    let Some(period) = frame_period() else { return };
+    let seen = HEAD_TAKEN.load(Ordering::Relaxed);
+    let Ok(head) = HEAD.lock() else { return };
+    let seq_of = |h: &Option<HeadViews>| h.as_ref().map_or(0, |h| h.seq);
+    if let Ok((head, _)) = HEAD_NEW.wait_timeout_while(head, period * 2, |h| seq_of(h) <= seen) {
+        HEAD_TAKEN.store(seq_of(&head).max(seen), Ordering::Relaxed);
+    }
+}
 
 /// The eyes' images the game draws into, three pairs: the game draws into a pair that is neither the newest
 /// finished one nor the one the frame thread is copying, then names it the newest with the views it was drawn
@@ -624,10 +641,36 @@ pub fn eye_camera(base: &ob_core::draw::camera::Camera, pose: &EyePose, steady_h
 
 /// The headset's swapchain for the screen, its images wrapped as wgpu textures.
 struct ScreenChain {
-    handle: xr::Swapchain<xr::Vulkan>,
     textures: Vec<wgpu::Texture>,
+    handle: xr::Swapchain<xr::Vulkan>,
+    device: wgpu::Device,
     size: wgpu::Extent3d,
     source_format: wgpu::TextureFormat,
+}
+
+impl Drop for ScreenChain {
+    /// The textures first and the GPU idle before the swapchain goes (the field order drops `handle`
+    /// after this): the runtime frees the images with it, and no copy may still be reading or writing them.
+    fn drop(&mut self) {
+        self.textures.clear();
+        if let Err(e) = self.device.poll(wgpu::PollType::Wait { submission_index: None, timeout: Some(std::time::Duration::from_secs(1)) }) {
+            log::warn!("VR: waiting for the GPU before a swapchain goes: {e}");
+        }
+    }
+}
+
+/// The headset's frame period while its session runs (nanoseconds; 0 when it does not), which paces the game
+/// (`frame_period`).
+static PERIOD_NS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// The headset's frame period while its session runs: the game draws no faster (each of its frames is
+/// a GPU queue's worth of work the headset's copy waits behind; uncapped, the window ran at ~900 fps and
+/// the headset missed frames).
+pub fn frame_period() -> Option<std::time::Duration> {
+    match PERIOD_NS.load(Ordering::Relaxed) {
+        0 => None,
+        ns => Some(std::time::Duration::from_nanos(ns)),
+    }
 }
 
 /// The swapchain format for a screen of `format`: its sRGB twin, so the runtime reads the game's gamma-encoded
@@ -712,7 +755,7 @@ impl ScreenChain {
             });
         }
         log::info!("VR: swapchain {}x{} {vk_format:?}, {} images", size.width, size.height, textures.len());
-        Ok(ScreenChain { textures, handle, size, source_format })
+        Ok(ScreenChain { textures, handle, device: device.clone(), size, source_format })
     }
 
     fn fits(&self, texture: &wgpu::Texture) -> bool {
@@ -756,6 +799,70 @@ impl ScreenChain {
 /// The session's events and frames: begun when the runtime says ready, ended when it stops; while it runs, each
 /// frame shows the game's latest frame on a screen ahead (a quad layer, so the runtime warps it sharp for the
 /// lenses), or nothing before the game's first frame. The thread ends with the session.
+/// Where the headset's frames hitch: frames it skipped (the display time
+/// jumping by more than a period), frames that showed the same eye pair
+/// again (the game late), and the eye copy's time. Logged every 600
+/// frames when anything happened, and at once for a long gap.
+#[derive(Default)]
+struct Pacing {
+    last_display: Option<i64>,
+    last_pair: Option<std::time::Instant>,
+    repeat_run: u32,
+    missed: u32,
+    repeats: u32,
+    longest_repeat: u32,
+    copy_max: std::time::Duration,
+    logged: u32,
+}
+
+impl Pacing {
+    fn pair(&mut self, at: std::time::Instant) {
+        if self.last_pair == Some(at) {
+            self.repeats += 1;
+            self.repeat_run += 1;
+            self.longest_repeat = self.longest_repeat.max(self.repeat_run);
+        } else {
+            if self.repeat_run >= 3 && self.logged < 40 {
+                self.logged += 1;
+                log::info!("VR pacing: the game's eye pair held for {} headset frames", self.repeat_run + 1);
+            }
+            self.repeat_run = 0;
+            self.last_pair = Some(at);
+        }
+    }
+
+    fn copy(&mut self, took: std::time::Duration) {
+        self.copy_max = self.copy_max.max(took);
+    }
+
+    fn frame(&mut self, display: xr::Time, period: xr::Duration, frames: u64) {
+        let (t, p) = (display.as_nanos(), period.as_nanos().max(1));
+        if let Some(last) = self.last_display {
+            let skipped = ((t - last) as f64 / p as f64).round() as i64 - 1;
+            if skipped > 0 {
+                self.missed += skipped as u32;
+                if skipped >= 2 && self.logged < 40 {
+                    self.logged += 1;
+                    log::info!("VR pacing: the headset skipped {skipped} frames");
+                }
+            }
+        }
+        self.last_display = Some(t);
+        if frames % 600 == 0 {
+            if self.missed > 0 || self.repeats > 0 {
+                log::info!(
+                    "VR pacing: last 600 frames: {} skipped by the headset, {} repeated eye pairs (longest run {}), eye copy up to {:.1} ms",
+                    self.missed,
+                    self.repeats,
+                    self.longest_repeat + 1,
+                    self.copy_max.as_secs_f64() * 1e3
+                );
+            }
+            (self.missed, self.repeats, self.longest_repeat, self.copy_max) = (0, 0, 0, std::time::Duration::ZERO);
+        }
+    }
+}
+
 fn frame_loop(
     instance: xr::Instance,
     session: xr::Session<xr::Vulkan>,
@@ -771,6 +878,7 @@ fn frame_loop(
     let mut eye_chains: [Option<ScreenChain>; 2] = [None, None];
     let mut eyes_failed = false;
     let mut stereo_logged = false;
+    let mut pace = Pacing::default();
     let (distance, width) = screen_placement();
     log::info!("VR: screen {width} m wide, {distance} m ahead");
     loop {
@@ -792,11 +900,13 @@ fn frame_loop(
                         },
                         xr::SessionState::STOPPING => {
                             running = false;
+                            PERIOD_NS.store(0, Ordering::Relaxed);
                             if let Err(e) = session.end() {
                                 log::warn!("VR: end: {e}");
                             }
                         }
                         xr::SessionState::EXITING | xr::SessionState::LOSS_PENDING => {
+                            PERIOD_NS.store(0, Ordering::Relaxed);
                             log::info!("VR: session over after {frames} frames; the flat game goes on");
                             return;
                         }
@@ -804,6 +914,7 @@ fn frame_loop(
                     }
                 }
                 xr::Event::InstanceLossPending(_) => {
+                    PERIOD_NS.store(0, Ordering::Relaxed);
                     log::warn!("VR: the runtime is going away; the flat game goes on");
                     return;
                 }
@@ -833,6 +944,7 @@ fn frame_loop(
                     let seq = h.as_ref().map_or(1, |h| h.seq + 1);
                     *h = Some(HeadViews { seq, views: [views[0], views[1]] });
                 }
+                HEAD_NEW.notify_all();
             }
             Ok(_) => {}
             Err(e) => log::warn!("VR: locate_views: {e}"),
@@ -851,9 +963,11 @@ fn frame_loop(
                     return None;
                 }
                 e.in_use = Some(index);
-                Some((e.device.clone(), e.queue.clone(), e.slots[index].clone(), views))
+                Some((e.device.clone(), e.queue.clone(), e.slots[index].clone(), views, at))
             });
-            if let Some((device, queue, slot, views)) = taken {
+            if let Some((device, queue, slot, views, at)) = taken {
+                pace.pair(at);
+                let copy_start = std::time::Instant::now();
                 let mut ok = true;
                 for (i, texture) in slot.iter().enumerate() {
                     if eye_chains[i].as_ref().is_some_and(|c| !c.fits(texture)) {
@@ -881,6 +995,7 @@ fn frame_loop(
                 {
                     e.in_use = None;
                 }
+                pace.copy(copy_start.elapsed());
                 if ok {
                     stereo = Some(views);
                     if !stereo_logged {
@@ -959,6 +1074,8 @@ fn frame_loop(
             continue;
         }
         frames += 1;
+        PERIOD_NS.store(state.predicted_display_period.as_nanos().max(0) as u64, Ordering::Relaxed);
+        pace.frame(state.predicted_display_time, state.predicted_display_period, frames);
         if frames == 1 || frames % 3600 == 0 {
             log::info!(
                 "VR: {frames} frames submitted (every {:.2} ms), screen {}",

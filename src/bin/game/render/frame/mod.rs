@@ -296,6 +296,7 @@ impl FrameDraw<'_, '_, '_, '_> {
         };
         let Some(slot) = xr::begin_eyes(&w.gpu.device, &w.gpu.queue, t.smoke_format) else { return };
         let _span = ob_core::prof::acc::span("vr eyes");
+        let started = std::time::Instant::now();
         // The window's frame on the GPU first (its uniforms written before the eyes').
         w.settle();
         let Ok(mut vr_post) = VR_POST.lock() else { return };
@@ -371,6 +372,12 @@ impl FrameDraw<'_, '_, '_, '_> {
             }
         }
         xr::publish_eyes(&w.gpu, slot);
+        // The eyes' cost on this thread (both scenes, waited for): a slow one shows as a hitch.
+        static SLOW: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let took = started.elapsed();
+        if took > std::time::Duration::from_millis(14) && SLOW.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 40 {
+            log::info!("VR pacing: the eyes took {:.1} ms", took.as_secs_f64() * 1e3);
+        }
     }
 
     /// The window's frame settings (the swap chain, HDR, packs, filters),
