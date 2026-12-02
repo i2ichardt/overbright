@@ -467,6 +467,16 @@ impl Game {
         if surface.get_capabilities(&gpu.adapter).alpha_modes.contains(&wgpu::CompositeAlphaMode::Opaque) {
             config.alpha_mode = wgpu::CompositeAlphaMode::Opaque;
         }
+        // VR cinema (`--vr`): the frame is copied from the window's image to the headset's screen
+        // (`ob_render::render::xr::copy_frame`), which needs COPY_SRC on it; the flat game's usage is unchanged.
+        #[cfg(feature = "vr")]
+        if ob_render::render::xr::active() {
+            if caps.usages.contains(wgpu::TextureUsages::COPY_SRC) {
+                config.usage |= wgpu::TextureUsages::COPY_SRC;
+            } else {
+                log::warn!("VR: the window's images cannot be copied; the headset gets no picture");
+            }
+        }
         let t = ob_core::prof::span("window: configure");
         configure_surface(&surface, &gpu.device, &config);
         drop(t);

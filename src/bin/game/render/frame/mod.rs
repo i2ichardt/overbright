@@ -944,7 +944,17 @@ impl FrameDraw<'_, '_, '_, '_> {
             captured
         } else {
             let ui = ob_render::render::Finishing::start(ui);
-            let last = hdr_pass(w);
+            #[allow(unused_mut)]
+            let mut last = hdr_pass(w);
+            // VR cinema (`--vr`): the finished frame copied for the headset's screen, after the UI and in
+            // the same submission (`ob_render::render::xr::copy_frame`); nothing without a headset session.
+            #[cfg(feature = "vr")]
+            if hdr_target.is_none()
+                && let Some(f) = frame.as_ref()
+                && let Some(copy) = ob_render::render::xr::copy_frame(&w.gpu.device, &w.gpu.queue, &f.texture)
+            {
+                last.push(copy);
+            }
             w.frame_end = Some(ob_render::render::FrameEnd::start_ui(
                 w.gpu.queue.clone(),
                 scene_submitted,

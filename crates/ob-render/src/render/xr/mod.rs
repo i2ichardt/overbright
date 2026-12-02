@@ -6,8 +6,9 @@
 //! names), then wrapped into wgpu through wgpu-hal's raw-handle entry points (`Instance::from_raw`,
 //! `Adapter::device_from_raw`, `wgpu::Instance::from_hal`, `create_adapter_from_hal`, `create_device_from_hal`), so
 //! the window, the renderer and a later headset swapchain all share one device. A session on that device runs its
-//! frame loop on a thread of its own (`xr frames`) and submits empty frames: the headset shows the runtime's own
-//! surroundings, not a frozen picture. The game's simulation and drawing never wait on the headset.
+//! frame loop on a thread of its own (`xr frames`). Phase 2 (cinema): the game's finished frame is copied each frame
+//! into a texture ([`copy_frame`]), and the frame thread shows the latest one on a large screen ahead of the player
+//! (an OpenXR quad layer). The game's simulation and drawing never wait on the headset.
 //!
 //! Any failure (no runtime, no headset, a refused extension or device) is one log line and the flat game.
 
@@ -327,18 +328,207 @@ fn graphics_family(instance: &ash::Instance, phd: vk::PhysicalDevice) -> Option<
     Some((i as u32, families[i].queue_count))
 }
 
-/// The session's events and frames: begun when the runtime says ready, empty frames while it runs (no layers:
-/// the runtime shows its own surroundings), ended when it stops; the thread ends with the session.
+/// The headset's screen in cinema mode (VR phase 2): how far ahead of the start pose it hangs and how wide it is,
+/// in metres; `NFSU2_VR_SCREEN=<distance>,<width>` overrides them (a check aid until a menu setting exists).
+const SCREEN_DISTANCE_M: f32 = 2.5;
+const SCREEN_WIDTH_M: f32 = 3.0;
+
+fn screen_placement() -> (f32, f32) {
+    std::env::var("NFSU2_VR_SCREEN")
+        .ok()
+        .and_then(|v| {
+            let (d, w) = v.split_once(',')?;
+            Some((d.trim().parse::<f32>().ok()?, w.trim().parse::<f32>().ok()?))
+        })
+        .filter(|&(d, w)| d > 0.1 && w > 0.1)
+        .unwrap_or((SCREEN_DISTANCE_M, SCREEN_WIDTH_M))
+}
+
+/// The latest finished frame for the headset's screen: written by the game's frame ([`copy_frame`]), read by the
+/// frame thread once per headset frame. The texture is the game's own, so the game never waits on the headset.
+struct Screen {
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+    texture: wgpu::Texture,
+}
+
+static SCREEN: std::sync::Mutex<Option<Screen>> = std::sync::Mutex::new(None);
+
+/// VR cinema: the command buffer copying the game's finished frame `src` (the window's image, which then needs
+/// COPY_SRC) into the headset's screen texture, to be submitted with the frame; None without a headset session.
+pub fn copy_frame(device: &wgpu::Device, queue: &wgpu::Queue, src: &wgpu::Texture) -> Option<wgpu::CommandBuffer> {
+    if !active() || !src.usage().contains(wgpu::TextureUsages::COPY_SRC) {
+        return None;
+    }
+    let size = src.size();
+    let mut screen = SCREEN.lock().ok()?;
+    if screen.as_ref().is_none_or(|s| s.texture.size() != size || s.texture.format() != src.format()) {
+        log::info!("VR: screen {}x{} {:?}", size.width, size.height, src.format());
+        let texture = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("vr screen"),
+            size,
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: src.format(),
+            usage: wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        *screen = Some(Screen { device: device.clone(), queue: queue.clone(), texture });
+    }
+    let s = screen.as_ref()?;
+    let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("vr screen copy") });
+    encoder.copy_texture_to_texture(src.as_image_copy(), s.texture.as_image_copy(), size);
+    Some(encoder.finish())
+}
+
+/// The headset's swapchain for the screen, its images wrapped as wgpu textures.
+struct ScreenChain {
+    handle: xr::Swapchain<xr::Vulkan>,
+    textures: Vec<wgpu::Texture>,
+    size: wgpu::Extent3d,
+    source_format: wgpu::TextureFormat,
+}
+
+/// The swapchain format for a screen of `format`: its sRGB twin, so the runtime reads the game's gamma-encoded
+/// bytes as the display colours they are (the copy keeps the bytes; copies between the two are allowed), as a
+/// Vulkan format and the wgpu one. None for formats the copy cannot take.
+fn chain_format(format: wgpu::TextureFormat) -> Option<(vk::Format, wgpu::TextureFormat)> {
+    use wgpu::TextureFormat as F;
+    match format {
+        F::Bgra8Unorm | F::Bgra8UnormSrgb => Some((vk::Format::B8G8R8A8_SRGB, F::Bgra8UnormSrgb)),
+        F::Rgba8Unorm | F::Rgba8UnormSrgb => Some((vk::Format::R8G8B8A8_SRGB, F::Rgba8UnormSrgb)),
+        _ => None,
+    }
+}
+
+impl ScreenChain {
+    fn new(session: &xr::Session<xr::Vulkan>, screen: &Screen) -> Result<ScreenChain> {
+        let size = screen.texture.size();
+        let source_format = screen.texture.format();
+        let (vk_format, wgpu_format) =
+            chain_format(source_format).with_context(|| format!("no headset format for the frame's {source_format:?}"))?;
+        let offered = session.enumerate_swapchain_formats().context("OpenXR: swapchain formats")?;
+        if !offered.contains(&(vk_format.as_raw() as u32)) {
+            bail!("the runtime offers no {vk_format:?} swapchain (offers {offered:?})");
+        }
+        let handle = session
+            .create_swapchain(&xr::SwapchainCreateInfo {
+                create_flags: xr::SwapchainCreateFlags::EMPTY,
+                usage_flags: xr::SwapchainUsageFlags::COLOR_ATTACHMENT | xr::SwapchainUsageFlags::TRANSFER_DST,
+                format: vk_format.as_raw() as u32,
+                sample_count: 1,
+                width: size.width,
+                height: size.height,
+                face_count: 1,
+                array_size: 1,
+                mip_count: 1,
+            })
+            .context("OpenXR: the screen's swapchain")?;
+        let images = handle.enumerate_images().context("OpenXR: the swapchain's images")?;
+        let device = &screen.device;
+        let wgpu_desc = wgpu::TextureDescriptor {
+            label: Some("vr swapchain image"),
+            size,
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu_format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        };
+        let mut textures = Vec::with_capacity(images.len());
+        for image in images {
+            // SAFETY: the device is a Vulkan one (`open`).
+            let hal_device = unsafe { device.as_hal::<Vulkan>() }.context("wgpu: not a Vulkan device")?;
+            // SAFETY: the runtime made the image for this device with the size, format and usage above; it owns
+            // it and its memory (the drop callback, External) and frees them with the swapchain, which outlives
+            // these textures (dropped first, `ScreenChain`'s field order).
+            let hal_texture = unsafe {
+                hal_device.texture_from_raw(
+                    vk::Image::from_raw(image),
+                    &hal::TextureDescriptor {
+                        label: Some("vr swapchain image"),
+                        size,
+                        mip_level_count: 1,
+                        sample_count: 1,
+                        dimension: wgpu::TextureDimension::D2,
+                        format: wgpu_format,
+                        usage: wgpu::TextureUses::COLOR_TARGET | wgpu::TextureUses::COPY_DST,
+                        memory_flags: hal::MemoryFlags::empty(),
+                        view_formats: Vec::new(),
+                    },
+                    Some(Box::new(|| ())),
+                    hal::vulkan::TextureMemory::External,
+                )
+            };
+            drop(hal_device);
+            // SAFETY: made from this device as described; XR_KHR_vulkan_enable hands colour swapchain images over
+            // in COLOR_ATTACHMENT_OPTIMAL and takes them back so (`present` ends each use with a colour pass).
+            textures.push(unsafe {
+                device.create_texture_from_hal::<Vulkan>(hal_texture, &wgpu_desc, wgpu::TextureUses::COLOR_TARGET)
+            });
+        }
+        log::info!("VR: screen swapchain {}x{} {vk_format:?}, {} images", size.width, size.height, textures.len());
+        Ok(ScreenChain { textures, handle, size, source_format })
+    }
+
+    fn fits(&self, screen: &Screen) -> bool {
+        self.size == screen.texture.size() && self.source_format == screen.texture.format()
+    }
+
+    /// The latest frame into the next swapchain image, finished on the GPU before the image goes back to the
+    /// runtime: the runtime syncs with its own queue only (queue 1), and the copy runs on wgpu's (queue 0).
+    fn present(&mut self, screen: &Screen) -> Result<()> {
+        let index = self.handle.acquire_image().context("OpenXR: acquire")? as usize;
+        self.handle.wait_image(xr::Duration::INFINITE).context("OpenXR: wait image")?;
+        let result = (|| -> Result<()> {
+            let target = self.textures.get(index).context("OpenXR: image index out of range")?;
+            let mut encoder =
+                screen.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("vr screen present") });
+            encoder.copy_texture_to_texture(screen.texture.as_image_copy(), target.as_image_copy(), self.size);
+            // An empty colour pass leaves the image in COLOR_ATTACHMENT_OPTIMAL, the layout the runtime takes it in.
+            let view = target.create_view(&Default::default());
+            drop(encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("vr screen layout"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store },
+                })],
+                ..Default::default()
+            }));
+            let submitted = screen.queue.submit([encoder.finish()]);
+            screen
+                .device
+                .poll(wgpu::PollType::Wait { submission_index: Some(submitted), timeout: Some(std::time::Duration::from_secs(1)) })
+                .map_err(|e| anyhow!("wgpu: waiting for the screen copy: {e}"))?;
+            Ok(())
+        })();
+        // Released whatever happened (an acquired image must go back before the next acquire).
+        self.handle.release_image().context("OpenXR: release")?;
+        result
+    }
+}
+
+/// The session's events and frames: begun when the runtime says ready, ended when it stops; while it runs, each
+/// frame shows the game's latest frame on a screen ahead (a quad layer, so the runtime warps it sharp for the
+/// lenses), or nothing before the game's first frame. The thread ends with the session.
 fn frame_loop(
     instance: xr::Instance,
     session: xr::Session<xr::Vulkan>,
     mut waiter: xr::FrameWaiter,
     mut stream: xr::FrameStream<xr::Vulkan>,
-    _space: xr::Space,
+    space: xr::Space,
 ) {
     let mut events = xr::EventDataBuffer::new();
     let mut running = false;
     let mut frames: u64 = 0;
+    let mut chain: Option<ScreenChain> = None;
+    let mut chain_failed = false;
+    let (distance, width) = screen_placement();
+    log::info!("VR: screen {width} m wide, {distance} m ahead");
     loop {
         while let Some(event) = match instance.poll_event(&mut events) {
             Ok(e) => e,
@@ -393,15 +583,62 @@ fn frame_loop(
             log::warn!("VR: begin_frame: {e}");
             continue;
         }
-        if let Err(e) = stream.end(state.predicted_display_time, xr::EnvironmentBlendMode::OPAQUE, &[]) {
+        // The game's latest frame into the swapchain (made, or made again for a new size, on demand).
+        let mut shown = false;
+        if state.should_render && !chain_failed {
+            let guard = SCREEN.lock().ok();
+            if let Some(screen) = guard.as_ref().and_then(|g| g.as_ref()) {
+                if chain.as_ref().is_some_and(|c| !c.fits(screen)) {
+                    chain = None;
+                }
+                if chain.is_none() {
+                    match ScreenChain::new(&session, screen) {
+                        Ok(c) => chain = Some(c),
+                        Err(e) => {
+                            log::warn!("VR: no screen ({e:#}); the headset stays empty");
+                            chain_failed = true;
+                        }
+                    }
+                }
+                if let Some(c) = chain.as_mut() {
+                    match c.present(screen) {
+                        Ok(()) => shown = true,
+                        Err(e) => log::warn!("VR: screen frame skipped: {e:#}"),
+                    }
+                }
+            }
+        }
+        let ended = match chain.as_ref().filter(|_| shown) {
+            Some(c) => {
+                let (w, h) = (c.size.width as f32, c.size.height as f32);
+                let quad = xr::CompositionLayerQuad::new()
+                    .space(&space)
+                    .eye_visibility(xr::EyeVisibility::BOTH)
+                    .sub_image(
+                        xr::SwapchainSubImage::new().swapchain(&c.handle).image_array_index(0).image_rect(xr::Rect2Di {
+                            offset: xr::Offset2Di { x: 0, y: 0 },
+                            extent: xr::Extent2Di { width: c.size.width as i32, height: c.size.height as i32 },
+                        }),
+                    )
+                    .pose(xr::Posef {
+                        orientation: xr::Quaternionf::IDENTITY,
+                        position: xr::Vector3f { x: 0.0, y: 0.0, z: -distance },
+                    })
+                    .size(xr::Extent2Df { width, height: width * h / w });
+                stream.end(state.predicted_display_time, xr::EnvironmentBlendMode::OPAQUE, &[&quad])
+            }
+            None => stream.end(state.predicted_display_time, xr::EnvironmentBlendMode::OPAQUE, &[]),
+        };
+        if let Err(e) = ended {
             log::warn!("VR: end_frame: {e}");
             continue;
         }
         frames += 1;
         if frames == 1 || frames % 3600 == 0 {
             log::info!(
-                "VR: {frames} frames submitted (every {:.2} ms)",
-                state.predicted_display_period.as_nanos() as f64 / 1e6
+                "VR: {frames} frames submitted (every {:.2} ms), screen {}",
+                state.predicted_display_period.as_nanos() as f64 / 1e6,
+                if shown { "shown" } else { "empty" }
             );
         }
     }
