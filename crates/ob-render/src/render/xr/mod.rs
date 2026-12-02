@@ -610,9 +610,218 @@ struct EyeChains {
 static EYE_CHAINS: std::sync::Mutex<Option<EyeChains>> = std::sync::Mutex::new(None);
 static EYES_FAILED: AtomicBool = AtomicBool::new(false);
 
+/// The race's HUD in the headset: a see-through panel ahead (a quad layer over the eyes' projection), metres
+/// ahead and wide; `NFSU2_VR_HUD=distance,width` overrides.
+const HUD_DISTANCE_M: f32 = 1.8;
+const HUD_WIDTH_M: f32 = 1.9;
+
+fn hud_placement() -> (f32, f32) {
+    std::env::var("NFSU2_VR_HUD")
+        .ok()
+        .and_then(|v| {
+            let (d, w) = v.split_once(',')?;
+            Some((d.trim().parse::<f32>().ok()?, w.trim().parse::<f32>().ok()?))
+        })
+        .filter(|&(d, w)| d > 0.1 && w > 0.1)
+        .unwrap_or((HUD_DISTANCE_M, HUD_WIDTH_M))
+}
+
+/// The HUD's swapchain and when the game last released a picture into it (the frame thread shows it while fresh).
+struct HudChain {
+    chain: ScreenChain,
+    shown: Option<std::time::Instant>,
+}
+
+static HUD: std::sync::Mutex<Option<HudChain>> = std::sync::Mutex::new(None);
+
+/// The game's thread's pass that makes the HUD see-through: the HUD drawn over black and over white gives each
+/// pixel's coverage (alpha = 1 − (white − black)) and its premultiplied colour (the one over black), whatever
+/// blends drew it (the HUD's additive glows, its destination-alpha masks).
+struct HudMerge {
+    pipeline: wgpu::RenderPipeline,
+    layout: wgpu::BindGroupLayout,
+    target: wgpu::Texture,
+}
+
+static HUD_MERGE: std::sync::Mutex<Option<HudMerge>> = std::sync::Mutex::new(None);
+
+const HUD_MERGE_WGSL: &str = r#"
+@group(0) @binding(0) var black: texture_2d<f32>;
+@group(0) @binding(1) var white: texture_2d<f32>;
+
+@vertex
+fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
+    let p = vec2<f32>(f32((i << 1u) & 2u), f32(i & 2u));
+    return vec4<f32>(p * 2.0 - 1.0, 0.0, 1.0);
+}
+
+@fragment
+fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
+    let c = vec2<i32>(pos.xy);
+    let b = textureLoad(black, c, 0).rgb;
+    let w = textureLoad(white, c, 0).rgb;
+    let a = clamp(1.0 - dot(w - b, vec3<f32>(1.0 / 3.0)), 0.0, 1.0);
+    return vec4<f32>(min(b, vec3<f32>(a)), a);
+}
+"#;
+
+/// Whether the headset wants the race's HUD this frame: its session runs and it is showing the eyes.
+pub fn hud_wanted() -> bool {
+    frame_period().is_some()
+        && !EYES_FAILED.load(Ordering::Relaxed)
+        && EYE_CHAINS
+            .lock()
+            .ok()
+            .is_some_and(|g| g.as_ref().and_then(|c| c.shown).is_some_and(|(_, at)| at.elapsed() <= EYES_STALE))
+}
+
+/// The HUD drawn over black and over white (the same size and format, sampled): made see-through and handed
+/// to the headset, on the game's thread (finished on the GPU when this returns).
+pub fn publish_hud(gpu: &Gpu, black: &wgpu::Texture, white: &wgpu::Texture) {
+    if let Err(e) = hand_hud(gpu, black, white) {
+        static WARNED: AtomicBool = AtomicBool::new(false);
+        if !WARNED.swap(true, Ordering::Relaxed) {
+            log::warn!("VR: HUD not shown: {e:#}");
+        }
+    }
+}
+
+fn hand_hud(gpu: &Gpu, black: &wgpu::Texture, white: &wgpu::Texture) -> Result<()> {
+    if frame_period().is_none() {
+        return Ok(());
+    }
+    let session = SESSION.get().context("no session")?;
+    let device = &gpu.device;
+    let mut merge = HUD_MERGE.lock().map_err(|_| anyhow!("poisoned"))?;
+    if merge.as_ref().is_none_or(|m| m.target.size() != black.size() || m.target.format() != black.format()) {
+        let format = black.format();
+        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("vr hud merge"),
+            source: wgpu::ShaderSource::Wgsl(HUD_MERGE_WGSL.into()),
+        });
+        let entry = |binding| wgpu::BindGroupLayoutEntry {
+            binding,
+            visibility: wgpu::ShaderStages::FRAGMENT,
+            ty: wgpu::BindingType::Texture {
+                sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                view_dimension: wgpu::TextureViewDimension::D2,
+                multisampled: false,
+            },
+            count: None,
+        };
+        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("vr hud merge"),
+            entries: &[entry(0), entry(1)],
+        });
+        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("vr hud merge"),
+            bind_group_layouts: &[Some(&layout)],
+            immediate_size: 0,
+        });
+        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("vr hud merge"),
+            layout: Some(&pipeline_layout),
+            vertex: wgpu::VertexState {
+                module: &shader,
+                entry_point: Some("vs"),
+                compilation_options: Default::default(),
+                buffers: &[],
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &shader,
+                entry_point: Some("fs"),
+                compilation_options: Default::default(),
+                targets: &[Some(wgpu::ColorTargetState { format, blend: None, write_mask: wgpu::ColorWrites::ALL })],
+            }),
+            primitive: Default::default(),
+            depth_stencil: None,
+            multisample: Default::default(),
+            multiview_mask: None,
+            cache: None,
+        });
+        let target = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("vr hud"),
+            size: black.size(),
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        log::info!("VR: HUD {}x{} {format:?}", target.width(), target.height());
+        *merge = Some(HudMerge { pipeline, layout, target });
+    }
+    let m = merge.as_ref().context("the HUD's pass")?;
+    let view = |t: &wgpu::Texture| t.create_view(&Default::default());
+    let (bv, wv, tv) = (view(black), view(white), view(&m.target));
+    let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("vr hud merge"),
+        layout: &m.layout,
+        entries: &[
+            wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&bv) },
+            wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&wv) },
+        ],
+    });
+    let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("vr hud merge") });
+    {
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("vr hud merge"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: &tv,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store },
+            })],
+            ..Default::default()
+        });
+        pass.set_pipeline(&m.pipeline);
+        pass.set_bind_group(0, &bind, &[]);
+        pass.draw(0..3, 0..1);
+    }
+    gpu.queue.submit([encoder.finish()]);
+    // `--vr-dump-frames`: one HUD picture, a while into the race (premultiplied, see-through where it is clear).
+    static HUD_DUMPS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    if let Some(dir) = DUMP_DIR.get()
+        && HUD_DUMPS.fetch_add(1, Ordering::Relaxed) == 600
+    {
+        let path = dir.join("hud.png");
+        let t = &m.target;
+        match crate::render::read_back_rgba8(gpu, t).and_then(|rgba| {
+            image::save_buffer(&path, &rgba, t.width(), t.height(), image::ColorType::Rgba8).map_err(Into::into)
+        }) {
+            Ok(()) => log::info!("VR: saved {}", path.display()),
+            Err(e) => log::warn!("VR: {}: {e:#}", path.display()),
+        }
+    }
+    let lock = || HUD.lock().map_err(|_| anyhow!("the HUD's swapchain: poisoned"));
+    let target = {
+        let mut guard = lock()?;
+        if guard.as_ref().is_some_and(|h| !h.chain.fits(&m.target)) {
+            *guard = None;
+        }
+        if guard.is_none() {
+            let chain = ScreenChain::new(session, device, m.target.size(), m.target.format())?;
+            *guard = Some(HudChain { chain, shown: None });
+        }
+        guard.as_mut().context("the HUD's swapchain")?.chain.acquire()?
+    };
+    let copied = copy_into(device, &gpu.queue, &[(&m.target, &target)]);
+    let mut guard = lock()?;
+    let h = guard.as_mut().context("the HUD's swapchain went")?;
+    let released = h.chain.release();
+    copied?;
+    released?;
+    h.shown = Some(std::time::Instant::now());
+    Ok(())
+}
+
 /// The session over: its eye swapchains go with it (after the GPU is idle, `ScreenChain`'s drop).
 fn drop_eye_chains() {
     if let Ok(mut g) = EYE_CHAINS.lock() {
+        *g = None;
+    }
+    if let Ok(mut g) = HUD.lock() {
         *g = None;
     }
 }
@@ -972,6 +1181,8 @@ fn frame_loop(
     let mut pace = Pacing::default();
     let (distance, width) = screen_placement();
     log::info!("VR: screen {width} m wide, {distance} m ahead");
+    let (hud_distance, hud_width) = hud_placement();
+    log::info!("VR: race HUD {hud_width} m wide, {hud_distance} m ahead");
     loop {
         while let Some(event) = match instance.poll_event(&mut events) {
             Ok(e) => e,
@@ -1102,7 +1313,31 @@ fn frame_loop(
             ];
             let projection = xr::CompositionLayerProjection::new().space(&space).views(&projection_views);
             shown = true;
-            stream.end(state.predicted_display_time, xr::EnvironmentBlendMode::OPAQUE, &[&projection])
+            // The race's HUD over it while the game keeps it fresh (`publish_hud`).
+            let hud_guard = HUD.lock().ok();
+            let hud = hud_guard
+                .as_ref()
+                .and_then(|g| g.as_ref())
+                .filter(|h| h.shown.is_some_and(|at| at.elapsed() <= EYES_STALE))
+                .map(|h| {
+                    let c = &h.chain;
+                    let (w, ht) = (c.size.width as f32, c.size.height as f32);
+                    xr::CompositionLayerQuad::new()
+                        .layer_flags(xr::CompositionLayerFlags::BLEND_TEXTURE_SOURCE_ALPHA)
+                        .space(&space)
+                        .eye_visibility(xr::EyeVisibility::BOTH)
+                        .sub_image(xr::SwapchainSubImage::new().swapchain(&c.handle).image_array_index(0).image_rect(rect(c)))
+                        .pose(xr::Posef {
+                            orientation: xr::Quaternionf::IDENTITY,
+                            position: xr::Vector3f { x: 0.0, y: -0.1, z: -hud_distance },
+                        })
+                        .size(xr::Extent2Df { width: hud_width, height: hud_width * ht / w })
+                });
+            let mut layers: Vec<&xr::CompositionLayerBase<xr::Vulkan>> = vec![&projection];
+            if let Some(q) = hud.as_ref() {
+                layers.push(q);
+            }
+            stream.end(state.predicted_display_time, xr::EnvironmentBlendMode::OPAQUE, &layers)
         } else {
             match chain.as_ref().filter(|_| shown) {
             Some(c) => {

@@ -95,6 +95,54 @@ struct PostDone {
     scene_submitted: Option<ob_render::render::Submitted>,
 }
 
+/// VR: the race's HUD quads of the window's last frame and its size, for the headset's HUD panel.
+#[cfg(feature = "vr")]
+static VR_HUD_QUADS: std::sync::Mutex<Option<(Vec<Quad>, (u32, u32))>> = std::sync::Mutex::new(None);
+
+/// VR: the race's HUD drawn over black and over white (each pass submitted before the next is recorded: the UI
+/// renderer writes its vertices with `write_buffer`), then made see-through for the headset (`xr::publish_hud`).
+#[cfg(feature = "vr")]
+fn draw_vr_hud(w: &mut WindowState, assets: &ob_assets::frontend::assets::Assets, quads: &[Quad], size: (u32, u32)) {
+    static TARGETS: std::sync::Mutex<Option<[wgpu::Texture; 2]>> = std::sync::Mutex::new(None);
+    let Ok(mut targets) = TARGETS.lock() else { return };
+    let format = w.config.format;
+    let extent = wgpu::Extent3d { width: size.0.max(1), height: size.1.max(1), depth_or_array_layers: 1 };
+    if targets.as_ref().is_none_or(|t| t[0].size() != extent || t[0].format() != format) {
+        let make = |label| {
+            w.gpu.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some(label),
+                size: extent,
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            })
+        };
+        *targets = Some([make("vr hud over black"), make("vr hud over white")]);
+    }
+    let Some(t) = targets.as_ref() else { return };
+    for (texture, background) in t.iter().zip([wgpu::Color::BLACK, wgpu::Color::WHITE]) {
+        let view = texture.create_view(&Default::default());
+        let mut clear = w.gpu.device.create_command_encoder(&Default::default());
+        drop(clear.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("vr hud background"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: &view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations { load: wgpu::LoadOp::Clear(background), store: wgpu::StoreOp::Store },
+            })],
+            ..Default::default()
+        }));
+        let alpha = ob_render::render::ui::Alpha { zeroed: false, opaque: true };
+        let ui = w.ui.record_encoder(&w.gpu, assets, &view, size, quads, false, alpha);
+        w.gpu.queue.submit([clear.finish(), ui.finish()]);
+    }
+    ob_render::render::xr::publish_hud(&w.gpu, &t[0], &t[1]);
+}
+
 impl Game {
     /// `poses`, the frame's values between the tick snapshots
     /// ([`render::snapshot::FramePoses`]); `photo_camera`: photo mode's
@@ -372,6 +420,9 @@ impl FrameDraw<'_, '_, '_, '_> {
             }
         }
         xr::publish_eyes(&w.gpu, slot);
+        if let Some((quads, size)) = VR_HUD_QUADS.lock().ok().and_then(|mut q| q.take()) {
+            draw_vr_hud(w, &self.v.game_data.assets, &quads, size);
+        }
         // The eyes' cost on this thread (both scenes, waited for): a slow one shows as a hitch.
         static SLOW: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
         let took = started.elapsed();
@@ -1002,6 +1053,13 @@ impl FrameDraw<'_, '_, '_, '_> {
         ob_render::render::display::set_scene_capped(fe_scene_capped(self.v.mode, garage_drawn));
         // Encoded (wgpu's `finish`) on a render thread, as the post passes.
         let ui = w.ui.record_encoder(&w.gpu, &self.v.game_data.assets, &view, out_size, &quads, !cleared, alpha);
+        // VR (`--vr`): the race's HUD kept for the headset's panel (`draw_vr_hud`, after the eyes).
+        #[cfg(feature = "vr")]
+        if in_game && ob_render::render::xr::hud_wanted()
+            && let Ok(mut kept) = VR_HUD_QUADS.lock()
+        {
+            *kept = Some((quads.clone(), out_size));
+        }
         ob_render::render::display::set_scene_capped(false);
         drop(span);
         let _span = ob_core::prof::acc::span("post and ui: submit");
