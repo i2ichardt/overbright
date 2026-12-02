@@ -23,4 +23,11 @@ fn main() {
         let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").expect("OUT_DIR"));
         windows_res::build(&out, &version, &commit, &["game"]);
     }
+    // A native MSVC build gives the main thread MSVC's default 1 MiB stack, which the
+    // game's start-up overflows (exception 0xc00000fd before the first frame). The
+    // shipped Windows build (mingw, 2 MiB) and Linux (8 MiB) never see it. Give the
+    // MSVC programs Linux's 8 MiB; the GNU targets are left untouched.
+    if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
+        println!("cargo:rustc-link-arg-bins=/STACK:8388608");
+    }
 }
