@@ -294,7 +294,7 @@ impl FrameDraw<'_, '_, '_, '_> {
         let (Some(w), Some(d), Some(base)) = (self.r.window.as_mut(), self.r.writes.drive.as_deref_mut(), self.camera) else {
             return;
         };
-        let Some(slot) = xr::begin_eyes(&w.gpu.device, &w.gpu.queue, t.smoke_format) else { return };
+        let Some(slot) = xr::begin_eyes(&w.gpu.device, t.smoke_format) else { return };
         let _span = ob_core::prof::acc::span("vr eyes");
         let started = std::time::Instant::now();
         // The window's frame on the GPU first (its uniforms written before the eyes').

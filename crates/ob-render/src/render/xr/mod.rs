@@ -35,6 +35,9 @@ static REQUESTED: AtomicBool = AtomicBool::new(false);
 /// The headset's session and its frame thread, alive until the process ends once made.
 static RUNNING: OnceLock<Running> = OnceLock::new();
 
+/// The session, for the game's thread to make the eyes' swapchains (`publish_eyes`).
+static SESSION: OnceLock<xr::Session<xr::Vulkan>> = OnceLock::new();
+
 /// `--vr`: make the game's device through OpenXR (before the device is opened, `shell::start_ahead`).
 pub fn request() {
     REQUESTED.store(true, Ordering::Relaxed);
@@ -294,6 +297,7 @@ pub(crate) fn open() -> Result<(wgpu::Instance, Gpu)> {
         .create_reference_space(xr::ReferenceSpaceType::LOCAL, xr::Posef::IDENTITY)
         .context("OpenXR: the reference space")?;
     log::info!("VR: session made (Vulkan {}.{}, queue family {family_index}, the game's queue 0, the headset's {xr_queue_index}); waiting for the headset", target.major(), target.minor());
+    let _ = SESSION.set(session.clone());
     let thread = {
         let (instance, session) = (instance.clone(), session.clone());
         std::thread::Builder::new()
@@ -416,13 +420,9 @@ pub fn wait_new_head() {
     }
 }
 
-/// The eyes' images the game draws into, three pairs: the game draws into a pair that is neither the newest
-/// finished one nor the one the frame thread is copying, then names it the newest with the views it was drawn
-/// for (`publish_eyes`); the frame thread copies the newest into the eyes' swapchains after the game's draw was
-/// submitted (queue order), so an image and its pose always match.
+/// The eyes' images the game draws into (three pairs, used in turn) and copies into the eyes' swapchains once
+/// drawn (`publish_eyes`), with the views they were drawn for, so an image and its pose always match.
 struct Eyes {
-    device: wgpu::Device,
-    queue: wgpu::Queue,
     size: (u32, u32),
     format: wgpu::TextureFormat,
     slots: [[wgpu::Texture; 2]; 3],
@@ -486,7 +486,7 @@ fn eye_size() -> Option<(u32, u32)> {
 /// Stereo: a pair of eye images (colour in `format`, which must be copyable to the eyes' swapchains, and a shared
 /// depth) with the head's newest views, when the headset has views the game has not drawn yet and a pair is free;
 /// None otherwise (also without a session). At most once per headset frame, whatever the game's frame rate.
-pub fn begin_eyes(device: &wgpu::Device, queue: &wgpu::Queue, format: wgpu::TextureFormat) -> Option<EyeSlot> {
+pub fn begin_eyes(device: &wgpu::Device, format: wgpu::TextureFormat) -> Option<EyeSlot> {
     if !active() || chain_format(format).is_none() {
         return None;
     }
@@ -525,8 +525,6 @@ pub fn begin_eyes(device: &wgpu::Device, queue: &wgpu::Queue, format: wgpu::Text
             view_formats: &[],
         });
         *eyes = Some(Eyes {
-            device: device.clone(),
-            queue: queue.clone(),
             size,
             format,
             slots: [pair(), pair(), pair()],
@@ -602,7 +600,25 @@ fn dump_eyes(gpu: &Gpu, slot: &EyeSlot) {
     );
 }
 
-/// The pair drawn (both eyes' work submitted to the queue): the newest for the headset.
+/// The eyes' swapchains, filled on the game's thread (`publish_eyes`), and the views of the pair last released
+/// into them, which the frame thread submits with them. Locked only around acquiring, releasing and submitting.
+struct EyeChains {
+    chains: [ScreenChain; 2],
+    shown: Option<([xr::View; 2], std::time::Instant)>,
+}
+
+static EYE_CHAINS: std::sync::Mutex<Option<EyeChains>> = std::sync::Mutex::new(None);
+static EYES_FAILED: AtomicBool = AtomicBool::new(false);
+
+/// The session over: its eye swapchains go with it (after the GPU is idle, `ScreenChain`'s drop).
+fn drop_eye_chains() {
+    if let Ok(mut g) = EYE_CHAINS.lock() {
+        *g = None;
+    }
+}
+
+/// The pair drawn (both eyes' work finished on the GPU): copied into the eyes' swapchains here, on the game's
+/// thread, and named the newest for the headset.
 pub fn publish_eyes(gpu: &Gpu, slot: EyeSlot) {
     dump_eyes(gpu, &slot);
     if let Ok(mut eyes) = EYES.lock()
@@ -611,6 +627,53 @@ pub fn publish_eyes(gpu: &Gpu, slot: EyeSlot) {
         let _ = slot.seq;
         e.latest = Some((slot.index, slot.views, std::time::Instant::now()));
     }
+    if let Err(e) = hand_eyes(gpu, &slot) {
+        log::warn!("VR: eye pair not shown: {e:#}");
+    }
+}
+
+fn hand_eyes(gpu: &Gpu, slot: &EyeSlot) -> Result<()> {
+    // Not while the session is stopped (its swapchains wait for it) or after a failure.
+    if frame_period().is_none() || EYES_FAILED.load(Ordering::Relaxed) {
+        return Ok(());
+    }
+    let session = SESSION.get().context("no session")?;
+    let lock = || EYE_CHAINS.lock().map_err(|_| anyhow!("the eyes' swapchains: poisoned"));
+    let targets = {
+        let mut guard = lock()?;
+        if guard.as_ref().is_some_and(|c| !c.chains.iter().zip(&slot.textures).all(|(c, t)| c.fits(t))) {
+            *guard = None;
+        }
+        if guard.is_none() {
+            let make = |t: &wgpu::Texture| ScreenChain::new(session, &gpu.device, t.size(), t.format());
+            match (make(&slot.textures[0]), make(&slot.textures[1])) {
+                (Ok(l), Ok(r)) => *guard = Some(EyeChains { chains: [l, r], shown: None }),
+                (Err(e), _) | (_, Err(e)) => {
+                    EYES_FAILED.store(true, Ordering::Relaxed);
+                    return Err(e.context("no eye swapchain; the screen instead"));
+                }
+            }
+        }
+        let c = guard.as_mut().context("the eyes' swapchains")?;
+        let left = c.chains[0].acquire()?;
+        let right = match c.chains[1].acquire() {
+            Ok(r) => r,
+            Err(e) => {
+                let _ = c.chains[0].release();
+                return Err(e);
+            }
+        };
+        [left, right]
+    };
+    // The copy and its wait outside the lock: the frame thread may submit the last released pair meanwhile.
+    let copied = copy_into(&gpu.device, &gpu.queue, &[(&slot.textures[0], &targets[0]), (&slot.textures[1], &targets[1])]);
+    let mut guard = lock()?;
+    let c = guard.as_mut().context("the eyes' swapchains went")?;
+    let released = c.chains[0].release().and(c.chains[1].release());
+    copied?;
+    released?;
+    c.shown = Some((slot.views, std::time::Instant::now()));
+    Ok(())
 }
 
 /// An eye's camera: the game's camera `base` is the head's place at the start (the session's LOCAL space), the
@@ -765,40 +828,60 @@ impl ScreenChain {
     /// The latest frame into the next swapchain image, finished on the GPU before the image goes back to the
     /// runtime: the runtime syncs with its own queue only (queue 1), and the copy runs on wgpu's (queue 0).
     fn present(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, source: &wgpu::Texture) -> Result<()> {
-        let index = self.handle.acquire_image().context("OpenXR: acquire")? as usize;
-        self.handle.wait_image(xr::Duration::INFINITE).context("OpenXR: wait image")?;
-        let result = (|| -> Result<()> {
-            let target = self.textures.get(index).context("OpenXR: image index out of range")?;
-            let mut encoder =
-                device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("vr swapchain present") });
-            encoder.copy_texture_to_texture(source.as_image_copy(), target.as_image_copy(), self.size);
-            // An empty colour pass leaves the image in COLOR_ATTACHMENT_OPTIMAL, the layout the runtime takes it in.
-            let view = target.create_view(&Default::default());
-            drop(encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("vr screen layout"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &view,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store },
-                })],
-                ..Default::default()
-            }));
-            let submitted = queue.submit([encoder.finish()]);
-            device
-                .poll(wgpu::PollType::Wait { submission_index: Some(submitted), timeout: Some(std::time::Duration::from_secs(1)) })
-                .map_err(|e| anyhow!("wgpu: waiting for the screen copy: {e}"))?;
-            Ok(())
-        })();
+        let target = self.acquire()?;
+        let result = copy_into(device, queue, &[(source, &target)]);
         // Released whatever happened (an acquired image must go back before the next acquire).
-        self.handle.release_image().context("OpenXR: release")?;
+        self.release()?;
         result
+    }
+
+    /// The next image, acquired and waited for (hand it back with `release`).
+    fn acquire(&mut self) -> Result<wgpu::Texture> {
+        let index = self.handle.acquire_image().context("OpenXR: acquire")? as usize;
+        if let Err(e) = self.handle.wait_image(xr::Duration::INFINITE) {
+            let _ = self.handle.release_image();
+            return Err(anyhow!("OpenXR: wait image: {e}"));
+        }
+        match self.textures.get(index) {
+            Some(t) => Ok(t.clone()),
+            None => {
+                let _ = self.handle.release_image();
+                bail!("OpenXR: image index {index} out of range")
+            }
+        }
+    }
+
+    fn release(&mut self) -> Result<()> {
+        self.handle.release_image().context("OpenXR: release")
     }
 }
 
-/// The session's events and frames: begun when the runtime says ready, ended when it stops; while it runs, each
-/// frame shows the game's latest frame on a screen ahead (a quad layer, so the runtime warps it sharp for the
-/// lenses), or nothing before the game's first frame. The thread ends with the session.
+/// Each source into its swapchain image, finished on the GPU when this returns (the runtime syncs with its own
+/// queue only). An empty colour pass leaves each image in COLOR_ATTACHMENT_OPTIMAL, the layout the runtime takes
+/// it in.
+fn copy_into(device: &wgpu::Device, queue: &wgpu::Queue, pairs: &[(&wgpu::Texture, &wgpu::Texture)]) -> Result<()> {
+    let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("vr swapchain present") });
+    for (source, target) in pairs {
+        encoder.copy_texture_to_texture(source.as_image_copy(), target.as_image_copy(), target.size());
+        let view = target.create_view(&Default::default());
+        drop(encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("vr swapchain layout"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: &view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store },
+            })],
+            ..Default::default()
+        }));
+    }
+    let submitted = queue.submit([encoder.finish()]);
+    device
+        .poll(wgpu::PollType::Wait { submission_index: Some(submitted), timeout: Some(std::time::Duration::from_secs(1)) })
+        .map_err(|e| anyhow!("wgpu: waiting for the swapchain copy: {e}"))?;
+    Ok(())
+}
+
 /// Where the headset's frames hitch: frames it skipped (the display time
 /// jumping by more than a period), frames that showed the same eye pair
 /// again (the game late), and the eye copy's time. Logged every 600
@@ -806,12 +889,16 @@ impl ScreenChain {
 #[derive(Default)]
 struct Pacing {
     last_display: Option<i64>,
+    /// This thread's last frame: from wait_frame's return to end_frame's, and the part spent waiting for the
+    /// eyes' swapchains' lock (a late frame here is this thread's doing; a prompt one, the runtime's).
+    work: std::time::Duration,
+    lock_wait: std::time::Duration,
+    prev: (std::time::Duration, std::time::Duration),
     last_pair: Option<std::time::Instant>,
     repeat_run: u32,
     missed: u32,
     repeats: u32,
     longest_repeat: u32,
-    copy_max: std::time::Duration,
     logged: u32,
 }
 
@@ -831,38 +918,44 @@ impl Pacing {
         }
     }
 
-    fn copy(&mut self, took: std::time::Duration) {
-        self.copy_max = self.copy_max.max(took);
-    }
-
     fn frame(&mut self, display: xr::Time, period: xr::Duration, frames: u64) {
         let (t, p) = (display.as_nanos(), period.as_nanos().max(1));
         if let Some(last) = self.last_display {
             let skipped = ((t - last) as f64 / p as f64).round() as i64 - 1;
             if skipped > 0 {
                 self.missed += skipped as u32;
-                if skipped >= 2 && self.logged < 40 {
+                if self.logged < 60 {
                     self.logged += 1;
-                    log::info!("VR pacing: the headset skipped {skipped} frames");
+                    log::info!(
+                        "VR pacing: the headset skipped {skipped} frame(s); this thread's frame before took {:.1} ms ({:.1} ms of it waiting for the eyes' lock), the period {:.1} ms",
+                        self.prev.0.as_secs_f64() * 1e3,
+                        self.prev.1.as_secs_f64() * 1e3,
+                        p as f64 / 1e6
+                    );
                 }
             }
         }
         self.last_display = Some(t);
+        self.prev = (self.work, self.lock_wait);
         if frames % 600 == 0 {
             if self.missed > 0 || self.repeats > 0 {
                 log::info!(
-                    "VR pacing: last 600 frames: {} skipped by the headset, {} repeated eye pairs (longest run {}), eye copy up to {:.1} ms",
+                    "VR pacing: last 600 frames: {} skipped by the headset, {} repeated eye pairs (longest run {})",
                     self.missed,
                     self.repeats,
-                    self.longest_repeat + 1,
-                    self.copy_max.as_secs_f64() * 1e3
+                    self.longest_repeat + 1
                 );
             }
-            (self.missed, self.repeats, self.longest_repeat, self.copy_max) = (0, 0, 0, std::time::Duration::ZERO);
+            (self.missed, self.repeats, self.longest_repeat) = (0, 0, 0);
         }
     }
 }
 
+/// The session's events and frames: begun when the runtime says ready, ended when it stops; while it runs, each
+/// frame shows the game's latest frame on a screen ahead (a quad layer, so the runtime warps it sharp for the
+/// lenses), or nothing before the game's first frame. The thread ends with the session.
+/// In a race, the game's newest eye pair (a projection layer) instead, which the game's thread put in the
+/// eyes' swapchains (`publish_eyes`): this thread does no GPU work for it, so the game's queue cannot make it late.
 fn frame_loop(
     instance: xr::Instance,
     session: xr::Session<xr::Vulkan>,
@@ -875,8 +968,6 @@ fn frame_loop(
     let mut frames: u64 = 0;
     let mut chain: Option<ScreenChain> = None;
     let mut chain_failed = false;
-    let mut eye_chains: [Option<ScreenChain>; 2] = [None, None];
-    let mut eyes_failed = false;
     let mut stereo_logged = false;
     let mut pace = Pacing::default();
     let (distance, width) = screen_placement();
@@ -907,6 +998,7 @@ fn frame_loop(
                         }
                         xr::SessionState::EXITING | xr::SessionState::LOSS_PENDING => {
                             PERIOD_NS.store(0, Ordering::Relaxed);
+                            drop_eye_chains();
                             log::info!("VR: session over after {frames} frames; the flat game goes on");
                             return;
                         }
@@ -915,6 +1007,7 @@ fn frame_loop(
                 }
                 xr::Event::InstanceLossPending(_) => {
                     PERIOD_NS.store(0, Ordering::Relaxed);
+                    drop_eye_chains();
                     log::warn!("VR: the runtime is going away; the flat game goes on");
                     return;
                 }
@@ -934,6 +1027,7 @@ fn frame_loop(
                 continue;
             }
         };
+        let woke = std::time::Instant::now();
         // The head's eyes at the predicted display time, for the game's next stereo frame (`begin_eyes`).
         match session.locate_views(xr::ViewConfigurationType::PRIMARY_STEREO, state.predicted_display_time, &space) {
             Ok((flags, views))
@@ -953,56 +1047,19 @@ fn frame_loop(
             log::warn!("VR: begin_frame: {e}");
             continue;
         }
-        // Stereo: the game's newest eye pair, drawn for the poses it carries, into the eyes' swapchains.
-        let mut stereo: Option<[xr::View; 2]> = None;
-        if state.should_render && !eyes_failed {
-            let taken = EYES.lock().ok().and_then(|mut e| {
-                let e = e.as_mut()?;
-                let (index, views, at) = e.latest?;
-                if at.elapsed() > EYES_STALE {
-                    return None;
-                }
-                e.in_use = Some(index);
-                Some((e.device.clone(), e.queue.clone(), e.slots[index].clone(), views, at))
-            });
-            if let Some((device, queue, slot, views, at)) = taken {
-                pace.pair(at);
-                let copy_start = std::time::Instant::now();
-                let mut ok = true;
-                for (i, texture) in slot.iter().enumerate() {
-                    if eye_chains[i].as_ref().is_some_and(|c| !c.fits(texture)) {
-                        eye_chains[i] = None;
-                    }
-                    if eye_chains[i].is_none() {
-                        match ScreenChain::new(&session, &device, texture.size(), texture.format()) {
-                            Ok(c) => eye_chains[i] = Some(c),
-                            Err(e) => {
-                                log::warn!("VR: no eye swapchain ({e:#}); the screen instead");
-                                eyes_failed = true;
-                                ok = false;
-                                break;
-                            }
-                        }
-                    }
-                    if let Err(e) = eye_chains[i].as_mut().unwrap().present(&device, &queue, texture) {
-                        log::warn!("VR: eye frame skipped: {e:#}");
-                        ok = false;
-                        break;
-                    }
-                }
-                if let Ok(mut e) = EYES.lock()
-                    && let Some(e) = e.as_mut()
-                {
-                    e.in_use = None;
-                }
-                pace.copy(copy_start.elapsed());
-                if ok {
-                    stereo = Some(views);
-                    if !stereo_logged {
-                        stereo_logged = true;
-                        log::info!("VR: stereo frames shown");
-                    }
-                }
+        // Stereo: the eye pair the game last released into the eyes' swapchains, with the views it was drawn for.
+        let lock_at = std::time::Instant::now();
+        let eye_guard = if state.should_render { EYE_CHAINS.lock().ok() } else { None };
+        pace.lock_wait = lock_at.elapsed();
+        let stereo = eye_guard.as_ref().and_then(|g| g.as_ref()).and_then(|c| {
+            let (views, at) = c.shown?;
+            (at.elapsed() <= EYES_STALE).then_some((views, at, &c.chains[0], &c.chains[1]))
+        });
+        if let Some((_, at, _, _)) = stereo {
+            pace.pair(at);
+            if !stereo_logged {
+                stereo_logged = true;
+                log::info!("VR: stereo frames shown");
             }
         }
         // The game's latest frame into the swapchain (made, or made again for a new size, on demand).
@@ -1030,7 +1087,7 @@ fn frame_loop(
                 }
             }
         }
-        let ended = if let (Some(views), Some(l), Some(r)) = (stereo, eye_chains[0].as_ref(), eye_chains[1].as_ref()) {
+        let ended = if let Some((views, _, l, r)) = stereo {
             let rect = |c: &ScreenChain| xr::Rect2Di {
                 offset: xr::Offset2Di { x: 0, y: 0 },
                 extent: xr::Extent2Di { width: c.size.width as i32, height: c.size.height as i32 },
@@ -1069,18 +1126,21 @@ fn frame_loop(
             None => stream.end(state.predicted_display_time, xr::EnvironmentBlendMode::OPAQUE, &[]),
             }
         };
+        let stereo = stereo.is_some();
+        drop(eye_guard);
         if let Err(e) = ended {
             log::warn!("VR: end_frame: {e}");
             continue;
         }
         frames += 1;
         PERIOD_NS.store(state.predicted_display_period.as_nanos().max(0) as u64, Ordering::Relaxed);
+        pace.work = woke.elapsed();
         pace.frame(state.predicted_display_time, state.predicted_display_period, frames);
         if frames == 1 || frames % 3600 == 0 {
             log::info!(
                 "VR: {frames} frames submitted (every {:.2} ms), screen {}",
                 state.predicted_display_period.as_nanos() as f64 / 1e6,
-                if stereo.is_some() { "stereo" } else if shown { "screen" } else { "empty" }
+                if stereo { "stereo" } else if shown { "screen" } else { "empty" }
             );
         }
     }
