@@ -446,7 +446,71 @@ pub struct EyePose {
     pub angle_down: f32,
 }
 
+/// The seat: where the head was when last recentred (OpenXR's LOCAL space, metres) and which way it faced (a
+/// yaw about up, radians; 0 looks down -z). The eyes are placed relative to it, so the head starts at the game
+/// camera looking ahead whatever the headset's own origin; the HUD panel and the screen sit ahead of it.
+#[derive(Clone, Copy, Debug)]
+struct Seat {
+    position: glam::Vec3,
+    yaw: f32,
+}
+
+static SEAT: std::sync::Mutex<Option<Seat>> = std::sync::Mutex::new(None);
+static RECENTER: AtomicBool = AtomicBool::new(false);
+
+/// Recentre (the VR recenter key, and each race's start): the head's place and heading now become the seat.
+pub fn recenter() {
+    RECENTER.store(true, Ordering::Relaxed);
+}
+
+impl Seat {
+    fn of(views: &[xr::View; 2]) -> Seat {
+        let p = |v: &xr::View| glam::Vec3::new(v.pose.position.x, v.pose.position.y, v.pose.position.z);
+        let o = views[0].pose.orientation;
+        let f = glam::Quat::from_xyzw(o.x, o.y, o.z, o.w).normalize() * glam::Vec3::NEG_Z;
+        Seat { position: (p(&views[0]) + p(&views[1])) * 0.5, yaw: (-f.x).atan2(-f.z) }
+    }
+
+    fn turn(&self) -> glam::Quat {
+        glam::Quat::from_rotation_y(self.yaw)
+    }
+
+    /// A pose in LOCAL space `offset` ahead of the seat (in its frame), facing the way it faces.
+    fn ahead(&self, offset: glam::Vec3) -> xr::Posef {
+        let (p, q) = (self.position + self.turn() * offset, self.turn());
+        xr::Posef {
+            orientation: xr::Quaternionf { x: q.x, y: q.y, z: q.z, w: q.w },
+            position: xr::Vector3f { x: p.x, y: p.y, z: p.z },
+        }
+    }
+}
+
+/// The seat for this pair of views: recentred when asked (or when there is none yet).
+fn seat_for(views: &[xr::View; 2]) -> Seat {
+    let Ok(mut seat) = SEAT.lock() else { return Seat::of(views) };
+    if RECENTER.swap(false, Ordering::Relaxed) || seat.is_none() {
+        let s = Seat::of(views);
+        log::info!("VR: recentred (head at {:.2?} m, heading {:.0} degrees)", s.position, s.yaw.to_degrees());
+        *seat = Some(s);
+    }
+    seat.unwrap_or_else(|| Seat::of(views))
+}
+
+/// The seat for the layers that sit ahead of it (none until the first recentre: the LOCAL origin's own).
+fn current_seat() -> Seat {
+    SEAT.lock().ok().and_then(|s| *s).unwrap_or(Seat { position: glam::Vec3::ZERO, yaw: 0.0 })
+}
+
 impl EyePose {
+    /// The view relative to the seat (its frame: x right, y up, -z ahead).
+    fn seated(v: &xr::View, seat: &Seat) -> EyePose {
+        let mut e = EyePose::of(v);
+        let back = seat.turn().inverse();
+        e.position = back * (e.position - seat.position);
+        e.orientation = (back * e.orientation).normalize();
+        e
+    }
+
     fn of(v: &xr::View) -> EyePose {
         let (p, o) = (v.pose.position, v.pose.orientation);
         EyePose {
@@ -538,6 +602,10 @@ pub fn begin_eyes(device: &wgpu::Device, format: wgpu::TextureFormat) -> Option<
     if seq <= e.drawn_seq {
         return None;
     }
+    // A race starting (no pair for a second or more): recentred, so the head starts in the seat.
+    if e.latest.is_none_or(|l| l.2.elapsed() > std::time::Duration::from_secs(1)) {
+        RECENTER.store(true, Ordering::Relaxed);
+    }
     let busy = (e.latest.map(|l| l.0), e.in_use);
     let index = (0..3).find(|i| busy.0 != Some(*i) && busy.1 != Some(*i))?;
     e.drawn_seq = seq;
@@ -546,7 +614,10 @@ pub fn begin_eyes(device: &wgpu::Device, format: wgpu::TextureFormat) -> Option<
         index,
         seq,
         views,
-        poses: [EyePose::of(&views[0]), EyePose::of(&views[1])],
+        poses: {
+            let seat = seat_for(&views);
+            [EyePose::seated(&views[0], &seat), EyePose::seated(&views[1], &seat)]
+        },
         color: [view(&e.slots[index][0]), view(&e.slots[index][1])],
         depth: view(&e.depth),
         size,
@@ -1250,6 +1321,10 @@ fn frame_loop(
                     *h = Some(HeadViews { seq, views: [views[0], views[1]] });
                 }
                 HEAD_NEW.notify_all();
+                // The first views, and a recentre asked outside a race (the screen's): the seat from them.
+                if RECENTER.load(Ordering::Relaxed) || SEAT.lock().is_ok_and(|s| s.is_none()) {
+                    seat_for(&[views[0], views[1]]);
+                }
             }
             Ok(_) => {}
             Err(e) => log::warn!("VR: locate_views: {e}"),
@@ -1327,10 +1402,7 @@ fn frame_loop(
                         .space(&space)
                         .eye_visibility(xr::EyeVisibility::BOTH)
                         .sub_image(xr::SwapchainSubImage::new().swapchain(&c.handle).image_array_index(0).image_rect(rect(c)))
-                        .pose(xr::Posef {
-                            orientation: xr::Quaternionf::IDENTITY,
-                            position: xr::Vector3f { x: 0.0, y: -0.1, z: -hud_distance },
-                        })
+                        .pose(current_seat().ahead(glam::Vec3::new(0.0, -0.1, -hud_distance)))
                         .size(xr::Extent2Df { width: hud_width, height: hud_width * ht / w })
                 });
             let mut layers: Vec<&xr::CompositionLayerBase<xr::Vulkan>> = vec![&projection];
@@ -1351,10 +1423,7 @@ fn frame_loop(
                             extent: xr::Extent2Di { width: c.size.width as i32, height: c.size.height as i32 },
                         }),
                     )
-                    .pose(xr::Posef {
-                        orientation: xr::Quaternionf::IDENTITY,
-                        position: xr::Vector3f { x: 0.0, y: 0.0, z: -distance },
-                    })
+                    .pose(current_seat().ahead(glam::Vec3::new(0.0, 0.0, -distance)))
                     .size(xr::Extent2Df { width, height: width * h / w });
                 stream.end(state.predicted_display_time, xr::EnvironmentBlendMode::OPAQUE, &[&quad])
             }
