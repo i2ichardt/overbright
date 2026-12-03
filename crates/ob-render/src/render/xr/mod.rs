@@ -298,11 +298,19 @@ pub(crate) fn open() -> Result<(wgpu::Instance, Gpu)> {
         .context("OpenXR: the reference space")?;
     log::info!("VR: session made (Vulkan {}.{}, queue family {family_index}, the game's queue 0, the headset's {xr_queue_index}); waiting for the headset", target.major(), target.minor());
     let _ = SESSION.set(session.clone());
+    // The controllers as a pad (NFSU2_VR_CONTROLLERS=0: not read at all).
+    let controllers = if std::env::var("NFSU2_VR_CONTROLLERS").is_ok_and(|v| v.trim() == "0") {
+        None
+    } else {
+        Controllers::new(&instance, &session)
+            .inspect_err(|e| log::warn!("VR: the controllers are not read ({e:#})"))
+            .ok()
+    };
     let thread = {
         let (instance, session) = (instance.clone(), session.clone());
         std::thread::Builder::new()
             .name("xr frames".into())
-            .spawn(move || frame_loop(instance, session, waiter, stream, space))
+            .spawn(move || frame_loop(instance, session, waiter, stream, space, controllers))
             .context("the VR frame thread")?
     };
     let _ = RUNNING.set(Running { _session: session, _thread: thread });
@@ -456,6 +464,23 @@ struct Seat {
 }
 
 static SEAT: std::sync::Mutex<Option<Seat>> = std::sync::Mutex::new(None);
+
+/// The head moved in the car (the seat's frame: x right, y up, -z ahead; metres), by the VR head offset keys.
+static HEAD_OFFSET: std::sync::Mutex<glam::Vec3> = std::sync::Mutex::new(glam::Vec3::ZERO);
+
+/// Moves the head in the car by `delta` (the seat's frame), at most half a metre from the camera's place each way.
+pub fn move_head(delta: glam::Vec3) {
+    if let Ok(mut o) = HEAD_OFFSET.lock() {
+        *o = (*o + delta).clamp(glam::Vec3::splat(-0.5), glam::Vec3::splat(0.5));
+    }
+}
+
+/// The head back at the camera's place.
+pub fn reset_head() {
+    if let Ok(mut o) = HEAD_OFFSET.lock() {
+        *o = glam::Vec3::ZERO;
+    }
+}
 static RECENTER: AtomicBool = AtomicBool::new(false);
 
 /// Recentre (the VR recenter key, and each race's start): the head's place and heading now become the seat.
@@ -506,7 +531,7 @@ impl EyePose {
     fn seated(v: &xr::View, seat: &Seat) -> EyePose {
         let mut e = EyePose::of(v);
         let back = seat.turn().inverse();
-        e.position = back * (e.position - seat.position);
+        e.position = back * (e.position - seat.position) + HEAD_OFFSET.lock().map_or(glam::Vec3::ZERO, |o| *o);
         e.orientation = (back * e.orientation).normalize();
         e
     }
@@ -887,8 +912,272 @@ fn hand_hud(gpu: &Gpu, black: &wgpu::Texture, white: &wgpu::Texture) -> Result<(
     Ok(())
 }
 
+/// The cornering vignette (a comfort option, `NFSU2_VR_VIGNETTE=strength`, 0..1; off by default): the view's
+/// edges darkened while the car turns hard, which takes the sense of rotation out of the side vision.
+pub fn vignette_strength() -> f32 {
+    static STRENGTH: OnceLock<f32> = OnceLock::new();
+    *STRENGTH.get_or_init(|| {
+        let s = std::env::var("NFSU2_VR_VIGNETTE").ok().and_then(|v| v.trim().parse::<f32>().ok()).unwrap_or(0.0).clamp(0.0, 1.0);
+        if s > 0.0 {
+            log::info!("VR: cornering vignette at {s}");
+        }
+        s
+    })
+}
+
+struct VignettePass {
+    pipeline: wgpu::RenderPipeline,
+    layout: wgpu::BindGroupLayout,
+    format: wgpu::TextureFormat,
+}
+
+static VIGNETTE: std::sync::Mutex<Option<VignettePass>> = std::sync::Mutex::new(None);
+
+const VIGNETTE_WGSL: &str = r#"
+struct V {
+    // The eye's field of view as tangents: left, right, up, down (left and down negative).
+    tangents: vec4<f32>,
+    // x: the darkening's amount 0..1, y: where it starts (a tangent from straight ahead).
+    amount: vec4<f32>,
+};
+@group(0) @binding(0) var<uniform> v: V;
+
+struct Out {
+    @builtin(position) position: vec4<f32>,
+    @location(0) uv: vec2<f32>,
+};
+
+@vertex
+fn vs(@builtin(vertex_index) i: u32) -> Out {
+    let p = vec2<f32>(f32((i << 1u) & 2u), f32(i & 2u));
+    var o: Out;
+    o.position = vec4<f32>(p * 2.0 - 1.0, 0.0, 1.0);
+    o.uv = vec2<f32>(p.x, 1.0 - p.y);
+    return o;
+}
+
+@fragment
+fn fs(o: Out) -> @location(0) vec4<f32> {
+    let t = vec2<f32>(mix(v.tangents.x, v.tangents.y, o.uv.x), mix(v.tangents.z, v.tangents.w, o.uv.y));
+    let start = v.amount.y;
+    let a = smoothstep(start, start + 0.45, length(t)) * v.amount.x;
+    return vec4<f32>(0.0, 0.0, 0.0, a);
+}
+"#;
+
+/// The cornering vignette over an eye's image (`amount` 0..1: how hard the car turns times the strength).
+pub fn draw_vignette(gpu: &Gpu, encoder: &mut wgpu::CommandEncoder, target: &wgpu::TextureView, format: wgpu::TextureFormat, pose: &EyePose, amount: f32) {
+    if amount <= 0.001 {
+        return;
+    }
+    let device = &gpu.device;
+    let Ok(mut pass) = VIGNETTE.lock() else { return };
+    if pass.as_ref().is_none_or(|p| p.format != format) {
+        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("vr vignette"),
+            source: wgpu::ShaderSource::Wgsl(VIGNETTE_WGSL.into()),
+        });
+        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("vr vignette"),
+            entries: &[wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None },
+                count: None,
+            }],
+        });
+        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("vr vignette"),
+            bind_group_layouts: &[Some(&layout)],
+            immediate_size: 0,
+        });
+        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("vr vignette"),
+            layout: Some(&pipeline_layout),
+            vertex: wgpu::VertexState { module: &shader, entry_point: Some("vs"), compilation_options: Default::default(), buffers: &[] },
+            fragment: Some(wgpu::FragmentState {
+                module: &shader,
+                entry_point: Some("fs"),
+                compilation_options: Default::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format,
+                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                    write_mask: wgpu::ColorWrites::COLOR,
+                })],
+            }),
+            primitive: Default::default(),
+            depth_stencil: None,
+            multisample: Default::default(),
+            multiview_mask: None,
+            cache: None,
+        });
+        *pass = Some(VignettePass { pipeline, layout, format });
+    }
+    let Some(p) = pass.as_ref() else { return };
+    let amount = amount.clamp(0.0, 1.0);
+    // From a wide ring (about 60 degrees off centre) at a light turn to a tighter one (about 35) at the hardest.
+    let start = 1.7 - 1.0 * amount;
+    let values: [f32; 8] = [
+        pose.angle_left.tan(),
+        pose.angle_right.tan(),
+        pose.angle_up.tan(),
+        pose.angle_down.tan(),
+        amount.min(0.85),
+        start,
+        0.0,
+        0.0,
+    ];
+    let buffer = wgpu::util::DeviceExt::create_buffer_init(device, &wgpu::util::BufferInitDescriptor {
+        label: Some("vr vignette"),
+        contents: bytemuck::cast_slice(&values),
+        usage: wgpu::BufferUsages::UNIFORM,
+    });
+    let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("vr vignette"),
+        layout: &p.layout,
+        entries: &[wgpu::BindGroupEntry { binding: 0, resource: buffer.as_entire_binding() }],
+    });
+    let mut rp = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some("vr vignette"),
+        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+            view: target,
+            depth_slice: None,
+            resolve_target: None,
+            ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store },
+        })],
+        ..Default::default()
+    });
+    rp.set_pipeline(&p.pipeline);
+    rp.set_bind_group(0, &bind, &[]);
+    rp.draw(0..3, 0..1);
+}
+
+/// How hard the view turns, 0..1, from the game camera's heading: its turn rate (radians a second) eased in
+/// over 0.6..2.0 rad/s and smoothed over about a fifth of a second (no flicker at the edges of a turn).
+pub fn turn_amount(forward: glam::Vec3) -> f32 {
+    static LAST: std::sync::Mutex<Option<(f32, std::time::Instant, f32)>> = std::sync::Mutex::new(None);
+    let yaw = forward.y.atan2(forward.x);
+    let now = std::time::Instant::now();
+    let Ok(mut last) = LAST.lock() else { return 0.0 };
+    let amount = match *last {
+        Some((y, t, smoothed)) => {
+            let dt = (now - t).as_secs_f32().max(1e-3);
+            let mut d = yaw - y;
+            if d > std::f32::consts::PI {
+                d -= std::f32::consts::TAU;
+            } else if d < -std::f32::consts::PI {
+                d += std::f32::consts::TAU;
+            }
+            let target = ((d.abs() / dt - 0.6) / 1.4).clamp(0.0, 1.0);
+            let k = (dt / 0.2).min(1.0);
+            smoothed + (target - smoothed) * k
+        }
+        None => 0.0,
+    };
+    *last = Some((yaw, now, amount));
+    amount
+}
+
+/// The headset's controllers, read as a standard pad: the left stick steers, the right trigger is the throttle
+/// and the left one the brake, A B X Y the face buttons, the grips the bumpers, the left menu button Start and
+/// the sticks' clicks L3 / R3 (the game's Modern layout and the Controls page take it from there).
+struct Controllers {
+    set: xr::ActionSet,
+    sticks: [xr::Action<xr::Vector2f>; 2],
+    triggers: [xr::Action<f32>; 2],
+    grips: [xr::Action<f32>; 2],
+    /// (index in `PadInputs::buttons`, `ob_sim::pad::host::Btn`'s order; the action).
+    buttons: Vec<(usize, xr::Action<bool>)>,
+}
+
+/// The controllers' last state while they are active (`pad_inputs`).
+static PAD: std::sync::Mutex<Option<ob_settings::pad::extras::PadInputs>> = std::sync::Mutex::new(None);
+
+/// The headset's controllers as a pad's inputs while the session has them (focused, a controller active);
+/// None otherwise (the game then detaches the pad).
+pub fn pad_inputs() -> Option<ob_settings::pad::extras::PadInputs> {
+    PAD.lock().ok().and_then(|p| *p)
+}
+
+impl Controllers {
+    fn new(instance: &xr::Instance, session: &xr::Session<xr::Vulkan>) -> Result<Controllers> {
+        let set = instance.create_action_set("driving", "Driving", 0).context("OpenXR: the action set")?;
+        let vec2 = |name: &str, label: &str| set.create_action::<xr::Vector2f>(name, label, &[]);
+        let float = |name: &str, label: &str| set.create_action::<f32>(name, label, &[]);
+        let button = |name: &str, label: &str| set.create_action::<bool>(name, label, &[]);
+        let sticks = [vec2("left_stick", "Steer (left stick)")?, vec2("right_stick", "Right stick")?];
+        let triggers = [float("left_trigger", "Brake (left trigger)")?, float("right_trigger", "Throttle (right trigger)")?];
+        let grips = [float("left_grip", "Left grip")?, float("right_grip", "Right grip")?];
+        // `Btn` order: South 0, East 1, West 2, North 3, L1 4, R1 5, L2 6, R2 7, Select 8, Start 9, Mode 10,
+        // L3 11, R3 12.
+        let named = [
+            (0, "button_a", "A", "/user/hand/right/input/a/click"),
+            (1, "button_b", "B", "/user/hand/right/input/b/click"),
+            (2, "button_x", "X", "/user/hand/left/input/x/click"),
+            (3, "button_y", "Y", "/user/hand/left/input/y/click"),
+            (9, "button_menu", "Menu", "/user/hand/left/input/menu/click"),
+            (11, "left_stick_click", "Left stick click", "/user/hand/left/input/thumbstick/click"),
+            (12, "right_stick_click", "Right stick click", "/user/hand/right/input/thumbstick/click"),
+        ];
+        let mut buttons = Vec::new();
+        for (index, name, label, _) in named {
+            buttons.push((index, button(name, label)?));
+        }
+        let path = |p: &str| instance.string_to_path(p).with_context(|| format!("OpenXR: path {p}"));
+        let mut bindings = vec![
+            xr::Binding::new(&sticks[0], path("/user/hand/left/input/thumbstick")?),
+            xr::Binding::new(&sticks[1], path("/user/hand/right/input/thumbstick")?),
+            xr::Binding::new(&triggers[0], path("/user/hand/left/input/trigger/value")?),
+            xr::Binding::new(&triggers[1], path("/user/hand/right/input/trigger/value")?),
+            xr::Binding::new(&grips[0], path("/user/hand/left/input/squeeze/value")?),
+            xr::Binding::new(&grips[1], path("/user/hand/right/input/squeeze/value")?),
+        ];
+        for ((_, action), (_, _, _, p)) in buttons.iter().zip(named) {
+            bindings.push(xr::Binding::new(action, path(p)?));
+        }
+        instance
+            .suggest_interaction_profile_bindings(path("/interaction_profiles/oculus/touch_controller")?, &bindings)
+            .context("OpenXR: the Touch controllers' bindings")?;
+        session.attach_action_sets(&[&set]).context("OpenXR: attaching the action set")?;
+        log::info!("VR: the controllers drive as a pad (left stick steers, right trigger throttle, left trigger brake)");
+        Ok(Controllers { set, sticks, triggers, grips, buttons })
+    }
+
+    /// The state now, when a controller is active (the session focused and a controller on).
+    fn read(&self, session: &xr::Session<xr::Vulkan>) -> Option<ob_settings::pad::extras::PadInputs> {
+        session.sync_actions(&[xr::ActiveActionSet::new(&self.set)]).ok()?;
+        let null = xr::Path::NULL;
+        let mut active = false;
+        let mut stick = |a: &xr::Action<xr::Vector2f>| {
+            a.state(session, null).ok().filter(|s| s.is_active).map_or([0.0, 0.0], |s| {
+                active = true;
+                [s.current_state.x, s.current_state.y]
+            })
+        };
+        let (l, r) = (stick(&self.sticks[0]), stick(&self.sticks[1]));
+        let mut float = |a: &xr::Action<f32>| {
+            a.state(session, null).ok().filter(|s| s.is_active).map_or(0.0, |s| {
+                active = true;
+                s.current_state.clamp(0.0, 1.0)
+            })
+        };
+        let triggers = [float(&self.triggers[0]), float(&self.triggers[1])];
+        let grips = [float(&self.grips[0]), float(&self.grips[1])];
+        let mut buttons = [false; 17];
+        for (index, a) in &self.buttons {
+            buttons[*index] = a.state(session, null).ok().is_some_and(|s| s.is_active && s.current_state);
+        }
+        buttons[4] = grips[0] > 0.5;
+        buttons[5] = grips[1] > 0.5;
+        active.then_some(ob_settings::pad::extras::PadInputs { sticks: [l[0], l[1], r[0], r[1]], triggers, z: [0.0; 2], buttons })
+    }
+}
+
 /// The session over: its eye swapchains go with it (after the GPU is idle, `ScreenChain`'s drop).
 fn drop_eye_chains() {
+    if let Ok(mut p) = PAD.lock() {
+        *p = None;
+    }
     if let Ok(mut g) = EYE_CHAINS.lock() {
         *g = None;
     }
@@ -1242,6 +1531,7 @@ fn frame_loop(
     mut waiter: xr::FrameWaiter,
     mut stream: xr::FrameStream<xr::Vulkan>,
     space: xr::Space,
+    controllers: Option<Controllers>,
 ) {
     let mut events = xr::EventDataBuffer::new();
     let mut running = false;
@@ -1250,6 +1540,7 @@ fn frame_loop(
     let mut chain_failed = false;
     let mut stereo_logged = false;
     let mut pace = Pacing::default();
+    let mut pad_seen: Option<std::time::Instant> = None;
     let (distance, width) = screen_placement();
     log::info!("VR: screen {width} m wide, {distance} m ahead");
     let (hud_distance, hud_width) = hud_placement();
@@ -1310,6 +1601,22 @@ fn frame_loop(
             }
         };
         let woke = std::time::Instant::now();
+        // The controllers' state for the game's next pad poll (`pad_inputs`).
+        if let Some(c) = &controllers {
+            // A controller lost for a moment (picked up, out of the cameras' view) leaves the pad attached with
+            // nothing pressed for up to three seconds, so the game does not see it unplugged and back.
+            let read = match c.read(&session) {
+                Some(p) => {
+                    pad_seen = Some(woke);
+                    Some(p)
+                }
+                None if pad_seen.is_some_and(|t| woke - t < std::time::Duration::from_secs(3)) => Some(Default::default()),
+                None => None,
+            };
+            if let Ok(mut p) = PAD.lock() {
+                *p = read;
+            }
+        }
         // The head's eyes at the predicted display time, for the game's next stereo frame (`begin_eyes`).
         match session.locate_views(xr::ViewConfigurationType::PRIMARY_STEREO, state.predicted_display_time, &space) {
             Ok((flags, views))

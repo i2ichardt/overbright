@@ -357,6 +357,8 @@ impl FrameDraw<'_, '_, '_, '_> {
         let opts = &t.settings.opts;
         let steady = std::env::var("NFSU2_VR_HORIZON").map_or(true, |v| v != "car");
         let aspect = slot.size.0 as f32 / slot.size.1.max(1) as f32;
+        // The cornering vignette (opt-in): how hard the camera turns, once for both eyes.
+        let vignette = xr::vignette_strength() * if xr::vignette_strength() > 0.0 { xr::turn_amount(base.forward()) } else { 0.0 };
         for eye in 0..2 {
             let post = vr_post[eye].get_or_insert_with(|| PostFx::new(&w.gpu, format));
             post.set_output_size(slot.size);
@@ -438,6 +440,7 @@ impl FrameDraw<'_, '_, '_, '_> {
                     r.draw_glows_resolved(e, streak, resolve, depth, true);
                 }
             });
+            xr::draw_vignette(&w.gpu, &mut encoder, &slot.color[eye], format, &slot.poses[eye], vignette);
             w.gpu.queue.submit([encoder.finish()]);
         }
         xr::publish_eyes(&w.gpu, slot);
