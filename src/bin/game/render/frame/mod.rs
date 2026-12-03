@@ -332,7 +332,8 @@ impl FrameDraw<'_, '_, '_, '_> {
     fn draw_eyes(&mut self, t: &FrameTargets, aid_target: Option<Vec3>, rollers: Option<[glam::Mat4; 4]>, mover: u32) {
         use ob_render::render::xr;
         static WARNED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-        static VR_POST: std::sync::Mutex<Option<PostFx>> = std::sync::Mutex::new(None);
+        // Each eye's own post chain (the streak buffer holds that eye's past frames).
+        static VR_POST: std::sync::Mutex<[Option<PostFx>; 2]> = std::sync::Mutex::new([None, None]);
         if t.samples > 1 || t.temporal_on || t.upscaling || t.staged || t.blur_after_upscale {
             if !WARNED.swap(true, std::sync::atomic::Ordering::Relaxed) {
                 log::warn!("VR: stereo needs Full Screen Anti-Aliasing, the temporal pass and upscaling off; the screen instead");
@@ -342,17 +343,24 @@ impl FrameDraw<'_, '_, '_, '_> {
         let (Some(w), Some(d), Some(base)) = (self.r.window.as_mut(), self.r.writes.drive.as_deref_mut(), self.camera) else {
             return;
         };
-        let Some(slot) = xr::begin_eyes(&w.gpu.device, t.smoke_format) else { return };
+        let Some(slot) = xr::begin_eyes(&w.gpu.device, w.config.format) else { return };
         let _span = ob_core::prof::acc::span("vr eyes");
         let started = std::time::Instant::now();
         // The window's frame on the GPU first (its uniforms written before the eyes').
         w.settle();
         let Ok(mut vr_post) = VR_POST.lock() else { return };
         let format = w.config.format;
-        let post = vr_post.get_or_insert_with(|| PostFx::new(&w.gpu, format));
+        // The game's post passes per eye: glow, streaks, overbright, bleach bypass and the tint as on the
+        // screen. Not motion blur (a smear across the view as the head turns) nor the lens's raindrops (a
+        // camera's lens, which the player's eyes have not).
+        let switches = ob_render::render::postfx::Switches { motion_blur: false, rain_splatter: false, ..t.settings.switches };
+        let opts = &t.settings.opts;
         let steady = std::env::var("NFSU2_VR_HORIZON").map_or(true, |v| v != "car");
         let aspect = slot.size.0 as f32 / slot.size.1.max(1) as f32;
         for eye in 0..2 {
+            let post = vr_post[eye].get_or_insert_with(|| PostFx::new(&w.gpu, format));
+            post.set_output_size(slot.size);
+            let scene = post.scene_view(&w.gpu, slot.size, opts);
             let mut camera = xr::eye_camera(&base, &slot.poses[eye], steady);
             let inputs = FrameInputs {
                 aspect,
@@ -378,8 +386,8 @@ impl FrameDraw<'_, '_, '_, '_> {
             };
             let ctx = SceneCtx {
                 gpu: &w.gpu,
-                post,
-                color: &slot.color[eye],
+                post: &mut *post,
+                color: &scene,
                 depth: &slot.depth,
                 d: &mut *d,
                 camera: &mut camera,
@@ -407,17 +415,30 @@ impl FrameDraw<'_, '_, '_, '_> {
                     late_format: t.late_format,
                 },
             };
-            match draw_world_scene(ctx, &inputs) {
+            let game_frame = match draw_world_scene(ctx, &inputs) {
                 Ok(out) => {
                     if let Some(s) = out.submitted {
                         s.wait();
                     }
+                    out.game_frame
                 }
                 Err(e) => {
                     log::warn!("VR: eye {eye} not drawn: {e:#}");
                     return;
                 }
-            }
+            };
+            // The post passes from the eye's scene into its image (submitted before the next eye's scene
+            // writes the glows' uniforms).
+            post.set_tick_level(self.v.poses.vis.overbright);
+            let renderer = if switches.light_glow { self.r.state.world.as_ref() } else { None };
+            let depth = &slot.depth;
+            let mut encoder = w.gpu.device.create_command_encoder(&Default::default());
+            post.apply(&w.gpu, opts, &mut encoder, &slot.color[eye], switches, game_frame, 1, false, &mut |e, streak, resolve| {
+                if let Some(r) = renderer {
+                    r.draw_glows_resolved(e, streak, resolve, depth, true);
+                }
+            });
+            w.gpu.queue.submit([encoder.finish()]);
         }
         xr::publish_eyes(&w.gpu, slot);
         if let Some((quads, size)) = VR_HUD_QUADS.lock().ok().and_then(|mut q| q.take()) {
